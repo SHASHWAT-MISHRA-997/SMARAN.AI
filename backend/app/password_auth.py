@@ -208,7 +208,17 @@ def make_router(get_db, hash_password, verify_password, verify_password_strength
     @router.post("/register")
     def register(payload: Registration, request: Request, response: Response,
                  db: Session = Depends(get_db)):
-        """Make an account, with the questions that can reopen it."""
+        """Make an account, with the questions that can reopen it.
+
+        Only at this computer. The backend listens on the local network for
+        the paired phone, and a session is what lets a device past the
+        network guard - so an account anyone on the same Wi-Fi could create
+        was a key anyone could cut. Other devices join by pairing (a code
+        shown on this screen) or sign in to an account made here."""
+        client = request.client.host if request.client else ""
+        if client not in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient"):
+            raise HTTPException(403, "Accounts can only be created on the computer running SMARAN.AI. "
+                                     "To use it from another device, pair it from Settings -> Connectors & Devices.")
         email = normalise_email(payload.email)
         check_strength(payload.password)
 
