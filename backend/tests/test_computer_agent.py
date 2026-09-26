@@ -27,17 +27,18 @@ def fake_screen(monkeypatch):
     return done
 
 
-def _run(replies, token=None):
+def _run(replies, token=None, goal="goal"):
     it = iter(replies)
     events = []
     token = token or control_session.begin("test")
-    asyncio.run(ca.run("goal", events.append, token,
+    asyncio.run(ca.run(goal, events.append, token,
                        see=lambda prompt, image: {"answer": next(it), "model": "m", "where": "local"}))
     return events
 
 
 def test_steps_scale_back_to_the_real_screen(fake_screen):
-    events = _run(['{"action":"click","x":640,"y":360}', '{"action":"done","summary":"ok"}'])
+    events = _run(['{"action":"click","x":640,"y":360}', '{"action":"done","summary":"ok"}',
+                   '{"visible": true, "evidence": "it is there"}'])
     assert fake_screen == [("click", 960)]          # 1280-wide image, 1920-wide screen
     assert events[-1] == {"type": "done", "summary": "ok", "steps": 2}
 
@@ -81,3 +82,23 @@ def test_computer_use_off_stops_keys(monkeypatch):
     monkeypatch.setattr(control_prefs, "load", lambda: {"computer_use_enabled": False})
     out = asyncio.run(ca.act({"action": "key", "key": "enter"}, 1.0, ""))
     assert out["blocked"]
+
+
+def test_done_is_checked_on_a_fresh_screenshot(fake_screen):
+    events = _run(['{"action":"type","text":"hello"}', '{"action":"done","summary":"typed it"}',
+                   '{"visible": false, "evidence": "the document is empty"}',
+                   '{"action":"type","text":"hello"}', '{"action":"done","summary":"typed it"}',
+                   '{"visible": true, "evidence": "hello is shown"}'])
+    assert [a for a, _x in fake_screen] == ["type", "type"]
+    assert any(e.get("result", "").startswith("Not done yet: the document is empty") for e in events)
+    assert events[-1]["type"] == "done"
+
+
+def test_select_all_and_save_wait_for_the_owner_unless_asked(fake_screen):
+    events = _run(['{"action":"key","key":"ctrl+a"}'], goal="open notepad and type hello")
+    assert fake_screen == [] and events[-1]["type"] == "question"
+    events = _run(['{"action":"key","key":"ctrl+s"}'], goal="open notepad and type hello")
+    assert fake_screen == [] and events[-1]["type"] == "question"
+    _run(['{"action":"key","key":"ctrl+a"}', '{"action":"done","summary":"x"}', '{"visible": true}'],
+         goal="clear the text box")
+    assert fake_screen == [("key", None)]

@@ -861,6 +861,55 @@ def clear_operation_log() -> None:
 _UNSAFE_APP_NAME = re.compile(r'[&|<>^%"`$;()!*?\\/:\x00-\x1f\x7f]')
 
 
+def _type_unicode(text: str) -> None:
+    """Type `text` into the focused window exactly as written (Windows).
+
+    Every character goes as a Unicode key event, so Caps Lock, the keyboard
+    layout and an input method cannot change it; a line break is Enter.
+    Characters outside the basic plane go as their two UTF-16 halves."""
+    from ctypes import wintypes
+
+    INPUT_KEYBOARD, KEYEVENTF_UNICODE, KEYEVENTF_KEYUP, VK_RETURN = 1, 0x0004, 0x0002, 0x0D
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class MOUSEINPUT(ctypes.Structure):   # sizes the union like the real INPUT
+        _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                    ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+    class _U(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT), ("mi", MOUSEINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+
+    def key(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
+        return INPUT(INPUT_KEYBOARD, _U(ki=KEYBDINPUT(vk, scan, flags, 0, 0)))
+
+    send = ctypes.windll.user32.SendInput
+
+    def post(events) -> None:
+        array = (INPUT * len(events))(*events)
+        if send(len(events), array, ctypes.sizeof(INPUT)) != len(events):
+            raise OSError("Windows refused the key events (another program may be blocking input).")
+
+    # Key down and key up as separate events, at the pace of quick typing.
+    # Sent as bursts, Windows 11 Notepad read keys as held down before their
+    # release arrived: "aaaa", "तततत", dropped letters.
+    for char in text.replace("\r\n", "\n"):
+        if char == "\n":
+            post([key(vk=VK_RETURN)]); time.sleep(0.004)
+            post([key(vk=VK_RETURN, flags=KEYEVENTF_KEYUP)])
+        else:
+            data = char.encode("utf-16-le")
+            units = [int.from_bytes(data[i:i + 2], "little") for i in range(0, len(data), 2)]
+            post([key(scan=unit, flags=KEYEVENTF_UNICODE) for unit in units]); time.sleep(0.004)
+            post([key(scan=unit, flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP) for unit in units])
+        time.sleep(0.016)
+
+
 class _SafeAppName:
     @staticmethod
     def fullmatch(name: str) -> bool:
@@ -1905,6 +1954,15 @@ class DesktopAgent:
             return {"success": result.returncode == 0,
                     **({"message": "Text sent to the focused window."} if result.returncode == 0
                        else {"error": "The desktop rejected text input."})}
+        if sys.platform == "win32":
+            # Each character as itself (SendInput, KEYEVENTF_UNICODE). SendKeys
+            # went through the keyboard layout and its state: asked for
+            # "SMARAN computer use test" it typed "SMARAN computer USE TEST".
+            try:
+                _type_unicode(text)
+                return {"success": True, "message": f"Typed: {text[:60]}"}
+            except Exception as exc:  # noqa: BLE001 - SendKeys below still types
+                logger.info("unicode typing failed, using SendKeys: %s", exc)
         # SendKeys treats these as control characters, so they are escaped.
         escaped = "".join("{" + char + "}" if char in "+^%~(){}[]" else char for char in text)
         escaped = escaped.replace("'", "''")

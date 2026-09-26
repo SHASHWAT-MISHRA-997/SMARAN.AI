@@ -83,8 +83,21 @@ def test_windows_literal_typing_does_not_reescape_inserted_braces(monkeypatch):
     monkeypatch.setattr(desktop.sys, 'platform', 'win32')
     sent = []
     monkeypatch.setattr(desktop.DesktopAgent, '_send_keys', lambda text, desc: sent.append(text) or {'success': True})
+
+    def no_unicode(text):
+        raise OSError('not in a test')     # never real keystrokes from a test
+    monkeypatch.setattr(desktop, '_type_unicode', no_unicode)
     desktop.DesktopAgent._action_type_text({'text': 'a+b{c}'})
     assert sent == ['a{+}b{{}c{}}']
+
+
+def test_windows_typing_sends_each_character_as_itself(monkeypatch):
+    monkeypatch.setattr(desktop.sys, 'platform', 'win32')
+    typed = []
+    monkeypatch.setattr(desktop, '_type_unicode', typed.append)
+    monkeypatch.setattr(desktop.DesktopAgent, '_send_keys', lambda text, desc: (_ for _ in ()).throw(AssertionError))
+    out = desktop.DesktopAgent._action_type_text({'text': 'SMARAN use test नमस्ते'})
+    assert out['success'] and typed == ['SMARAN use test नमस्ते']
 
 
 def test_wayland_typing_reports_missing_authorized_session(monkeypatch):

@@ -64,13 +64,29 @@ Actions:
   done       summary - when the goal is achieved (say what you did and saw)
 Never type passwords, card numbers or OTPs; never press Buy, Pay, Send money,
 Place order or Checkout - use "ask" instead. Coordinates are in the screenshot's
-pixels. If the last step did not work, try something different."""
+pixels. If the last step did not work, try something different.
+Never remove, clear or overwrite what is already there - text in a document or
+a field, an open file - unless the goal says to. An app may open with the
+owner's own work in it: to write something new, open a new blank document or
+tab first (ctrl+n or ctrl+t) and check it is empty. Do not save unless asked.
+Say "done" only when the screenshot shows the result."""
 
 # Things this loop will not do without the owner, whatever the model says.
 _NEEDS_OWNER = re.compile(
     r"\b(pay|payment|buy|purchase|checkout|check out|place order|add to cart|send money|transfer|upi|"
     r"gpay|paytm|phonepe|net ?banking|credit card|debit card|cvv|otp|password|passcode|pin\b|"
     r"shut ?down|restart|reboot|format|delete all|factory reset|uninstall)\b", re.I)
+
+
+# Goals that really do ask for existing content to go.
+_GOAL_REPLACES = re.compile(r"\b(select all|clear|erase|delete|remove|replace|overwrite|empty|wipe|copy all|cut)\b",
+                            re.I)
+
+CHECK = """You are checking another assistant's claim about this computer screen.
+Goal: {goal}
+It says the goal is done: {summary}
+Look at the screenshot only. Is the result of the goal actually visible now?
+Reply with a single JSON object: {{"visible": true or false, "evidence": "what you see"}}"""
 
 
 # ---------------------------------------------------------------------------
@@ -202,11 +218,21 @@ def parse(reply: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def needs_owner(step: Dict[str, Any]) -> Optional[str]:
+def needs_owner(step: Dict[str, Any], goal: str = "") -> Optional[str]:
     """Why this step is the owner's to take, or None."""
     words = " ".join(str(step.get(k, "")) for k in ("thought", "text", "url", "name", "key"))
     if step.get("action") in ("type", "click", "open_url", "open_app", "key") and _NEEDS_OWNER.search(words):
         return "It involves money, a purchase, a password or the power of the PC."
+    if step.get("action") == "key":
+        # Select-all is how existing work gets wiped: in a test, Notepad
+        # reopened with the owner's README in it, and the model pressed
+        # ctrl+a then backspace to "make room". Saving can overwrite a file.
+        # Both only when the goal itself asks for them.
+        combo = str(step.get("key", "")).lower().replace(" ", "")
+        if combo in ("ctrl+a", "cmd+a") and not _GOAL_REPLACES.search(goal):
+            return "Selecting everything could replace or delete what is already there."
+        if combo in ("ctrl+s", "cmd+s", "ctrl+shift+s") and not re.search(r"\bsave\b", goal, re.I):
+            return "Saving could overwrite a file, and the goal did not ask to save."
     if step.get("action") == "type":
         from app.everyday import looks_secret
         if looks_secret(str(step.get("text", ""))):
@@ -308,6 +334,7 @@ async def run(goal: str, emit: Emit, token: str,
 
     history: List[str] = []
     failures = 0
+    checks = 0
     for n in range(1, max_steps + 1):
         if stopped():
             emit({"type": "stopped"})
@@ -338,6 +365,24 @@ async def run(goal: str, emit: Emit, token: str,
         base = {"type": "step", "n": n, "thought": str(step.get("thought", ""))[:400],
                 "action": step.get("action"), "label": describe(step), "screenshot": preview,
                 "model": seen.get("model"), "where": seen.get("where")}
+        if step.get("action") == "done" and n > 1 and checks < 2:
+            # Taken on the model's word, "done" was said with the text typed
+            # nowhere to be seen. A fresh look decides; a "no" goes back into
+            # the steps so the next one can put it right.
+            checks += 1
+            summary = str(step.get("summary") or step.get("thought") or "")
+            fresh = await asyncio.to_thread(capture)
+            if fresh:
+                image2, _s, _z, _p = await asyncio.to_thread(prepare, fresh)
+                looked = await asyncio.to_thread(see, CHECK.format(goal=goal, summary=summary[:300]), image2)
+                verdict = re.search(r'"visible"\s*:\s*(true|false)', looked.get("answer", "") or "", re.I)
+                if verdict and verdict.group(1).lower() == "false":
+                    evidence = re.search(r'"evidence"\s*:\s*"([^"]{0,200})', looked.get("answer", ""))
+                    note = evidence.group(1) if evidence else "the result is not on the screen"
+                    emit({**base, "action": "check", "label": "Checked the screen", "ok": False,
+                          "result": "Not done yet: " + note})
+                    history.append(f"{n}. said done, but a check of the screen found: {note}. Fix it.")
+                    continue
         if step.get("action") == "done":
             emit({**base, "result": "Goal reached."})
             emit({"type": "done", "summary": str(step.get("summary") or step.get("thought") or "Done."), "steps": n})
@@ -346,7 +391,7 @@ async def run(goal: str, emit: Emit, token: str,
             emit({**base, "result": "Waiting for you."})
             emit({"type": "question", "question": str(step.get("question") or step.get("thought") or "What next?")})
             return
-        why = needs_owner(step)
+        why = needs_owner(step, goal)
         if not why and step.get("action") in ("click", "type", "key", "open_app", "open_url"):
             why = await asyncio.to_thread(second_opinion, goal, step)
         if why:

@@ -26,3 +26,14 @@ def measured_rtx2060(monkeypatch):
 def _code_home_in_tmp(tmp_path, monkeypatch):
     """SMARAN Code's no-folder fallback lands in a temp folder, never the real home."""
     monkeypatch.setenv("SMARAN_CODE_HOME", str(tmp_path / "smaran-code"))
+
+
+@pytest.fixture(autouse=True)
+def _never_type_on_the_real_desktop(monkeypatch):
+    """No test may send keystrokes to whatever window is in front. One did:
+    a typing test sent "a+b{c}" into the owner's browser while the suite ran."""
+    from app import desktop_agent
+
+    def refuse(text):
+        raise OSError("tests do not type on the real desktop")
+    monkeypatch.setattr(desktop_agent, "_type_unicode", refuse)

@@ -32,14 +32,18 @@ CLOUD_VISION = {
     "anthropic": ("claude-sonnet", "claude-haiku", "claude-opus", "claude-3"),
     "openai": ("gpt-4.1-mini", "gpt-4o-mini", "gpt-5-mini", "gpt-4.1", "gpt-4o", "gpt-5"),
     "gemini": ("flash-lite", "flash"),
-    "openrouter": ("google/gemini-2.5-flash", "google/gemini", "openai/gpt-4o-mini",
-                   "meta-llama/llama-4", "qwen/qwen2.5-vl"),
+    # OpenRouter's free vision models first: the others are billed to the key.
+    "openrouter": ("google/gemma-4", "nemotron-3-nano-omni", "google/gemini-2.5-flash", "google/gemini",
+                   "openai/gpt-4o-mini", "meta-llama/llama-4", "qwen/qwen2.5-vl"),
     "mistral": ("pixtral", "mistral-small", "mistral-medium"),
     "groq": ("llama-4-scout", "llama-4-maverick"),
     "together": ("Llama-4", "Qwen2.5-VL", "Vision"),
+    # On the NVIDIA key's free credits. Listed by NVIDIA for this key and
+    # tested with a picture (27 Sep 2026).
+    "nvidia": ("llama-4-maverick", "gemma-4", "llama-3.2-90b-vision", "llama-3.2-11b-vision"),
 }
 #: Listed next to vision models and never able to answer about a picture.
-_NOT_FOR_SEEING = ("embed", "tts", "audio", "image-generation", "imagen", "live", "transcribe",
+_NOT_FOR_SEEING = ("embed", "tts", "audio", "image-generation", "flash-image", "imagen", "live", "transcribe",
                    "whisper", "moderation", "search", "realtime", "dall-e")
 
 SYSTEM = ("You are looking at a screenshot of the user's computer screen, taken just now. "
@@ -74,7 +78,8 @@ def pick_cloud_models(provider: str, model_ids: list[str], limit: int = 2) -> li
     usable = [m for m in model_ids if not any(bad in m.lower() for bad in _NOT_FOR_SEEING)]
     picked: list[str] = []
     for hint in CLOUD_VISION.get(provider, ()):
-        for model in sorted(usable, key=lambda m: (-site_builder._version_of(m), m)):
+        # Free first (OpenRouter marks them ":free"), then the newer version.
+        for model in sorted(usable, key=lambda m: (not m.endswith(":free"), -site_builder._version_of(m), m)):
             if hint.lower() in model.lower() and model not in picked:
                 picked.append(model)
     return picked[:limit]
