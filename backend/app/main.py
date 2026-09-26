@@ -1092,6 +1092,14 @@ def _finish_provider_login(claims, response, request, db):
     email = claims["email"].strip().lower()
     user = db.query(User).filter(User.email == email).first()
     is_new = user is None
+    if is_new and (not request.client or request.client.host not in LOOPBACK_HOSTS | {"testclient"}):
+        # A new account only at this computer: a session is what lets another
+        # device past the network guard, so anyone on the Wi-Fi with a Google
+        # account could otherwise mint one. Accounts made here still sign in
+        # from other devices.
+        raise HTTPException(status_code=403, detail=(
+            "Accounts can only be created on the computer running SMARAN.AI. Sign in there first, "
+            "or pair this device from Settings -> Connectors & Devices."))
     if is_new:
         # Names are not unique; two people called Alex must both be able to sign in.
         user = User(username=f"{claims.get('provider', 'google')}_{secrets.token_hex(12)}",
