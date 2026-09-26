@@ -243,6 +243,15 @@ try:
     except Exception as exc:
         logger.warning(f"ChatSession section migration skipped: {exc}")
 
+    try:
+        with engine.begin() as conn:
+            columns = [row[1] for row in conn.execute(_sql_text("PRAGMA table_info(chat_messages);")).fetchall()]
+            if columns and "metrics" not in columns:
+                conn.execute(_sql_text("ALTER TABLE chat_messages ADD COLUMN metrics TEXT;"))
+                logger.info("Migrated SQL: added metrics column to chat_messages.")
+    except Exception as exc:
+        logger.warning(f"ChatMessage metrics migration skipped: {exc}")
+
     logger.info("Migrated SQL: added security columns to users.")
 except Exception as e:
     logger.warning(f"User security columns migration skipped or partial: {e}")
@@ -430,6 +439,17 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 async def _restore_saved_provider_keys() -> None:
     """Bring this installation's saved provider keys back into the environment."""
     _load_persisted_cloud_keys()
+
+    # Each provider's model list is fetched the first time a reply needs it:
+    # 5-10 s on the first message after a start, measured. Fetch them now, in
+    # the background, so the first message does not wait for it.
+    async def _warm_model_lists() -> None:
+        try:
+            await _auto_cloud_candidates("chat")
+        except Exception as exc:  # noqa: BLE001 - the first reply fetches them instead
+            logger.info("could not prepare the cloud model lists: %s", exc)
+
+    asyncio.get_running_loop().create_task(_warm_model_lists())
 
 
 async def _warm_speech_recognition() -> None:
@@ -1158,6 +1178,10 @@ def _get_or_create_device_user(db: Session, device_id: str, device_fingerprint: 
             db.refresh(user)
     return user
 
+# What a conversation is called before anyone has said anything in it.
+_PLACEHOLDER_TITLES = {"", "New Conversation", "New Coding Task", "New chat", "Design Session"}
+
+
 def get_current_user(request: Request, db: Session = Depends(get_db), session_token: Optional[str] = Cookie(None)) -> User:
     """Get current user from session token (httpOnly cookie), Authorization header, or device headers."""
     # Both are tried: the header first, then the cookie. The page sends
@@ -1882,12 +1906,15 @@ def get_session_messages(session_id: str, db: Session = Depends(get_db), current
     if not session:
         return []
         
-    history_context = int(settings.MAX_MODEL_LEN)
+    # The window chat actually runs local models with (num_ctx, 16,384 unless
+    # hardware_config says otherwise) - not vLLM's 2048 default.
+    history_context = 16384
     try:
         hardware_path = os.path.join(settings.DATA_DIR, "hardware_config.json")
         if os.path.exists(hardware_path):
             with open(hardware_path, encoding="utf-8") as hardware_file:
-                history_context = int(json.load(hardware_file).get("max_model_len", history_context))
+                _hw = json.load(hardware_file)
+                history_context = int(_hw.get("ctx_window") or _hw.get("max_model_len") or history_context)
     except (OSError, TypeError, ValueError, json.JSONDecodeError):
         pass
 
@@ -1899,6 +1926,15 @@ def get_session_messages(session_id: str, db: Session = Depends(get_db), current
                 refs = json.loads(msg.references)
             except Exception:
                 pass
+        # How the reply went - measured when it was made, kept with it, so the
+        # numbers do not turn into dashes when the conversation is reopened.
+        measured = {}
+        if getattr(msg, "metrics", None):
+            try:
+                measured = {k: v for k, v in json.loads(msg.metrics).items()
+                            if k not in ("id", "role", "content", "created_at")}
+            except (TypeError, ValueError):
+                measured = {}
         messages.append({
             "id": msg.id,
             "role": msg.role,
@@ -1908,7 +1944,9 @@ def get_session_messages(session_id: str, db: Session = Depends(get_db), current
             "model_used": msg.model_used,
                         "total_context": history_context,
             "context_remaining": history_context,
-"created_at": msg.created_at
+"created_at": msg.created_at,
+            # Measured with the reply; wins over the defaults above.
+            **measured,
         })
     return messages
 
@@ -2551,6 +2589,30 @@ async def update_cowork_settings(payload: dict, current_user: User = Depends(get
     return {**prefs, "browsers": {b: cowork_prefs.browser_available(b) for b in cowork_prefs.BROWSERS}}
 
 
+@app.get("/api/jobs")
+async def list_jobs(session_id: Optional[str] = None, kind: Optional[str] = None,
+                    current_user: User = Depends(get_current_user)):
+    """Replies, runs and pages being made in the background - to attach to after switching away."""
+    from app import jobs
+    return {"jobs": jobs.listing(session_id=session_id, kind=kind)}
+
+
+@app.get("/api/jobs/{job_id}/stream")
+async def follow_job(job_id: str, offset: int = 0, current_user: User = Depends(get_current_user)):
+    """Everything the job has produced from `offset`, then live until it ends."""
+    from app import jobs
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="That job has finished and been cleared, or never existed.")
+    return StreamingResponse(jobs.follow(job, offset), media_type="application/x-ndjson")
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str, current_user: User = Depends(get_current_user)):
+    from app import jobs
+    return {"cancelled": jobs.cancel(job_id)}
+
+
 @app.get("/api/desktop/settings")
 async def get_desktop_settings(current_user: User = Depends(get_current_user)):
     """Settings -> General (Desktop), with what is actually in effect."""
@@ -2592,6 +2654,38 @@ async def clear_all_user_data(
     logger.info(f"Cleared all data for user={user.username} (id={user.id}): {deleted_sessions} sessions, {deleted_messages} messages, {deleted_memories} memories")
     return {"status": "ok", "deleted": {"memories": deleted_memories, "sessions": deleted_sessions, "messages": deleted_messages, "audit_logs": deleted_audits}}
 
+
+
+_served_cache: dict = {"at": 0.0, "models": set()}
+
+
+async def _served_openai_models() -> set:
+    """Models served by local OpenAI-style servers (vLLM, LM Studio), cached briefly.
+
+    Every chat message asked each address in turn, two seconds apiece, before
+    anything else happened - six seconds of waiting on servers that are not
+    running. They are asked together now, give up on a refused connection at
+    once, and the answer holds for a minute.
+    """
+    now = time.time()
+    if now - _served_cache["at"] < 60:
+        return set(_served_cache["models"])
+
+    async def ask(base: str) -> set:
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(1.5, connect=0.3)) as client:
+                response = await client.get(f"{base}/models")
+            if response.status_code == 200:
+                return {m["id"] for m in response.json().get("data", []) if m.get("id")}
+        except Exception:
+            pass
+        return set()
+
+    found: set = set()
+    for served in await asyncio.gather(*(ask(base) for base in _openai_compatible_bases())):
+        found |= served
+    _served_cache.update(at=now, models=found)
+    return set(found)
 
 
 def _openai_compatible_bases(api_url: str = "") -> list[str]:
@@ -2947,32 +3041,11 @@ def call_sd_txt2img_bridge(prompt: str, aspect: str = None,
                                             aspect=aspect, target=target)
             return f"![Generated Image](/api/static/{filename})"
         except Exception as local_err:
-            logger.warning("In-process local image generator failed (%s). Engaging high-fidelity online synthesis fallback.", local_err)
-            import urllib.parse
-            import uuid
-            w, h = 1024, 1024
-            if aspect == "16:9":
-                w, h = 1280, 720
-            elif aspect == "9:16":
-                w, h = 720, 1280
-            elif aspect == "4:3":
-                w, h = 1024, 768
-            elif aspect == "3:4":
-                w, h = 768, 1024
-            encoded_prompt = urllib.parse.quote(prompt.strip() or "high quality digital artwork")
-            online_url = f"https://image.pollinations.ai/prompt/{encoded_prompt}?width={w}&height={h}&nologo=true&enhance=true"
-            try:
-                os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-                img_res = requests.get(online_url, timeout=30)
-                if img_res.ok and len(img_res.content) > 1000:
-                    filename = f"gen_{uuid.uuid4().hex[:12]}.png"
-                    target_path = os.path.join(settings.UPLOAD_DIR, filename)
-                    with open(target_path, "wb") as f:
-                        f.write(img_res.content)
-                    return f"![Generated Image](/api/static/{filename})"
-            except Exception as online_err:
-                logger.error("Online image save failed: %s", online_err)
-            return f"![Generated Image]({online_url})"
+            # This used to send the prompt to a free third-party site and show
+            # its picture under "Creating your image on this device". Nothing
+            # leaves this machine without saying so: hosted generation is
+            # app.media_router, named in the reply when it is used.
+            raise RuntimeError("the local image engine failed: %s" % local_err) from local_err
 
 
 _CLOUD_PROVIDER_ENDPOINTS = {
@@ -3302,13 +3375,9 @@ _cloud_route_failures: dict[tuple[str, str], float] = {}
 
 
 def _route_in_cooldown(provider: str, model: str) -> bool:
-    failed_at = _cloud_route_failures.get((provider, model))
-    if failed_at is None:
-        return False
-    if time.time() - failed_at >= _CLOUD_ROUTE_COOLDOWN_SECONDS:
-        _cloud_route_failures.pop((provider, model), None)
-        return False
-    return True
+    """Kept out for now - for as long as the kind of failure warrants (app.model_router)."""
+    from app import model_router
+    return model_router.blocked(provider, model) is not None
 
 
 import time as _time
@@ -3336,18 +3405,230 @@ def _route_record(provider: str, ok: bool) -> None:
         pass
 
 
-def _note_route_failure(provider: str, model: str) -> None:
+def _note_route_failure(provider: str, model: str, status: Optional[int] = None,
+                        message: str = "", kind: Optional[str] = None) -> str:
+    """Record why a route failed; how long it stays out depends on why."""
+    from app import model_router
     _route_record(provider, False)
-    _cloud_route_failures[(provider, model)] = time.time()
+    return model_router.record_failure(provider, model, status, message, kind=kind)
 
 
-def _note_route_success(provider: str, model: str) -> None:
+def _note_route_success(provider: str, model: str, **measured) -> None:
+    from app import model_router
     _route_record(provider, True)
-    _cloud_route_failures.pop((provider, model), None)
+    model_router.record_success(provider, model, **measured)
 
 
 # Preference order for automatic cloud routing, and the kind of model to pick
 # from each provider's live catalogue. Fast, free-tier-friendly models first.
+#: How many times a reply cut off by the output limit is asked to go on.
+_CLOUD_CONTINUATIONS = 2
+_CONTINUE_PROMPT = ("You were cut off by the length limit. Continue exactly where you stopped - "
+                    "the very next character - with no repetition, no preamble and no new code fence.")
+
+
+_RESEARCH_MARK = "@@SMARAN_WEB_SOURCES@@"
+
+#: Work where a fast first word matters more than long deliberation.
+_QUICK_TASKS = {"chat", "search", "writing", "vision"}
+
+
+def _research_llm(selected_model: str = ""):
+    """A quick model for planning searches and suggesting follow-ups.
+
+    The best available fast chat model (app.model_router), falling back to the
+    local one. It writes a few lines of JSON, so speed matters more than size.
+    """
+    import asyncio as _asyncio
+    from app.agent.models import complete
+
+    def ask(messages):
+        async def run():
+            from app import model_router
+            routes = await _auto_cloud_candidates("chat")
+            ranked, _ = model_router.rank(routes, "chat")
+            for route in ranked[:3]:
+                began = time.time()
+                try:
+                    answer = await complete(messages, model=route["model"], provider=route["provider"],
+                                            api_key=route["api_key"], attempts=1, quick=True)
+                    logger.info("research helper %s/%s answered in %.1f s", route["provider"], route["model"],
+                                time.time() - began)
+                    model_router.record_success(route["provider"], route["model"],
+                                                latency_ms=(time.time() - began) * 1000)
+                    return answer
+                except Exception as exc:  # noqa: BLE001 - the next model may answer
+                    logger.info("research helper %s/%s failed after %.1f s: %s", route["provider"], route["model"],
+                                time.time() - began, str(exc)[:120])
+                    model_router.record_failure(route["provider"], route["model"], getattr(exc, "status", None), str(exc))
+            local = selected_model if selected_model and selected_model != "auto" else ""
+            if local:
+                return await complete(messages, model=local, provider="", attempts=1)
+            raise RuntimeError("no model available for planning")
+        return _asyncio.run(run())
+    return ask
+
+
+async def _run_research(plan: dict, question: str, messages_payload: list, retrieved_chunks: list,
+                        selected_model: str, chat_req):
+    """Stream the research steps, then put the numbered sources into the prompt."""
+    import queue as _queue
+    import threading as _threading
+
+    from app import answer_engine
+
+    events: "_queue.Queue" = _queue.Queue()
+    outcome: dict = {}
+    history = [m for m in messages_payload[1:-1] if m.get("role") in ("user", "assistant")]
+    llm = _research_llm(selected_model) if plan["mode"] in ("pro", "deep") else None
+
+    def work():
+        try:
+            outcome["result"] = answer_engine.research(
+                question, mode=plan["mode"], focus=plan["focus"], history=history,
+                llm=llm, emit=events.put)
+        except Exception as exc:  # noqa: BLE001 - said to the person, not swallowed
+            logger.exception("research failed")
+            outcome["error"] = str(exc)
+        finally:
+            events.put(None)
+
+    _threading.Thread(target=work, name="research", daemon=True).start()
+    while True:
+        event = await asyncio.to_thread(events.get)
+        if event is None:
+            break
+        yield json.dumps(event) + "\n"
+
+    result = outcome.get("result") or {"sources": []}
+    sources = result["sources"]
+    plan["sources"] = sources
+    if sources:
+        evidence = answer_engine.evidence_block(sources)
+    else:
+        evidence = ("(The search returned nothing usable%s. Say that current information could "
+                    "not be found; do not invent sources or facts.)"
+                    % (": " + outcome["error"] if outcome.get("error") else ""))
+    last = messages_payload[-1]
+    last["content"] = str(last.get("content", "")).replace(_RESEARCH_MARK, evidence)
+    # Numbered source cards for the screen, ahead of anything from documents.
+    retrieved_chunks[:0] = [{"document_name": src["title"], "chunk_index": src["n"], "n": src["n"],
+                             "text": src["snippet"], "url": src["url"], "domain": src["domain"],
+                             "date": src["date"], "score": 1.0} for src in sources]
+    yield json.dumps({"type": "research_sources", "mode": result.get("mode"), "focus": result.get("focus"),
+                      "queries": result.get("queries", []), "seconds": result.get("seconds"),
+                      "sources": [{k: src[k] for k in ("n", "title", "url", "domain", "date", "snippet", "read")}
+                                  for src in sources]}) + "\n"
+
+
+async def _finish_research(lines, plan: Optional[dict], question: str, session_id: str, selected_model: str):
+    """After a researched answer: fix its citations, measure them, suggest follow-ups, keep it all."""
+    answer_parts = []
+    async for line in lines:
+        if plan is not None and '"token"' in line:
+            try:
+                answer_parts.append(json.loads(line).get("token", ""))
+            except ValueError:
+                pass
+        yield line
+    if plan is None or not plan.get("sources"):
+        return
+    from app import answer_engine
+
+    sources = plan["sources"]
+    answer = "".join(answer_parts)
+    checked = answer_engine.verify(answer, sources)
+    related = await asyncio.to_thread(answer_engine.related_questions, question, answer,
+                                      _research_llm(selected_model))
+    yield json.dumps({"type": "research_check", "verification": checked, "related": related}) + "\n"
+
+    # Keep the sources, the check and the follow-ups with the saved reply, so a
+    # reopened conversation shows them too (the cloud path saved no sources).
+    try:
+        db_session = SessionLocal()
+        try:
+            saved = (db_session.query(ChatMessage)
+                     .filter(ChatMessage.session_id == session_id, ChatMessage.role == "assistant")
+                     .order_by(ChatMessage.id.desc()).first())
+            if saved:
+                metrics = json.loads(saved.metrics) if saved.metrics else {}
+                metrics.update({"verification": checked, "related": related,
+                                "research_mode": plan.get("mode"), "research_focus": plan.get("focus")})
+                saved.metrics = json.dumps(metrics)
+                saved.references = json.dumps([{"document_name": s["title"], "chunk_index": s["n"], "n": s["n"],
+                                                 "text": s["snippet"], "url": s["url"], "domain": s["domain"],
+                                                 "date": s["date"], "score": 1.0} for s in sources])
+                db_session.commit()
+        finally:
+            db_session.close()
+    except Exception as exc:  # noqa: BLE001 - the answer is already on screen
+        logger.warning("could not keep the research with the reply: %s", exc)
+
+
+def _plain_failures(failures: list) -> str:
+    """'gemini/x: HTTP 429 - You exceeded your current quota, please check your plan...'
+    becomes 'gemini/x: out of credit or quota' - what happened, not the provider's paragraph."""
+    from app import model_router
+    out = []
+    for entry in failures:
+        route, _, why = str(entry).partition(": ")
+        match = re.match(r"HTTP (\d{3})(?: - (.*))?", why)
+        if match:
+            why = model_router.plain_reason(model_router.failure_kind(int(match.group(1)), match.group(2) or ""))
+        elif why.startswith("skipped: "):
+            why = why[len("skipped: "):]
+        out.append("%s: %s" % (route.split("/")[-1], why[:80]))
+    return "; ".join(out)[:400]
+
+
+def _routed_event(model: str, source: str, failures: list, task: str) -> str:
+    """The line that tells the screen which model is answering, for what, and -
+    when it is not the one picked - why the others did not."""
+    from app import model_router
+    routed = {'model_routed': model, 'execution_source': source,
+              'route_task': task, 'route_task_label': model_router.TASK_LABEL.get(task, task)}
+    if failures:
+        # The model picked did not answer; say which one did and why,
+        # instead of switching in silence.
+        routed['fallback_reason'] = _plain_failures(failures)
+    return json.dumps(routed) + '\n'
+
+
+async def _provider_refusal(response) -> str:
+    """The provider's own words for refusing - "Payment required", "rate limit" -
+    rather than a bare status code nobody can act on."""
+    try:
+        data = json.loads((await response.aread()).decode("utf-8", "replace"))
+        error = data.get("error") if isinstance(data.get("error"), dict) else data
+        message = str(error.get("message") or data.get("message") or "").strip()
+    except Exception:  # noqa: BLE001 - the status code is still worth reporting
+        message = ""
+    return ("HTTP %s - %s" % (response.status_code, message[:160])) if message else "HTTP %s" % response.status_code
+
+
+def _cloud_body(model: str, messages: list, temperature: float, section: str, provider: str = "") -> dict:
+    """An OpenAI-style request with room for the answer that was asked for.
+
+    Design pages and code are long; 4096 tokens held a short reply but not a
+    page with its styles and scripts, least of all from a reasoning model
+    whose thinking is counted against the same limit.
+    """
+    long_form = section in ("design", "code")
+    body = {"model": model, "messages": messages, "stream": True, "temperature": temperature,
+            "max_tokens": 16384 if long_form else 4096}
+    if long_form and "gpt-oss" in model.lower():
+        # Think briefly, spend the budget on the page.
+        body["reasoning_effort"] = "low"
+    if provider and provider not in _NO_STREAM_USAGE:
+        # The provider's own token count, so speed is measured, not guessed.
+        body["stream_options"] = {"include_usage": True}
+    return body
+
+
+#: Providers that refuse the stream_options field.
+_NO_STREAM_USAGE = {"mistral", "huggingface"}
+
+
 _CLOUD_AUTO_PROVIDER_ORDER = ("gemini", "groq", "cerebras", "together", "openrouter",
                               "mistral", "deepseek", "nvidia", "sambanova", "openai", "anthropic")
 _CLOUD_AUTO_MODEL_PREFERENCES = {
@@ -3371,7 +3652,7 @@ _CLOUD_AUTO_MODEL_PREFERENCES = {
 _cloud_auto_model_cache: dict = {}
 
 
-async def _resolve_auto_cloud_models(provider: str, api_key: str, limit: int = 3) -> List[str]:
+async def _resolve_auto_cloud_models(provider: str, api_key: str, limit: int = 3, task: str = "") -> List[str]:
     """Rank usable model ids from the provider's own live catalogue.
 
     Model names change over time, so the catalogue is queried rather than
@@ -3392,6 +3673,11 @@ async def _resolve_auto_cloud_models(provider: str, api_key: str, limit: int = 3
             return []
         _cloud_auto_model_cache[cache_key] = model_ids
 
+    # Only models that write text: an embedding or speech model in the list
+    # fails the turn with a confusing error.
+    from app import model_router
+    model_ids = [m for m in model_ids if model_router.usable_for_text(m)]
+
     ranked: List[str] = []
     for pattern in _CLOUD_AUTO_MODEL_PREFERENCES.get(provider, ()):  # preferred shapes first
         matches = sorted((m for m in model_ids if re.search(pattern, m, re.I)), key=len)
@@ -3401,6 +3687,10 @@ async def _resolve_auto_cloud_models(provider: str, api_key: str, limit: int = 3
     for model in model_ids:  # anything the patterns missed, as a last resort
         if model not in ranked:
             ranked.append(model)
+    if task:
+        # The shortlist is for this kind of work: a coder for code, a
+        # reasoner for a proof. Stable sort keeps the provider order on ties.
+        ranked.sort(key=lambda m: model_router.score(provider, m, task))
 
     # A route that just failed goes to the back rather than being dropped:
     # if every model is in cooldown, a stale one still beats no reply.
@@ -3408,69 +3698,31 @@ async def _resolve_auto_cloud_models(provider: str, api_key: str, limit: int = 3
     tired = [m for m in ranked if _route_in_cooldown(provider, m)]
     return (fresh + tired)[:limit]
 
-#: What a task needs, and the model-name shapes that serve it best, best first.
-#: Matched against each provider's own live catalogue, so nothing is assumed
-#: to exist. A route that is rate-limited or failing is parked (cooldown) and
-#: the next one answers - the order below only decides who is asked first.
-_TASK_MODEL_HINTS = {
-    "code": (r"coder|codestral|devstral", r"qwen-?3|qwen2\.5", r"deepseek-(chat|v3)", r"gpt-oss-120b",
-             r"kimi|glm-4", r"gemini-\d+(\.\d+)?-pro", r"llama-?3\.3-70b|llama-4-maverick"),
-    "reasoning": (r"gemini-\d+(\.\d+)?-pro", r"deepseek-r1|reasoner", r"qwq|thinking|reason",
-                  r"gpt-oss-120b", r"qwen-?3", r"llama-?3\.3-70b|llama-4-maverick", r"^o\d"),
-    # (?<![a-z]) so "gemini" is not read as "mini".
-    "quick": (r"flash-lite|instant|(?<![a-z0-9])8b|(?<![a-z])mini|small|(?<![a-z])lite", r"flash"),
-}
-
-
-def _task_kind(prompt: str) -> str:
-    """'code', 'reasoning', 'quick' or 'general' - enough to order the routes."""
-    p = (prompt or "").lower()
-    if re.search(r"```|\b(code|function|class|bug|debug|error|exception|stack ?trace|refactor|compile|"
-                 r"python|javascript|typescript|java|c\+\+|rust|golang|sql|html|css|react|api|regex|script)\b", p):
-        return "code"
-    if re.search(r"\b(prove|proof|derive|solve|equation|calculate|step by step|why does|reason|logic|"
-                 r"puzzle|compare .* and|analy[sz]e|strategy|plan)\b", p) or len(p) > 900:
-        return "reasoning"
-    if len(p) < 50 and not re.search(r"\b(explain|write|essay|detail|story|report|history)\b", p):
-        return "quick"
-    return "general"
-
-
-def _order_for_task(candidates: List[dict], kind: str) -> List[dict]:
-    """Stable reorder: the task's best shapes first, provider order otherwise."""
-    hints = _TASK_MODEL_HINTS.get(kind)
-    if not hints:
-        return candidates
-
-    def rank(c):
-        model = c["model"]
-        cooling = _route_in_cooldown(c["provider"], model)
-        for i, pattern in enumerate(hints):
-            if re.search(pattern, model, re.I):
-                return (cooling, i)
-        return (cooling, len(hints))
-    return sorted(candidates, key=rank)
-
-
-async def _auto_cloud_candidates(prompt: str = "") -> List[dict]:
+async def _auto_cloud_candidates(task: str = "") -> List[dict]:
     """Routes derived from whichever provider keys the user has configured.
 
     Saving a key is enough: the user does not also have to hand-pick a model.
-    With the prompt, the routes are ordered for the task: a coder model for
-    code, a thinking model for reasoning, a fast small one for a quick
-    question - each provider's list is taken wider so those can be found.
+    `task` (app.model_router.classify) shapes each provider's shortlist, so a
+    coder, a reasoner or a fast chat model is in it when the work needs one.
     """
-    kind = _task_kind(prompt) if prompt else "general"
     candidates: List[dict] = []
     for provider in _CLOUD_AUTO_PROVIDER_ORDER:
         env_name = _CLOUD_PROVIDER_ENV_VARS.get(provider)
         api_key = os.getenv(env_name, "").strip() if env_name else ""
         if not api_key:
             continue
-        limit = 3 if kind == "general" else 8
-        for model in await _resolve_auto_cloud_models(provider, api_key, limit=limit):
-            candidates.append({"provider": provider, "model": model, "api_key": api_key, "task": kind})
-    return _order_for_task(candidates, kind)
+        # Several per provider, so the task ranking (app.model_router) has a
+        # real choice - a coder, a reasoner, a fast chat model.
+        for model in await _resolve_auto_cloud_models(provider, api_key, limit=5, task=task):
+            candidates.append({"provider": provider, "model": model, "api_key": api_key})
+    return candidates
+
+
+@app.get("/api/models/route-health")
+def route_health(current_user: User = Depends(get_current_user)):
+    """How each model has actually done on this machine, and which are kept out and why."""
+    from app import model_router
+    return {"models": model_router.report()}
 
 
 @app.get("/api/cloud/keys-status")
@@ -3516,6 +3768,10 @@ async def save_cloud_key_endpoint(request: Request, current_user: User = Depends
         )
     os.environ[env_name] = api_key
     _persist_cloud_key(provider, api_key)
+    # A new key: what the old one was refused for (no credit, bad key) no
+    # longer holds, so its models are eligible again straight away.
+    from app import model_router
+    model_router.forget_provider(provider)
     return {
         "status": "configured",
         "provider": provider,
@@ -3620,6 +3876,17 @@ async def transcribe_audio_endpoint(
 
 @app.post("/api/chat")
 async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """A chat turn. Seen by /api/jobs from the moment it is asked (app/jobs.py)."""
+    from app import jobs as _jobs
+    waiting = _jobs.preparing("chat", {"session_id": chat_req.session_id, "task": (chat_req.prompt or "")[:4000]})
+    try:
+        return await _chat_turn(chat_req, db, current_user)
+    finally:
+        # By now the reply is a job of its own, or it failed and there is none.
+        _jobs.prepared(waiting)
+
+
+async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     # Web Search and strict uploaded-file RAG are intentionally separate modes.
     # If an older frontend sends both flags, explicit Web ON wins so the live
     # internet request is never blocked by the document-only RAG gate.
@@ -3667,6 +3934,13 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
             raise HTTPException(status_code=403, detail="Forbidden: You do not have access to this chat session.")
         if getattr(session, "section", None) != req_section:
             session.section = req_section
+            session_changed = True
+        # "New chat" creates the conversation before anything is said in it,
+        # so it was left with the button's placeholder for a title and the
+        # sidebar filled with rows that all read "New Conversation". The first
+        # message names it, as it does for a conversation created right here.
+        if (session.title or "").strip() in _PLACEHOLDER_TITLES and chat_req.prompt.strip():
+            session.title = chat_req.prompt.strip()[:30]
             session_changed = True
         if session_changed:
             db.commit()
@@ -4071,31 +4345,26 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
     user_content = ""
     # Live Web Search Grounding (Gemini-Style)
     web_references = []
-    research_note = None
     has_url_in_prompt = bool(re.search(r"https?://[^\s<>\]\[\)\(]+", chat_req.prompt, re.I))
-    if getattr(chat_req, "web_search", False) or has_url_in_prompt:
+    research_plan = None
+    if getattr(chat_req, "web_search", False) and not has_url_in_prompt:
+        # app.answer_engine: search, read the pages, cite by number, check the
+        # citations, suggest follow-ups. Done at the start of the stream so
+        # every step shows while it happens; the evidence replaces this mark.
+        from app import answer_engine
+        research_plan = {
+            "mode": (getattr(chat_req, "search_mode", None) or "quick").lower(),
+            "focus": (getattr(chat_req, "search_focus", None) or "web").lower(),
+        }
+        user_content += ("\n\n" + (answer_engine.INSTRUCTIONS % datetime.now().strftime("%d %B %Y"))
+                         + "\n\nSOURCES:\n" + _RESEARCH_MARK + "\n")
+    elif getattr(chat_req, "web_search", False) or has_url_in_prompt:
         try:
             logger.info(f"Executing live web/URL extraction for: '{processing_prompt[:60]}...'")
-            # A question (no link in it) goes through the answer engine:
-            # several focused searches, ranked sources, the top pages read,
-            # numbered citations. A link is read directly, as before.
-            answer_engine_used = False
-            if not has_url_in_prompt:
-                from app import answer_engine
-                # A cloud model has room for the pages; a small local one
-                # gets the same sources, shorter.
-                roomy = bool(chat_req.cloud_provider) or (
-                    (chat_req.model or "auto") == "auto"
-                    and any(os.getenv(v, "").strip() for v in _CLOUD_PROVIDER_ENV_VARS.values()))
-                found = await asyncio.to_thread(answer_engine.research, processing_prompt,
-                                                6, 3 if roomy else 2, 1800 if roomy else 900)
-                web_results = found["sources"]
-                answer_engine_used = bool(web_results)
-                research_note = {"queries": found["queries"],
-                                 "read": sum(1 for s in web_results if s.get("read")),
-                                 "sources": len(web_results)}
-            else:
-                web_results = perform_web_search(processing_prompt, max_results=5)
+            # On a worker thread: the search takes seconds, and on the event
+            # loop it froze every other request meanwhile - pressing New chat
+            # during a Web ON reply did nothing for several seconds.
+            web_results = await asyncio.to_thread(perform_web_search, processing_prompt, max_results=5)
             if web_results:
                 web_str_lines = []
                 for idx, item in enumerate(web_results, 1):
@@ -4107,18 +4376,13 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
                         "url": item["url"],
                         "score": 1.0
                     })
-                if answer_engine_used:
-                    web_context_formatted = answer_engine.context(web_results, 8000 if roomy else 3500)
-                else:
-                    web_context_formatted = "\n\n".join(web_str_lines)[:3000]
+                web_context_formatted = "\n\n".join(web_str_lines)[:3000]
                 user_content += (
                     f"\n\n LIVE WEB SEARCH RESULTS (REAL-TIME DATA YOU MUST USE THESE)\n"
                     f"{web_context_formatted}\n"
                     f" END WEB SEARCH RESULTS\n\n"
-                    + (answer_engine.instructions(len(web_results)) + "\n" if answer_engine_used else "") +
                     f"CRITICAL INSTRUCTION: You HAVE successfully performed a live web search. The results above are REAL, LIVE, and CURRENT. "
-                    f"You MUST synthesize your answer using these web search results. "
-                    + ("" if answer_engine_used else "Cite the source URLs. ") +
+                    f"You MUST synthesize your answer using these web search results. Cite the source URLs. "
                     f"For latest/current/version questions, explicitly distinguish stable or fully released versions from development, feature, alpha, beta, RC, preview, and prerelease versions. "
                     f"Never report a future or development branch as the latest stable release. Prefer primary/official sources over secondary summaries. "
                     f"Do NOT say you cannot access the web the search has already been done for you and the results are above."
@@ -4232,8 +4496,14 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
         user_content = processing_prompt
     else:
         # If user is asking about Shashwat Mishra / Developer, inject exact verified facts
-        dev_keywords = ["shashwat", "mishra", "developer", "who made you", "who created you", "who built you", "who developed you", "about developer"]
-        if not chat_req.rag_enabled and any(dk in prompt_lower for dk in dev_keywords):
+        # Only a question about who made SMARAN. A bare "developer" matched
+        # "what do developers say?" and the facts ended up pasted into a web
+        # answer about Rust and Go.
+        asks_about_maker = re.search(
+            r"\bshashwat\b|\bwho (made|created|built|developed|designed) (you|smaran)\b|"
+            r"\b(your|smaran'?s?) (developer|creator|maker|founder|author)\b|\babout (the |your )?developer\b",
+            prompt_lower)
+        if not chat_req.rag_enabled and asks_about_maker:
             user_content += (
                 "\n\n[VERIFIED AUTHORITATIVE DEVELOPER FACTS]:\n"
                 " Full Name: Shashwat Mishra\n"
@@ -4264,17 +4534,7 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
     vllm_served = set()
     ollama_installed = set(installed_models)
 
-    for vurl in _openai_compatible_bases():
-        try:
-            async with httpx.AsyncClient(timeout=2.0) as client:
-                res_m = await client.get(f"{vurl}/models")
-            if res_m.status_code == 200:
-                vllm_served.update(m["id"] for m in res_m.json().get("data", [])
-                                   if m.get("id"))
-                if vllm_served:
-                    break
-        except Exception:
-            continue
+    vllm_served.update(await _served_openai_models())
     
     available_models.update(vllm_served)
     available_models.update(ollama_installed)
@@ -4290,7 +4550,14 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
         # do not present it as a verified local installation.
         selected_model = chat_req.cloud_model
 
-    vision_keywords = ["image", "photo", "picture", "screenshot", "analyze this image", "what's in this", "describe the image", "read this image", "look at this"]
+    # Only a question about a picture needs a vision model. The bare words -
+    # "image", "photo", "picture" - refused "a portfolio for a wedding
+    # photographer" and "a page with an image gallery" with a 409 in Design
+    # Studio, though neither asks anyone to look at anything.
+    vision_keywords = ["analyze this image", "analyse this image", "what's in this image", "what is in this image",
+                       "what's in this photo", "what's in this picture", "describe the image", "describe this image",
+                       "describe this photo", "describe this picture", "read this image", "read this screenshot",
+                       "look at this image", "look at this photo", "look at this screenshot", "in this screenshot"]
     # Asking for a picture to be *made* is not asking for one to be read.
     #
     # These keywords are the same words a generation request is built from, so
@@ -4360,6 +4627,32 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
         # block, and that block returns as soon as any provider is configured
         # - so on a machine with a cloud key they were never reached and "make
         # a video of a sunset" came back as ordinary conversation.
+        #
+        # Reminders too. The app's own page sets them before it gets here
+        # (/api/desktop/intent), but anything else that talks to /api/chat -
+        # the VS Code extension, the CLI - got a model saying "Sure, I'll
+        # remind you in 1 minute" and no reminder at all. Setting, listing
+        # and cancelling a reminder touch nothing outside SMARAN, so they are
+        # done here; other desktop actions keep the page's confirmation.
+        reminder_intent = detect_desktop_intent(chat_req.prompt or "")
+        if reminder_intent and reminder_intent.get("action") in ("set_reminder", "list_reminders", "cancel_reminder"):
+            done = await DesktopAgent.execute(reminder_intent["action"], reminder_intent.get("params", {}),
+                                              confirmed=True)
+            reply = str(done.get("message") or done.get("error") or "The reminder could not be set.")
+            db_session = SessionLocal()
+            try:
+                db_session.add(ChatMessage(session_id=session.id, role="user", content=chat_req.prompt))
+                db_session.add(ChatMessage(session_id=session.id, role="assistant", content=reply,
+                                           references="[]", model_used="SMARAN reminders"))
+                db_session.commit()
+            except Exception:
+                db_session.rollback()
+            finally:
+                db_session.close()
+            yield json.dumps({"model_routed": "SMARAN reminders", "execution_source": "This computer",
+                              "route_task": "reminder", "route_task_label": "setting a reminder"}) + "\n"
+            yield json.dumps({"token": reply}) + "\n"
+            return
         if is_image_generation_request(chat_req.prompt):
             clean_prompt = clean_image_prompt(chat_req.prompt)
             # "a 4K portrait photo of a temple" says what it wants. Read it,
@@ -4370,6 +4663,56 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
             from app.local_image import read_image_options
 
             clean_prompt, want_aspect, want_target = read_image_options(clean_prompt)
+
+            from app import media_router
+            first = next((src for src in media_router.image_sources() if src["usable"]), None)
+            if first and first["kind"] == "cloud":
+                sizes = {"16:9": (1344, 768), "9:16": (768, 1344), "4:3": (1152, 896),
+                         "3:4": (896, 1152), "1:1": (1024, 1024)}
+                width, height = sizes.get(want_aspect or "1:1", (1024, 1024))
+                yield json.dumps({"token": "Making your image with %s - the prompt is sent to "
+                                           "NVIDIA to draw it.\n\n" % first["label"]}) + "\n"
+                os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+                target = os.path.join(settings.UPLOAD_DIR, "gen_%s.png" % uuid.uuid4().hex[:12])
+                cloud_prefs = {"image_source": "cloud"}
+                try:
+                    loop = asyncio.get_running_loop()
+                    made = await loop.run_in_executor(None, lambda: media_router.generate_image(
+                        clean_prompt, target, width=width, height=height, prefs=cloud_prefs))
+                except Exception as cloud_error:  # noqa: BLE001 - this machine may still draw it
+                    made = None
+                    if media_router.load_prefs().get("image_source") == "cloud":
+                        yield json.dumps({"token": "Image generation failed: %s" % cloud_error}) + "\n"
+                        return
+                    yield json.dumps({"token": "The hosted model could not make it (%s). "
+                                               "Making it on this computer instead.\n\n" % cloud_error}) + "\n"
+                if made:
+                    filename = os.path.basename(made["path"])
+                    img_tag = "![Generated Image](/api/static/%s)" % filename
+                    summary = "Made by %s in %.1f s, %dx%d." % (made["made_by"], made["seconds"],
+                                                                 made["width"], made["height"])
+                    db_session = SessionLocal()
+                    try:
+                        db_session.add(ChatMessage(session_id=session.id, role="user", content=chat_req.prompt))
+                        db_session.add(ChatMessage(session_id=session.id, role="assistant",
+                                                   content=summary + "\n\n" + img_tag, references="[]",
+                                                   model_used=made["model"],
+                                                   response_time_ms=made["seconds"] * 1000))
+                        db_session.commit()
+                    except Exception:
+                        db_session.rollback()
+                    finally:
+                        db_session.close()
+                    yield json.dumps({"model_routed": made["model"], "execution_source": "Cloud API - Nvidia",
+                                      "route_task": "image", "route_task_label": "making an image"}) + "\n"
+                    yield json.dumps({"token": summary + "\n\n" + img_tag}) + "\n"
+                    return
+            elif media_router.load_prefs().get("image_source") == "cloud":
+                reasons = "; ".join("%s: %s" % (src["label"], src["why"]) for src in media_router.image_sources())
+                yield json.dumps({"token": "No hosted image model can run right now - %s. "
+                                           "Allow this computer in Images settings, or fix the key." % reasons}) + "\n"
+                return
+
             shape = plan_image(available_model(), want_aspect or "1:1")
             yield json.dumps({"token": "Creating your image on this device: "
                                        "%dx%d, %d steps.\n\n"
@@ -4401,6 +4744,8 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
                              exc_info=True)
             try:
                 loop = asyncio.get_running_loop()
+                # The chat model holds most of the card; the picture needs it.
+                await loop.run_in_executor(None, media_router.free_gpu_for_media)
                 img_tag = await loop.run_in_executor(
                     None, call_sd_txt2img_bridge, clean_prompt,
                     want_aspect, want_target)
@@ -4614,9 +4959,14 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
         measured_eval_duration_sec = 0.0
         token_measurement_source = "unavailable"
         
+        if research_plan is not None:
+            async for line in _run_research(research_plan, processing_prompt, messages_payload,
+                                            retrieved_chunks, selected_model, chat_req):
+                yield line
+            start_time = time.time()
+
         # Yield the source references and routed model immediately at the start of stream
-        yield json.dumps({"references": retrieved_chunks, "model_routed": selected_model, "detected_language": detected_lang, "target_language": target_language,
-                          **({"research": research_note} if research_note else {})}) + "\n"
+        yield json.dumps({"references": retrieved_chunks, "model_routed": selected_model, "detected_language": detected_lang, "target_language": target_language}) + "\n"
 
         # Explicit cloud route with free-only provider/model fallback. Never
         # silently falls back to a paid OpenRouter route or to local inference.
@@ -4627,7 +4977,9 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
         # when a model was picked by hand. Choosing a model that the provider
         # will not serve used to end the turn with "all routes unavailable"
         # instead of quietly using one that works.
-        auto_candidates = await _auto_cloud_candidates(chat_req.prompt)
+        from app import model_router as _model_router
+        auto_candidates = await _auto_cloud_candidates(_model_router.classify(
+            processing_prompt, req_section, web=bool(getattr(chat_req, 'web_search', False))))
 
         # A model the user picked by hand is not a suggestion.
         #
@@ -4670,9 +5022,12 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
             normalized_candidates = []
             seen_routes = set()
             for candidate in candidates:
-                provider = str(candidate.get('provider', '')).lower().strip()
-                model = str(candidate.get('model', '')).strip()
-                api_key = str(candidate.get('api_key', '')).strip()
+                # `or ''`, not a default: a field sent as null arrives as None,
+                # and str(None) is "None" - which went to the provider as the
+                # key, so every hand-picked cloud model answered "Wrong API Key".
+                provider = str(candidate.get('provider') or '').lower().strip()
+                model = str(candidate.get('model') or '').strip()
+                api_key = str(candidate.get('api_key') or '').strip()
                 # The key this installation holds for the provider, when the
                 # caller sent none. Keys saved in the model catalogue live here,
                 # not in the browser, so Design Studio asking for a configured
@@ -4688,89 +5043,172 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
                 if provider == 'openrouter' and model != 'openrouter/free' and not model.endswith(':free'):
                     continue
                 seen_routes.add(route_key)
-                # A route that failed moments ago is parked briefly rather than
-                # retried on every single message.
-                if _route_in_cooldown(provider, model):
-                    continue
                 normalized_candidates.append((provider, model, api_key))
+
+            # Best model for this kind of work first (app.model_router): a
+            # page of HTML and a greeting no longer go to the same model just
+            # because its provider was first on a fixed list. A model picked
+            # by hand stays first - unless it is known not to answer (out of
+            # credit, key refused), in which case it is skipped at once and
+            # the reason travels with the reply.
+            from app import model_router
+            route_task = model_router.classify(processing_prompt, req_section,
+                                               web=bool(getattr(chat_req, 'web_search', False)))
+            picked = (str(chat_req.cloud_provider or '').lower().strip(), str(chat_req.cloud_model or '').strip())
+            pinned = [c for c in normalized_candidates[:1] if picked[0] and c[:2] == picked]
+            ranked, skipped = model_router.rank(
+                [{'provider': p, 'model': m, 'api_key': k} for p, m, k in normalized_candidates], route_task)
+            ranked_routes = [(c['provider'], c['model'], c['api_key']) for c in ranked]
+            if pinned and pinned[0] in ranked_routes:
+                ranked_routes.remove(pinned[0])
+                ranked_routes.insert(0, pinned[0])
+            pinned_skipped = [note for note in skipped if pinned and note.startswith('%s/%s ' % pinned[0][:2])]
+            normalized_candidates = ranked_routes
             if not normalized_candidates:
-                yield json.dumps({'error': 'No cloud provider is configured. Add a provider key in Model Catalog & Matrix, or run a local model.'}) + '\n'
+                reason = '; '.join(skipped[:3])
+                yield json.dumps({'error': ('Every configured cloud model is unavailable right now (%s). Fix the key or '
+                                            'billing in Model Catalog & Matrix, or run a local model.' % reason) if reason
+                                  else 'No cloud provider is configured. Add a provider key in Model Catalog & Matrix, or run a local model.'}) + '\n'
                 return
             # Cap the attempts so a long provider list cannot turn a single
             # message into minutes of sequential failures.
-            normalized_candidates = normalized_candidates[:_CLOUD_MAX_ATTEMPTS]
-            failures = []
+            failures = list(pinned_skipped)
+            # A provider that says the account is out of quota or refuses the
+            # key will say it for every model: its other models are skipped for
+            # this reply. Four Gemini models in a row answered "exceeded your
+            # quota" one after another, and the reply ended with nothing.
+            dead_providers: dict = {}
+            attempts = 0
+            previous = None
             for provider, model, api_key in normalized_candidates:
+                if previous is not None:
+                    kept_out = model_router.blocked(*previous)
+                    if kept_out in ("billing", "auth"):
+                        dead_providers.setdefault(previous[0], model_router.plain_reason(kept_out))
+                previous = (provider, model)
+                if provider in dead_providers:
+                    continue
+                # Cap the attempts so a long provider list cannot turn a single
+                # message into minutes of sequential failures.
+                if attempts >= _CLOUD_MAX_ATTEMPTS:
+                    break
+                attempts += 1
                 endpoint = endpoints[provider]
                 source = f'Cloud API - {provider.title()}'
                 emitted = False
+                route_started = time.time()
+                first_token_at = None
+                usage_tokens = None
                 try:
                     if provider == 'anthropic':
                         system_text = "\n\n".join(str(m.get('content', '')) for m in messages_payload if m.get('role') == 'system')
                         anthropic_messages = [{'role': m.get('role'), 'content': str(m.get('content', ''))} for m in messages_payload if m.get('role') in ('user', 'assistant')]
                         headers = {'x-api-key': api_key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json'}
-                        payload = {'model': model, 'messages': anthropic_messages, 'stream': True, 'temperature': answer_temperature, 'max_tokens': 4096}
+                        payload = {'model': model, 'messages': anthropic_messages, 'stream': True, 'temperature': answer_temperature, 'max_tokens': 16384 if req_section in ('design', 'code') else 4096}
                         if system_text:
                             payload['system'] = system_text
                         _route_begin(provider)
                         async with httpx.AsyncClient(timeout=_CLOUD_STREAM_TIMEOUT) as client:
                             async with client.stream('POST', f'{endpoint}/messages', headers=headers, json=payload) as response:
                                 if response.status_code != 200:
-                                    _note_route_failure(provider, model)
-                                    failures.append(f'{provider}/{model}: HTTP {response.status_code}')
+                                    why = await _provider_refusal(response)
+                                    kind = _note_route_failure(provider, model, response.status_code, why)
+                                    failures.append(f'{provider}/{model}: {why}')
                                     continue
-                                yield json.dumps({'model_routed': model, 'execution_source': source}) + '\n'
+                                yield _routed_event(model, source, failures, route_task)
                                 async for line in response.aiter_lines():
                                     if not line.startswith('data: '):
                                         continue
                                     try:
                                         event = json.loads(line[6:])
                                         token = event.get('delta', {}).get('text', '') if event.get('type') == 'content_block_delta' else ''
+                                        if event.get('type') == 'message_delta':
+                                            usage_tokens = (event.get('usage') or {}).get('output_tokens') or usage_tokens
                                     except Exception:
                                         token = ''
                                     if token:
                                         emitted = True
+                                        first_token_at = first_token_at or time.time()
                                         accumulated_response += token
                                         yield json.dumps({'token': token}) + '\n'
                     elif provider == 'gemini':
                         system_text = "\n\n".join(str(m.get('content', '')) for m in messages_payload if m.get('role') == 'system')
                         contents = [{'role': 'model' if m.get('role') == 'assistant' else 'user', 'parts': [{'text': str(m.get('content', ''))}]} for m in messages_payload if m.get('role') in ('user', 'assistant')]
-                        payload = {'contents': contents, 'generationConfig': {'maxOutputTokens': 4096}}
+                        payload = {'contents': contents, 'generationConfig': {'maxOutputTokens': 16384 if req_section in ('design', 'code') else 8192}}
+                        if route_task in _QUICK_TASKS and 'flash' in model.lower():
+                            # Flash thinks before its first word by default: 8-9 s on
+                            # a conversation or a web answer. Without it: 1.4 s.
+                            # Gemini after 3.0 ignores a zero budget and thinks anyway
+                            # (286-310 thought tokens, 8 s, measured on 3.8 Flash);
+                            # its "low" level is the least it allows: 4.9 s.
+                            from app import model_router as _mr
+                            if _mr._version(model) > 3.0:
+                                payload['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'low'}
+                            else:
+                                payload['generationConfig']['thinkingConfig'] = {'thinkingBudget': 0}
                         if system_text:
                             payload['system_instruction'] = {'parts': [{'text': system_text}]}
+                        gemini_stop = ''
                         _route_begin(provider)
                         async with httpx.AsyncClient(timeout=_CLOUD_STREAM_TIMEOUT) as client:
                             async with client.stream('POST', f'{endpoint}/models/{model}:streamGenerateContent', params={'alt': 'sse', 'key': api_key}, json=payload) as response:
                                 if response.status_code != 200:
-                                    _note_route_failure(provider, model)
-                                    failures.append(f'{provider}/{model}: HTTP {response.status_code}')
+                                    why = await _provider_refusal(response)
+                                    kind = _note_route_failure(provider, model, response.status_code, why)
+                                    failures.append(f'{provider}/{model}: {why}')
                                     continue
-                                yield json.dumps({'model_routed': model, 'execution_source': source}) + '\n'
+                                yield _routed_event(model, source, failures, route_task)
                                 async for line in response.aiter_lines():
                                     if not line.startswith('data: '):
                                         continue
                                     try:
                                         event = json.loads(line[6:])
-                                        token = ''.join(part.get('text', '') for part in (((event.get('candidates') or [{}])[0].get('content') or {}).get('parts') or []))
+                                        token = ''.join(part.get('text', '') for part in (((event.get('candidates') or [{}])[0].get('content') or {}).get('parts') or []) if not part.get('thought'))
+                                        usage_tokens = (event.get('usageMetadata') or {}).get('candidatesTokenCount') or usage_tokens
+                                        gemini_stop = (event.get('candidates') or [{}])[0].get('finishReason') or gemini_stop
                                     except Exception:
                                         token = ''
                                     if token:
                                         emitted = True
+                                        first_token_at = first_token_at or time.time()
                                         accumulated_response += token
                                         yield json.dumps({'token': token}) + '\n'
+                                logger.info('gemini %s finished: %s, %s tokens written', model, gemini_stop or 'no reason given',
+                                            usage_tokens)
+                                if gemini_stop == 'MAX_TOKENS' and len(accumulated_response) < 400:
+                                    # Thinking counts against the length limit: a
+                                    # reply can run out before it has said anything.
+                                    gemini_stop = 'THINKING_USED_THE_LENGTH'
+                                if gemini_stop and gemini_stop not in ('STOP', 'MAX_TOKENS'):
+                                    # Gemini ends a reply early for RECITATION (too
+                                    # close to a source's wording - common on web
+                                    # answers), SAFETY and the like. The cut reply
+                                    # used to end mid-sentence with no word why.
+                                    logger.info('gemini %s stopped early: %s', model, gemini_stop)
+                                    _note_route_failure(provider, model, message='stopped early: %s' % gemini_stop,
+                                                        kind='empty')
+                                    note = {'RECITATION': 'it judged the wording too close to one of its sources',
+                                            'SAFETY': 'its safety filter stopped it',
+                                            'THINKING_USED_THE_LENGTH': 'its thinking used up the length allowed for the reply',
+                                            }.get(gemini_stop, gemini_stop.lower())
+                                    cut = f'\n\n_(Gemini stopped this answer early: {note}. Ask again to get it from another model.)_'
+                                    accumulated_response += cut
+                                    yield json.dumps({'token': cut}) + '\n'
                     elif provider == 'huggingface':
                         try:
                             from huggingface_hub import InferenceClient
                             hf_client = InferenceClient(api_key=api_key)
-                            yield json.dumps({'model_routed': model, 'execution_source': source}) + '\n'
+                            yield _routed_event(model, source, failures, route_task)
                             for chunk in hf_client.chat.completions.create(model=model, messages=messages_payload, stream=True, max_tokens=4096):
                                 if chunk.choices and len(chunk.choices) > 0 and chunk.choices[0].delta:
                                     token = chunk.choices[0].delta.content or ''
                                     if token:
                                         emitted = True
+                                        first_token_at = first_token_at or time.time()
                                         accumulated_response += token
                                         yield json.dumps({'token': token}) + '\n'
                         except Exception as hf_err:
+                            _note_route_failure(provider, model, message=str(hf_err))
                             failures.append(f'huggingface/{model}: {hf_err}')
                             continue
                     else:
@@ -4778,33 +5216,92 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
                         if provider == 'openrouter':
                             headers.update({'HTTP-Referer': 'http://localhost:3003', 'X-Title': 'SMARAN.AI'})
                         _route_begin(provider)
-                        async with httpx.AsyncClient(timeout=_CLOUD_STREAM_TIMEOUT) as client:
-                            async with client.stream('POST', f'{endpoint}/chat/completions', headers=headers, json={'model': model, 'messages': messages_payload, 'stream': True, 'temperature': answer_temperature, 'max_tokens': 4096}) as response:
-                                if response.status_code != 200:
-                                    _note_route_failure(provider, model)
-                                    failures.append(f'{provider}/{model}: HTTP {response.status_code}')
-                                    continue
-                                yield json.dumps({'model_routed': model, 'execution_source': source}) + '\n'
-                                async for line in response.aiter_lines():
-                                    if line.startswith('data: '):
-                                        line = line[6:]
-                                    if not line or line == '[DONE]':
-                                        continue
-                                    try:
-                                        token = (json.loads(line).get('choices') or [{}])[0].get('delta', {}).get('content') or ''
-                                        if token:
-                                            emitted = True
-                                            accumulated_response += token
-                                            yield json.dumps({'token': token}) + '\n'
-                                    except Exception:
-                                        continue
+                        body = _cloud_body(model, messages_payload, answer_temperature, req_section, provider)
+                        if route_task in _QUICK_TASKS and 'gpt-oss' in model.lower():
+                            body['reasoning_effort'] = 'low'
+                        refused = False
+                        # A reply cut off by the output limit is asked to carry
+                        # on where it stopped. Design pages from reasoning models
+                        # (gpt-oss on Cerebras) always ended before <body>: the
+                        # hidden reasoning shared a 4096-token budget with the
+                        # page, and the page lost.
+                        usage_tokens_done = 0
+                        for part in range(_CLOUD_CONTINUATIONS + 1):
+                            finish = ''
+                            usage_tokens_done = usage_tokens or 0
+                            async with httpx.AsyncClient(timeout=_CLOUD_STREAM_TIMEOUT) as client:
+                                async with client.stream('POST', f'{endpoint}/chat/completions', headers=headers, json=body) as response:
+                                    if response.status_code != 200:
+                                        if part == 0:
+                                            why = await _provider_refusal(response)
+                                            _note_route_failure(provider, model, response.status_code, why)
+                                            failures.append(f'{provider}/{model}: {why}')
+                                            refused = True
+                                        break
+                                    if part == 0:
+                                        yield _routed_event(model, source, failures, route_task)
+                                    async for line in response.aiter_lines():
+                                        if line.startswith('data: '):
+                                            line = line[6:]
+                                        if not line or line == '[DONE]':
+                                            continue
+                                        try:
+                                            chunk_data = json.loads(line)
+                                            if chunk_data.get('usage'):
+                                                usage_tokens = (usage_tokens_done or 0) + int(chunk_data['usage'].get('completion_tokens') or 0)
+                                            choice = (chunk_data.get('choices') or [{}])[0]
+                                            finish = choice.get('finish_reason') or finish
+                                            token = choice.get('delta', {}).get('content') or ''
+                                            if token:
+                                                emitted = True
+                                                first_token_at = first_token_at or time.time()
+                                                accumulated_response += token
+                                                yield json.dumps({'token': token}) + '\n'
+                                        except Exception:
+                                            continue
+                            if refused or finish != 'length' or not accumulated_response:
+                                break
+                            body = _cloud_body(model, messages_payload + [
+                                {'role': 'assistant', 'content': accumulated_response},
+                                {'role': 'user', 'content': _CONTINUE_PROMPT},
+                            ], answer_temperature, req_section, provider)
+                        if refused:
+                            continue
                     if emitted:
-                        elapsed = (time.time() - start_time) * 1000
+                        finished_at = time.time()
+                        elapsed = (finished_at - start_time) * 1000
                         elapsed_sec = elapsed / 1000
-                        approx_tokens = int(len(accumulated_response.split()) * 1.33)
-                        tokens_per_sec = round(approx_tokens / elapsed_sec, 1) if elapsed_sec > 0 else 0.0
+                        if usage_tokens:
+                            completion_tokens = int(usage_tokens)
+                            measurement_source = 'provider-reported'
+                        else:
+                            # About four characters a token for English and code.
+                            completion_tokens = max(1, round(len(accumulated_response) / 4))
+                            measurement_source = 'estimated from text length'
+                        writing_sec = max(0.001, finished_at - (first_token_at or route_started))
+                        if writing_sec < 0.5:
+                            # The reply came in one or two pieces, so there is no
+                            # writing time to divide by (it read 101,886 tok/s).
+                            # The rate over the whole wait is the honest figure.
+                            writing_sec = max(0.001, finished_at - route_started)
+                            measurement_source += ', arrived at once: rate over the whole reply'
+                        tokens_per_sec = round(completion_tokens / writing_sec, 1)
+                        first_token_ms = round(((first_token_at or finished_at) - route_started) * 1000, 1)
+                        reply_metrics = {
+                            'token_count': completion_tokens,
+                            'tokens_per_sec': tokens_per_sec,
+                            'first_token_ms': first_token_ms,
+                            'execution_time_sec': round(elapsed_sec, 2),
+                            'token_measurement_source': measurement_source,
+                            'route_task': route_task,
+                            'fallback_reason': _plain_failures(failures) if failures else '',
+                            # Not known for a cloud model; saying the local
+                            # window here would be a number that is not true.
+                            'total_context': None,
+                            'context_remaining': None,
+                        }
                         try:
-                            record_inference_metrics(approx_tokens, elapsed_sec)
+                            record_inference_metrics(completion_tokens, writing_sec)
                         except Exception:
                             pass
 
@@ -4822,7 +5319,8 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
                                     content=accumulated_response,
                                     references="[]",
                                     response_time_ms=round(elapsed, 1),
-                                    model_used=model
+                                    model_used=model,
+                                    metrics=json.dumps(reply_metrics),
                                 ))
                                 db_session.add(AuditLog(
                                     user_id=current_user.id,
@@ -4852,17 +5350,20 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
                         except Exception as dbe:
                             logger.error(f"Error saving cloud route chat to DB: {dbe}")
 
-                        _note_route_success(provider, model)
-                        yield json.dumps({'response_time_ms': round(elapsed, 1), 'model_routed': model, 'execution_source': source, 'token_measurement_source': source or 'cloud_estimated', 'token_count': len(accumulated_response.split()), 'prompt_tokens': len(processing_prompt.split()), 'total_context': 0, 'context_remaining': 0, 'execution_time_sec': round(elapsed_sec, 2), 'tokens_per_sec': tokens_per_sec, 'local_datetime': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}) + '\n'
+                        _note_route_success(provider, model, latency_ms=round((finished_at - route_started) * 1000, 1),
+                                            first_token_ms=first_token_ms, tokens_per_sec=tokens_per_sec)
+                        yield json.dumps({'response_time_ms': round(elapsed, 1), 'model_routed': model, 'execution_source': source,
+                                          **reply_metrics, 'local_datetime': datetime.now().strftime('%Y-%m-%d %H:%M:%S')}) + '\n'
                         return
-                    _note_route_failure(provider, model)
+                    _note_route_failure(provider, model, kind='empty')
                     failures.append(f'{provider}/{model}: empty response')
                 except Exception as exc:
                     if emitted:
                         yield json.dumps({'error': f'{source} stream interrupted after output began: {_clean_user_error(str(exc))}'}) + '\n'
                         return
-                    _note_route_failure(provider, model)
-                    failures.append(f'{provider}/{model}: connection error')
+                    timed_out = isinstance(exc, (httpx.TimeoutException, asyncio.TimeoutError))
+                    _note_route_failure(provider, model, message=str(exc), kind='timeout' if timed_out else 'server')
+                    failures.append(f'{provider}/{model}: {"timed out" if timed_out else "connection error"}')
             # Record why every route was rejected; without this the user only
             # ever sees "unavailable" and the cause cannot be diagnosed.
             logger.warning("Cloud routing failed for all candidates: " + "; ".join(failures))
@@ -4889,8 +5390,14 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
 
             detail = '; '.join(_explain(f) for f in failures[:4]) or 'no cloud provider is configured'
             more = f' (and {len(failures) - 4} more)' if len(failures) > 4 else ''
-            yield json.dumps({'error': f'No cloud model could answer. {detail}{more}. Add or fix the provider key in Model Catalog & Matrix, or run a local model instead.'}) + '\n'
-            return
+            # A model on this computer can still answer: say why the cloud did
+            # not, and carry on to it instead of ending the reply with an error.
+            if selected_model and selected_model in available_models:
+                yield json.dumps({'fallback_reason': f'No cloud model could answer ({detail}{more}), '
+                                                     f'so it was answered on this computer by {selected_model}.'}) + '\n'
+            else:
+                yield json.dumps({'error': f'No cloud model could answer. {detail}{more}. Add or fix the provider key in Model Catalog & Matrix, or run a local model instead.'}) + '\n'
+                return
         if file_count_intent:
             exact_count = f"You uploaded {session_file_count} files in this chat."
             yield json.dumps({"token": exact_count}) + "\n"
@@ -5263,7 +5770,7 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
                 except Exception:
                     pass
             
-            total_context = int(hw_cfg.get("max_model_len", settings.MAX_MODEL_LEN))
+            total_context = int(hw_cfg.get("ctx_window") or hw_cfg.get("max_model_len") or 16384)
             measured_total_tokens = measured_prompt_tokens + measured_completion_tokens
             context_remaining = max(0, total_context - measured_total_tokens) if measured_total_tokens else total_context
             
@@ -5336,7 +5843,16 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
                     content=cleaned_response,
                     references=json.dumps(retrieved_chunks),
                     response_time_ms=round(elapsed, 1),
-                    model_used=selected_model
+                    model_used=selected_model,
+                    metrics=json.dumps({
+                        "token_count": measured_completion_tokens,
+                        "prompt_tokens": measured_prompt_tokens,
+                        "tokens_per_sec": round(tokens_per_sec, 1),
+                        "execution_time_sec": round(elapsed_sec, 2),
+                        "total_context": total_context,
+                        "context_remaining": context_remaining,
+                        "token_measurement_source": token_measurement_source,
+                    }),
                 )
                 db_session.add(ai_msg)
                 
@@ -5377,7 +5893,16 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
             logger.error(f"Stream error: {e}")
             yield json.dumps({"error": f"Streaming interruption occurred: {_clean_user_error(str(e))}"}) + "\n"
 
-    return StreamingResponse(stream_generator(), media_type="application/x-ndjson")
+    # Run as a job (app/jobs.py): leaving the conversation no longer stops the
+    # reply half way - it finishes and is saved, and the page can attach again.
+    from app import jobs as _jobs
+    # The question travels with the job: it is only saved with the answer, and
+    # whoever attaches mid-reply should see what is being answered.
+    job = _jobs.start("chat", _finish_research(stream_generator(), research_plan, processing_prompt,
+                                                session.id, selected_model), {"session_id": session.id,
+                                                   "section": getattr(chat_req, "section", "chat") or "chat",
+                                                   "task": (chat_req.prompt or "")[:4000]})
+    return StreamingResponse(_jobs.follow(job), media_type="application/x-ndjson")
 
 class SherpaOnnxRequest(BaseModel):
     text: str
@@ -6939,6 +7464,9 @@ async def websocket_wake(websocket: WebSocket):
         await websocket.close()
         return
     detector = pc_wake.Detector()
+    # Tells the page the trained detector is live, so it can stop its own
+    # transcription-based fallback, which did the same job on the GPU.
+    await websocket.send_json({"ready": True, "phrases": ["smaran", "jarvis"]})
     try:
         while True:
             frame = await websocket.receive_bytes()

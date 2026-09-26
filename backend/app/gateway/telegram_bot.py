@@ -90,6 +90,8 @@ class TelegramGateway(BaseGateway):
             self.bot_name = data.get("result", {}).get("username", "")
             logger.info("Connected to Telegram Bot: @%s", self.bot_name)
         except Exception as exc:  # noqa: BLE001
+            # The request URL carries the token; keep it out of the log.
+            logger.error("Failed to connect to Telegram: %s", str(exc).replace(self.bot_token, "<token>"))
             self.last_error = f"Could not reach Telegram ({type(exc).__name__}). Check the internet connection."
             await self.stop()
             return False

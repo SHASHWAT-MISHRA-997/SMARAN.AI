@@ -65,7 +65,7 @@ def test_smart_mode_asks_when_jev_says_risky(tmp_path, monkeypatch):
     monkeypatch.setattr(loop, "_ask_model", ask)
     asked = []
 
-    async def approve(step):
+    async def approve(step, *call):
         asked.append(step)
         return (False, "")
 

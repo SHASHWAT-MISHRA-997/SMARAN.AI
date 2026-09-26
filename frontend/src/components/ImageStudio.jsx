@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { takeStudioPrompt } from '../utils/studioHandoff';
-import { Image as ImageIcon, Loader2, AlertCircle, Download, Sparkles, ChevronDown, RefreshCw, Cpu, Cloud, Workflow } from 'lucide-react';
+import { Image as ImageIcon, Loader2, AlertCircle, Download, Sparkles, ChevronDown, RefreshCw, Cpu, Cloud, Workflow, Wand2 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp } from '../utils/hostLink';
 import MediaPackages from './MediaPackages';
 import CloudVideo from './CloudStudio';
+import ModelLibrary from './ModelLibrary';
 
 /**
  * A screen for making pictures.
@@ -41,6 +42,105 @@ const POLL_MS = 1500;
 const card = 'rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60';
 const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 '
   + 'px-3 py-2.5 text-sm text-zinc-900 dark:text-white outline-none focus:border-indigo-500';
+
+// Image-to-image on this computer: the picture is the starting point and the
+// strength says how far the result may move from it. Hosted editing is not
+// offered - NVIDIA's FLUX Kontext only takes its own sample pictures.
+const STRENGTHS = [
+  { value: 0.35, label: 'Light touch - colours, light, small details' },
+  { value: 0.6, label: 'Balanced - new style, same picture' },
+  { value: 0.8, label: 'Strong - keeps only the layout' },
+];
+
+const ChangePicture = ({ sourceJob, busy, onStart }) => {
+  const [open, setOpen] = useState(false);
+  const [instruction, setInstruction] = useState('');
+  const [strength, setStrength] = useState(0.6);
+  const [upload, setUpload] = useState(null);   // { name, data }
+  const [useOwn, setUseOwn] = useState(!sourceJob);
+  const [error, setError] = useState('');
+
+  useEffect(() => { if (!sourceJob) setUseOwn(true); }, [sourceJob]);
+
+  const pick = (file) => {
+    setError('');
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { setError('Choose a PNG, JPEG or WebP picture.'); return; }
+    if (file.size > 12 * 1024 * 1024) { setError('That picture is over 12 MB.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => setUpload({ name: file.name, data: String(reader.result) });
+    reader.onerror = () => setError('That picture could not be read.');
+    reader.readAsDataURL(file);
+  };
+
+  const start = async (event) => {
+    event.preventDefault();
+    if (!instruction.trim() || busy) return;
+    const fromOwn = useOwn || !sourceJob;
+    if (fromOwn && !upload) { setError('Choose the picture to change first.'); return; }
+    setError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/image/edit`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: instruction.trim(), strength,
+          ...(fromOwn ? { image_base64: upload.data } : { source_job: sourceJob }) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'The change could not be started.');
+      onStart(data.job_id, instruction.trim());
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+              className="flex w-full items-center justify-between gap-2 p-3 text-left">
+        <span className="flex items-center gap-2 text-sm font-bold text-zinc-900 dark:text-white">
+          <Wand2 className="h-4 w-4 text-indigo-500" /> Change a picture
+        </span>
+        <ChevronDown className={`h-3.5 w-3.5 text-zinc-500 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <form onSubmit={start} className="space-y-3 border-t border-zinc-200 p-3 text-xs dark:border-zinc-800">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Picture to change">
+            {sourceJob && (
+              <button type="button" role="radio" aria-checked={!useOwn} onClick={() => setUseOwn(false)}
+                      className={`rounded-lg border px-2.5 py-1.5 font-bold ${!useOwn ? 'border-indigo-500 text-indigo-600 dark:text-indigo-300' : 'border-zinc-300 text-zinc-500 dark:border-zinc-700'}`}>
+                The picture above
+              </button>
+            )}
+            <label className={`cursor-pointer rounded-lg border px-2.5 py-1.5 font-bold ${useOwn ? 'border-indigo-500 text-indigo-600 dark:text-indigo-300' : 'border-zinc-300 text-zinc-500 dark:border-zinc-700'}`}>
+              {upload ? `Your picture: ${upload.name}` : 'Choose your own picture…'}
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only"
+                     onChange={(e) => { setUseOwn(true); pick(e.target.files?.[0]); }} />
+            </label>
+          </div>
+          <textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} rows={2}
+                    aria-label="What to change"
+                    placeholder="Describe the result — e.g. 'the same fox as a watercolour painting at sunset'."
+                    className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
+          <label className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-zinc-600 dark:text-zinc-300">How much to change</span>
+            <select value={strength} onChange={(e) => setStrength(Number(e.target.value))} aria-label="How much to change"
+                    className="rounded-lg border border-zinc-300 bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+              {STRENGTHS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </label>
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            Made on this computer with Stable Diffusion 1.5 - the picture is not sent anywhere. About a minute on a 6 GB card.
+          </p>
+          {error && <p className="text-rose-600 dark:text-rose-300">{error}</p>}
+          <button type="submit" disabled={busy || !instruction.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white disabled:opacity-40">
+            <Wand2 className="h-3.5 w-3.5" /> Change it
+          </button>
+        </form>
+      )}
+    </div>
+  );
+};
 
 const ImageStudio = () => {
   // This PC (private, needs the image packages and a GPU for speed) or the
@@ -81,8 +181,14 @@ const ImageStudio = () => {
       // Default to the first model this machine can actually run, rather than
       // the first in the list - otherwise the form opens pre-set to something
       // that refuses.
+      // Automatic when anything can make a picture - the hosted model or this
+      // machine, as Settings allow; otherwise the first local model, so the
+      // screen says what it would need.
+      const anySource = (data.sources || []).some((src) => src.usable);
       const usable = (data.models || []).find((m) => m.runnable) || (data.models || [])[0];
-      if (usable) {
+      if (anySource) {
+        setModel('auto');
+      } else if (usable) {
         setModel(usable.id);
         if (usable.default_size) {
           setSize({ label: 'Square', width: usable.default_size, height: usable.default_size, hint: '1:1' });
@@ -98,7 +204,28 @@ const ImageStudio = () => {
   useEffect(() => { loadModels(); }, [loadModels]);
   useEffect(() => () => window.clearTimeout(polling.current), []);
 
-  const chosen = (catalogue?.models || []).find((m) => m.id === model);
+  const sources = catalogue?.sources || [];
+  const firstSource = sources.find((src) => src.usable);
+  const chosen = model === 'auto'
+    ? { id: 'auto', runnable: Boolean(firstSource),
+        reason: sources.map((src) => `${src.label}: ${src.why}`).join('; ') || 'No source is allowed.' }
+    : (catalogue?.models || []).find((m) => m.id === model);
+  const imageSource = catalogue?.prefs?.image_source || 'auto';
+
+  const changeSource = async (value) => {
+    setError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/image/prefs`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image_source: value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'The setting was not saved.');
+      setCatalogue((current) => ({ ...current, prefs: data.prefs, sources: data.sources, automatic: data.automatic }));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   // Already on screen when the next request is spoken.
   useEffect(() => {
@@ -125,6 +252,7 @@ const ImageStudio = () => {
             height: record.result?.height,
             seed: record.result?.seed,
             model: record.result?.model,
+            ext: String(record.result?.path || '').toLowerCase().endsWith('.jpg') ? 'jpg' : 'png',
           }, ...all].slice(0, 24));
           return;
         }
@@ -197,7 +325,7 @@ const ImageStudio = () => {
               ? 'Made by the ComfyUI on this computer - its checkpoints, or any workflow you export from it.'
               : engine === 'cloud'
               ? 'Made on Replicate with your key - Flux, Stable Diffusion 3.5, Qwen-Image, Seedream and more, in seconds. Billed to your account.'
-              : 'Pictures made on this machine. Nothing is sent to a service, and the model files stay on your disk once downloaded.'}
+              : 'Automatic picks the best source that can answer: a hosted model when you allow it (your prompt is sent to that service), otherwise this computer, where nothing leaves the machine. Every picture says which one made it.'}
           </p>
         </div>
 
@@ -248,6 +376,9 @@ const ImageStudio = () => {
               <label className="block">
                 <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-zinc-500">Model</span>
                 <select value={model} onChange={(e) => setModel(e.target.value)} className={field}>
+                  <option value="auto" disabled={!firstSource}>
+                    Automatic — best available{firstSource ? ` (now: ${firstSource.label})` : ' — nothing can run'}
+                  </option>
                   {(catalogue.models || []).map((m) => (
                     <option key={m.id} value={m.id} disabled={!m.runnable}>
                       {m.display_name}{m.runnable ? '' : ' — cannot run here'}
@@ -270,6 +401,34 @@ const ImageStudio = () => {
               </label>
             </div>
 
+            {/* Where Automatic may make a picture, and what each source is
+                doing right now - usable, or why not. */}
+            <div className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+              <label className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">Where pictures are made</span>
+                <select value={imageSource} onChange={(e) => changeSource(e.target.value)} className={`${field} w-auto`}
+                        aria-label="Where pictures are made">
+                  <option value="auto">Automatic — fastest place for this computer</option>
+                  <option value="local">This computer only — nothing is sent anywhere</option>
+                  <option value="cloud">Hosted models only</option>
+                </select>
+              </label>
+              {imageSource === 'auto' && catalogue?.automatic && (
+                <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">{catalogue.automatic}</p>
+              )}
+              <ul className="mt-2 space-y-1 text-[11px]">
+                {sources.map((src) => (
+                  <li key={`${src.kind}-${src.model}`} className="flex items-center gap-2">
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${src.usable ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+                    <span className="font-bold text-zinc-700 dark:text-zinc-200">{src.label}</span>
+                    <span className="text-zinc-500">{src.usable ? (src.kind === 'cloud' ? 'ready — prompt goes to NVIDIA' : 'ready — stays on this computer') : src.why}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <ModelLibrary kind="image" />
+
             {/* The reason a model will not run, from the engine rather than
                 guessed here: it knows the card and the weights. */}
             {chosen && !chosen.runnable && (
@@ -277,7 +436,7 @@ const ImageStudio = () => {
                 {chosen.reason}
               </p>
             )}
-            {chosen?.runnable && (
+            {chosen?.runnable && model !== 'auto' && (
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {chosen.download_gb ? `About ${chosen.download_gb} GB downloads the first time it is used. ` : ''}
                 {chosen.notes || ''}
@@ -349,7 +508,8 @@ const ImageStudio = () => {
               {(job.messages || []).slice(-6).map((line, i) => <li key={i}>{line}</li>)}
             </ul>
             <p className="mt-2 text-[11px] text-zinc-400 dark:text-zinc-500">
-              The first run of a model downloads its weights, which can take a while.
+              A hosted model answers in seconds. On this computer, the first run of a model
+              downloads its weights, which can take a while.
             </p>
           </div>
         )}
@@ -370,15 +530,35 @@ const ImageStudio = () => {
                   `${latest.result?.width}×${latest.result?.height}`,
                   latest.result?.seed === null || latest.result?.seed === undefined
                     ? null : `seed ${latest.result.seed}`,
-                  latest.result?.model,
+                  latest.result?.made_by || latest.result?.model,
+                  latest.result?.seconds ? `${latest.result.seconds} s` : null,
                 ].filter(Boolean).join(' · ')}
+                {latest.result?.fallback_reason && (
+                  <span className="mt-1 block text-amber-600 dark:text-amber-300">
+                    Not the first choice: {latest.result.fallback_reason}
+                  </span>
+                )}
               </span>
-              <a href={`${API_BASE}/api/image/file/${finishedId}`} download={`smaran-${finishedId}.png`}
+              <a href={`${API_BASE}/api/image/file/${finishedId}`}
+                 download={`smaran-${finishedId}.${String(latest.result?.path || '').toLowerCase().endsWith('.jpg') ? 'jpg' : 'png'}`}
                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-bold dark:border-zinc-700">
                 <Download className="h-3.5 w-3.5" /> Save
               </a>
             </div>
           </div>
+        )}
+
+        {!running && (
+          <ChangePicture
+            sourceJob={finishedId}
+            busy={running}
+            onStart={(jobId, instruction) => {
+              setError('');
+              setPrompt(instruction);
+              setJob({ status: 'running', messages: ['Queued…'], id: jobId });
+              watch(jobId);
+            }}
+          />
         )}
 
         {gallery.length > 1 && (

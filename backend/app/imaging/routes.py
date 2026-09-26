@@ -33,13 +33,44 @@ _jobs_lock = threading.Lock()
 
 class GenerateRequest(BaseModel):
     prompt: str = Field(..., min_length=1, max_length=2000)
-    model: str = Field("sd15")
+    #: "auto" lets app.media_router pick - NVIDIA-hosted FLUX or this machine,
+    #: as Settings allow. A local model id makes it here, with that model.
+    model: str = Field("auto")
     width: Optional[int] = Field(None, ge=256, le=1536)
     height: Optional[int] = Field(None, ge=256, le=1536)
     steps: int = Field(28, ge=1, le=100)
     guidance_scale: float = Field(7.0, ge=0, le=20)
     seed: Optional[int] = None
     negative_prompt: Optional[str] = None
+
+
+class PrefsChange(BaseModel):
+    image_source: str
+
+
+@router.put("/prefs")
+async def change_prefs(change: PrefsChange):
+    """Automatic, local only, or cloud only - where pictures may be made."""
+    from app import media_router
+    try:
+        prefs = media_router.save_prefs({"image_source": change.image_source})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"prefs": prefs, "sources": media_router.image_sources(prefs=prefs),
+            "automatic": media_router.hardware()["automatic"]}
+
+
+@router.get("/catalog")
+async def catalog():
+    """The open image models worth knowing, sourced, with whether this PC can run each."""
+    import asyncio as _asyncio
+    from app import media_catalog, media_router
+    hw = await _asyncio.to_thread(media_router.hardware)
+    card = await _asyncio.to_thread(probe)
+    verdicts = {model.id: evaluate(model, card) for model in MODELS}
+    runs_here = {key: True if v.get("runnable") else (v.get("reason") or "not enough free memory")
+                 for key, v in verdicts.items()}
+    return {**media_catalog.catalogue("image", hw["vram_gb"], runs_here), "hardware": hw}
 
 
 @router.get("/models")
@@ -50,8 +81,13 @@ async def models():
     for model in MODELS:
         verdict = evaluate(model, hw)
         rows.append({**model.as_dict(), **verdict})
+    from app import media_router
+    prefs = media_router.load_prefs()
     return {
         "models": rows,
+        "sources": media_router.image_sources(prefs=prefs),
+        "prefs": prefs,
+        "automatic": media_router.hardware()["automatic"],
         "hardware": hw.as_dict(),
         "note": (
             "Downloads are the fp16 weights a pipeline actually fetches, not "
@@ -81,7 +117,16 @@ def _run(job_id: str, req: GenerateRequest, out_path: str) -> None:
         )
         if req.negative_prompt:
             kwargs["negative_prompt"] = req.negative_prompt
-        result = generate(**kwargs)
+        if req.model == "auto":
+            from app import media_router
+            result = media_router.generate_image(
+                req.prompt, out_path, width=req.width, height=req.height,
+                guidance_scale=req.guidance_scale, seed=req.seed,
+                negative_prompt=req.negative_prompt, progress=note)
+        else:
+            from app import media_router
+            media_router.free_gpu_for_media(note)
+            result = generate(**kwargs)
         # A copy in Settings -> Cowork's files folder, where it can be found.
         from app import cowork_prefs
         final = result.get("path", out_path) if isinstance(result, dict) else out_path
@@ -93,7 +138,15 @@ def _run(job_id: str, req: GenerateRequest, out_path: str) -> None:
     except ImageError as exc:
         with _jobs_lock:
             _jobs[job_id].update(status="failed", error=str(exc), updated=time.time())
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - every failure ends the job, said plainly
+        # There were two handlers here, and the first re-raised anything that
+        # was not a MediaError - which skips the second, so an unexpected
+        # crash left the job "running" for ever and the page spinning.
+        from app.media_router import MediaError
+        if isinstance(exc, MediaError):
+            with _jobs_lock:
+                _jobs[job_id].update(status="failed", error=str(exc), updated=time.time())
+            return
         logger.exception("image job %s crashed", job_id)
         with _jobs_lock:
             _jobs[job_id].update(
@@ -108,14 +161,20 @@ def _run(job_id: str, req: GenerateRequest, out_path: str) -> None:
 async def start(req: GenerateRequest):
     from app.config import settings
 
-    model = by_id(req.model)
-    if not model:
-        raise HTTPException(status_code=400, detail="No image model called %r." % req.model)
+    if req.model == "auto":
+        from app import media_router
+        if not any(s["usable"] for s in media_router.image_sources()):
+            reasons = "; ".join("%s: %s" % (s["label"], s["why"]) for s in media_router.image_sources())
+            raise HTTPException(status_code=409, detail="No image source can run right now - %s." % reasons)
+    else:
+        model = by_id(req.model)
+        if not model:
+            raise HTTPException(status_code=400, detail="No image model called %r." % req.model)
 
-    # Refuse before starting rather than failing minutes in, and say why.
-    verdict = evaluate(model, probe())
-    if not verdict["runnable"]:
-        raise HTTPException(status_code=409, detail=verdict["reason"])
+        # Refuse before starting rather than failing minutes in, and say why.
+        verdict = evaluate(model, probe())
+        if not verdict["runnable"]:
+            raise HTTPException(status_code=409, detail=verdict["reason"])
 
     job_id = uuid.uuid4().hex[:12]
     out_dir = os.path.join(settings.DATA_DIR, "images")
@@ -134,6 +193,112 @@ async def start(req: GenerateRequest):
         }
 
     threading.Thread(target=_run, args=(job_id, req, out_path), daemon=True).start()
+    return {"job_id": job_id, "status": "running", "model": req.model}
+
+
+class EditRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=2000)
+    #: A picture this app made (its job id), or one sent as base64.
+    source_job: Optional[str] = Field(None, pattern=r"^[a-f0-9]{12}$")
+    image_base64: Optional[str] = Field(None, max_length=16_000_000)
+    strength: float = Field(0.6, ge=0.1, le=0.95)
+    model: str = "sd15"
+    steps: int = Field(30, ge=5, le=80)
+    guidance_scale: float = Field(7.0, ge=0, le=20)
+    seed: Optional[int] = None
+
+
+MAX_EDIT_BYTES = 12 * 1024 * 1024
+
+
+def _source_for_edit(req: EditRequest, job_id: str) -> str:
+    """The picture to start from, as a file under DATA_DIR/images."""
+    import base64
+    from app.config import settings
+
+    folder = os.path.join(settings.DATA_DIR, "images")
+    os.makedirs(folder, exist_ok=True)
+    if req.source_job:
+        for extension in (".png", ".jpg"):
+            path = os.path.join(folder, req.source_job + extension)
+            if os.path.isfile(path):
+                return path
+        raise HTTPException(status_code=404, detail="That picture is no longer on this computer.")
+    if not req.image_base64:
+        raise HTTPException(status_code=400, detail="Send the picture to change.")
+    data = req.image_base64.split(",", 1)[-1]          # a data: URL or bare base64
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="That picture could not be read.") from exc
+    if len(raw) > MAX_EDIT_BYTES:
+        raise HTTPException(status_code=413, detail="That picture is over 12 MB.")
+    # A picture, checked by its first bytes rather than trusted: PNG, JPEG, WebP.
+    if not (raw.startswith(b"\x89PNG") or raw.startswith(b"\xff\xd8") or raw[8:12] == b"WEBP"):
+        raise HTTPException(status_code=400, detail="Only PNG, JPEG or WebP pictures can be changed.")
+    path = os.path.join(folder, "%s-source" % job_id)
+    with open(path, "wb") as handle:
+        handle.write(raw)
+    return path
+
+
+def _run_edit(job_id: str, req: EditRequest, source: str, out_path: str) -> None:
+    from .engine import edit
+
+    def note(message: str) -> None:
+        with _jobs_lock:
+            _jobs[job_id]["messages"].append(message)
+            _jobs[job_id]["updated"] = time.time()
+
+    started = time.time()
+    try:
+        from app import media_router
+        media_router.free_gpu_for_media(note)
+        result = edit(req.prompt, source, out_path, model_id=req.model, strength=req.strength,
+                      steps=req.steps, guidance_scale=req.guidance_scale, seed=req.seed, progress=note)
+        result = {**result, "prompt": req.prompt, "made_by": "%s (this computer)" % req.model,
+                  "where": "local", "seconds": round(time.time() - started, 1), "edited_from": req.source_job}
+        from app import cowork_prefs
+        kept = cowork_prefs.keep_artifact(out_path, "Images", req.prompt)
+        if kept:
+            result["saved_copy"] = kept
+        with _jobs_lock:
+            _jobs[job_id].update(status="completed", result=result, updated=time.time())
+    except Exception as exc:  # noqa: BLE001 - every failure ends the job, said plainly
+        if not isinstance(exc, ImageError):
+            logger.exception("image edit %s crashed", job_id)
+        with _jobs_lock:
+            _jobs[job_id].update(status="failed", error=str(exc), updated=time.time())
+    finally:
+        release()
+        if not req.source_job:
+            try:
+                os.remove(source)
+            except OSError:
+                pass
+
+
+@router.post("/edit")
+async def start_edit(req: EditRequest):
+    """Change a picture by instruction, on this computer (image-to-image).
+    Hosted editing (FLUX Kontext) is not offered: NVIDIA's accepts only its own
+    sample pictures, checked; Replicate's costs money per picture."""
+    from app.config import settings
+
+    model = by_id(req.model)
+    if not model:
+        raise HTTPException(status_code=400, detail="No image model called %r." % req.model)
+    verdict = evaluate(model, probe())
+    if not verdict["runnable"]:
+        raise HTTPException(status_code=409, detail=verdict["reason"])
+
+    job_id = uuid.uuid4().hex[:12]
+    source = _source_for_edit(req, job_id)
+    out_path = os.path.join(settings.DATA_DIR, "images", "%s.png" % job_id)
+    with _jobs_lock:
+        _jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None,
+                         "error": None, "started": time.time(), "updated": time.time()}
+    threading.Thread(target=_run_edit, args=(job_id, req, source, out_path), daemon=True).start()
     return {"job_id": job_id, "status": "running", "model": req.model}
 
 
@@ -164,10 +329,12 @@ async def file(job_id: str):
 
     if not re.fullmatch(r"[a-f0-9]{12}", job_id):
         raise HTTPException(status_code=404, detail="No such image.")
-    path = os.path.join(settings.DATA_DIR, "images", "%s.png" % job_id)
-    if not os.path.isfile(path):
-        raise HTTPException(status_code=404, detail="That image is not on disk.")
-    return FileResponse(path, media_type="image/png")
+    # PNG from this machine, JPEG from NVIDIA - whichever was made.
+    for extension, media_type in ((".png", "image/png"), (".jpg", "image/jpeg")):
+        path = os.path.join(settings.DATA_DIR, "images", job_id + extension)
+        if os.path.isfile(path):
+            return FileResponse(path, media_type=media_type)
+    raise HTTPException(status_code=404, detail="That image is not on disk.")
 
 
 # ---------------------------------------------------------------------------

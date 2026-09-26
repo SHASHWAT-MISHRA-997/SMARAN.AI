@@ -4,6 +4,8 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import GenerationProgress, { htmlProgress } from './GenerationProgress';
 import { takeStudioPrompt } from '../utils/studioHandoff';
 import { Sparkles, Plus, Code2, ArrowUp, FileText, Smartphone, Presentation, LayoutGrid, Film, Monitor, User, Box, Search, Mail, Palette, BookOpen, ChevronDown, X, Check, RefreshCw, ArrowRight } from 'lucide-react';
+import { withImageFallback } from '../utils/designImages';
+import { haptic } from '../utils/haptics';
 
 export const DESIGN_SYSTEMS = [
   {
@@ -306,6 +308,8 @@ async function discoverModels() {
 }
 
 const LAST_DESIGN_KEY = 'sm_design_last';
+/** The page still being made on the server, to pick up after leaving Design. */
+const DESIGN_JOB_KEY = 'sm_design_job';
 
 /** The last finished design, so it is still here after leaving the page. */
 function lastDesign() {
@@ -363,9 +367,69 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
   }, []);
   const [liveModel, setLiveModel] = useState('');
   const [liveSource, setLiveSource] = useState('');
+  const [fallbackNote, setFallbackNote] = useState('');
   const [genError, setGenError] = useState('');
+
+  // A page finished (or failed) while you were looking elsewhere: say so.
+  const wasGenerating = useRef(false);
+  useEffect(() => {
+    if (wasGenerating.current && !generating) haptic(genError ? 'error' : 'success');
+    wasGenerating.current = generating;
+  }, [generating, genError]);
   const abortRef = useRef(null);
+  const jobIdRef = useRef(null);
+  // Leaving the page stops listening; the job itself keeps running on the server.
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Back on the page with a page still being made (or just finished): replay
+  // it from the start and follow it to the end.
+  useEffect(() => {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(DESIGN_JOB_KEY) || 'null'); } catch { saved = null; }
+    if (!saved?.id || abortRef.current) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    jobIdRef.current = saved.id;
+    setGenerating(true);
+    setGenError('');
+    if (saved.prompt) setPrompt(saved.prompt);
+    (async () => {
+      try {
+        const res = await fetchWithAuth(`${API_BASE}/api/jobs/${saved.id}/stream?offset=0`, { signal: controller.signal });
+        if (!res.ok || !res.body) { localStorage.removeItem(DESIGN_JOB_KEY); return; }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let text = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            let parsed;
+            try { parsed = JSON.parse(line); } catch { continue; }
+            if (parsed.error) setGenError(String(parsed.error));
+            if (parsed.model_routed) setLiveModel(parsed.model_routed);
+            if (parsed.fallback_reason) setFallbackNote(`${parsed.fallback_reason} - written by ${parsed.model_routed} instead.`);
+            if (parsed.token) { text += parsed.token; setResult(text); }
+            if (parsed.translated_response) { text = parsed.translated_response; setResult(text); }
+          }
+        }
+        localStorage.removeItem(DESIGN_JOB_KEY);
+      } catch (err) {
+        if (err?.name !== 'AbortError') setGenError(err?.message || 'Could not pick the page up again.');
+      } finally {
+        if (abortRef.current === controller) {
+          setGenerating(false);
+          abortRef.current = null;
+        }
+      }
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => { discoverModels().then(setModels).catch(() => {}); }, []);
 
   const systemDropdownRef = useRef(null);
@@ -434,6 +498,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
     setResult('');
     setLiveModel('');
     setLiveSource('');
+    setFallbackNote('');
     const controller = new AbortController();
     abortRef.current = controller;
     try {
@@ -509,7 +574,9 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         signal: controller.signal,
       });
       if (!res.ok || !res.body) {
-        setGenError(`The engine returned ${res.status}. Check the model in Settings and try again.`);
+        // The server says why; a bare status code left people guessing.
+        const why = await res.json().then((d) => (typeof d?.detail === 'string' ? d.detail : '')).catch(() => '');
+        setGenError(why || `The engine returned ${res.status}. Check the model in Settings and try again.`);
         return;
       }
 
@@ -521,6 +588,13 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
       const consumeLine = (line) => {
         if (!line.trim()) return;
         const parsed = JSON.parse(line);
+        if (parsed.type === 'job') {
+          // The page runs on the server as a job: remembered, so leaving this
+          // screen and coming back picks it up instead of losing it.
+          jobIdRef.current = parsed.job_id;
+          localStorage.setItem(DESIGN_JOB_KEY, JSON.stringify({ id: parsed.job_id, prompt }));
+          return;
+        }
         if (parsed.error) {
           engineError = true;
           setGenError(String(parsed.error));
@@ -534,6 +608,8 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
            and tells you nothing. */
         if (parsed.model_routed) setLiveModel(parsed.model_routed);
         if (parsed.execution_source) setLiveSource(parsed.execution_source);
+        // The model picked did not answer: say which one did, and why.
+        if (parsed.fallback_reason) setFallbackNote(`${parsed.fallback_reason} - written by ${parsed.model_routed} instead.`);
         if (parsed.token) { text += parsed.token; setResult(text); }
         if (parsed.translated_response) { text = parsed.translated_response; setResult(text); }
       };
@@ -553,6 +629,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         }
       }
       if (!text.trim() && !engineError) setGenError('The engine returned nothing. Try again, or pick a different model.');
+      localStorage.removeItem(DESIGN_JOB_KEY);
     } catch (err) {
       if (err?.name !== 'AbortError') {
         setGenError(err?.message || 'Could not reach the local engine.');
@@ -565,7 +642,13 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
     }
   };
 
-  const stopGenerating = () => abortRef.current?.abort();
+  // Stop means stop: the job on the server too, not only this screen listening.
+  const stopGenerating = () => {
+    const jobId = jobIdRef.current;
+    if (jobId) fetchWithAuth(`${API_BASE}/api/jobs/${jobId}/cancel`, { method: 'POST' }).catch(() => {});
+    localStorage.removeItem(DESIGN_JOB_KEY);
+    abortRef.current?.abort();
+  };
   const categories = ['All', 'Web', 'Mobile', 'Presentation', 'Docs', 'Design', 'Visuals'];
 
   const filteredTemplates = DESIGN_TEMPLATES.filter((t) => {
@@ -842,7 +925,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                   <button
                     type="button"
                     onClick={() => {
-                      const code = firstCodeBlock(result)?.code || result;
+                      const code = withImageFallback(firstCodeBlock(result)?.code || result);
                       const url = URL.createObjectURL(new Blob([code], { type: 'text/html' }));
                       const link = document.createElement('a');
                       link.href = url;
@@ -858,7 +941,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                 <button
                   type="button"
                   onClick={() => {
-                    abortRef.current?.abort();
+                    stopGenerating();
                     abortRef.current = null;
                     setGenerating(false);
                     setResult('');
@@ -890,6 +973,11 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     than leaving the frame to imply success. Checked only once
                     generating has stopped, because mid-stream the body
                     legitimately has not arrived yet. */}
+                {fallbackNote && (
+                  <p className="px-4 py-2 text-[11px] leading-relaxed text-amber-600 dark:text-amber-400 border-b border-amber-500/20 bg-amber-500/5">
+                    Your chosen model did not answer ({fallbackNote})
+                  </p>
+                )}
                 {!generating && !/<body[\s>]/i.test(firstCodeBlock(result).code) && (
                   <p className="px-4 py-2 text-[11px] leading-relaxed text-amber-600 dark:text-amber-400 border-b border-amber-500/20 bg-amber-500/5">
                     The model stopped before it wrote the page body, so there is nothing to show
@@ -900,7 +988,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                 <iframe
                   title="Design preview"
                   sandbox="allow-scripts"
-                  srcDoc={firstCodeBlock(result).code}
+                  srcDoc={withImageFallback(firstCodeBlock(result).code)}
                   className="w-full h-[520px] bg-white"
                 />
               </>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, X } from 'lucide-react';
 import { API_BASE } from '../context/AuthContext';
-import { feedback } from '../utils/feedback';
+import { haptic } from '../utils/haptics';
 
 /**
  * Reminders set by voice or chat ("remind me in 10 minutes to stretch") come
@@ -42,7 +42,7 @@ export default function ReminderAlerts({ enabled }) {
         if (stopped || !reminders.length) return;
         setAlerts((prev) => [...prev, ...reminders].slice(-5));
         reminders.forEach((r) => { say(r.text); notify(r.text); });
-        feedback('warn');
+        haptic('attention');
       } catch { /* backend asleep; try again next time */ }
     };
     check();

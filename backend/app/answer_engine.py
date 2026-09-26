@@ -1,39 +1,75 @@
-"""A Perplexity-style answer engine over SMARAN's web search.
+"""An answer engine in the manner of Perplexity: search, read, cite, suggest.
 
-What it does differently from a single search, following how Perplexity
-describes its own pipeline (retrieve widely, rank, read, then write with
-citations assigned while the context is assembled - not added afterwards):
+What the research on Perplexity and on generative search in general says,
+and what this does about each:
 
-  1. Decompose   a compound question ("X vs Y", "A and B", several
-                 questions in one) into up to three focused searches.
-  2. Retrieve    all of them in parallel; merge and de-duplicate by URL.
-  3. Rank        by how much of the question each result covers, with
-                 primary/reference sources (official docs, .gov, .edu,
-                 Wikipedia, standards bodies) ahead of content farms.
-  4. Read        the top pages themselves - not only the search snippet -
-                 keeping the passages that match the question.
-  5. Number      every source [1]..[n] in the context, and require an inline
-                 [n] after each claim, using only those numbers.
-  6. Follow up   with three related questions the reader can tap.
+* Retrieval first, and citations assigned while the evidence is assembled,
+  not added afterwards (Perplexity's own description; DataStudios analysis).
+  Every source here gets its number before the model sees it, and the model
+  is told to cite those numbers and nothing else.
+* Pro Search plans, then searches step by step, and shows the steps
+  (LangChain case study with Perplexity). `pro` asks a model for a short plan
+  of search queries, runs them together, and reports each step as it goes.
+* Deep Research loops: search, read, ask what is still missing, search again
+  (Perplexity, Feb 2025). `deep` does up to three such rounds.
+* Answers read well but cite badly: only about half of the sentences from
+  commercial engines were fully supported by their citations, and about a
+  quarter of citations did not support their sentence (Liu, Zhang & Liang,
+  "Evaluating Verifiability in Generative Search Engines", EMNLP 2023).
+  So every answer is checked afterwards: citations to sources that do not
+  exist are removed, and citation coverage and support are measured and shown
+  rather than assumed.
+* Open-source engines that check the model's citation numbers against the
+  real source list (e.g. Ant6009/42) instead of trusting them.
+* Related questions after the answer (Perplexity; Perplexica, simplexity).
+* Focus: all of the web, academic papers, news, or discussions.
 
-Nothing here calls a language model: it is fast, and it works the same with
-a local model or a cloud one.
+The engine never calls a model itself: it is handed `llm(messages) -> str`,
+so it runs with whatever the router picked, cloud or local.
 """
-
 from __future__ import annotations
 
+import concurrent.futures
+import json
+import logging
+import math
 import re
+import time
 import urllib.parse
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
-from typing import Dict, List
+from typing import Callable, Dict, List, Optional
 
-from app.web_search import _relevant_page_excerpt, perform_web_search
+logger = logging.getLogger(__name__)
 
-_STOP = {"the", "and", "for", "are", "was", "what", "which", "who", "how", "why", "when", "where",
-         "does", "did", "with", "from", "that", "this", "about", "into", "than", "then", "there",
-         "their", "have", "has", "will", "would", "should", "could", "can", "you", "your", "vs",
-         "versus", "compare", "between", "difference", "kya", "hai", "hain", "kaise", "kyu", "kyon"}
+MODES = ("quick", "pro", "deep")
+FOCUSES = ("web", "academic", "news", "discussions")
 
+FOCUS_SITES = {
+    "academic": ("arxiv.org", "semanticscholar.org", "researchgate.net", "pubmed.ncbi.nlm.nih.gov",
+                 "aclanthology.org", "nature.com", "sciencedirect.com", "ieeexplore.ieee.org",
+                 "dl.acm.org", "springer.com", "journals.plos.org", "scholar.archive.org"),
+    "discussions": ("reddit.com", "stackoverflow.com", "stackexchange.com", "news.ycombinator.com",
+                    "quora.com", "github.com"),
+}
+
+# How much each mode does. Deep reads more and loops; quick answers fast.
+PLAN = {
+    "quick": {"queries": 1, "results": 8, "read": 5, "rounds": 1},
+    "pro": {"queries": 4, "results": 6, "read": 8, "rounds": 1},
+    "deep": {"queries": 4, "results": 8, "read": 10, "rounds": 3},
+}
+
+PAGE_TIMEOUT = 6
+PASSAGE_CHARS = 700
+STOP = set("""a an and are as at be by for from has have how i in is it its of on or that the this to was
+were what when where which who why will with you your about into than then there these those do does did
+can could should would may might latest current new vs versus""".split())
+
+Emit = Callable[[Dict], None]
+LLM = Callable[[List[Dict]], str]
+
+
+# Reference and official sources, and the farms that rank well but say
+# little (from the parallel Perplexity-style work on this code).
 _AUTHORITY = re.compile(
     r"(\.gov(\.[a-z]{2})?$|\.edu$|\.ac\.[a-z]{2}$|wikipedia\.org$|who\.int$|un\.org$|"
     r"docs\.|developer\.|learn\.microsoft\.com$|python\.org$|mozilla\.org$|w3\.org$|ietf\.org$|"
@@ -42,9 +78,6 @@ _AUTHORITY = re.compile(
 _LOW = re.compile(r"(pinterest\.|quora\.com$|answers\.com$|ehow\.com$|slideshare\.net$|"
                   r"scribd\.com$|coursehero\.com$|brainly\.)", re.I)
 
-
-def terms(text: str) -> set:
-    return {t for t in re.findall(r"[a-z0-9ऀ-ॿ]{3,}", (text or "").lower()) if t not in _STOP}
 
 
 def decompose(query: str) -> List[str]:
@@ -69,115 +102,470 @@ def decompose(query: str) -> List[str]:
     return out[:3]
 
 
-def _host(url: str) -> str:
-    return (urllib.parse.urlparse(url).hostname or "").lower().removeprefix("www.")
+
+# ---------------------------------------------------------------------------
+# Searching and reading
+# ---------------------------------------------------------------------------
+
+def _terms(text: str) -> List[str]:
+    return [t for t in re.findall(r"[a-z0-9][a-z0-9.+#-]*", (text or "").lower()) if t not in STOP and len(t) > 1]
 
 
-def _norm(url: str) -> str:
-    u = urllib.parse.urlparse(url)
-    return f"{_host(url)}{u.path.rstrip('/')}".lower()
+def _domain(url: str) -> str:
+    host = urllib.parse.urlparse(url or "").hostname or ""
+    return host[4:] if host.startswith("www.") else host
 
 
-def rank(query: str, results: List[Dict], limit: int) -> List[Dict]:
-    """Best sources first: coverage of the question, then authority, then order found."""
-    wanted = terms(query)
-    scored = []
-    seen_hosts: Dict[str, int] = {}
-    for position, item in enumerate(results):
-        host = _host(item.get("url", ""))
-        text_terms = terms(item.get("title", "") + " " + item.get("snippet", ""))
-        coverage = len(wanted & text_terms) / max(1, len(wanted))
-        score = coverage * 3.0
-        if _AUTHORITY.search(host):
-            score += 1.0
-        if _LOW.search(host):
-            score -= 1.5
-        score -= position * 0.02
-        scored.append((score, position, item))
-    ranked = []
-    for score, _, item in sorted(scored, key=lambda s: (-s[0], s[1])):
-        host = _host(item.get("url", ""))
-        # At most two sources from one site, so one site cannot be every citation.
-        if seen_hosts.get(host, 0) >= 2:
-            continue
-        seen_hosts[host] = seen_hosts.get(host, 0) + 1
-        ranked.append(item)
-        if len(ranked) >= limit:
+def _with_focus(query: str, focus: str) -> str:
+    sites = FOCUS_SITES.get(focus)
+    if not sites:
+        return query
+    return "%s (%s)" % (query, " OR ".join("site:%s" % s for s in sites[:6]))
+
+
+FAST_ENGINES = "yahoo,yandex,bing"
+SEARCH_TIMEOUT = 5
+
+
+def search(query: str, focus: str = "web", max_results: int = 8) -> List[Dict]:
+    """Result list for one query: title, url, snippet, date if known."""
+    from ddgs import DDGS
+
+    rows: List[Dict] = []
+    # The library's "auto" order waits on Google, which times out from many
+    # connections: 10 s per search, measured. Yahoo, Yandex and Bing together
+    # answered the same queries in 1-2 s, site: filters included; "auto" is
+    # the fallback when they return nothing.
+    for backend in (FAST_ENGINES, "auto"):
+        try:
+            engine = DDGS(timeout=SEARCH_TIMEOUT)
+            if focus == "news":
+                for item in engine.news(query, max_results=max_results):
+                    rows.append({"title": item.get("title", ""), "url": item.get("url") or item.get("href", ""),
+                                 "snippet": item.get("body", ""), "date": (item.get("date") or "")[:10],
+                                 "publisher": item.get("source", "")})
+            else:
+                for item in engine.text(_with_focus(query, focus), max_results=max_results, backend=backend):
+                    rows.append({"title": item.get("title", ""), "url": item.get("href", ""),
+                                 "snippet": item.get("body", "")})
+        except Exception as exc:  # noqa: BLE001 - one failed search is not the whole answer
+            logger.info("search (%s) failed for %r: %s", backend, query, exc)
+        if rows or focus == "news":
             break
-    return ranked
+    if not rows:
+        logger.warning("search found nothing for %r", query)
+    return [r for r in rows if r["url"].startswith(("http://", "https://")) and not _MIRROR.search(_domain(r["url"]))]
 
 
-def _read(item: Dict, query: str, chars: int) -> Dict:
-    from app.utils import fetch_url_content
+# Proxies and mirrors of other sites ("www-python-org.nproxy.org"): the real
+# site, if it matters, is in the results too.
+_MIRROR = re.compile(r"(proxy|mirror|translate\.goog|webcache|archive\.(ph|is|today)|cachedview)", re.I)
+
+
+def read_page(url: str, timeout: int = PAGE_TIMEOUT) -> str:
+    """The readable text of one public page, quickly, or '' if it will not come."""
+    from bs4 import BeautifulSoup
+
+    from app.utils import _safe_public_get
+
     try:
-        content = fetch_url_content(item["url"])
-    except Exception:  # noqa: BLE001 - the snippet stays
-        return item
-    excerpt = _relevant_page_excerpt(content, query, max_chars=chars)
-    if len(excerpt) > len(item.get("snippet", "")):
-        return {**item, "snippet": excerpt, "read": True}
-    return item
+        response = _safe_public_get(url, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.8"}, timeout=timeout)
+        if response.status_code >= 400:
+            return ""
+        kind = response.headers.get("content-type", "")
+        if kind and "html" not in kind and "text" not in kind:
+            return ""
+        soup = BeautifulSoup(response.text[:2_000_000], "html.parser")
+        for tag in soup(["script", "style", "nav", "footer", "header", "aside", "form", "iframe",
+                         "svg", "noscript", "button"]):
+            tag.decompose()
+        # Tables stay tables: one line per row, cells joined with " | ".
+        # Flattened to one cell per line, a release table became a column of
+        # loose numbers, and a model read "3.16 ... 2016" out of it.
+        for table in soup.find_all("table"):
+            rows = []
+            for tr in table.find_all("tr"):
+                cells = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
+                if any(cells):
+                    rows.append(" | ".join(cells))
+            table.replace_with(soup.new_string("\n" + "\n".join(rows) + "\n"))
+        main = soup.find("article") or soup.find("main") or soup.body or soup
+        lines = [line.strip() for line in main.get_text("\n").splitlines()]
+        return "\n".join(line for line in lines if len(line) > 2)[:60000]
+    except Exception as exc:  # noqa: BLE001 - a blocked page falls back to its snippet
+        logger.debug("could not read %s: %s", url, exc)
+        return ""
 
 
-def research(query: str, max_sources: int = 6, read_pages: int = 3, page_chars: int = 1600,
-             deadline: float = 12.0) -> Dict:
-    """{'queries': [...], 'sources': [{title, url, snippet, read?}]} - sources in citation order."""
-    queries = decompose(query)
-    merged: List[Dict] = []
-    seen = set()
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(perform_web_search, q, 6) for q in queries]
-        for future in futures:
-            try:
-                batch = future.result(timeout=deadline)
-            except (FutureTimeout, Exception):  # noqa: BLE001 - one failed search is not all
-                continue
-            for item in batch or []:
-                url = item.get("url", "")
-                if not url.startswith("http") or _norm(url) in seen:
-                    continue
-                seen.add(_norm(url))
-                merged.append(item)
-    sources = rank(query, merged, max_sources)
-    if read_pages and sources:
-        with ThreadPoolExecutor(max_workers=read_pages) as pool:
-            futures = {i: pool.submit(_read, sources[i], query, page_chars)
-                       for i in range(min(read_pages, len(sources)))}
-            for i, future in futures.items():
-                try:
-                    sources[i] = future.result(timeout=deadline)
-                except (FutureTimeout, Exception):  # noqa: BLE001 - keep the snippet
-                    pass
-    return {"queries": queries, "sources": sources}
+def _passages(text: str) -> List[str]:
+    """Split a page into passages of about PASSAGE_CHARS, on paragraph lines."""
+    out, current = [], ""
+    for line in (text or "").splitlines():
+        if len(current) + len(line) + 1 > PASSAGE_CHARS and current:
+            out.append(current)
+            current = ""
+        current = (current + "\n" + line).strip() if current else line
+        while len(current) > PASSAGE_CHARS * 2:
+            out.append(current[:PASSAGE_CHARS])
+            current = current[PASSAGE_CHARS:]
+    if current:
+        out.append(current)
+    return out
 
 
-def context(sources: List[Dict], budget: int) -> str:
-    """Numbered evidence for the prompt, within `budget` characters."""
-    per = max(300, budget // max(1, len(sources)))
-    blocks = []
-    for n, s in enumerate(sources, 1):
-        blocks.append(f"[{n}] {s.get('title', '').strip()}\nURL: {s.get('url', '')}\n"
-                      f"{(s.get('snippet') or '').strip()[:per]}")
-    return "\n\n".join(blocks)[:budget]
+def _bm25(passages: List[str], query_terms: List[str]) -> List[float]:
+    """BM25 over the passages of one answer's sources."""
+    docs = [_terms(p) for p in passages]
+    if not docs:
+        return []
+    avg = sum(len(d) for d in docs) / len(docs) or 1.0
+    unique = set(query_terms)
+    df = {t: sum(1 for d in docs if t in d) for t in unique}
+    scores = []
+    for doc in docs:
+        length = len(doc) or 1
+        counts = {}
+        for word in doc:
+            if word in unique:
+                counts[word] = counts.get(word, 0) + 1
+        score = 0.0
+        for term, tf in counts.items():
+            idf = math.log(1 + (len(docs) - df[term] + 0.5) / (df[term] + 0.5))
+            score += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * length / avg))
+        scores.append(score)
+    return scores
 
 
-def instructions(count: int) -> str:
-    return (
-        f"ANSWER LIKE AN ANSWER ENGINE. You have {count} numbered sources above, [1] to [{count}].\n"
-        "- Put the citation right after the sentence it supports, as [n] (or [1][3]); cite only "
-        f"numbers from 1 to {count}, never a URL in the text and never a number that is not listed.\n"
-        "- Every factual sentence needs a citation. If the sources do not cover something, say so "
-        "instead of filling the gap; if they disagree, say which says what.\n"
-        "- Start with the direct answer in one or two sentences, then the details (short sections or "
-        "bullets when it helps). Prefer official and primary sources.\n"
-        "- End with a line '**Related**' followed by exactly three short follow-up questions the "
-        "reader might ask next, one per line starting with '- '."
-    )
+# ---------------------------------------------------------------------------
+# Planning
+# ---------------------------------------------------------------------------
+
+def _json_list(text: str) -> List[str]:
+    match = re.search(r"\[[\s\S]*\]", text or "")
+    if not match:
+        return []
+    try:
+        items = json.loads(match.group(0))
+    except ValueError:
+        return []
+    return [str(item).strip() for item in items if str(item).strip()][:6]
 
 
-_CITE = re.compile(r"\[(\d{1,2})\]")
+_RELATIVE = (
+    (r"\b(today|aaj)\b", lambda now: now.strftime("%d %B %Y")),
+    (r"\b(yesterday|kal)\b", lambda now: time.strftime("%d %B %Y", time.localtime(time.time() - 86400))),
+    (r"\b(this|current) (month|week)\b", lambda now: now.strftime("%B %Y")),
+    (r"\b(this|current) year\b", lambda now: now.strftime("%Y")),
+)
+_TIMELY = re.compile(r"\b(news|latest|today|yesterday|this (week|month|year)|announce\w*|recent\w*|update\w*|"
+                     r"breaking|launch\w*|release\w*|score|result\w*|election|price\w*|abhi|aaj)\b", re.I)
 
 
-def clean_citations(text: str, count: int) -> str:
-    """Remove citation numbers that point at no source."""
-    return _CITE.sub(lambda m: m.group(0) if 1 <= int(m.group(1)) <= count else "", text or "")
+def dated(query: str) -> str:
+    """'this month' means nothing to a search engine; 'September 2026' does."""
+    import datetime as _dt
+    now = _dt.datetime.now()
+    for pattern, value in _RELATIVE:
+        query = re.sub(pattern, lambda _m, v=value: v(now), query, flags=re.I)
+    return query
+
+
+def is_timely(question: str) -> bool:
+    return bool(_TIMELY.search(question or ""))
+
+
+def plan_queries(question: str, history: List[Dict], mode: str, llm: Optional[LLM]) -> List[str]:
+    """Search queries for the question: the question itself, or a model's short plan."""
+    wanted = PLAN[mode]["queries"] if llm is not None else 3
+    context = "\n".join("%s: %s" % (m["role"], str(m["content"])[:300]) for m in history[-4:])
+    if llm is None or wanted <= 1:
+        if history and len(question.split()) < 6:
+            # A short follow-up ("and its price?") searched alone finds nothing.
+            last_user = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+            return [dated(("%s %s" % (str(last_user)[:120], question)).strip())]
+        return [dated(q) for q in decompose(question)]
+    prompt = (
+        "Plan a web search. Write %d short, specific search-engine queries that together find "
+        "everything needed to answer the question well. Make each query stand alone (resolve "
+        "words like 'it' from the conversation). Include one query aimed at an official or "
+        "primary source when that matters. Reply with a JSON array of strings only.\n\n"
+        "Today is %s.\nConversation so far:\n%s\n\nQuestion: %s"
+        % (wanted, time.strftime("%d %B %Y"), context or "(none)", question))
+    try:
+        queries = _json_list(llm([{"role": "user", "content": prompt}]))
+    except Exception as exc:  # noqa: BLE001 - the question itself is still a query
+        logger.info("planning failed, splitting the question instead: %s", exc)
+        queries = []
+    # No model to plan with (all busy or out of quota): the question split
+    # into its parts still searches more than the question alone.
+    return [dated(q) for q in (queries or decompose(question))][:wanted]
+
+
+def missing_queries(question: str, notes: str, llm: Optional[LLM], asked: List[str]) -> List[str]:
+    """Deep Research: what the sources so far do not cover, as new queries."""
+    if llm is None:
+        return []
+    prompt = (
+        "You are researching: %s\n\nWhat has been found so far (source titles and key lines):\n%s\n\n"
+        "Already searched: %s\n\nWhat important part of the question is still not covered, or "
+        "which claims conflict and need checking? Reply with a JSON array of up to 3 new search "
+        "queries, or [] if the sources already cover it." % (question, notes[:6000], "; ".join(asked)))
+    try:
+        return [q for q in _json_list(llm([{"role": "user", "content": prompt}])) if q not in asked][:3]
+    except Exception as exc:  # noqa: BLE001
+        logger.info("gap analysis failed: %s", exc)
+        return []
+
+
+# ---------------------------------------------------------------------------
+# The research
+# ---------------------------------------------------------------------------
+
+def research(question: str, *, mode: str = "quick", focus: str = "web", history: Optional[List[Dict]] = None,
+             llm: Optional[LLM] = None, emit: Emit = lambda _e: None,
+             budget_chars: int = 14000) -> Dict:
+    """Search and read for the question. Returns numbered sources and the evidence text."""
+    mode = mode if mode in MODES else "quick"
+    focus = focus if focus in FOCUSES else "web"
+    settings = PLAN[mode]
+    history = history or []
+    started = time.time()
+
+    asked: List[str] = []
+    found: Dict[str, Dict] = {}          # url -> result, in the order found
+    pages: Dict[str, str] = {}
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=8)
+    early = None
+    if llm is not None and settings["queries"] > 1:
+        # Planning asks a model for queries, which takes a few seconds. The
+        # question as written is searched meanwhile, so that wait is not
+        # spent doing nothing.
+        emit({"type": "research_step", "stage": "plan", "round": 1, "text": "Planning the searches",
+              "queries": [question]})
+        first_query = plan_queries(question, history, "quick", None)[0]
+        early = (first_query, pool.submit(search, first_query, focus, settings["results"]))
+    queries = plan_queries(question, history, mode, llm)
+    try:
+        for round_number in range(1, settings["rounds"] + 1):
+            if not queries:
+                break
+            emit({"type": "research_step", "stage": "search", "round": round_number,
+                  "text": "Searching" if round_number == 1 else "Looking for what is still missing",
+                  "queries": queries})
+            jobs = [(q, focus) for q in queries]
+            if focus == "web" and round_number == 1 and is_timely(question):
+                # Timely questions also ask the news index, which has what
+                # happened this week that the web index may not yet rank.
+                jobs.append((queries[0], "news"))
+            per_query = []
+            searched = []
+            if early is not None and round_number == 1:
+                searched.append(early[1].result())
+                asked.append(early[0])
+            searched += list(pool.map(lambda job: search(job[0], job[1], settings["results"]), jobs))
+            for results in searched:
+                urls = []
+                for row in results:
+                    url = row["url"].split("#")[0]
+                    found.setdefault(url, row)
+                    urls.append(url)
+                per_query.append(urls)
+            asked.extend(queries)
+
+            to_read = reading_list(question, per_query, found, pages, settings["read"])
+            if to_read:
+                emit({"type": "research_step", "stage": "read", "round": round_number,
+                      "text": "Reading %d sources" % len(to_read),
+                      "sources": [{"title": found[u]["title"], "domain": _domain(u)} for u in to_read]})
+                for url, text in zip(to_read, pool.map(read_page, to_read)):
+                    pages[url] = text
+
+            if round_number < settings["rounds"]:
+                notes = "\n".join("- %s: %s" % (found[u]["title"], (pages.get(u) or found[u]["snippet"])[:300])
+                                  for u in list(found)[:12])
+                queries = missing_queries(question, notes, llm, asked)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+    sources = _select(question, asked, found, pages, budget_chars)
+    opened = sum(1 for text in pages.values() if text)
+    emit({"type": "research_step", "stage": "done", "text": "%d results, %d pages read, %d sources used - %.1f s"
+          % (len(found), opened, len(sources), time.time() - started),
+          "seconds": round(time.time() - started, 1)})
+    return {"sources": sources, "queries": asked, "mode": mode, "focus": focus,
+            "seconds": round(time.time() - started, 1)}
+
+
+def reading_list(question: str, per_query: List[List[str]], found: Dict[str, Dict],
+                 pages: Dict[str, str], limit: int) -> List[str]:
+    """Which pages to open: the best of every query's results in turn, not
+    the first query's results alone, each list ordered by how well the title
+    and snippet match the question and how trustworthy the site is."""
+    terms = set(_terms(question))
+    def worth(url: str) -> float:
+        row = found[url]
+        words = set(_terms(row.get("title", "") + " " + row.get("snippet", "")))
+        host = _domain(url)
+        return (len(terms & words) + (1.5 if _AUTHORITY.search(host) else 0)
+                - (3 if _LOW.search(host) else 0))
+    queues = [sorted((u for u in urls if u not in pages), key=lambda u: -worth(u)) for urls in per_query]
+    chosen: List[str] = []
+    while len(chosen) < limit and any(queues):
+        for queue in queues:
+            while queue and queue[0] in chosen:
+                queue.pop(0)
+            if queue and len(chosen) < limit:
+                chosen.append(queue.pop(0))
+    return chosen
+
+
+def _select(question: str, queries: List[str], found: Dict[str, Dict], pages: Dict[str, str],
+            budget_chars: int) -> List[Dict]:
+    """The best passages across every page, grouped by source and numbered."""
+    query_terms = _terms(question + " " + " ".join(queries))
+    candidates = []   # (score, url, passage)
+    for url, row in found.items():
+        text = pages.get(url) or ""
+        chunks = _passages(text) if text else []
+        if row.get("snippet"):
+            chunks.append(row["snippet"])
+        for chunk in chunks:
+            candidates.append((url, chunk))
+    scores = _bm25([c[1] for c in candidates], query_terms)
+    ranked = sorted(zip(scores, range(len(candidates))), reverse=True)
+
+    chosen: Dict[str, List[str]] = {}
+    used = 0
+    for score, index in ranked:
+        url, passage = candidates[index]
+        if score <= 0 and chosen:
+            break
+        if len(chosen.get(url, [])) >= 3 or passage in chosen.get(url, []):
+            continue
+        if used + len(passage) > budget_chars:
+            continue
+        chosen.setdefault(url, []).append(passage)
+        used += len(passage)
+
+    # Official sources first - a query word in the domain, python.org for
+    # Python - then the search engine's own order.
+    official_terms = [t for t in query_terms if len(t) >= 4]
+    def official(url: str) -> int:
+        labels = _domain(url).split(".")
+        return 1 if any(term in labels[:-1] for term in official_terms) else 0
+    def standing(url: str) -> int:
+        host = _domain(url)
+        return official(url) * 2 + (1 if _AUTHORITY.search(host) else 0) - (2 if _LOW.search(host) else 0)
+    order, per_site = [], {}
+    for url in sorted((u for u in found if u in chosen), key=lambda u: -standing(u)):
+        # At most two sources from one site, so one site cannot be every citation.
+        site = _domain(url)
+        if per_site.get(site, 0) >= 2:
+            continue
+        per_site[site] = per_site.get(site, 0) + 1
+        order.append(url)
+    sources = []
+    for number, url in enumerate(order[:12], 1):
+        row = found[url]
+        sources.append({"n": number, "title": (row.get("title") or _domain(url))[:200], "url": url,
+                        "domain": _domain(url), "date": row.get("date", ""),
+                        "snippet": (row.get("snippet") or chosen[url][0])[:300],
+                        "passages": chosen[url], "read": bool(pages.get(url))})
+    return sources
+
+
+# ---------------------------------------------------------------------------
+# Writing, checking and following up
+# ---------------------------------------------------------------------------
+
+def evidence_block(sources: List[Dict]) -> str:
+    """The sources as the model sees them: numbered, dated, with passages."""
+    parts = []
+    for src in sources:
+        head = "[%d] %s (%s%s)" % (src["n"], src["title"], src["domain"], ", " + src["date"] if src["date"] else "")
+        parts.append(head + "\n" + "\n...\n".join(src["passages"]))
+    return "\n\n".join(parts)
+
+
+INSTRUCTIONS = (
+    "Answer the question using the numbered sources below. Rules:\n"
+    "1. After every sentence that states a fact, cite the sources that support it as [1] or [1][3]. "
+    "Use only the numbers given; never cite a source for something it does not say.\n"
+    "2. Prefer official and primary sources. If sources disagree, say so and cite both sides.\n"
+    "3. For 'latest', 'current' or version questions, give the newest stable release and its date as "
+    "the sources state them; do not report betas or development branches as stable.\n"
+    "4. If the sources do not answer something, say that plainly instead of guessing.\n"
+    "5. Start with a direct answer in one or two sentences, then details. Use short sections or "
+    "bullets when it helps. Do not list the sources or URLs at the end - the numbers are enough.\n"
+    "Today's date is %s."
+)
+
+
+def normalise_citations(text: str) -> str:
+    """Citations in the shape the model used, as [n].
+
+    gpt-oss cites in its own style - U+3010 n U+3011, sometimes with a dagger
+    and line range after the number - which the screen showed as plain text
+    and the checks below did not count.
+    """
+    return re.sub(r"\u3010(\d{1,2})(?:\u2020[^\u3011]*)?\u3011", r"[\1]", text or "")
+
+
+def verify(answer: str, sources: List[Dict]) -> Dict:
+    """Citation checks after the fact (Liu et al., 2023): what is cited, and whether it holds."""
+    answer = normalise_citations(answer)
+    # "...real-world traffic. [2]" - a citation after the full stop belongs
+    # to that sentence, not to a fragment of its own.
+    answer = re.sub(r"([.!?])((?:\s*\[\d{1,2}\])+)", r"\2\1", answer or "")
+    valid = {src["n"]: src for src in sources}
+    # Table rows are claims too - models often cite inside the cells - so a
+    # row counts like a sentence; headings do not.
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+|\n+", answer or "")
+                 if len(re.findall(r"[A-Za-z0-9]", s)) > 20 and not s.strip().startswith("#")]
+    cited, supported, citations, invalid = 0, 0, 0, 0
+    for sentence in sentences:
+        numbers = [int(n) for n in re.findall(r"\[(\d{1,2})\]", sentence)]
+        if not numbers:
+            continue
+        cited += 1
+        citations += len(numbers)
+        invalid += sum(1 for n in numbers if n not in valid)
+        words = set(_terms(re.sub(r"\[\d+\]", "", sentence)))
+        evidence = set()
+        for n in numbers:
+            if n in valid:
+                evidence |= set(_terms(" ".join(valid[n]["passages"]) + " " + valid[n]["title"]))
+        overlap = len(words & evidence) / max(1, len(words))
+        if overlap >= 0.5:
+            supported += 1
+    return {
+        "sentences": len(sentences),
+        "cited_sentences": cited,
+        "citation_recall": round(cited / len(sentences), 2) if sentences else None,
+        "supported_sentences": supported,
+        "citation_support": round(supported / cited, 2) if cited else None,
+        "invalid_citations": invalid,
+        "method": "word overlap between each cited sentence and its sources' passages",
+    }
+
+
+def clean_citations(answer: str, sources: List[Dict]) -> str:
+    """Drop citation numbers that point at no source - the model's, not ours."""
+    valid = {src["n"] for src in sources}
+    return re.sub(r"\[(\d{1,2})\]", lambda m: m.group(0) if int(m.group(1)) in valid else "", answer or "")
+
+
+def related_questions(question: str, answer: str, llm: Optional[LLM]) -> List[str]:
+    if llm is None or not answer.strip():
+        return []
+    prompt = ("Suggest 3 short follow-up questions a curious person would ask next after this answer. "
+              "Each under 12 words, specific, not repeating what was answered. Reply with a JSON array "
+              "of strings only.\n\nQuestion: %s\n\nAnswer: %s" % (question, answer[:3000]))
+    try:
+        return [q.rstrip("?") + "?" for q in _json_list(llm([{"role": "user", "content": prompt}]))][:3]
+    except Exception as exc:  # noqa: BLE001 - follow-ups are a nicety
+        logger.info("related questions failed: %s", exc)
+        return []

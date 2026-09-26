@@ -30,6 +30,19 @@ import * as localChat from '../utils/localChat';
 import * as nativeSpeech from '../utils/nativeSpeech';
 import { speakableText } from '../utils/speakableText';
 
+/* How hard a web answer digs, and where it looks - see answer_engine.PLAN. */
+const SEARCH_MODES = [
+  { id: 'quick', label: 'Quick', hint: 'One search, five pages read - fastest.' },
+  { id: 'pro', label: 'Pro', hint: 'The question split into four searches, eight pages read.' },
+  { id: 'deep', label: 'Deep', hint: 'Up to three rounds, each searching for what is still missing - slowest, most thorough.' },
+];
+const SEARCH_FOCUSES = [
+  { id: 'web', label: 'All web' },
+  { id: 'academic', label: 'Papers' },
+  { id: 'news', label: 'News' },
+  { id: 'discussions', label: 'Forums' },
+];
+
 /* True in the packaged phone app with no computer linked: there is no backend
    at the app's own origin, so anything under /api comes back as the app's own
    HTML page. Module scope, because the message rows are their own components
@@ -47,6 +60,8 @@ import { Maya3DCanvas } from './CodePreviewVisualizer';
 import AgentSteps from './AgentSteps';
 import { applyAgentEvent, summarize } from '../utils/agentEvents.js';
 import { chosenVoice, continuousDictation, openMicrophone } from '../utils/voiceSettings.js';
+import { haptic } from '../utils/haptics';
+import { applyResearchEvent, isResearchEvent } from '../utils/researchEvents';
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
@@ -177,7 +192,10 @@ const MarkdownText = ({ text }) => {
     thinkMatches.push(thinkMatch[1]);
   }
   // Strip out all think blocks so they don't bleed into the main markdown
-  const cleanedText = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  // gpt-oss cites as U+3010 n U+3011 (sometimes with a dagger and line range);
+  // read as [n] so it becomes a source badge like every other citation.
+  const cleanedText = text.replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/【(\d{1,2})(?:†[^】]*)?】/g, '[$1]').trim();
   // Handle partial/open <think> block still streaming (no closing tag yet)
   const hasOpenThink = /<think>/i.test(text) && !/<\/think>/i.test(text);
   const openThinkContent = hasOpenThink
@@ -500,11 +518,22 @@ const parseInlineFormatting = (text) => {
   if (!text) return '';
 
   // Split regex to capture block math ($$ or \[), inline math ($ or \(), bold (**), inline code (`) and citations [n]
-  const parts = text.split(/(\$\$[^$]+\$\$|\$[^$]+\$|\\\(.*?\\\)|\\\[.*?\\\]|\*\*.*?\*\*|`.*?`|\[\d{1,2}\](?!\())/g);
+  // Links too ([title](url), http(s) only - a reply cannot plant javascript:),
+  // and web citations [n], which become numbered source badges.
+  const parts = text.split(/(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\$\$[^$]+\$\$|\$[^$]+\$|\\\(.*?\\\)|\\\[.*?\\\]|\*\*.*?\*\*|`.*?`|\[\d{1,2}\](?!\())/g);
 
   return parts.map((part, i) => {
     if (!part) return null;
 
+    const link = /^\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(part);
+    if (link) {
+      return (
+        <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer"
+          className="font-bold text-indigo-600 underline decoration-indigo-400/50 underline-offset-2 hover:text-indigo-500 dark:text-indigo-300 break-words">
+          {cleanPlainText(link[1])}
+        </a>
+      );
+    }
     const cite = /^\[(\d{1,2})\]$/.exec(part);
     if (cite) return <Citation key={i} n={Number(cite[1])} />;
 
@@ -822,6 +851,10 @@ const extractBackendMeasurements = (payload = {}) => {
     response_time_ms: 'backendResponseTimeMs',
     tokens_per_sec: 'backendTokensPerSec',
     local_datetime: 'backendLocalDatetime',
+    first_token_ms: 'backendFirstTokenMs',
+    route_task: 'routeTask',
+    route_task_label: 'routeTaskLabel',
+    fallback_reason: 'fallbackReason',
   };
 
   Object.entries(fieldMap).forEach(([backendKey, messageKey]) => {
@@ -985,6 +1018,20 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
           ) : (
             <>
               {msg.agentSteps && <AgentSteps steps={msg.agentSteps} runId={msg.agentRunId} live={msg.isLoading} checkpoint={msg.agentCheckpoint} />}
+              {/* What the web research is doing, while it does it - searching,
+                  which pages are being read - instead of a silent wait. */}
+              {msg.isLoading && !msg.content && msg.researchSteps?.length > 0 && (
+                <ul className="mb-2 space-y-1 text-[11px] text-zinc-500 dark:text-zinc-400" aria-label="Research steps">
+                  {msg.researchSteps.map((step) => (
+                    <li key={`${step.stage}-${step.round || 1}`} className="flex flex-wrap items-center gap-1.5">
+                      <span className={`h-1.5 w-1.5 rounded-full ${step.stage === 'done' ? 'bg-emerald-500' : 'animate-pulse bg-indigo-500'}`} />
+                      <span className="font-semibold text-zinc-700 dark:text-zinc-200">{step.text}</span>
+                      {step.queries?.length > 0 && <span className="truncate">— {step.queries.join(' · ')}</span>}
+                      {step.sources?.length > 0 && <span className="truncate">— {step.sources.map((src) => src.domain).join(', ')}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {(() => {
                 let refs = msg.references;
                 if (typeof refs === 'string') { try { refs = JSON.parse(refs); } catch { refs = []; } }
@@ -993,7 +1040,8 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
                 // "**Related**" and the lines under it become buttons, not text.
                 const split = String(msg.content || '').split(/\n\s*\*{0,2}Related(?: questions)?\*{0,2}:?\s*\n/i);
                 const body = split[0];
-                const related = !msg.isLoading && split.length > 1
+                const related = Array.isArray(msg.related) && msg.related.length ? msg.related.slice(0, 3)
+                  : !msg.isLoading && split.length > 1
                   ? split[1].split('\n').map((l) => l.replace(/^\s*[-*\d.)]+\s*/, '').trim()).filter((l) => l.length > 3).slice(0, 3)
                   : [];
                 return (
@@ -1017,6 +1065,17 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
                         );
                       })}
                     </div>
+                    {/* The citations checked after the answer (Liu et al., 2023):
+                        how many sentences carry one, and how many of those the
+                        cited pages actually support. Measured, not assumed. */}
+                    {msg.verification && msg.verification.cited_sentences > 0 && (
+                      <p className="mt-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                        Citations checked: {msg.verification.cited_sentences} of {msg.verification.sentences} sentences cited
+                        {msg.verification.citation_support !== null && msg.verification.citation_support !== undefined
+                          ? ` · ${Math.round(msg.verification.citation_support * 100)}% match their sources` : ''}
+                        {msg.verification.invalid_citations ? ` · ${msg.verification.invalid_citations} broken removed` : ''}
+                      </p>
+                    )}
                     {related.length > 0 && (
                       <div className="mt-3 space-y-1" aria-label="Related questions">
                         <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Related</p>
@@ -1057,6 +1116,10 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
                 const responseMilliseconds = firstReportedNumber(msg.backendResponseTimeMs, msg.response_time_ms);
                 const tokenCount = firstReportedNumber(msg.backendTokenCount, msg.token_count);
                 const contextTokens = firstReportedNumber(msg.backendContextTokens, msg.total_context);
+                const firstTokenMs = firstReportedNumber(msg.backendFirstTokenMs, msg.first_token_ms);
+                const TASK_WORDS = { chat: 'conversation', code: 'coding', reasoning: 'reasoning', writing: 'long writing', design: 'a designed page', vision: 'reading an image', search: 'web research' };
+                const routeTask = msg.routeTaskLabel || TASK_WORDS[msg.routeTask || msg.route_task] || '';
+                const fallbackReason = msg.fallbackReason || msg.fallback_reason || '';
                 const responseTime = executionSeconds !== null
                                   ? `${safeToFixed(executionSeconds, 2) || "0"} s`
                                   : responseMilliseconds !== null
@@ -1070,6 +1133,7 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
                 const measurements = [
                                   ['AI model', modelName ? modelName.split('/').pop() : '—'],
                                   ['Speed', tokensPerSecond === null ? '—' : `${safeToFixed(tokensPerSecond, 1) || "0"} tok/s`],
+                                  ['First token', firstTokenMs === null ? '—' : firstTokenMs >= 1000 ? `${safeToFixed(firstTokenMs / 1000, 2)} s` : `${Math.round(firstTokenMs)} ms`],
                                   ['Response time', responseTime],
                                   ['Total tokens', tokenCount === null ? '—' : `${tokenCount}`],
                                   ['Context', formatContext],
@@ -1090,10 +1154,10 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
                         Backend-reported response measurements
                       </div>
                       <span className="text-[9px] font-mono text-zinc-500 dark:text-zinc-400 font-bold">
-                        Missing values are not estimated
+                        Missing values are shown as —; estimates say so
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 text-[10px] font-mono">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2 text-[10px] font-mono">
                       {measurements.map(([label, value]) => (
                         <div key={label} className="min-w-0 p-2 rounded-xl bg-white/60 dark:bg-zinc-900/60 border border-zinc-200/60 dark:border-zinc-800/80">
                           <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-wider block">{label}</span>
@@ -1101,6 +1165,18 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
                         </div>
                       ))}
                     </div>
+                    {/* Why this model: what the request was taken to be, and -
+                        when the one picked did not answer - what happened to it. */}
+                    {routeTask && (
+                      <p className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                        Routed for {routeTask} → <span className="font-bold text-zinc-700 dark:text-zinc-200">{modelName ? modelName.split('/').pop() : 'model'}</span>
+                      </p>
+                    )}
+                    {fallbackReason && (
+                      <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-700 dark:text-amber-300">
+                        Answered by another model because: {fallbackReason}
+                      </p>
+                    )}
                   </div>
                 );
               })()}
@@ -1258,29 +1334,6 @@ const ChatArea = ({
   activeSection = 'code',
 }) => {
   const [messages, setMessages] = useState([]);
-  /* Runs keep going when you leave them.
-   *
-   * There used to be one run at a time, owned by whatever conversation was on
-   * screen: while it streamed, "New coding task" and every other conversation
-   * refused to open (the history loader bailed out so it would not erase the
-   * reply), and a second task had to wait for the first. Now each run writes
-   * to its own conversation. The one on screen updates state as before; one
-   * you have left is kept here, still being written, and is shown again the
-   * moment you go back to it. */
-  const runningRef = useRef(new Set());            // conversations with a run in flight
-  const parkedRef = useRef(new Map());             // their messages while off screen
-  const visibleSessionRef = useRef(activeSessionId);
-  const setMessagesFor = (sessionId, updater) => {
-    if (!sessionId || sessionId === visibleSessionRef.current) {
-      setMessages(updater);
-      return;
-    }
-    const before = parkedRef.current.get(sessionId) || [];
-    parkedRef.current.set(sessionId, typeof updater === 'function' ? updater(before) : updater);
-  };
-  /** The conversation's messages, wherever they are kept right now. */
-  const messagesOf = (sessionId) => (!sessionId || sessionId === visibleSessionRef.current
-    ? messagesRef.current : (parkedRef.current.get(sessionId) || []));
   const [input, setInput] = useState('');
   // SMARAN Code's approval mode - manual, smart or off - kept by the backend
   // (/api/agent/safety) so every place that runs the agent agrees.
@@ -1386,6 +1439,19 @@ const ChatArea = ({
   // Gemini-style Live Web Search Toggle
   const [isWebSearchEnabled, setIsWebSearchEnabled] = useState(() => localStorage.getItem('sm_web_search') !== 'false');
   useEffect(() => { localStorage.setItem('sm_web_search', String(isWebSearchEnabled)); }, [isWebSearchEnabled]);
+  // How hard a web answer digs (Quick: one search; Pro: several searches and
+  // more pages; Deep: rounds that look for what is still missing) and where it
+  // looks. Both only matter while web search is on.
+  const [searchMode, setSearchMode] = useState(() => {
+    const saved = localStorage.getItem('sm_search_mode');
+    return SEARCH_MODES.some((m) => m.id === saved) ? saved : 'quick';
+  });
+  const [searchFocus, setSearchFocus] = useState(() => {
+    const saved = localStorage.getItem('sm_search_focus');
+    return SEARCH_FOCUSES.some((f) => f.id === saved) ? saved : 'web';
+  });
+  useEffect(() => { localStorage.setItem('sm_search_mode', searchMode); }, [searchMode]);
+  useEffect(() => { localStorage.setItem('sm_search_focus', searchFocus); }, [searchFocus]);
   // RAG Mode Toggle  Combination (RAG On / Direct AI Mode)
   const [isRagEnabled, setIsRagEnabled] = useState(true);
 
@@ -2903,6 +2969,12 @@ const ChatArea = ({
         wakeHandlersRef.current.woke('');
       },
       onError: (message) => console.warn('Hey Jarvis:', message),
+      // The trained detector is up: the transcription fallback is the same
+      // job at many times the cost, so it stops - unless the phrase is a
+      // custom one the detector was never trained on.
+      onReady: () => {
+        if (/smaran|jarvis/i.test(wakePhrase || '')) listener.disableLocal();
+      },
     });
 
     return () => {
@@ -2993,24 +3065,19 @@ const ChatArea = ({
   const messagesEndRef = useRef(null);
   const chatContainerRef = useRef(null);
   const streamingRef = useRef(false);
-  // Set from the moment a send claims the conversation until it knows which
-  // conversation that is - a new one is created on the first message.
-  const claimingRef = useRef(false);
-  /** A run has started (on) or ended (off) in this conversation. */
-  const markRunning = (sessionId, on) => {
-    if (sessionId) {
-      if (on) runningRef.current.add(sessionId);
-      else runningRef.current.delete(sessionId);
-    }
-    if (!sessionId || sessionId === visibleSessionRef.current) {
-      setStreaming(on);
-      streamingRef.current = on;
-    }
-    if (!on && sessionId && sessionId !== visibleSessionRef.current) {
-      // Finished off screen: the server has the conversation now.
-      parkedRef.current.delete(sessionId);
-    }
+  // Which send owns the busy state, and which conversation it belongs to.
+  // Switching to another conversation detaches from a reply in progress - it
+  // keeps running on the server as a job - instead of refusing to switch.
+  const sendIdRef = useRef(0);
+  const streamSessionRef = useRef(null);
+  const releaseSend = (id) => {
+    if (sendIdRef.current !== id) return;      // a detached send: not ours to release
+    setStreaming(false);
+    streamingRef.current = false;
+    streamSessionRef.current = null;
   };
+  const incomingQueueRef = useRef([]);
+  const typewriterTimerRef = useRef(null);
 
   const getCloudRoutingPayload = () => {
     if (!selectedModel?.startsWith('cloud:')) return {};
@@ -3057,18 +3124,24 @@ const ChatArea = ({
     const cloud = /cloud api\s*[-–]\s*(.+)/i.exec(text);
     if (cloud) return cloud[1].trim().toUpperCase();
     if (/ollama|vllm|local/i.test(text)) return 'LOCAL';
-    return text.replace(/_/g, ' ').toUpperCase();
+    // Anything else ("provider-reported", "estimated...") says how a number
+    // was measured, not where the answer ran.
+    return '';
   };
 
-  const resolveDisplayName = (modelId) => {
+  const resolveDisplayName = (modelId, source = '') => {
     if (!modelId) return activeModelDisplay;
+    // Where it actually ran, when the backend has said: a cloud model is not
+    // LOCAL because its name is unfamiliar.
+    const ranOn = _sourceLabel(source);
+    if (ranOn && ranOn !== 'LOCAL') return `CLOUD · ${ranOn} · ${modelId}`;
     /* "LOCAL · Auto Router" was printed for the auto setting whatever ended up
        answering. On a machine with no local chat model pulled, every answer
        came from a cloud provider and the header still said LOCAL. Auto routing
        is a setting; where the answer came from is a fact, and once there is a
        fact it is the one shown. */
     if (modelId === 'auto') {
-      return 'LOCAL · Qwen 2.5 Coder 7B';
+      return 'AUTO · best model per task';
     }
     if (modelId.startsWith('cloud:')) {
       const [, provider, ...parts] = modelId.split(':');
@@ -3076,14 +3149,9 @@ const ChatArea = ({
     }
     const direct = displayMap[modelId];
     if (direct) return `LOCAL · ${direct}`;
-    const lowered = modelId.toLowerCase();
-    if (lowered.includes('kimi')) return 'LOCAL · Kimi VL A3B (Vision-Language)';
-    if (lowered.includes('qwen3') && lowered.includes('4b')) return 'LOCAL · Qwen 3 4B AWQ (Multimodal)';
-    if (lowered.includes('qwen3') && lowered.includes('8b')) return 'LOCAL · Qwen 3 8B (High Precision Reasoning)';
-    if (lowered.includes('nemotron')) return 'LOCAL · Nemotron-3 Nano 4B (NVIDIA Instruct)';
-    if (lowered.includes('phi-3.5') || lowered.includes('phi3.5')) return 'LOCAL · Phi-3.5 Vision 4.2B (Microsoft Vision)';
-    if (lowered.includes('phi-3') || lowered.includes('phi3')) return 'LOCAL · Phi-3 Mini 3.8B (Microsoft Instruct)';
-    if (lowered.includes('llama')) return 'LOCAL · Llama 3.1 8B (Core)';
+    // The name as the runtime reports it. Guessing a friendly name from a
+    // fragment called every Llama - 70B in the cloud included - "Llama 3.1
+    // 8B (Core)".
     return `LOCAL · ${modelId}`;
   };
 
@@ -3092,8 +3160,8 @@ const ChatArea = ({
   }, [selectedModel]);
 
   useEffect(() => {
-    if (lastUsedModel && lastUsedModel !== selectedModel) {
-      setActiveModelDisplay(resolveDisplayName(lastUsedModel));
+    if (lastUsedModel && (lastUsedModel !== selectedModel || lastSource)) {
+      setActiveModelDisplay(resolveDisplayName(lastUsedModel, lastSource));
     }
   }, [lastUsedModel, lastSource]);
 
@@ -3121,28 +3189,20 @@ const ChatArea = ({
   }, [token, selectedModel]);
 
   useEffect(() => {
-    const previous = visibleSessionRef.current;
-    visibleSessionRef.current = activeSessionId;
     // A send in flight owns the conversation; the id only just changed because
     // that send created the session. Loading its (empty) history here is what
     // erased the first message. The guard inside fetchMessages covers the
     // request already in the air; this avoids making a pointless one at all.
-    if (claimingRef.current) return;
-    // A send that just created this conversation already moved here.
-    if (previous === activeSessionId && runningRef.current.has(activeSessionId)) return;
-    // Leaving a conversation that is still working: keep what it has so far,
-    // it goes on being written off screen.
-    if (previous && previous !== activeSessionId && runningRef.current.has(previous)) {
-      parkedRef.current.set(previous, messagesRef.current);
-    }
-    const running = !!activeSessionId && runningRef.current.has(activeSessionId);
-    setStreaming(running);
-    streamingRef.current = running;
-    if (running) {
-      setMessages(parkedRef.current.get(activeSessionId) || []);
-      parkedRef.current.delete(activeSessionId);
-      setTimeout(scrollToBottom, 50);
-      return;
+    if (streamingRef.current) {
+      const owner = streamSessionRef.current;
+      if (owner === 'pending' || owner === activeSessionId) return;
+      // Another conversation was opened while a reply was still coming. Let
+      // that reply finish in the background (the server keeps it running and
+      // saves it) and show the conversation that was asked for.
+      sendIdRef.current += 1;
+      setStreaming(false);
+      streamingRef.current = false;
+      streamSessionRef.current = null;
     }
     if (activeSessionId) {
       fetchMessages();
@@ -3155,8 +3215,105 @@ const ChatArea = ({
     fetchUploadedFiles();
   }, [activeCollections, token, activeSessionId]);
 
+  /* Opening a conversation whose reply or Code run is still going: show it
+   * live again. It kept running on the server after this screen switched away
+   * (app/jobs.py); here it is replayed from the start and followed until it
+   * ends, then the saved conversation is loaded. */
+  const attachedJobsRef = useRef(new Set());
+  const openSessionRef = useRef(activeSessionId);
+  const preparingShownRef = useRef(null);
+  openSessionRef.current = activeSessionId;
+  const attachRunningJobs = async (sessionId) => {
+    if (!sessionId || noBackend()) return;
+    let listed = [];
+    try {
+      const res = await fetch(`${API_BASE}/api/jobs?session_id=${encodeURIComponent(sessionId)}`, {
+        credentials: 'include', headers: { Authorization: `Bearer ${token}` },
+      });
+      listed = res.ok ? ((await res.json()).jobs || []) : [];
+    } catch { return; }
+    if (openSessionRef.current !== sessionId) return;
+    const running = listed.filter((j) => !j.done && j.id);
+    const waitingId = `preparing-${sessionId}`;
+    /* A reply still being prepared - searching the web, reading documents -
+       has no job to follow yet. Say so, and look again shortly, instead of
+       showing the question with nothing coming. */
+    if (!running.length && listed.some((j) => j.preparing)) {
+      preparingShownRef.current = sessionId;
+      const task = (listed.find((j) => j.preparing)?.meta?.task) || '';
+      setMessages((prev) => (prev.some((m) => m.id === waitingId) ? prev
+        : [...prev, ...(task ? [{ id: `${waitingId}-q`, role: 'user', content: task }] : []),
+          { id: waitingId, role: 'assistant', content: '', isLoading: true }]));
+      setTimeout(() => {
+        if (openSessionRef.current === sessionId && !streamingRef.current) attachRunningJobs(sessionId);
+      }, 2000);
+      return;
+    }
+    if (preparingShownRef.current === sessionId) {
+      preparingShownRef.current = null;
+      setMessages((prev) => prev.filter((m) => m.id !== waitingId && m.id !== `${waitingId}-q`));
+      // Preparing ended with no job left running: it finished (or failed)
+      // between two looks, and what was saved is the answer.
+      if (!running.length) {
+        if (!streamingRef.current) fetchMessages();
+        return;
+      }
+    }
+    for (const job of running) {
+      if (attachedJobsRef.current.has(job.id)) continue;
+      attachedJobsRef.current.add(job.id);
+      const id = `job-${job.id}`;
+      const isAgent = job.kind === 'agent';
+      setMessages((prev) => [...prev,
+        ...(job.meta?.task ? [{ id: `${id}-q`, role: 'user', content: job.meta.task }] : []),
+        { id, role: 'assistant', content: '', isLoading: true, agentSteps: isAgent ? [] : undefined, live: true }]);
+      const update = (fn) => setMessages((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
+      (async () => {
+        let text = '';
+        let steps = [];
+        try {
+          const res = await fetch(`${API_BASE}/api/jobs/${job.id}/stream?offset=0`, {
+            credentials: 'include', headers: { Authorization: `Bearer ${token}` },
+          });
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder('utf-8');
+          let buffer = '';
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const line of lines) {
+              let ev;
+              try { ev = JSON.parse(line); } catch { continue; }
+              if (isAgent) {
+                if (ev.type === 'run') update((m) => ({ ...m, agentRunId: ev.id }));
+                else if (ev.type === 'checkpoint') update((m) => ({ ...m, agentCheckpoint: ev.run_id }));
+                else if (ev.type === 'message') { text = text ? `${text}\n\n${ev.text}` : ev.text; update((m) => ({ ...m, content: text, isLoading: false })); }
+                else if (['tool_call', 'approval_needed', 'approval', 'tool_result'].includes(ev.type)) {
+                  if (ev.type === 'approval_needed') haptic('attention');
+                  steps = applyAgentEvent(steps, ev);
+                  const snapshot = steps;
+                  update((m) => ({ ...m, agentSteps: snapshot }));
+                }
+              } else if (isResearchEvent(ev)) {
+                update((m) => applyResearchEvent(m, ev));
+              } else if (ev.token) {
+                text += ev.token;
+                update((m) => ({ ...m, content: text, isLoading: false }));
+              }
+            }
+          }
+        } catch { /* the saved conversation below is the answer */ }
+        attachedJobsRef.current.delete(job.id);
+        // Finished: what the server saved is the record.
+        if (!streamingRef.current) fetchMessages();
+      })();
+    }
+  };
+
   const fetchMessages = async () => {
-    const wanted = activeSessionId;
     // With no backend the conversation lives on the device.
     if (noBackend()) {
       setMessages(localChat.loadMessages(activeSessionId));
@@ -3182,11 +3339,10 @@ const ChatArea = ({
            wiping both. The composer cleared, the welcome screen stayed up, and
            nothing else happened: a new user's first ever message, silently
            swallowed. */
-        if (streamingRef.current || claimingRef.current) return;
-        // Answered after you moved to another conversation: not this one's.
-        if (wanted !== visibleSessionRef.current) return;
+        if (streamingRef.current) return;
         setMessages(asList(data));
         setTimeout(scrollToBottom, 50);
+        attachRunningJobs(activeSessionId);
       }
     } catch (err) {
       console.error(err);
@@ -3531,9 +3687,6 @@ const ChatArea = ({
 
   const handleEditMessage = async (msgId, newText) => {
     if (!newText || !newText.trim() || streaming) return;
-    const editSession = activeSessionId;
-    const queue = [];
-    let typer = null;
     try {
       // 1. Send edit request to backend API
       const resp = await fetch(`${API_BASE}/api/chat/messages/${msgId}`, {
@@ -3556,11 +3709,12 @@ const ChatArea = ({
 
       if (messagesResp.ok) {
         const updatedMsgs = await messagesResp.json();
-        setMessagesFor(editSession, updatedMsgs);
+        setMessages(updatedMsgs);
 
         // 3. Trigger chat stream using the edited user text, and clearing current input field
-        markRunning(editSession, true);
-        queue.length = 0;
+        setStreaming(true);
+        streamingRef.current = true;
+        incomingQueueRef.current = [];
 
         // Set up the loading assistant message chunk
         const assistantMessage = {
@@ -3573,7 +3727,7 @@ const ChatArea = ({
         };
 
         // Append the assistant loading bubble to messages
-        setMessagesFor(editSession, (prev) => [...prev, assistantMessage]);
+        setMessages((prev) => [...prev, assistantMessage]);
         setTimeout(scrollToBottom, 50);
 
         // Fetch streaming response from chat endpoint
@@ -3591,6 +3745,8 @@ const ChatArea = ({
               model: selectedModel,
               turbo: turboMode,
               web_search: isWebSearchEnabled,
+              search_mode: searchMode,
+              search_focus: searchFocus,
               rag_enabled: isRagEnabled,
               assistant_gender: assistantGender(),
               ...getCloudRoutingPayload(),
@@ -3622,7 +3778,7 @@ const ChatArea = ({
                   const parsed = JSON.parse(line);
                   if (parsed.references) {
                     references = parsed.references;
-                    setMessagesFor(editSession, (prev) =>
+                    setMessages((prev) =>
                       prev.map((msg) =>
                         msg.id === assistantMessage.id ? { ...msg, references } : msg
                       )
@@ -3639,7 +3795,7 @@ const ChatArea = ({
                   if (reportedSource) setLastSource(reportedSource.trim());
                   if (parsed.model_routed) {
                     setLastUsedModel(parsed.model_routed);
-                    setMessagesFor(editSession, (prev) =>
+                    setMessages((prev) =>
                       prev.map((msg) =>
                         msg.id === assistantMessage.id ? { ...msg, model_used: parsed.model_routed } : msg
                       )
@@ -3648,13 +3804,13 @@ const ChatArea = ({
                   const tokenStr = parsed.token || parsed.error;
                   if (tokenStr) {
                     accumulatedResponse += tokenStr;
-                    queue.push(tokenStr);
+                    incomingQueueRef.current.push(tokenStr);
 
-                    if (!typer) {
+                    if (!typewriterTimerRef.current) {
                       const processQueue = () => {
-                        if (queue.length > 0) {
-                          const nextToken = queue.shift();
-                          setMessagesFor(editSession, (prev) =>
+                        if (incomingQueueRef.current.length > 0) {
+                          const nextToken = incomingQueueRef.current.shift();
+                          setMessages((prev) =>
                             prev.map((msg) =>
                               msg.id === assistantMessage.id
                                 ? { ...msg, content: (msg.content || '') + nextToken }
@@ -3662,9 +3818,9 @@ const ChatArea = ({
                             )
                           );
                           setTimeout(scrollToBottom, 20);
-                          typer = setTimeout(processQueue, 15);
+                          typewriterTimerRef.current = setTimeout(processQueue, 15);
                         } else {
-                          typer = null;
+                          typewriterTimerRef.current = null;
                         }
                       };
                       processQueue();
@@ -3673,7 +3829,7 @@ const ChatArea = ({
                   // Preserve only measurements explicitly supplied by the backend.
                   const backendMeasurements = extractBackendMeasurements(parsed);
                   if (backendMeasurements.hasPayload) {
-                    setMessagesFor(editSession, (prev) =>
+                    setMessages((prev) =>
                       prev.map((msg) =>
                         msg.id === assistantMessage.id
                           ? {
@@ -3695,28 +3851,28 @@ const ChatArea = ({
 
           // Complete typewriter queue flush if any
           const flushQueue = () => {
-            if (queue.length > 0) {
-              const remaining = queue.join('');
-              setMessagesFor(editSession, (prev) =>
+            if (incomingQueueRef.current.length > 0) {
+              const remaining = incomingQueueRef.current.join('');
+              setMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantMessage.id
                     ? { ...msg, content: (msg.content || '') + remaining }
                     : msg
                 )
               );
-              queue.length = 0;
+              incomingQueueRef.current = [];
             }
           };
           flushQueue();
 
-          setMessagesFor(editSession, (prev) =>
+          setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id ? { ...msg, isLoading: false } : msg
             )
           );
         } catch (streamErr) {
           console.error(streamErr);
-          setMessagesFor(editSession, (prev) =>
+          setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
                 ? { ...msg, content: (msg.content || '') + `\n[Streaming Error: ${streamErr.message}]`, isLoading: false }
@@ -3724,7 +3880,8 @@ const ChatArea = ({
             )
           );
         } finally {
-          markRunning(editSession, false);
+          setStreaming(false);
+          streamingRef.current = false;
         }
       }
     } catch (err) {
@@ -3869,9 +4026,10 @@ const ChatArea = ({
     let model = standalone.getModel();
 
     const fail = (text) => {
-      setMessagesFor(sessionId, (prev) => prev.map((m) =>
+      setMessages((prev) => prev.map((m) =>
         m.id === assistantId ? { ...m, content: text, isLoading: false } : m));
-      markRunning(sessionId, false);
+      setStreaming(false);
+      streamingRef.current = false;
       /* The voice screen is a separate surface and it only ever learned about
          replies through the backend path. On a phone answering from the
          device, nothing was ever handed to it - so Speak sat on "Waiting for
@@ -3916,7 +4074,7 @@ const ChatArea = ({
         signal: controller.signal,
         onToken: (chunk) => {
           sofar += chunk;
-          setMessagesFor(sessionId, (prev) => prev.map((m) =>
+          setMessages((prev) => prev.map((m) =>
             m.id === assistantId ? { ...m, content: sofar, isLoading: false } : m));
         },
       });
@@ -3924,12 +4082,12 @@ const ChatArea = ({
       if (!sofar.trim()) {
         sofar = 'The model returned an empty reply. Try again, or pick a '
           + 'different model in Settings.';
-        setMessagesFor(sessionId, (prev) => prev.map((m) =>
+        setMessages((prev) => prev.map((m) =>
           m.id === assistantId ? { ...m, content: sofar, isLoading: false } : m));
       }
 
       // Kept on the device, so the conversation is still here tomorrow.
-      localChat.saveMessages(sessionId, messagesOf(sessionId).map((m) =>
+      localChat.saveMessages(sessionId, messagesRef.current.map((m) =>
         (m.id === assistantId ? { ...m, content: sofar, isLoading: false } : m)));
 
       /* Queued for the paired computer.
@@ -3963,14 +4121,15 @@ const ChatArea = ({
         fail(error?.message || 'That request could not be completed.');
         return;
       }
-      setMessagesFor(sessionId, (prev) => prev.map((m) =>
+      setMessages((prev) => prev.map((m) =>
         m.id === assistantId
           ? { ...m, content: sofar || 'Stopped.', isLoading: false }
           : m));
       if (spoken) setVoiceAiResponse(sofar || 'Stopped.');
     } finally {
       directAbortRef.current = null;
-      markRunning(sessionId, false);
+      setStreaming(false);
+      streamingRef.current = false;
       window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'idle' } }));
       setTimeout(scrollToBottom, 60);
     }
@@ -3984,7 +4143,7 @@ const ChatArea = ({
    * The model is whatever is selected - a local Ollama model, or a cloud one
    * (the backend uses the key saved on this machine; one kept only in this
    * browser is passed along). */
-  const runCodeAgent = async ({ userPrompt, assistantId, sessionId }) => {
+  const runCodeAgent = async ({ userPrompt, assistantId, sessionId, sendId }) => {
     const started = performance.now();
     const cloud = getCloudRoutingPayload();
     const local = selectedModel && !selectedModel.startsWith('cloud:') && selectedModel !== 'auto' ? selectedModel : '';
@@ -3992,7 +4151,7 @@ const ChatArea = ({
       .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content && !m.isLoading)
       .slice(-8)
       .map((m) => ({ role: m.role, content: String(m.content).slice(0, 4000) }));
-    const update = (fn) => setMessagesFor(sessionId, (prev) => prev.map((m) => (m.id === assistantId ? fn(m) : m)));
+    const update = (fn) => setMessages((prev) => prev.map((m) => (m.id === assistantId ? fn(m) : m)));
     update((m) => ({ ...m, agentSteps: [], agentRunId: null, content: '' }));
 
     let said = '';
@@ -4010,7 +4169,9 @@ const ChatArea = ({
           api_key: cloud.cloud_api_key || '',
           root: workspaceStatus?.root || '',
           history,
-          approval_mode: approvalMode,
+          session_id: sessionId || undefined,
+          // No mode sent: the backend follows the Approval button as it is at
+          // each step, so switching it during a run takes effect.
         }),
       });
       if (!res.ok || !res.body) throw new Error(`SMARAN Code could not start (HTTP ${res.status}).`);
@@ -4037,6 +4198,7 @@ const ChatArea = ({
           } else if (event.type === 'error') {
             failure = event.message;
           } else if (['tool_call', 'approval_needed', 'approval', 'tool_result'].includes(event.type)) {
+            if (event.type === 'approval_needed') haptic('attention');
             steps = applyAgentEvent(steps, event);
             const snapshot = steps;
             update((m) => ({ ...m, agentSteps: snapshot }));
@@ -4049,29 +4211,16 @@ const ChatArea = ({
 
     const changed = steps.filter((s) => s.status === 'done' && ['write_file', 'edit_file'].includes(s.name))
       .map((s) => s.arguments?.path).filter(Boolean);
-    const actions = steps.map((s) => `- ${s.status === 'declined' ? '~~' : ''}${summarize(s.name, s.arguments)}${s.status === 'declined' ? '~~ (declined)' : ''}`);
     let content = said || (failure ? '' : 'Done.');
     if (failure) content = `${content ? `${content}\n\n` : ''}**Stopped:** ${failure}`;
     if (changed.length) content += `\n\n**Files changed:** ${[...new Set(changed)].map((p) => `\`${p}\``).join(', ')}`;
     const elapsed = Math.round(performance.now() - started);
     update((m) => ({ ...m, content, isLoading: false, response_time_ms: elapsed }));
-    markRunning(sessionId, false);
-    // The character's "working" bubble ends with the run, as it does for chat.
-    window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: failure ? 'failed' : 'idle', message: '' } }));
+    releaseSend(sendId);
+    haptic(failure ? 'error' : 'success');
 
-    // Kept in the conversation like any other turn - steps as a list.
-    if (sessionId) {
-      const record = actions.length ? `${content}\n\n**Steps:**\n${actions.join('\n')}` : content;
-      fetch(`${API_BASE}/api/chat/sessions/${sessionId}/messages`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ messages: [
-          { role: 'user', content: userPrompt },
-          { role: 'assistant', content: record, model_used: cloud.cloud_model || local || 'auto', response_time_ms: elapsed },
-        ] }),
-      }).catch(() => {});
-    }
+    // The backend keeps the finished run in the conversation (it runs as a
+    // job, so it is saved even if this screen is closed before it ends).
   };
 
   const handleSend = async (e, directPrompt = null, isVoicePrompt = false) => {
@@ -4160,18 +4309,17 @@ const ChatArea = ({
        history fetch could start, come back empty, and erase the message being
        sent. `setStreaming` stays where it was; it drives the UI, and only this
        ref is read by the guards. */
-    claimingRef.current = true;
     streamingRef.current = true;
+    const mySend = ++sendIdRef.current;
+    streamSessionRef.current = activeSessionId || 'pending';
 
     let targetSessionId = activeSessionId;
     if (!targetSessionId) {
       const created = await onEnsureSession?.();
       targetSessionId = created?.id
         || ('session_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
-      // It is about to be the one on screen; its run writes there, not to
-      // the parked copies kept for conversations you have left.
-      visibleSessionRef.current = targetSessionId;
     }
+    if (sendIdRef.current === mySend) streamSessionRef.current = targetSessionId;
 
     if (translateTimerRef.current) {
       clearTimeout(translateTimerRef.current);
@@ -4181,11 +4329,9 @@ const ChatArea = ({
     setInput('');
     // Collapse the composer back to a single row once the message is sent.
     if (composerRef.current) composerRef.current.style.height = 'auto';
-    markRunning(targetSessionId, true);
-    claimingRef.current = false;
-    // This run's own typing queue: another conversation may be answering too.
-    const queue = [];
-    let typer = null;
+    setStreaming(true);
+    streamingRef.current = true;
+    incomingQueueRef.current = [];
 
     const userMessage = {
       id: Date.now(),
@@ -4203,8 +4349,14 @@ const ChatArea = ({
       isLoading: true,
     };
 
-    setMessagesFor(targetSessionId, (prev) => [...prev, userMessage, assistantMessage]);
+    setMessages((prev) => [...prev, userMessage, assistantMessage]);
     setTimeout(scrollToBottom, 50);
+    // The first message names the conversation; the sidebar hears it here
+    // rather than waiting for the next reload (the server saves the same name).
+    window.dispatchEvent(new CustomEvent('smaran:session-named', {
+      detail: { id: targetSessionId, title: String(userPrompt || '').trim().slice(0, 30) },
+    }));
+    haptic('send');
 
     /* No backend: answer from the device itself.
      *
@@ -4256,11 +4408,8 @@ const ChatArea = ({
      * agent loop (/api/agent/run): it reads the files, edits them, runs the
      * tests and reads the output, step by step, each step shown as it
      * happens. With "Ask for approval" on, every change waits for Allow. */
-    // With no folder open the agent works in SMARAN's own projects folder
-    // (the backend picks it), so Code is always the agent - it used to fall
-    // through to a plain chat reply, which is why Code looked like Chat.
-    if (activeSection === 'code' && !isVoiceTurn) {
-      await runCodeAgent({ userPrompt, assistantId: assistantMessage.id, sessionId: targetSessionId });
+    if (activeSection === 'code' && workspaceStatus?.open && !isVoiceTurn) {
+      await runCodeAgent({ userPrompt, assistantId: assistantMessage.id, sessionId: targetSessionId, sendId: mySend });
       return;
     }
 
@@ -4292,7 +4441,7 @@ const ChatArea = ({
             const execData = await execRes.json();
             if (execData.requires_confirmation) {
               const confirmMsg = `⚠️ **J.A.R.V.I.S. Confirmation Required**\n\n**Action:** ${execData.title || action}\n${execData.description || ''}\n\n*This system modification requires your explicit approval.*`;
-              setMessagesFor(targetSessionId, (prev) =>
+              setMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantMessage.id
                     ? {
@@ -4304,7 +4453,7 @@ const ChatArea = ({
                     : msg
                 )
               );
-              markRunning(targetSessionId, false);
+              releaseSend(mySend);
               window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'waiting', message: 'Your approval is needed' } }));
               if (isVoicePrompt && isVoiceModeOpen) {
                 speakText(`Confirmation required for ${execData.title || action}. Please confirm on your screen.`);
@@ -4331,14 +4480,14 @@ const ChatArea = ({
                 replyContent += `\n\n**Top Running Applications:**\n` +
                   execData.apps.slice(0, 10).map(a => `- ⚡ **${a.name}** (PID: ${a.pid} | RAM: ${a.memory_mb} MB | CPU: ${a.cpu_percent}%)`).join('\n');
               }
-              setMessagesFor(targetSessionId, (prev) =>
+              setMessages((prev) =>
                 prev.map((msg) =>
                   msg.id === assistantMessage.id
                     ? { ...msg, content: replyContent, isLoading: false }
                     : msg
                 )
               );
-              markRunning(targetSessionId, false);
+              releaseSend(mySend);
               window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'waving', message: 'Done!' } }));
               if (isVoiceModeOpenRef.current && voiceSession === voiceSessionRef.current) {
                 speakText(execData.message || 'Done, sir.');
@@ -4372,6 +4521,8 @@ const ChatArea = ({
           model: selectedModel,
           turbo: turboMode,
           web_search: isVoiceTurn ? false : isWebSearchEnabled,
+          search_mode: searchMode,
+          search_focus: searchFocus,
           // Whether RAG is on is what the toggle says, and nothing else.
           //
           // This used to also require `activeCollections.length > 0`, so with
@@ -4421,16 +4572,20 @@ const ChatArea = ({
               const parsed = JSON.parse(line);
               if (parsed.references) {
                 references = parsed.references;
-                const research = parsed.research || null;
-                setMessagesFor(targetSessionId, (prev) =>
+                setMessages((prev) =>
                   prev.map((msg) =>
-                    msg.id === assistantMessage.id ? { ...msg, references, ...(research ? { research } : {}) } : msg
+                    msg.id === assistantMessage.id ? { ...msg, references } : msg
                   )
                 );
               }
+              if (isResearchEvent(parsed)) {
+                setMessages((prev) => prev.map((msg) => (msg.id === assistantMessage.id ? applyResearchEvent(msg, parsed) : msg)));
+                continue;
+              }
+              if (parsed.execution_source) setLastSource(String(parsed.execution_source).trim());
               if (parsed.model_routed) {
                 setLastUsedModel(parsed.model_routed);
-                setMessagesFor(targetSessionId, (prev) =>
+                setMessages((prev) =>
                   prev.map((msg) =>
                     msg.id === assistantMessage.id ? { ...msg, modelUsed: parsed.model_routed } : msg
                   )
@@ -4438,7 +4593,7 @@ const ChatArea = ({
               }
               const backendMeasurements = extractBackendMeasurements(parsed);
               if (backendMeasurements.hasPayload) {
-                setMessagesFor(targetSessionId, (prev) =>
+                setMessages((prev) =>
                   prev.map((msg) =>
                     msg.id === assistantMessage.id
                       ? { ...msg, ...backendMeasurements.messagePatch }
@@ -4453,28 +4608,28 @@ const ChatArea = ({
               if (parsed.translated_response && selectedLanguage !== 'en') {
                 fullResponseText = parsed.translated_response;
                 displayedResponse = parsed.translated_response;
-                setMessagesFor(targetSessionId, (prev) =>
+                setMessages((prev) =>
                   prev.map((msg) =>
                     msg.id === assistantMessage.id
                       ? { ...msg, content: parsed.translated_response, originalContent: parsed.original_response || fullResponseText }
                       : msg
                   )
                 );
-                if (typer) {
-                  clearInterval(typer);
-                  typer = null;
+                if (typewriterTimerRef.current) {
+                  clearInterval(typewriterTimerRef.current);
+                  typewriterTimerRef.current = null;
                 }
               }
               if (parsed.token) {
                 if (!fullResponseText) window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'review', message: 'Answering…' } }));
                 fullResponseText += parsed.token;
-                queue.push(parsed.token);
-                if (!typer) {
-                  typer = setInterval(() => {
-                    if (queue.length > 0) {
-                      const next = queue.shift();
+                incomingQueueRef.current.push(parsed.token);
+                if (!typewriterTimerRef.current) {
+                  typewriterTimerRef.current = setInterval(() => {
+                    if (incomingQueueRef.current.length > 0) {
+                      const next = incomingQueueRef.current.shift();
                       displayedResponse += next;
-                      setMessagesFor(targetSessionId, (prev) =>
+                      setMessages((prev) =>
                         prev.map((msg) =>
                           msg.id === assistantMessage.id
                             ? { ...msg, content: displayedResponse, isLoading: false }
@@ -4482,9 +4637,9 @@ const ChatArea = ({
                         )
                       );
                       scrollToBottom();
-                    } else if (!runningRef.current.has(targetSessionId)) {
-                      clearInterval(typer);
-                      typer = null;
+                    } else if (!streamingRef.current) {
+                      clearInterval(typewriterTimerRef.current);
+                      typewriterTimerRef.current = null;
                     }
                   }, 12);
                 }
@@ -4493,7 +4648,7 @@ const ChatArea = ({
                 const visibleError = `Request failed: ${parsed.error}`;
                 fullResponseText += visibleError;
                 displayedResponse += visibleError;
-                setMessagesFor(targetSessionId, (prev) =>
+                setMessages((prev) =>
                   prev.map((msg) =>
                     msg.id === assistantMessage.id
                       ? { ...msg, content: displayedResponse, isLoading: false }
@@ -4513,7 +4668,7 @@ const ChatArea = ({
       const errMsg = `Request failed: ${err.message || 'Unable to communicate with the AI model.'}`;
       fullResponseText = errMsg;
       displayedResponse = errMsg;
-      setMessagesFor(targetSessionId, (prev) =>
+      setMessages((prev) =>
         prev.map((msg) =>
           msg.id === assistantMessage.id
             ? { ...msg, content: errMsg, isLoading: false }
@@ -4521,23 +4676,24 @@ const ChatArea = ({
         )
       );
     } finally {
-      if (typer) {
-        clearInterval(typer);
-        typer = null;
+      if (typewriterTimerRef.current) {
+        clearInterval(typewriterTimerRef.current);
+        typewriterTimerRef.current = null;
       }
       const finalResult = fullResponseText.trim() || displayedResponse.trim();
-      queue.length = 0;
+      incomingQueueRef.current = [];
       const fallbackNotice = selectedLanguage === 'hi'
         ? "मॉडल से कोई उत्तर प्राप्त नहीं हुआ। कृपया पुनः प्रयास करें या मॉडल की स्थिति जांचें।"
         : "No response was returned by the model. Please check the model status and retry.";
-      setMessagesFor(targetSessionId, (prev) =>
+      setMessages((prev) =>
         prev.map((msg) =>
           msg.id === assistantMessage.id
             ? { ...msg, content: finalResult || msg.content || fallbackNotice, isLoading: false }
             : msg
         )
       );
-      markRunning(targetSessionId, false);
+      releaseSend(mySend);
+      haptic(finalResult ? 'success' : 'error');
       window.setTimeout(() => window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'idle', message: '' } })), 1300);
       if (isVoiceModeOpenRef.current && voiceSession === voiceSessionRef.current) {
         const finalVoiceReply = finalResult || (selectedLanguage === 'hi' ? "मॉडल से कोई उत्तर नहीं मिला। कृपया मॉडल या API स्थिति जाँचें।" : "The selected model returned no answer. Please check its runtime or API status.");
@@ -5540,6 +5696,21 @@ const ChatArea = ({
                     </span>
                   </button>
 
+                  {isWebSearchEnabled && (
+                    <div className="flex items-center gap-3 px-4 py-3">
+                      <Globe className="w-4 h-4 text-blue-500 shrink-0" />
+                      <span className="flex-1 text-sm font-bold text-zinc-900 dark:text-zinc-100">Search</span>
+                      <select aria-label="How deep to search" value={searchMode} onChange={(e) => setSearchMode(e.target.value)}
+                              className="text-sm font-bold text-zinc-900 dark:text-zinc-100 bg-transparent outline-none">
+                        {SEARCH_MODES.map((m) => <option key={m.id} value={m.id} className="bg-white dark:bg-zinc-900">{m.label}</option>)}
+                      </select>
+                      <select aria-label="Where to search" value={searchFocus} onChange={(e) => setSearchFocus(e.target.value)}
+                              className="text-sm font-bold text-zinc-900 dark:text-zinc-100 bg-transparent outline-none">
+                        {SEARCH_FOCUSES.map((f) => <option key={f.id} value={f.id} className="bg-white dark:bg-zinc-900">{f.label}</option>)}
+                      </select>
+                    </div>
+                  )}
+
                   <div className="flex items-center gap-3 px-4 py-3 border-t border-zinc-200 dark:border-zinc-800">
                     <Globe className="w-4 h-4 text-indigo-500 shrink-0" />
                     <span className="flex-1 text-sm font-bold text-zinc-900 dark:text-zinc-100">Reply in</span>
@@ -5592,6 +5763,20 @@ const ChatArea = ({
               <Globe className={`w-3.5 h-3.5 ${isWebSearchEnabled ? 'animate-pulse text-blue-500' : ''}`} />
               <span>{isWebSearchEnabled ? 'Web ON' : 'Web OFF'}</span>
             </button>
+
+            {isWebSearchEnabled && (
+              <>
+                <select aria-label="How deep to search" value={searchMode} onChange={(e) => setSearchMode(e.target.value)}
+                        title={SEARCH_MODES.find((m) => m.id === searchMode)?.hint}
+                        className="h-8 px-1.5 rounded-xl text-xs font-bold bg-transparent border border-blue-500/30 text-blue-600 dark:text-blue-400 outline-none cursor-pointer shrink-0">
+                  {SEARCH_MODES.map((m) => <option key={m.id} value={m.id} title={m.hint} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">{m.label}</option>)}
+                </select>
+                <select aria-label="Where to search" value={searchFocus} onChange={(e) => setSearchFocus(e.target.value)}
+                        className="h-8 px-1.5 rounded-xl text-xs font-bold bg-transparent border border-blue-500/30 text-blue-600 dark:text-blue-400 outline-none cursor-pointer shrink-0">
+                  {SEARCH_FOCUSES.map((f) => <option key={f.id} value={f.id} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100">{f.label}</option>)}
+                </select>
+              </>
+            )}
 
             {/* The Wake button stood here. It defaulted to off, so the wake
                 phrase only worked if you found the button and pressed it,

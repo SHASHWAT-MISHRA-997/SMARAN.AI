@@ -5,6 +5,7 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp } from '../utils/hostLink';
 import MediaPackages from './MediaPackages';
 import CloudVideo from './CloudStudio';
+import ModelLibrary from './ModelLibrary';
 
 /**
  * A screen for making short clips.
@@ -32,6 +33,31 @@ const card = 'rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white d
 const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 '
   + 'px-3 py-2.5 text-sm text-zinc-900 dark:text-white outline-none focus:border-indigo-500';
 
+
+/* Where a video can be made, which of those charge money, and why any is not
+   available - read from the backend, not assumed. */
+const VideoSources = () => {
+  const [sources, setSources] = useState(null);
+  useEffect(() => {
+    fetchWithAuth(`${API_BASE}/api/video/sources`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setSources(data?.sources || null))
+      .catch(() => setSources(null));
+  }, []);
+  if (!sources?.length) return null;
+  return (
+    <ul className="mt-2 space-y-1 text-[11px]" aria-label="Where videos can be made">
+      {sources.map((src) => (
+        <li key={src.label} className="flex flex-wrap items-center gap-2">
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${src.usable ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
+          <span className="font-bold text-zinc-700 dark:text-zinc-200">{src.label}</span>
+          {src.paid && <span className="rounded bg-amber-500/15 px-1 text-[10px] font-bold text-amber-600 dark:text-amber-300">paid</span>}
+          <span className="text-zinc-500">{src.usable ? 'ready' : src.why}</span>
+        </li>
+      ))}
+    </ul>
+  );
+};
 
 const VideoStudio = () => {
   // Where the clip is made: this PC (private, slow on small cards) or the
@@ -185,8 +211,10 @@ const VideoStudio = () => {
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             {engine === 'cloud'
               ? 'Made on Replicate with your key - Kling, Hailuo, Seedance, Wan, LTX and more. Minutes, not hours; billed to your account.'
-              : 'Videos rendered on this machine, from a few seconds up to an hour. Nothing is uploaded, and the weights stay on your disk once fetched.'}
+              : 'Videos rendered on this machine, from a few seconds up to an hour. Nothing is uploaded, and the weights stay on your disk once fetched. Hosted services charge per video, so they are only used when you choose one.'}
           </p>
+          <VideoSources />
+          <ModelLibrary kind="video" />
         </div>
 
         <div className="inline-flex rounded-xl border border-zinc-300 dark:border-zinc-700 p-1" role="tablist" aria-label="Where the video is made">
