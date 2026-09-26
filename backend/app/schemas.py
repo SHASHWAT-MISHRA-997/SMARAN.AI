@@ -43,6 +43,8 @@ class ChatRequest(BaseModel):
     #: 'web', 'academic', 'news' or 'discussions'.
     search_focus: Optional[str] = None
     rag_enabled: bool = False
+    #: A temporary chat (app.temporary_chats): not listed, not remembered, deleted on leaving.
+    temporary: bool = False
     voice_mode: bool = False  # Spoken conversation: short, proactive replies
     #: The gender of the character answering. Hindi, Gujarati, Marathi,
     #: Punjabi and Bengali conjugate verbs by the speaker's own gender, so
@@ -96,6 +98,7 @@ class ChatSessionResponse(BaseModel):
 class ChatSessionCreate(BaseModel):
     title: str
     section: Optional[str] = "chat"
+    temporary: bool = False   # app.temporary_chats
 
 
 class UserMemoryCreate(BaseModel):

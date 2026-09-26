@@ -440,6 +440,19 @@ async def _restore_saved_provider_keys() -> None:
     """Bring this installation's saved provider keys back into the environment."""
     _load_persisted_cloud_keys()
 
+    # Temporary chats left open when the app last closed are deleted now.
+    try:
+        from app import temporary_chats
+        db_sweep = SessionLocal()
+        try:
+            gone = temporary_chats.sweep(db_sweep)
+            if gone:
+                logger.info("deleted %d temporary chat(s) left from the last run", gone)
+        finally:
+            db_sweep.close()
+    except Exception as exc:  # noqa: BLE001 - they are still hidden and swept next time
+        logger.warning("could not delete the temporary chats: %s", exc)
+
     # Each provider's model list is fetched the first time a reply needs it:
     # 5-10 s on the first message after a start, measured. Fetch them now, in
     # the background, so the first message does not wait for it.
@@ -1826,6 +1839,9 @@ def create_session(session_data: Optional[ChatSessionCreate] = None, db: Session
     db.add(session)
     db.commit()
     db.refresh(session)
+    if session_data and getattr(session_data, "temporary", False):
+        from app import temporary_chats
+        temporary_chats.mark(session.id)   # hidden and unremembered from the start
     return session
 
 @app.get("/api/chat/sessions", response_model=List[ChatSessionResponse])
@@ -1839,7 +1855,11 @@ def list_sessions(section: Optional[str] = None, db: Session = Depends(get_db), 
         .group_by(ChatMessage.session_id)
         .all()
     )
+    from app import temporary_chats
     query = db.query(ChatSession).filter(ChatSession.user_id == current_user.id)
+    hidden = temporary_chats.ids()
+    if hidden:
+        query = query.filter(~ChatSession.id.in_(hidden))   # temporary chats are not history
     if section in CHAT_SECTIONS:
         query = query.filter(ChatSession.section == section)
     rows = query.order_by(ChatSession.updated_at.desc()).all()
@@ -1877,6 +1897,8 @@ def delete_session(session_id: str, db: Session = Depends(get_db), current_user:
     db.delete(session)
     db.commit()
     logger.info(f"Deleted chat session {session_id} and all its messages")
+    from app import temporary_chats
+    temporary_chats.forget(session_id)
     return {"message": "Chat session deleted", "session_id": session_id}
 
 @app.delete("/api/chat/messages/{msg_id}")
@@ -2141,6 +2163,9 @@ async def _extract_and_save_memory(user_id: int, session_id: str, user_prompt: s
                                    ai_response: str, source_document_ids=None):
     """Background task: extract meaningful facts from the turn and persist them in user_memory table.
     Runs in a fire-and-forget asyncio task never blocks the streaming response."""
+    from app import temporary_chats
+    if temporary_chats.is_temporary(session_id):
+        return  # a temporary chat leaves nothing in memory
     try:
         import re
         facts_to_save = []
@@ -4179,7 +4204,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
         system_prompt += plugin_prompt_context
 
     # Fetch active user memory vault facts (gated by memory_enabled setting)
-    memory_is_active = getattr(chat_req, "memory_enabled", True)
+    # A temporary chat neither reads memory nor adds to it (app.temporary_chats).
+    from app import temporary_chats
+    if getattr(chat_req, "temporary", False):
+        temporary_chats.mark(session.id)
+    memory_is_active = getattr(chat_req, "memory_enabled", True) and not temporary_chats.is_temporary(session.id)
     if memory_is_active:
         user_mems = (db.query(UserMemory)
                      .filter(UserMemory.user_id == current_user.id)
@@ -5881,8 +5910,10 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                     ],
                 ), label="memory extraction")
                 # 6. Store in Zep Memory asynchronously
-                spawn_background(zep_add_message(session.id, "user", chat_req.prompt), label="zep user message")
-                spawn_background(zep_add_message(session.id, "assistant", accumulated_response), label="zep assistant message")
+                from app import temporary_chats
+                if not temporary_chats.is_temporary(session.id):
+                    spawn_background(zep_add_message(session.id, "user", chat_req.prompt), label="zep user message")
+                    spawn_background(zep_add_message(session.id, "assistant", accumulated_response), label="zep assistant message")
             except Exception as se:
                 logger.error(f"Failed to record message history inside generator: {se}")
                 db_session.rollback()

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isChatProvider } from '../utils/providerKinds';
-import { ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
+import { ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal , EyeOff } from 'lucide-react';
 import { API_BASE } from '../context/AuthContext';
 import GenerationProgress from './GenerationProgress';
 import { asList, parseJsonResponse } from '../utils/api';
@@ -1053,13 +1053,20 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
                     )}
                     <MarkdownText text={body} />
                     <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Sources">
-                      {webSources.slice(0, 8).map((src, i) => {
+                      {(() => {
+                        // Once the answer is written, only the pages it cites
+                        // are its sources. "Say hello" with web on answered
+                        // "Hello!" under six cards for TikTok and YouTube.
+                        const cited = new Set([...String(body).matchAll(/(?:\[|【)(\d{1,2})(?:\]|】)/g)].map((m) => Number(m[1])));
+                        const numbered = webSources.map((src, i) => ({ ...src, n: src.n || i + 1 }));
+                        return msg.isLoading ? numbered.slice(0, 8) : numbered.filter((src) => cited.has(src.n));
+                      })().map((src) => {
                         let host = '';
                         try { host = new URL(src.url).hostname.replace(/^www\./, ''); } catch { /* keep blank */ }
                         return (
                           <a key={src.url} href={src.url} target="_blank" rel="noopener noreferrer" title={src.document_name}
                              className="inline-flex max-w-[220px] items-center gap-1.5 rounded-lg border border-zinc-200 bg-white/60 px-2 py-1 text-[11px] text-zinc-600 hover:border-indigo-400 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300">
-                            <span className="font-black text-indigo-500">{i + 1}</span>
+                            <span className="font-black text-indigo-500">{src.n}</span>
                             <span className="truncate">{host || src.document_name}</span>
                           </a>
                         );
@@ -1332,6 +1339,8 @@ const ChatArea = ({
   onEnsureSession,
   performancePosition,
   activeSection = 'code',
+  isTemporary = false,
+  onStartTemporary,
 }) => {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -3747,6 +3756,7 @@ const ChatArea = ({
               web_search: isWebSearchEnabled,
               search_mode: searchMode,
               search_focus: searchFocus,
+              temporary: isTemporary,
               rag_enabled: isRagEnabled,
               assistant_gender: assistantGender(),
               ...getCloudRoutingPayload(),
@@ -4523,6 +4533,7 @@ const ChatArea = ({
           web_search: isVoiceTurn ? false : isWebSearchEnabled,
           search_mode: searchMode,
           search_focus: searchFocus,
+          temporary: isTemporary,
           // Whether RAG is on is what the toggle says, and nothing else.
           //
           // This used to also require `activeCollections.length > 0`, so with
@@ -4986,6 +4997,24 @@ const ChatArea = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {/* Temporary chat: not in history, not remembered, deleted on leaving. */}
+          {onStartTemporary && activeSection === 'chat' && !noBackend() && (
+            <button
+              type="button"
+              onClick={() => { if (!isTemporary) onStartTemporary(); }}
+              aria-pressed={isTemporary}
+              title={isTemporary ? 'This chat is temporary - it is deleted when you leave it'
+                : 'Start a temporary chat: not saved in history, nothing added to memory'}
+              className={`h-8 w-8 md:w-auto md:px-2.5 rounded-xl border shadow-xs transition-all flex items-center justify-center gap-1.5 font-bold text-xs shrink-0 ${
+                isTemporary
+                  ? 'bg-zinc-800 text-white border-zinc-600 cursor-default'
+                  : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 cursor-pointer'
+              }`}
+            >
+              <EyeOff className="w-4 h-4 shrink-0" />
+              <span className="hidden md:inline text-[11px]">{isTemporary ? 'Temporary' : 'Temporary chat'}</span>
+            </button>
+          )}
           {/* Clear Current Chat */}
           <ShareConversation messages={messages} />
           {messages.length > 0 && (
@@ -5270,6 +5299,13 @@ const ChatArea = ({
               })()}
             </div>
           </div>
+        </div>
+      )}
+
+      {isTemporary && (
+        <div role="status" className="relative z-10 flex items-center justify-center gap-2 border-b border-zinc-200 bg-zinc-100 px-3 py-1.5 text-[11px] font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+          <EyeOff className="h-3.5 w-3.5" />
+          Temporary chat — not saved in your history, nothing added to memory, deleted when you leave it.
         </div>
       )}
 

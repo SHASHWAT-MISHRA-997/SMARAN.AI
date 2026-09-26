@@ -357,6 +357,32 @@ const App = () => {
      pressing Generate still jumped to the chat screen even though Design
      Studio itself no longer navigates. Chat callers keep the old behaviour by
      default. */
+  // A temporary chat (backend app/temporary_chats.py): never in the sidebar,
+  // nothing remembered, deleted as soon as another conversation is opened.
+  const [temporaryId, setTemporaryId] = useState(null);
+  async function startTemporaryChat() {
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/chat/sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ section: 'chat', title: 'Temporary chat', temporary: true }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setTemporaryId(data.id);
+      setActiveSessionId(data.id);
+      setActiveView('chat');
+    } catch (err) {
+      console.error(err);
+    }
+  }
+  useEffect(() => {
+    if (!temporaryId || activeSessionId === temporaryId) return;
+    const leaving = temporaryId;
+    setTemporaryId(null);
+    fetchWithAuth(`${API_BASE}/api/chat/sessions/${leaving}`, { method: 'DELETE' }).catch(() => {});
+  }, [activeSessionId, temporaryId]);
+
   async function handleCreateSession({ switchView = true, section = activeSection } = {}) {
     const isIsolated = switchView === false;
     const sessionSection = section || activeSection;
@@ -752,6 +778,8 @@ const App = () => {
             onOpenAnalytics={() => setIsAnalyticsOpen(true)}
             onOpenWorkspace={() => setIsWorkspaceOpen(true)}
             onEnsureSession={handleCreateSession}
+            isTemporary={Boolean(temporaryId) && activeSessionId === temporaryId}
+            onStartTemporary={startTemporaryChat}
             performancePosition={performancePosition}
             activeSection={activeSection}
             onSectionChange={handleSectionChange}
