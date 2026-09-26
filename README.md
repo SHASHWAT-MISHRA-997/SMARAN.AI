@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.24-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.25-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -183,6 +183,8 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Optional TypeSafe Jev key: a second, fast safety opinion before computer-use steps and Smart-mode edits. It can only add caution.
 - Images and video by hardware (1.0.24): Automatic makes pictures on this computer first on a 12 GB+ graphics card and in the cloud first on a smaller one, and says why. A Model library lists the open image and video models (Wan, HunyuanVideo, LTX, Mochi, CogVideoX, FLUX, SD 3.5, Qwen-Image, SANA...) with the memory each project publishes and whether this PC can run it.
 - Change a picture (1.0.24): the picture just made, or your own, restyled or altered by instruction with Stable Diffusion image-to-image on this computer; nothing is uploaded.
+- Accounts only at this computer (1.0.25): /api/auth/register and a first provider sign-in answer 403 to any other device on the network; other devices join by pairing from Settings.
+- Computer use is careful with your work (1.0.25): it opens a blank document instead of clearing what is there, select-all and save wait for you unless the goal asks for them, "done" is checked on a fresh screenshot, and typing sends each character exactly (Hindi and emoji included). Free NVIDIA and OpenRouter vision models are used before paid ones.
 
 ## Honest limitations
 
