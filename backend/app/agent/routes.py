@@ -541,7 +541,8 @@ async def get_gateway_status(_user=Depends(get_current_user_dep)):
 
     def bot(gw):
         return {"running": gw.is_running(), "pair_code": gw.pairing.code if gw.is_running() else "",
-                "owners": len(gw.pairing.owners()), "name": getattr(gw, "bot_name", "")}
+                "owners": len(gw.pairing.owners()), "name": getattr(gw, "bot_name", ""),
+                "problem": getattr(gw, "last_error", "") or ""}
 
     webhook = WebhookGateway.get_instance()
     return {
@@ -573,11 +574,17 @@ async def start_gateway(platform: str, req: GatewayStartRequest, _user=Depends(g
         from app.gateway.telegram_bot import TelegramGateway
         gateway = TelegramGateway.get_instance()
         ok = await gateway.start(config)
+        if ok:
+            from app.gateway import saved
+            saved.save("telegram", config)      # back by itself after a restart
         return {"platform": platform, "started": ok, "reason": "" if ok else gateway.last_error}
     elif platform == "discord":
         from app.gateway.discord_bot import DiscordGateway
         gw = DiscordGateway.get_instance()
         ok = await gw.start(config)
+        if ok:
+            from app.gateway import saved
+            saved.save("discord", config)
         return {"platform": platform, "started": ok, "reason": "" if ok else gw.last_error}
     elif platform == "webhook":
         from app.gateway.webhook_adapter import WebhookGateway
@@ -589,7 +596,10 @@ async def start_gateway(platform: str, req: GatewayStartRequest, _user=Depends(g
 
 @router.post("/gateway/{platform}/stop")
 async def stop_gateway(platform: str, _user=Depends(get_current_user_dep)):
-    """Stop Telegram, Discord, or Webhook adapter."""
+    """Stop Telegram, Discord, or Webhook adapter. Disconnecting a bot also
+    forgets it, so it does not come back at the next start."""
+    from app.gateway import saved
+    saved.forget(platform)
     if platform == "telegram":
         from app.gateway.telegram_bot import TelegramGateway
         await TelegramGateway.get_instance().stop()

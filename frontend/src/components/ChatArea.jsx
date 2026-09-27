@@ -4550,7 +4550,6 @@ const ChatArea = ({
           // Spoken turns get short, proactive replies written to be heard.
           voice_mode: isVoiceTurn,
           target_language: selectedLanguage,
-          custom_instructions: localStorage.getItem('sm_custom_instructions') || undefined,
           memory_enabled: localStorage.getItem('sm_memory_enabled') !== 'false',
           section: activeSection,
           workspace_root: workspaceStatus?.root || undefined,

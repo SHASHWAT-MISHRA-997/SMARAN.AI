@@ -464,6 +464,19 @@ async def _restore_saved_provider_keys() -> None:
 
     asyncio.get_running_loop().create_task(_warm_model_lists())
 
+    # Telegram and Discord bots connected before are connected again
+    # (app/gateway/saved.py), so a restart does not leave them answering nobody.
+    async def _reconnect_bots() -> None:
+        try:
+            from app.gateway import saved
+            done = await saved.reconnect()
+            if done:
+                logger.info("bots reconnected: %s", done)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("could not reconnect the bots: %s", exc)
+
+    asyncio.get_running_loop().create_task(_reconnect_bots())
+
 
 async def _warm_speech_recognition() -> None:
     """Load the speech model in the background.
@@ -3743,6 +3756,24 @@ async def _auto_cloud_candidates(task: str = "") -> List[dict]:
     return candidates
 
 
+@app.get("/api/custom-instructions")
+def get_custom_instructions(current_user: User = Depends(get_current_user)):
+    """What SMARAN should know about you and how it should reply."""
+    from app import custom_instructions as _custom
+    return {"instructions": _custom.load(current_user.id), "max_chars": _custom.MAX_CHARS}
+
+
+@app.put("/api/custom-instructions")
+async def put_custom_instructions(request: Request, current_user: User = Depends(get_current_user)):
+    from app import custom_instructions as _custom
+    body = await request.json()
+    try:
+        saved = _custom.save(current_user.id, str(body.get("instructions") or ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"instructions": saved, "max_chars": _custom.MAX_CHARS}
+
+
 @app.get("/api/models/route-health")
 def route_health(current_user: User = Depends(get_current_user)):
     """How each model has actually done on this machine, and which are kept out and why."""
@@ -4194,7 +4225,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
         system_prompt += "\n\nDIRECT AI MODE IS ON. No uploaded-document RAG evidence is active. Answer from general knowledge, and never claim that an uploaded document was consulted."
 
     # Inject User Custom Instructions if configured
+    # Sent with the request, or else the ones saved in Settings (app/custom_instructions.py).
     custom_inst = getattr(chat_req, "custom_instructions", None)
+    if not (isinstance(custom_inst, str) and custom_inst.strip()):
+        from app import custom_instructions as _custom
+        custom_inst = _custom.load(current_user.id)
     if custom_inst and isinstance(custom_inst, str) and custom_inst.strip():
         system_prompt += f"\n\nUSER CUSTOM INSTRUCTIONS:\n{custom_inst.strip()[:2000]}\n"
 

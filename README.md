@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.26-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.27-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -186,6 +186,8 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Accounts only at this computer (1.0.25): /api/auth/register and a first provider sign-in answer 403 to any other device on the network; other devices join by pairing from Settings.
 - Computer use is careful with your work (1.0.25): it opens a blank document instead of clearing what is there, select-all and save wait for you unless the goal asks for them, "done" is checked on a fresh screenshot, and typing sends each character exactly (Hindi and emoji included). Free NVIDIA and OpenRouter vision models are used before paid ones.
 - Temporary chat (1.0.26): the Temporary chat button starts a conversation that is left out of the history, adds nothing to memory and is deleted when you leave it (or at the next start if the app closed first). A web answer now shows only the sources it actually cites.
+- Bots stay connected (1.0.27): a connected Telegram or Discord bot is reconnected whenever SMARAN starts; its token is kept sealed for your Windows account (DPAPI; owner-only file elsewhere), and Disconnect forgets it. Settings shows why a bot cannot reach Telegram, links to the bot's chat, and updates when someone pairs.
+- Custom instructions (1.0.27): Settings -> Memory -> Custom instructions - what SMARAN should know about you and how to reply - kept on this computer for your account and used in every chat, on every linked device.
 
 ## Honest limitations
 

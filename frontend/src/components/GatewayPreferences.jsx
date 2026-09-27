@@ -54,10 +54,23 @@ export default function GatewayPreferences() {
           ? `${info.owners} paired ${info.owners === 1 ? 'person' : 'people'}`
           : 'nobody paired yet'}
       </p>
+      {info.problem && (
+        <p className="font-semibold text-amber-600 dark:text-amber-300">{info.problem}</p>
+      )}
+      {platform === 'telegram' && info.name && (
+        <p className="text-zinc-600 dark:text-zinc-300">
+          A bot cannot message you first: open its chat and press Start —{' '}
+          <a href={`https://t.me/${info.name}`} target="_blank" rel="noopener noreferrer"
+             className="font-bold text-indigo-600 hover:underline dark:text-indigo-300">open @{info.name} in Telegram</a>.
+        </p>
+      )}
       <p className="text-zinc-600 dark:text-zinc-300">
         Only paired people can give it tasks. To pair, send the bot:{' '}
         <code className="select-all rounded bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[12px] font-bold">{command} {info.pair_code}</code>
         {' '}— the code works once and changes after use.
+      </p>
+      <p className="text-zinc-500 dark:text-zinc-400">
+        It stays connected: SMARAN reconnects it when it starts. It answers only while SMARAN is running on this computer.
       </p>
       {info.owners > 0 && (
         <button type="button" onClick={() => unpair(platform)} className="text-rose-500 hover:underline">Remove paired people</button>
@@ -81,6 +94,12 @@ export default function GatewayPreferences() {
     localStorage.removeItem('sm_tg_token');
     localStorage.removeItem('sm_dc_token');
     fetchStatus();
+    // Pairing happens on the phone; the count and any connection problem
+    // show here without reopening Settings.
+    const timer = window.setInterval(() => {
+      agentSettingsRequest('/gateway/status').then(setStatus).catch(() => {});
+    }, 5000);
+    return () => window.clearInterval(timer);
   }, []);
 
   const toggleTelegram = async () => {

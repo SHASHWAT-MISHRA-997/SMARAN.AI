@@ -14,6 +14,35 @@ const MemoryPreferences = () => {
   const [sensitiveTopics, setSensitiveTopics] = useState(false);
   const [prefsError, setPrefsError] = useState('');
 
+  // Custom instructions (app/custom_instructions.py): kept on the computer
+  // for this account, so every device and the VS Code extension use them.
+  const [instructions, setInstructions] = useState('');
+  const [savedInstructions, setSavedInstructions] = useState('');
+  const [instructionsNote, setInstructionsNote] = useState('');
+  useEffect(() => {
+    if (noBackend()) return;
+    fetchWithAuth(`${API_BASE}/api/custom-instructions`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) { setInstructions(d.instructions || ''); setSavedInstructions(d.instructions || ''); } })
+      .catch(() => {});
+  }, []);
+  const saveInstructions = async () => {
+    setInstructionsNote('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/custom-instructions`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ instructions }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'They were not saved.');
+      setInstructions(data.instructions || '');
+      setSavedInstructions(data.instructions || '');
+      setInstructionsNote(data.instructions ? 'Saved - used in every new reply.' : 'Cleared.');
+    } catch (err) {
+      setInstructionsNote(err.message);
+    }
+  };
+
   const [facts, setFacts] = useState([]);
   const [newFact, setNewFact] = useState('');
   const [editingId, setEditingId] = useState(null);
@@ -245,6 +274,32 @@ const MemoryPreferences = () => {
           Configure how SMARAN retrieves and updates memory across conversations.
         </p>
       </div>
+
+      {/* 0. Custom instructions */}
+      {!noBackend() && (
+        <div className="py-2">
+          <p className="text-sm font-bold">Custom instructions</p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            What SMARAN should know about you, and how it should reply. Used in every chat, on every device linked to this computer.
+          </p>
+          <textarea
+            value={instructions}
+            onChange={(e) => { setInstructions(e.target.value); setInstructionsNote(''); }}
+            maxLength={2000}
+            rows={4}
+            aria-label="Custom instructions"
+            placeholder="e.g. I am an AI engineer in India. Reply in short, clear points; answer in Hinglish when I write Hinglish; show code in Python."
+            className="mt-2 w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          />
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+            <span>{instructions.length} / 2000{instructionsNote ? ` · ${instructionsNote}` : ''}</span>
+            <button type="button" onClick={saveInstructions} disabled={instructions === savedInstructions}
+                    className="rounded-lg bg-indigo-600 px-3 py-1 font-bold text-white disabled:opacity-40">
+              Save
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 1. Search and reference chats */}
       <div className="flex items-start justify-between gap-4 py-2">

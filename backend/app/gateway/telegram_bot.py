@@ -140,8 +140,14 @@ class TelegramGateway(BaseGateway):
                 })
                 data = resp.json()
                 if not data.get("ok"):
+                    # 409: another program (or a webhook) is reading this bot;
+                    # 401: the token was revoked. Said in Settings, not hidden.
+                    self.last_error = "Telegram answered %s: %s" % (data.get("error_code", resp.status_code),
+                                                                   data.get("description", ""))
+                    logger.warning("Telegram polling: %s", self.last_error)
                     await asyncio.sleep(5)
                     continue
+                self.last_error = ""
                 if data.get("ok"):
                     for update in data.get("result", []):
                         self._last_update_id = update.get("update_id", self._last_update_id)
@@ -149,7 +155,9 @@ class TelegramGateway(BaseGateway):
             except asyncio.CancelledError:
                 break
             except Exception as exc:
-                logger.debug(f"Telegram polling error: {exc}")
+                # No internet, most often. Kept visible; the loop keeps trying.
+                self.last_error = "Cannot reach Telegram right now (%s) - retrying." % type(exc).__name__
+                logger.info("Telegram polling: %s", str(exc).replace(self.bot_token, "<token>"))
                 await asyncio.sleep(5)
 
     async def _handle_update(self, update: Dict[str, Any]):

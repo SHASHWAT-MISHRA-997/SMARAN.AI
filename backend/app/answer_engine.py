@@ -123,7 +123,22 @@ def _with_focus(query: str, focus: str) -> str:
     return "%s (%s)" % (query, " OR ".join("site:%s" % s for s in sites[:6]))
 
 
-FAST_ENGINES = "yahoo,yandex,bing"
+# Fast engines, best first, used only if the installed library has them: its
+# list changes between versions (Bing disappeared from it on 27 Sep 2026, and
+# naming a missing one fails the whole search).
+FAST_PREFERENCE = ("yahoo", "yandex", "brave", "bing")
+
+
+def _fast_engines() -> str:
+    try:
+        from ddgs.engines import ENGINES
+        have = set(ENGINES.get("text", {}))
+    except Exception:  # noqa: BLE001 - an older layout: the two that were always there
+        have = {"yahoo", "yandex"}
+    return ",".join(e for e in FAST_PREFERENCE if e in have) or "auto"
+
+
+FAST_ENGINES = _fast_engines()
 SEARCH_TIMEOUT = 5
 
 
