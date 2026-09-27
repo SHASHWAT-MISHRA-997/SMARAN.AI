@@ -112,7 +112,7 @@ _NOT_CHAT = re.compile(r"(embed|whisper|tts|audio|imagen|image|veo|guard|moderat
                        # speech voices, fill-in-the-middle autocomplete, agents
                        # that are not chat endpoints, and scoring/parsing models
                        r"orpheus|playai|(?<![a-z])fim(?![a-z])|deep-research|antigravity|"
-                       r"safety|reward|nemotron-parse|nvclip|calibration|(?<![a-z])ocr(?![a-z]))", re.I)
+                       r"safety|reward|nemotron-parse|nvclip|calibration|(?<![a-z])ocr(?![a-z])|voxtral|whisper)", re.I)
 
 # Models made for code: first choice for code, a poor one for a chat reply.
 _CODE_ONLY = re.compile(r"(coder|codestral|devstral|mistral-code|north-mini-code|codegemma|starcoder)", re.I)

@@ -1578,6 +1578,7 @@ const ChatArea = ({
    * speak, nothing; and the desktop app working perfectly, because on the
    * desktop the backend is right there. */
   const [hostAlive, setHostAlive] = useState(null);
+  const hostProbedAt = useRef(0);
 
   /* Mirror the conversation with the paired computer, while it is paired.
      Sync only ran when the pairing screen was opened, so what was said on
@@ -1605,8 +1606,17 @@ const ChatArea = ({
     const link = loadLink();
     if (!isNativeApp() || !link?.url) return undefined;
     let cancelled = false;
-    probeHost(link.url).then((ok) => { if (!cancelled) setHostAlive(ok); });
-    return () => { cancelled = true; };
+    const check = () => probeHost(link.url).then((ok) => {
+      hostProbedAt.current = Date.now();
+      if (!cancelled) setHostAlive(ok);
+    });
+    check();
+    // Asked again every 20 s. It used to be asked once: a phone that had just
+    // woken - Wi-Fi still reconnecting - found the computer missing and then
+    // answered every message on the phone for the rest of the session, even
+    // with the computer right there ("Request failed: Failed to fetch").
+    const timer = setInterval(check, 20000);
+    return () => { cancelled = true; clearInterval(timer); };
   }, []);
 
   /* Which provider and model are actually answering, on the phone.
@@ -4399,7 +4409,10 @@ const ChatArea = ({
     if (!onDevice && isNativeApp() && loadLink()?.url) {
       // Once it has been found missing, do not spend three seconds finding it
       // missing again on every message.
-      const alive = hostAlive === false ? false : await probeHost(loadLink().url);
+      // A recent "missing" is trusted for 15 s, then asked again.
+      const recent = Date.now() - hostProbedAt.current < 15000;
+      const alive = hostAlive === false && recent ? false : await probeHost(loadLink().url);
+      hostProbedAt.current = Date.now();
       setHostAlive(alive);
       if (!alive) {
         onDevice = true;

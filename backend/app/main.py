@@ -3810,6 +3810,21 @@ async def put_custom_instructions(request: Request, current_user: User = Depends
     return {"instructions": saved, "max_chars": _custom.MAX_CHARS}
 
 
+@app.get("/api/cloud/ranked-models")
+async def cloud_ranked_models(task: str = "chat", current_user: User = Depends(get_current_user)):
+    """The models worth offering for a kind of work, best first: only ones that
+    write text, from providers that answer here (app.model_router). Pickers
+    listed every id a provider returns - voices, OCR, embeddings, safety
+    filters, retired models - and providers with no credit."""
+    from app import model_router
+    task = task if task in model_router.PREFERENCES else "chat"
+    ranked, _skipped = model_router.rank(await _auto_cloud_candidates(task), task)
+    dead = {p for p in {r["provider"] for r in ranked}
+            if model_router.provider_status(p)["state"] in ("no_credit", "refused")}
+    return {"task": task, "models": [{"provider": r["provider"], "model": r["model"]}
+                                     for r in ranked if r["provider"] not in dead]}
+
+
 @app.get("/api/cloud/provider-status")
 def cloud_provider_status(current_user: User = Depends(get_current_user)):
     """Each configured provider as it has actually behaved here (app.model_router)."""

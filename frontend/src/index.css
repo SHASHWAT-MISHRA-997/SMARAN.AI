@@ -2854,3 +2854,10 @@ html.is-handheld .animate-pulse,
 html.is-handheld .animate-ping {
   animation: none !important;
 }
+
+
+/* A slim scrollbar that stays inside a rounded list (Design's model picker). */
+.sm-inset-scroll { scrollbar-width: thin; scrollbar-gutter: stable; }
+.sm-inset-scroll::-webkit-scrollbar { width: 6px; }
+.sm-inset-scroll::-webkit-scrollbar-track { background: transparent; margin: 10px 0; }
+.sm-inset-scroll::-webkit-scrollbar-thumb { border-radius: 9999px; }

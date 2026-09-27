@@ -226,45 +226,22 @@ async function discoverModels() {
      listed: Ollama cannot serve them, so picking one always ended in "No live
      AI model returned a response". */
 
-  // 3a. Providers whose key is saved on this installation's backend. Asked
-  //     for their live model list; the key itself never reaches the page.
+  // 3a. The backend's own ranking for designing a page (/api/cloud/ranked-
+  //     models): only models that write text, from providers that answer.
+  //     Every id each provider lists was offered before - voices, OCR,
+  //     embeddings, safety filters, retired models - and providers with no
+  //     credit. The keys never reach the page.
+  let backendRanked = false;
   try {
-    const statusRes = await fetchWithAuth(`${API_BASE}/api/cloud/keys-status`);
-    if (statusRes.ok) {
-      const { configured_providers: configured = [] } = await statusRes.json();
-      // A provider that is out of credit or refused its key fails every page;
-      // it is left out rather than offered (/api/cloud/provider-status).
-      let unusable = new Set();
-      try {
-        const health = await fetchWithAuth(`${API_BASE}/api/cloud/provider-status`);
-        if (health.ok) {
-          unusable = new Set(((await health.json()).providers || [])
-            .filter((p) => ['no_credit', 'refused'].includes(p.state)).map((p) => p.provider));
+    const res = await fetchWithAuth(`${API_BASE}/api/cloud/ranked-models?task=design`);
+    if (res.ok) {
+      backendRanked = true;
+      ((await res.json()).models || []).slice(0, 16).forEach(({ provider, model }) => {
+        const id = `cloud:${provider}:${model}`;
+        if (!models.some((x) => x.id === id)) {
+          models.push({ id, name: `${model} (${provider.toUpperCase()})`, desc: `Cloud API · ${provider.toUpperCase()} · key saved in Settings`, provider, model });
         }
-      } catch { /* offer them all */ }
-      for (const provider of configured.filter(isChatProvider).filter((p) => !unusable.has(p))) {
-        let list = [];
-        try {
-          const res = await fetchWithAuth(`${API_BASE}/api/cloud/models`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ provider }),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            const live = (data.models || []).filter(Boolean);
-            if (live.length) list = live;
-          }
-        } catch { /* nothing offered for it */ }
-        rankCloudModels(list)
-          .slice(0, 6)
-          .forEach((model) => {
-            const id = `cloud:${provider}:${model}`;
-            if (!models.some((x) => x.id === id)) {
-              models.push({ id, name: `${model} (${provider.toUpperCase()})`, desc: `Cloud API · ${provider.toUpperCase()} · key saved in Settings`, provider, model });
-            }
-          });
-      }
+      });
     }
   } catch { /* no backend */ }
 
@@ -274,6 +251,7 @@ async function discoverModels() {
     const byProvider = JSON.parse(localStorage.getItem('sm_cloud_provider_models') || '{}');
 
     Object.entries(keys).forEach(([provider, keyVal]) => {
+      if (backendRanked) return; // the backend's ranked list already covers its providers
       if (!keyVal || !keyVal.trim()) return; // No key saved for this provider
       if (!isChatProvider(provider)) return; // video or decisions, not pages
       const providerList = (Array.isArray(byProvider[provider]) && byProvider[provider].length > 0)
@@ -828,7 +806,11 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                 </button>
 
                 {isModelOpen && (
-                  <div className="absolute top-full mt-1.5 right-0 w-72 max-h-[min(60vh,440px)] overflow-y-auto overscroll-contain bg-white dark:bg-[#1a1b1e] border border-zinc-200 dark:border-zinc-700 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                  /* The rounded frame clips; the list scrolls inside it. The
+                     scrolling box itself had the rounded corners, so the
+                     scrollbar ran straight past the curve and out of the box. */
+                  <div className="absolute top-full mt-1.5 right-0 w-72 overflow-hidden bg-white dark:bg-[#1a1b1e] border border-zinc-200 dark:border-zinc-700 rounded-2xl shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-100">
+                  <div className="sm-inset-scroll max-h-[min(60vh,440px)] overflow-y-auto overscroll-contain p-1.5">
                     {/* The list scrolls by itself; the page behind it stays put.
                         With every provider's models it ran off the screen and
                         scrolling moved the whole page instead. */}
@@ -857,6 +839,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                         </p>
                       </button>
                     ))}
+                  </div>
                   </div>
                 )}
               </div>
