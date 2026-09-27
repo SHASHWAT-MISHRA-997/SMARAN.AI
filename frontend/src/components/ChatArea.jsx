@@ -3311,6 +3311,15 @@ const ChatArea = ({
               } else if (ev.token) {
                 text += ev.token;
                 update((m) => ({ ...m, content: text, isLoading: false }));
+              } else {
+                // Measurements and the model's name, as the sending screen
+                // shows them. A reply joined here (the phone, a second
+                // window) kept an empty card: "AI model: -, Speed: -".
+                const measured = extractBackendMeasurements(ev);
+                if (measured.hasPayload || ev.model_routed) {
+                  update((m) => ({ ...m, ...measured.messagePatch,
+                    ...(ev.model_routed ? { modelUsed: ev.model_routed } : {}) }));
+                }
               }
             }
           }
@@ -4167,6 +4176,7 @@ const ChatArea = ({
     let said = '';
     let failure = '';
     let steps = [];
+    let answeredBy = '';
     try {
       const res = await fetch(`${API_BASE}/api/agent/run`, {
         method: 'POST',
@@ -4207,6 +4217,10 @@ const ChatArea = ({
             update((m) => ({ ...m, content: said }));
           } else if (event.type === 'error') {
             failure = event.message;
+          } else if (event.type === 'done' && event.model) {
+            // Which model did the work, as the backend reports it - the card
+            // said "AI model: -" for every coding run.
+            answeredBy = event.model;
           } else if (['tool_call', 'approval_needed', 'approval', 'tool_result'].includes(event.type)) {
             if (event.type === 'approval_needed') haptic('attention');
             steps = applyAgentEvent(steps, event);
@@ -4225,7 +4239,8 @@ const ChatArea = ({
     if (failure) content = `${content ? `${content}\n\n` : ''}**Stopped:** ${failure}`;
     if (changed.length) content += `\n\n**Files changed:** ${[...new Set(changed)].map((p) => `\`${p}\``).join(', ')}`;
     const elapsed = Math.round(performance.now() - started);
-    update((m) => ({ ...m, content, isLoading: false, response_time_ms: elapsed }));
+    update((m) => ({ ...m, content, isLoading: false, response_time_ms: elapsed,
+      ...(answeredBy ? { backendModel: answeredBy, modelUsed: answeredBy, measurementSource: 'reported by the agent run' } : {}) }));
     releaseSend(sendId);
     haptic(failure ? 'error' : 'success');
 
@@ -4414,12 +4429,17 @@ const ChatArea = ({
      *
      * Code mode used to send the prompt to /api/chat with a different system
      * prompt, so it answered exactly like Chat - code in a message, nothing
-     * read, nothing changed, nothing run. With a folder open it now runs the
-     * agent loop (/api/agent/run): it reads the files, edits them, runs the
-     * tests and reads the output, step by step, each step shown as it
-     * happens. With "Ask for approval" on, every change waits for Allow. */
-    if (activeSection === 'code' && workspaceStatus?.open && !isVoiceTurn) {
+     * read, nothing changed, nothing run. It now runs the agent loop
+     * (/api/agent/run): it reads the files, edits them, runs the tests and
+     * reads the output, step by step, each step shown as it happens. With
+     * "Ask for approval" on, every change waits for Allow. With no folder open
+     * it works in ~/SMARAN/Code (backend agent/tools.py) - requiring an open
+     * folder here sent every such task to chat, which answered "save this
+     * code to fizz.py and run it yourself". */
+    if (activeSection === 'code' && !isVoiceTurn && !noBackend()) {
       await runCodeAgent({ userPrompt, assistantId: assistantMessage.id, sessionId: targetSessionId, sendId: mySend });
+      // The run is over; the companion stops saying "Crafting response…".
+      window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'review', message: 'SMARAN Code finished' } }));
       return;
     }
 
@@ -4988,7 +5008,18 @@ const ChatArea = ({
                 title={`${activeModelDisplay} — click to choose a model`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse mr-1.5" />
-                <span className="truncate">{activeModelDisplay}</span>
+                {/* On a phone the "LOCAL · " prefix took the whole chip and it
+                    wrapped to "LOCAL / · …" - the model's name never showed. */}
+                {(() => {
+                  const [where, ...rest] = String(activeModelDisplay).split(' · ');
+                  const name = rest.join(' · ');
+                  return name ? (
+                    // Not `truncate`: on a phone that becomes two lines (index.css).
+                    <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                      <span className="hidden sm:inline">{where} · </span>{name}
+                    </span>
+                  ) : <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{where}</span>;
+                })()}
                 <ChevronDown className="w-3 h-3 ml-1 shrink-0 opacity-70" />
               </button>
             )}
@@ -5487,12 +5518,12 @@ const ChatArea = ({
               actually found. */}
           <button type="button" onClick={onOpenWorkspace}
             className="inline-flex h-8 max-w-[280px] items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 text-[11px] font-semibold text-zinc-200 transition hover:border-indigo-500/60 hover:bg-zinc-800"
-            title={workspaceStatus?.open ? workspaceStatus.root : 'No folder is open. Click to choose one.'}>
+            title={workspaceStatus?.open ? workspaceStatus.root : 'No folder is open, so SMARAN Code works in SMARAN\Code in your home folder. Click to choose another folder.'}>
             <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-400" />
             <span className="truncate">
               {workspaceStatus?.open
                 ? String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop()
-                : 'Open a folder'}
+                : 'SMARAN/Code · choose folder'}
             </span>
           </button>
           {workspaceStatus?.git?.branch && (

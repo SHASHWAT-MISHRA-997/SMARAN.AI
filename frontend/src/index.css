@@ -2587,6 +2587,12 @@ html.sm-menu-open .sm-pet { display: none; }
    message list reserves for her goes back to the conversation. */
 html.sm-phone-device.sm-phone-landscape .sm-pet { display: none; }
 
+/* Typing on a phone: the keyboard pushes the composer up to where she floats,
+   and she covered the microphone and Send buttons. She steps aside until the
+   text box loses focus. */
+html.sm-phone-device:has(textarea:focus) .sm-pet,
+html.sm-phone-device:has(input:focus) .sm-pet { display: none; }
+
 /* One character per screen. The call has Amarya on it, and the companion is
    fixed to the window, so she sat on top of the call - over the status line
    under Amarya on a phone. */

@@ -31,7 +31,7 @@ from typing import Optional
 
 logger = logging.getLogger("updates")
 
-APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.0.27")
+APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.0.28")
 
 # The repository that holds the released builds. Separate from the source
 # repository - which is public, MIT, and carries no binaries - because a
@@ -182,6 +182,10 @@ def check(force: bool = False) -> dict:
         # on disk can be told apart from a complete one.
         "windows_size": asset_size("SMARAN.AI-Setup.exe"),
         "android_url": apk_url(),
+        # Sizes as the release states them, for the download list in
+        # Settings - it showed fixed numbers (an APK of "33.7 MB" that weighs 77).
+        "android_size": asset_size("SMARAN-AI.apk"),
+        "cli_size": asset_size("smaran.exe"),
         "vsix_url": asset_url("smaran-ai-codex.vsix"),
     }
 

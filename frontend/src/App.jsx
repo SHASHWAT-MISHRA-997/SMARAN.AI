@@ -103,7 +103,13 @@ const App = () => {
   const [activeCollections, setActiveCollections] = useState([]);
   const [selectedModel, setSelectedModel] = useState(() => {
     const saved = localStorage.getItem('sm_selected_model');
-    return (saved && saved !== 'auto') ? saved : 'qwen2.5-coder:7b';
+    // "auto" was replaced with a small local model on every start, so the
+    // best-model routing chosen in Settings was lost at each restart. And a
+    // bare cloud name (Settings once offered "llama3.1-70b" to click) has no
+    // provider: it showed as LOCAL and routed nowhere. Both mean Auto.
+    const bareCloud = /^(gemini-|llama3\.1-|llama-3|mistral-|deepseek-|openrouter\/|gpt-|claude-|meta-llama\/|nvidia$|sambanova$)/;
+    if (!saved || saved === 'auto' || (!saved.includes(':') && bareCloud.test(saved))) return 'auto';
+    return saved;
   });
   const [turboMode] = useState(false);
   const [, setSidebarExpanded] = useState(false);

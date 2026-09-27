@@ -97,11 +97,15 @@ def test_unknown_delivery_channels_are_refused(store):
 
 
 def test_a_briefing_searches_first_and_answers_once(monkeypatch):
-    import app.web_search as ws
+    from app import answer_engine
+    import app.main as main
     from app.agent import models as backends
 
-    monkeypatch.setattr(ws, "perform_web_search", lambda q, n=6: [
-        {"title": "AI model released", "url": "https://example.com/a", "snippet": "A new model shipped today."}])
+    monkeypatch.setattr(main, "_research_llm", lambda selected="": None)
+    monkeypatch.setattr(answer_engine, "research", lambda q, **k: {"sources": [
+        {"n": 1, "title": "AI model released", "url": "https://example.com/a", "domain": "example.com",
+         "date": "", "snippet": "A new model shipped today.", "passages": ["A new model shipped today."],
+         "read": True}]})
     seen = {}
 
     async def complete(messages, model="", provider="", api_key="", attempts=2):
@@ -111,15 +115,15 @@ def test_a_briefing_searches_first_and_answers_once(monkeypatch):
     monkeypatch.setattr(backends, "complete", complete)
     out = asyncio.run(sched.research_answer("news about AI today", model="m"))
     assert out.startswith("- A new model")
-    assert "https://example.com/a" in seen["messages"][-1]["content"]
+    assert "A new model shipped today." in seen["messages"][-1]["content"]
     assert "ONLY the search results" in seen["messages"][0]["content"]
 
 
 def test_a_reminder_does_not_search(monkeypatch):
-    import app.web_search as ws
+    from app import answer_engine
     from app.agent import models as backends
 
-    monkeypatch.setattr(ws, "perform_web_search", lambda *a, **k: (_ for _ in ()).throw(AssertionError("searched")))
+    monkeypatch.setattr(answer_engine, "research", lambda *a, **k: (_ for _ in ()).throw(AssertionError("searched")))
 
     async def complete(messages, **kw):
         return "Drink some water."

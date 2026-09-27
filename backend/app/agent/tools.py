@@ -259,10 +259,34 @@ def stop_process(workspace, process_id: str) -> str:
 
 
 def web_search(workspace, query: str) -> str:
-    """Search the live web: titles, addresses and a snippet of each result."""
+    """Search the live web: the best pages read, numbered, with dates.
+
+    The answer engine (app.answer_engine) rather than bare snippets: a
+    scheduled "three most important news headlines in India" came back with
+    one story twice and a Milan fashion show as the third. News questions ask
+    the news index; pages are read and ranked, official sources first.
+    """
+    import re as _re
+
+    from app import answer_engine
+
+    text = str(query or "").strip()[:300]
+    # Headlines come from the news index (top stories, ranked by editors);
+    # anything else is a web search, which adds news when it is timely.
+    focus = "news" if _re.search(r"\b(headlines?|top (news|stories))\b", text, _re.I) else "web"
+    try:
+        found = answer_engine.research(text, mode="quick", focus=focus, budget_chars=7000)
+        sources = found.get("sources") or []
+    except Exception:  # noqa: BLE001 - the plain search below still answers
+        sources = []
+    if sources:
+        return _clip("Results for %r (%s). Several may report the same story - count it once; "
+                     "cite what you use.\n\n%s" % (text, "news" if focus == "news" else "web",
+                                                   answer_engine.evidence_block(sources)))
+
     from app.web_search import perform_web_search
 
-    results = perform_web_search(str(query or "").strip()[:300], max_results=6)
+    results = perform_web_search(text, max_results=6)
     if not results:
         return "No results for %r." % query
     lines = []

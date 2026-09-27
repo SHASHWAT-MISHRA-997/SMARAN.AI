@@ -202,6 +202,9 @@ const Sidebar = ({
   const requestClearHistory = async () => {
     if (!confirmClearHistory) {
       setConfirmClearHistory(true);
+      // Armed for a few seconds only: it used to stay on "Confirm Clear"
+      // for ever, one stray click away from deleting every conversation.
+      window.setTimeout(() => setConfirmClearHistory(false), 4000);
       return false;
     }
     const cleared = await onClearHistory?.();
@@ -586,7 +589,7 @@ const Sidebar = ({
           <button onClick={() => onNavigate('videos')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Film className="h-4 w-4"/> Video</button>
           <button onClick={() => onNavigate('browser')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Compass className="h-4 w-4"/> Live Browser</button>
           {!handheld && <button onClick={() => onNavigate('scheduled')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Clock className="h-4 w-4"/> Scheduled</button>}
-          <button onClick={() => onNavigate('dispatch')} className="nav-neon sheen w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><span className="flex items-center gap-3"><Smartphone className="h-4 w-4"/> Dispatch</span><span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-400">Beta</span></button>
+          <button onClick={() => onNavigate('dispatch')} className="nav-neon sheen w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><span className="flex items-center gap-3"><Smartphone className="h-4 w-4"/> Dispatch</span></button>
           {openProject && (
             <>
               <p className="px-3 pb-1 pt-4 text-xs font-medium text-zinc-500">Project</p>
@@ -613,6 +616,8 @@ const Sidebar = ({
           <RailBtn icon={<Film className="h-5 w-5"/>} label="Video" onClick={() => onNavigate('videos')}/>
           <RailBtn icon={<Compass className="h-5 w-5"/>} label="Live Browser" onClick={() => onNavigate('browser')}/>
           {!handheld && <RailBtn icon={<Clock className="h-5 w-5"/>} label="Scheduled" onClick={() => onNavigate('scheduled')}/>}
+          {/* Every place the open sidebar lists; Dispatch was missing here. */}
+          <RailBtn icon={<Smartphone className="h-5 w-5"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
         </>}
       </div>
 

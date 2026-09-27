@@ -229,25 +229,37 @@ async def research_answer(prompt: str, model: str = "", provider: str = "") -> s
 
     context = ""
     if _NEEDS_WEB.search(prompt):
-        from app.web_search import perform_web_search
+        # The answer engine, as the chat's Pro web mode: the job is split into
+        # its searches (the weather in Vadodara / India's top headlines), pages
+        # are read, and headlines come from the ranked top stories. It used to
+        # search with the whole prompt as the query and got one story twice
+        # and a Milan fashion show as "the three most important headlines".
+        from app import answer_engine
+        from app.main import _research_llm
 
-        results = await asyncio.to_thread(perform_web_search, prompt[:200], 6)
-        lines = ["%d. %s (%s)\n%s" % (i, r.get("title", "").strip(), r.get("url", ""),
-                                      str(r.get("snippet", "")).strip()[:700])
-                 for i, r in enumerate(results, 1)]
-        context = ("\n\nSearch results, fetched %s:\n" % datetime.now().strftime("%d %B %Y, %H:%M")
-                   + ("\n\n".join(lines) if lines else "(the search returned nothing)"))
-    chosen = model
-    if not provider and not chosen:
-        from app.main import _auto_route_model, _installed_ollama_models
-
-        chosen = _auto_route_model(prompt, _installed_ollama_models())
-        if not chosen:
-            raise RuntimeError("No local model is installed and no cloud model was chosen for this job.")
+        found = await asyncio.to_thread(answer_engine.research, prompt[:600], mode="pro",
+                                        llm=_research_llm(""), budget_chars=9000)
+        block = answer_engine.evidence_block(found.get("sources") or [])
+        context = ("\n\nWhat the web says, fetched %s (numbered sources; several may report the same "
+                   "story - count it once):\n%s" % (datetime.now().strftime("%d %B %Y, %H:%M"),
+                                                    block or "(the search returned nothing)"))
     messages = [{"role": "system", "content": RESEARCH_SYSTEM},
                 {"role": "user", "content": "Today is %s.\n\n%s%s" % (datetime.now().strftime("%A %d %B %Y"),
-                                                                      prompt, context)}]
-    return (await backends.complete(messages, chosen, provider)).strip()
+                                                                    prompt, context)}]
+    if model or provider:
+        return (await backends.complete(messages, model, provider)).strip()
+    # Auto: the best working cloud model, as chat does; this computer's
+    # model only when none answers.
+    from app.agent.loop import _ask_best_cloud
+    reply = await _ask_best_cloud(messages, task="writing")
+    if reply is not None:
+        return reply.strip()
+    from app.main import _auto_route_model, _installed_ollama_models
+
+    chosen = _auto_route_model(prompt, _installed_ollama_models())
+    if not chosen:
+        raise RuntimeError("No model could answer: no cloud model responded and none is installed here.")
+    return (await backends.complete(messages, chosen, "")).strip()
 
 
 #: Ready-made jobs. The prompt is what the agent is asked each time; it has

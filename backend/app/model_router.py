@@ -112,7 +112,7 @@ _NOT_CHAT = re.compile(r"(embed|whisper|tts|audio|imagen|image|veo|guard|moderat
                        # speech voices, fill-in-the-middle autocomplete, agents
                        # that are not chat endpoints, and scoring/parsing models
                        r"orpheus|playai|(?<![a-z])fim(?![a-z])|deep-research|antigravity|"
-                       r"safety|reward|nemotron-parse|nvclip|calibration)", re.I)
+                       r"safety|reward|nemotron-parse|nvclip|calibration|(?<![a-z])ocr(?![a-z]))", re.I)
 
 # Models made for code: first choice for code, a poor one for a chat reply.
 _CODE_ONLY = re.compile(r"(coder|codestral|devstral|mistral-code|north-mini-code|codegemma|starcoder)", re.I)
@@ -351,7 +351,58 @@ def rank(candidates: Iterable[dict], task: str) -> Tuple[List[dict], List[str]]:
             continue
         kept.append(candidate)
     kept.sort(key=lambda c: score(c.get("provider", ""), c.get("model", ""), task))
-    return kept, skipped
+    # A provider that has never answered here and last said "no credit" or
+    # "key refused" goes to the back once its cooldown has run out. It kept
+    # its place and used up the few attempts a reply gets: Design tried
+    # SambaNova and Cerebras (both without credit) and never reached Groq or
+    # Mistral, which answer, then fell back to a small local model.
+    dead = {p for p in {c.get("provider", "") for c in kept}
+            if provider_status(p)["state"] in ("no_credit", "refused")}
+    if dead:
+        kept = [c for c in kept if c.get("provider") not in dead] + \
+               [c for c in kept if c.get("provider") in dead]
+    # The first attempts go to different providers: each one's best model, in
+    # order, then the rest. Five Gemini models in a row all met the same rate
+    # limit, and a reply only gets a few attempts.
+    firsts, rest, seen = [], [], set()
+    for c in (c for c in kept if c.get("provider") not in dead):
+        if c.get("provider") in seen:
+            rest.append(c)
+        else:
+            seen.add(c.get("provider"))
+            firsts.append(c)
+    return firsts + rest + [c for c in kept if c.get("provider") in dead], skipped
+
+
+def provider_status(provider: str) -> dict:
+    """One provider in plain words, from what actually happened here: working,
+    out of credit, key refused, or not used yet. Nothing is assumed from the
+    key being saved - a saved key said "active & ready" for an account with no
+    credit left."""
+    rows = [r for r in report() if r["provider"] == provider]
+    tried = [r for r in rows if (r.get("ok") or 0) + (r.get("failed") or 0) > 0]
+    worked = [r for r in tried if r.get("ok")]
+    blocked = [r for r in rows if r.get("blocked_for_s")]
+    failed_kinds = {r.get("last_kind") for r in tried if not r.get("ok")}
+    if worked:
+        answers = sum(r["ok"] for r in worked)
+        best = min(worked, key=lambda r: r.get("first_token_ms") or 1e9)
+        state = "working"
+        words = "Answered here %d time%s." % (answers, "" if answers == 1 else "s")
+        if best.get("first_token_ms"):
+            words += " Fastest first word: %.1f s (%s)." % (best["first_token_ms"] / 1000.0, best["model"])
+        if blocked:
+            words += " %d model%s resting after a failure." % (len(blocked), "" if len(blocked) == 1 else "s")
+    elif "auth" in failed_kinds:
+        state, words = "refused", "The key was refused. Save a new one."
+    elif "billing" in failed_kinds:
+        state, words = "no_credit", "Out of credit or quota on this account - add credit, or remove the key."
+    elif tried:
+        state, words = "failing", "Tried here, has not answered yet (%s)." % (plain_reason(tried[0].get("last_kind")) or "it failed")
+    else:
+        state, words = "unused", "Key saved; not used yet."
+    return {"provider": provider, "state": state, "words": words,
+            "models_tried": len(tried), "blocked_models": len(blocked)}
 
 
 def report() -> List[dict]:

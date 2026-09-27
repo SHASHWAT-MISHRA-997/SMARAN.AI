@@ -167,19 +167,8 @@ export const DESIGN_TEMPLATES = [
  * never have worked. Local models come from the Ollama engine, cloud models
  * from the providers that actually have a key saved.
  */
-/* Curated models per cloud provider when user hasn't probed live models yet */
-const CURATED_CLOUD_MODELS = {
-  gemini: ['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'],
-  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'],
-  openrouter: ['openrouter/auto', 'deepseek/deepseek-r1', 'anthropic/claude-3.7-sonnet'],
-  openai: ['gpt-4o', 'gpt-4o-mini', 'o3-mini'],
-  anthropic: ['claude-3-7-sonnet-20250219', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'],
-  deepseek: ['deepseek-chat', 'deepseek-reasoner'],
-  cerebras: ['llama3.1-8b', 'llama3.1-70b'],
-  together: ['meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo'],
-  mistral: ['mistral-large-latest', 'codestral-latest'],
-  nvidia: ['meta/llama-3.3-70b-instruct'],
-};
+/* Only a provider's own live list is offered: a guessed list named models
+   (gemini-1.5-flash, llama3.1-70b) the providers no longer serve. */
 
 /* Embedding models answer nothing; offering one as a design engine would give
    a picker entry that always fails. */
@@ -243,8 +232,18 @@ async function discoverModels() {
     const statusRes = await fetchWithAuth(`${API_BASE}/api/cloud/keys-status`);
     if (statusRes.ok) {
       const { configured_providers: configured = [] } = await statusRes.json();
-      for (const provider of configured.filter(isChatProvider)) {
-        let list = CURATED_CLOUD_MODELS[provider] || [];
+      // A provider that is out of credit or refused its key fails every page;
+      // it is left out rather than offered (/api/cloud/provider-status).
+      let unusable = new Set();
+      try {
+        const health = await fetchWithAuth(`${API_BASE}/api/cloud/provider-status`);
+        if (health.ok) {
+          unusable = new Set(((await health.json()).providers || [])
+            .filter((p) => ['no_credit', 'refused'].includes(p.state)).map((p) => p.provider));
+        }
+      } catch { /* offer them all */ }
+      for (const provider of configured.filter(isChatProvider).filter((p) => !unusable.has(p))) {
+        let list = [];
         try {
           const res = await fetchWithAuth(`${API_BASE}/api/cloud/models`, {
             method: 'POST',
@@ -256,7 +255,7 @@ async function discoverModels() {
             const live = (data.models || []).filter(Boolean);
             if (live.length) list = live;
           }
-        } catch { /* keep the curated list */ }
+        } catch { /* nothing offered for it */ }
         rankCloudModels(list)
           .slice(0, 6)
           .forEach((model) => {
@@ -279,7 +278,7 @@ async function discoverModels() {
       if (!isChatProvider(provider)) return; // video or decisions, not pages
       const providerList = (Array.isArray(byProvider[provider]) && byProvider[provider].length > 0)
         ? byProvider[provider]
-        : (CURATED_CLOUD_MODELS[provider] || []);
+        : [];
 
       providerList.slice(0, 8).forEach((model) => {
         if (models.some((x) => x.id === `cloud:${provider}:${model}`)) return;
@@ -413,7 +412,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
             try { parsed = JSON.parse(line); } catch { continue; }
             if (parsed.error) setGenError(String(parsed.error));
             if (parsed.model_routed) setLiveModel(parsed.model_routed);
-            if (parsed.fallback_reason) setFallbackNote(`${parsed.fallback_reason} - written by ${parsed.model_routed} instead.`);
+            if (parsed.fallback_reason) setFallbackNote(parsed.model_routed ? `${parsed.fallback_reason} - written by ${parsed.model_routed} instead.` : parsed.fallback_reason);
             if (parsed.token) { text += parsed.token; setResult(text); }
             if (parsed.translated_response) { text = parsed.translated_response; setResult(text); }
           }
@@ -470,6 +469,12 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
   const firstCodeBlock = (text) => {
     const source = text || '';
 
+    // The page, when there is one: a reply that opened with a chart or JSON
+    // block had that previewed instead of the website under it.
+    const page = /```html[ \t]*\r?\n([\s\S]*?)(?:```|$)/i.exec(source);
+    if (page && page[1].trim()) {
+      return { lang: 'html', code: page[1] };
+    }
     const fenced = /```([a-zA-Z0-9+-]*)[ \t]*\r?\n([\s\S]*?)(?:```|$)/.exec(source);
     if (fenced && fenced[2].trim()) {
       return { lang: (fenced[1] || '').toLowerCase(), code: fenced[2] };
@@ -609,7 +614,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         if (parsed.model_routed) setLiveModel(parsed.model_routed);
         if (parsed.execution_source) setLiveSource(parsed.execution_source);
         // The model picked did not answer: say which one did, and why.
-        if (parsed.fallback_reason) setFallbackNote(`${parsed.fallback_reason} - written by ${parsed.model_routed} instead.`);
+        if (parsed.fallback_reason) setFallbackNote(parsed.model_routed ? `${parsed.fallback_reason} - written by ${parsed.model_routed} instead.` : parsed.fallback_reason);
         if (parsed.token) { text += parsed.token; setResult(text); }
         if (parsed.translated_response) { text = parsed.translated_response; setResult(text); }
       };
@@ -975,7 +980,8 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     legitimately has not arrived yet. */}
                 {fallbackNote && (
                   <p className="px-4 py-2 text-[11px] leading-relaxed text-amber-600 dark:text-amber-400 border-b border-amber-500/20 bg-amber-500/5">
-                    Your chosen model did not answer ({fallbackNote})
+                    {/* The reason already names who wrote it; "chosen" is wrong for Auto. */}
+                    Not written by the first choice: {fallbackNote}
                   </p>
                 )}
                 {!generating && !/<body[\s>]/i.test(firstCodeBlock(result).code) && (

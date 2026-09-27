@@ -518,7 +518,10 @@ def fetch_url_content(url: str) -> str:
         headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'
         }
-        renderer_url = os.getenv("BROWSER_RENDER_SERVICE_URL", "http://browser-renderer:8003")
+        # Only when one is configured. The default named a "browser-renderer"
+        # host that no compose file or installer ever provided, so every page
+        # the fast path could not read waited on a failed name lookup first.
+        renderer_url = os.getenv("BROWSER_RENDER_SERVICE_URL", "").strip()
 
         # Fast path for ordinary server-rendered pages.
         try:
@@ -563,6 +566,8 @@ def fetch_url_content(url: str) -> str:
 
         try:
             _validate_public_url(url)
+            if not renderer_url:
+                raise RuntimeError("no page renderer is configured")
             rendered = _r.post(f"{renderer_url}/render", json={"url": url}, timeout=40)
             if rendered.ok:
                 rendered_data = rendered.json()
@@ -572,7 +577,7 @@ def fetch_url_content(url: str) -> str:
                         rendered_text = rendered_text[:50000] + "\n\n[Content truncated...]"
                     return f"[Web Page: {rendered_data.get('title', '')}]\nURL: {rendered_data.get('url', url)}\n\n{rendered_text}"
         except Exception as browser_error:
-            logger.warning("Local browser rendering failed, using HTML fallback: %s", browser_error)
+            (logger.warning if renderer_url else logger.debug)("Browser rendering unavailable, using the HTML: %s", browser_error)
         resp = _safe_public_get(url, headers=headers, timeout=15)
         resp.raise_for_status()
         content_type = resp.headers.get("content-type", "")

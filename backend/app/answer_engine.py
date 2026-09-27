@@ -142,11 +142,65 @@ FAST_ENGINES = _fast_engines()
 SEARCH_TIMEOUT = 5
 
 
+_NEWS_FILLER = (r"\b(give|me|tell|what|are|is|the|a|an|of|in|on|for|and|with|one|two|three|four|five|ten|"
+                r"top|most|biggest|important|major|key|latest|breaking|news|headlines?|stories|today|"
+                r"tonight|this|morning|week|now|current|short|brief|line|each|please)\b")
+_INDIA = r"\b(india|indian|bharat|delhi|mumbai|bengaluru|bangalore|kolkata|chennai|hyderabad|pune|ahmedabad|"\
+         r"vadodara|jaipur|lucknow|gujarat|maharashtra)\b"
+
+
+_HEADLINES = r"\b(headlines?|top (news|stories)|most important news|biggest news)\b"
+
+
+def top_stories(query: str, max_results: int = 8) -> List[Dict]:
+    """The day's top stories as a news desk ranked them (Google News RSS).
+
+    Importance is an editor's call that keyword search cannot make: asked for
+    "the three most important headlines in India today" the news index gave
+    cricket fixtures and a Fortnite update. Region India when India is named.
+    """
+    import xml.etree.ElementTree as ET
+
+    from app.utils import _safe_public_get
+
+    india = re.search(_INDIA, query, re.I)
+    url = ("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en" if india
+           else "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en")
+    try:
+        response = _safe_public_get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=6)
+        root = ET.fromstring(response.text)
+    except Exception as exc:  # noqa: BLE001 - the news index is the fallback
+        logger.info("top stories unavailable: %s", exc)
+        return []
+    rows = []
+    for item in root.iter("item"):
+        source = item.find("source")
+        publisher = source.text if source is not None and source.text else ""
+        title = (item.findtext("title") or "").strip()
+        if publisher and title.endswith(" - " + publisher):
+            title = title[: -len(" - " + publisher)]
+        stamp = item.findtext("pubDate") or ""
+        try:
+            from email.utils import parsedate_to_datetime
+            date = parsedate_to_datetime(stamp).strftime("%Y-%m-%d")
+        except (TypeError, ValueError):
+            date = ""
+        rows.append({"title": title, "url": item.findtext("link") or "", "date": date,
+                     "snippet": "%s (%s, %s)" % (title, publisher or "news", stamp[:22]), "publisher": publisher})
+        if len(rows) >= max_results:
+            break
+    return rows
+
+
 def search(query: str, focus: str = "web", max_results: int = 8) -> List[Dict]:
     """Result list for one query: title, url, snippet, date if known."""
     from ddgs import DDGS
 
     rows: List[Dict] = []
+    if focus == "news" and re.search(_HEADLINES, query, re.I):
+        rows = top_stories(query, max_results)
+        if rows:
+            return rows
     # The library's "auto" order waits on Google, which times out from many
     # connections: 10 s per search, measured. Yahoo, Yandex and Bing together
     # answered the same queries in 1-2 s, site: filters included; "auto" is
@@ -155,7 +209,17 @@ def search(query: str, focus: str = "web", max_results: int = 8) -> List[Dict]:
         try:
             engine = DDGS(timeout=SEARCH_TIMEOUT)
             if focus == "news":
-                for item in engine.news(query, max_results=max_results):
+                # "today" means today: the news index happily returns July for
+                # a September morning's "headlines today".
+                recent = ("d" if re.search(r"\b(today|tonight|this morning|aaj)\b", query, re.I)
+                          else "w" if is_timely(query) else None)
+                # The news index matches on every word: "three most important
+                # news headlines in India today" found New Zealand politics,
+                # "India" (region India, today) found the day's Indian news.
+                core = re.sub(_NEWS_FILLER, " ", query, flags=re.I)
+                core = re.sub(r"\s+", " ", core).strip(" ,.?") or query
+                region = "in-en" if re.search(_INDIA, query, re.I) else "wt-wt"
+                for item in engine.news(core, max_results=max_results, timelimit=recent, region=region):
                     rows.append({"title": item.get("title", ""), "url": item.get("url") or item.get("href", ""),
                                  "snippet": item.get("body", ""), "date": (item.get("date") or "")[:10],
                                  "publisher": item.get("source", "")})
@@ -371,6 +435,8 @@ def research(question: str, *, mode: str = "quick", focus: str = "web", history:
                   "text": "Searching" if round_number == 1 else "Looking for what is still missing",
                   "queries": queries})
             jobs = [(q, focus) for q in queries]
+            # A planned query for headlines also reads the ranked top stories.
+            jobs += [(q, "news") for q in queries if focus != "news" and re.search(_HEADLINES, q, re.I)]
             if focus == "web" and round_number == 1 and is_timely(question):
                 # Timely questions also ask the news index, which has what
                 # happened this week that the web index may not yet rank.
@@ -477,7 +543,7 @@ def _select(question: str, queries: List[str], found: Dict[str, Dict], pages: Di
     order, per_site = [], {}
     for url in sorted((u for u in found if u in chosen), key=lambda u: -standing(u)):
         # At most two sources from one site, so one site cannot be every citation.
-        site = _domain(url)
+        site = found[url].get("publisher") or _domain(url)   # Google News links share one domain
         if per_site.get(site, 0) >= 2:
             continue
         per_site[site] = per_site.get(site, 0) + 1
@@ -486,7 +552,7 @@ def _select(question: str, queries: List[str], found: Dict[str, Dict], pages: Di
     for number, url in enumerate(order[:12], 1):
         row = found[url]
         sources.append({"n": number, "title": (row.get("title") or _domain(url))[:200], "url": url,
-                        "domain": _domain(url), "date": row.get("date", ""),
+                        "domain": row.get("publisher") or _domain(url), "date": row.get("date", ""),
                         "snippet": (row.get("snippet") or chosen[url][0])[:300],
                         "passages": chosen[url], "read": bool(pages.get(url))})
     return sources

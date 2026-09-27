@@ -103,6 +103,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
   // Updates State
   const [updateInfo, setUpdateInfo] = useState(null);
+  // " · 77 MB" from the size the release states, or nothing until it is known.
+  const sizeText = (bytes) => (bytes ? ` · ${Math.round(bytes / 1048576)} MB` : '');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateCheckedAt, setUpdateCheckedAt] = useState(null);
 
@@ -521,6 +523,15 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
    * Model Hub and several configured providers were all absent, which reads
    * as the downloads having failed. Booleans only; no key material is sent. */
   const [cloudProviders, setCloudProviders] = useState(null);
+  const [providerHealth, setProviderHealth] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE}/api/cloud/provider-status`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled && d) setProviderHealth(d.providers || []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => {
     if (!isOpen) return undefined;
     let cancelled = false;
@@ -1514,29 +1525,16 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                             )}
                           </div>
                           <span className="block text-[10px] text-zinc-500">
-                            Downloaded local model{m.publisher ? ` · ${m.publisher}` : ''} · Available for chat
+                            Downloaded{m.publisher ? ` · ${m.publisher}` : ''} · not being served: it needs the vLLM engine (Model Hub) running before it can answer
                           </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400">
                             Downloaded
                           </span>
-                          {!isSelected ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onModelChange?.(modelKey);
-                                onClose?.();
-                              }}
-                              className="px-3 py-1 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition shadow-xs cursor-pointer"
-                            >
-                              Use in chat
-                            </button>
-                          ) : (
-                            <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                              ✓ In use
-                            </span>
-                          )}
+                          {/* Nothing serves these weights right now, so there is nothing to
+                              choose: "Use in chat" sent the chat to a model no
+                              engine was running. */}
                         </div>
                       </div>
                     );
@@ -1560,57 +1558,32 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     </div>
                   ))}
 
-                  {/* The panel says "& Cloud API connectors" and exposes configured providers with their active models. */}
+                  {/* Each provider as it has actually behaved on this computer
+                      (/api/cloud/provider-status). It used to print "API key
+                      active & ready" for any saved key - including accounts
+                      with no credit - over a fixed list of models the
+                      providers retired, whose "Use" buttons picked a name
+                      with no provider and broke routing. Models are chosen in
+                      the Model Matrix, from each provider's live list. */}
                   {(cloudProviders || []).map((p) => {
-                    const providerLower = String(p).toLowerCase();
-                    const curatedModels = {
-                      gemini: ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash'],
-                      groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
-                      openai: ['gpt-4o', 'gpt-4o-mini'],
-                      anthropic: ['claude-3-5-sonnet-20241022'],
-                      claude: ['claude-3-5-sonnet-20241022'],
-                      openrouter: ['openrouter/auto', 'deepseek/deepseek-chat'],
-                      deepseek: ['deepseek-chat', 'deepseek-coder'],
-                      mistral: ['mistral-large-latest', 'mistral-small-latest'],
-                      cerebras: ['llama3.1-70b', 'llama3.1-8b'],
-                      together: ['meta-llama/Llama-3-70b-chat-hf'],
-                    }[providerLower] || [p];
-
+                    const health = (providerHealth || []).find((h) => h.provider === String(p).toLowerCase());
+                    const tone = {
+                      working: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+                      no_credit: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+                      refused: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+                      failing: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                    }[health?.state] || 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-300';
+                    const label = {
+                      working: 'Working', no_credit: 'No credit', refused: 'Key refused', failing: 'Not answering', unused: 'Not used yet',
+                    }[health?.state] || 'Checking…';
                     return (
-                      <div key={p} className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 space-y-2">
-                        <div className="flex items-center justify-between">
+                      <div key={p} className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
+                        <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <span className="block text-xs font-extrabold text-zinc-900 dark:text-white truncate capitalize">{p}</span>
-                            <span className="block text-[10px] text-zinc-500">
-                              Cloud provider · API key active &amp; ready
-                            </span>
+                            <span className="block text-[10px] text-zinc-500">Cloud provider · {health?.words || 'key saved'}</span>
                           </div>
-                          <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-600 dark:text-violet-400 shrink-0">
-                            Key active
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {curatedModels.map((cm) => {
-                            const isSelected = selectedModel === cm;
-                            return (
-                              <button
-                                key={cm}
-                                type="button"
-                                onClick={() => {
-                                  onModelChange?.(cm);
-                                  onClose?.();
-                                }}
-                                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-all flex items-center gap-1.5 cursor-pointer ${
-                                  isSelected
-                                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-500 font-bold'
-                                    : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-indigo-500 text-zinc-700 dark:text-zinc-200'
-                                }`}
-                              >
-                                <span>{cm}</span>
-                                {isSelected ? <span className="text-[10px] text-emerald-400">✓</span> : <span className="text-[10px] text-zinc-400">Use</span>}
-                              </button>
-                            );
-                          })}
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-md shrink-0 ${tone}`}>{label}</span>
                         </div>
                       </div>
                     );
@@ -2069,7 +2042,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         </div>
                         <div>
                           <p className="text-xs font-black text-zinc-900 dark:text-white">Windows Desktop App</p>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Windows 10 / 11 · 64-bit · 226 MB</p>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Windows 10 / 11 · 64-bit{sizeText(updateInfo?.windows_size)}</p>
                         </div>
                       </div>
                       <a
@@ -2090,7 +2063,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         </div>
                         <div>
                           <p className="text-xs font-black text-zinc-900 dark:text-white">Android Mobile App</p>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Android 7.0+ · Official APK · 33.7 MB</p>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Android 7.0+ · Official APK{sizeText(updateInfo?.android_size)}</p>
                         </div>
                       </div>
                       <a
@@ -2111,7 +2084,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         </div>
                         <div>
                           <p className="text-xs font-black text-zinc-900 dark:text-white">Command Line (CLI)</p>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Standalone Binary · 9.7 MB</p>
+                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Standalone Binary{sizeText(updateInfo?.cli_size)}</p>
                         </div>
                       </div>
                       <a
@@ -2199,13 +2172,13 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   {/* Comprehensive Professional Bio tailored to SMARAN.AI */}
                   <div className="space-y-3 relative z-10 text-xs leading-relaxed text-zinc-700 dark:text-zinc-300">
                     <p>
-                      Shashwat Mishra is the <strong className="text-indigo-600 dark:text-indigo-400 font-bold">Developer of SMARAN.AI</strong>. Conceived and engineered as a sovereign, local-first autonomous AI coding workstation, SMARAN.AI provides developers with an intelligent on-device environment running completely without cloud telemetry.
+                      Shashwat Mishra is the <strong className="text-indigo-600 dark:text-indigo-400 font-bold">Developer of SMARAN.AI</strong>. Conceived and engineered as a local-first AI workstation, SMARAN.AI runs on your own computer: your chats, files and memory are kept here, and local models answer without the internet.
                     </p>
                     <p>
-                      Built specifically for software engineers, researchers, and creators, <strong className="text-zinc-900 dark:text-white font-bold">SMARAN.AI</strong> unifies autonomous software development (<span className="text-emerald-500 dark:text-emerald-400 font-bold">SMARAN Code</span>), native OS automation, multi-agent collaboration (<span className="text-purple-500 dark:text-purple-400 font-bold">Cowork</span>), long-term persistent memory vaults, background automations, and neural voice intelligence (<span className="text-cyan-500 dark:text-cyan-400 font-bold">J.A.R.V.I.S.</span>) — running 100% on your machine with absolute privacy.
+                      Built specifically for software engineers, researchers, and creators, <strong className="text-zinc-900 dark:text-white font-bold">SMARAN.AI</strong> unifies autonomous software development (<span className="text-emerald-500 dark:text-emerald-400 font-bold">SMARAN Code</span>), native OS automation, multi-agent collaboration (<span className="text-purple-500 dark:text-purple-400 font-bold">Cowork</span>), long-term persistent memory vaults, background automations, and neural voice intelligence (<span className="text-cyan-500 dark:text-cyan-400 font-bold">J.A.R.V.I.S.</span>). Cloud models and web search are used only when you add a key or turn them on, and every reply says where it was answered.
                     </p>
                     <p>
-                      Driven by a passion for sovereign computing and agentic intelligence, his goal is delivering an ultra-fast, capable, and air-gapped AI development platform where your code, data, and models stay strictly your own.
+                      Driven by a passion for sovereign computing and agentic intelligence, his goal is a fast, capable AI platform where your code, data and models stay your own - and where the app always tells you honestly what it did and where.
                     </p>
                   </div>
 
@@ -2228,12 +2201,12 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       <div className="text-xs font-black text-zinc-900 dark:text-zinc-100 mt-0.5">Cross-Session Vector Vault</div>
                     </div>
                     <div className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white/70 dark:bg-zinc-950/60">
-                      <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Zero-Telemetry Privacy</div>
-                      <div className="text-xs font-black text-zinc-900 dark:text-zinc-100 mt-0.5">100% Local On-Device Compute</div>
+                      <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Local-First Privacy</div>
+                      <div className="text-xs font-black text-zinc-900 dark:text-zinc-100 mt-0.5">Your Data Stays on Your PC</div>
                     </div>
                     <div className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white/70 dark:bg-zinc-950/60">
                       <div className="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Dispatch & Mobile</div>
-                      <div className="text-xs font-black text-zinc-900 dark:text-zinc-100 mt-0.5">P2P Encrypted Companion Link</div>
+                      <div className="text-xs font-black text-zinc-900 dark:text-zinc-100 mt-0.5">Paired Phone over Your Network</div>
                     </div>
                   </div>
 

@@ -149,3 +149,18 @@ def test_a_citation_after_the_full_stop_belongs_to_that_sentence():
                 "url": "u", "domain": "d", "date": "", "snippet": "", "read": True}]
     checked = ae.verify("- The gap narrows for I/O-bound services with real traffic. [2]  \n", sources)
     assert checked["cited_sentences"] == 1 and checked["supported_sentences"] == 1
+
+
+def test_headline_questions_use_the_ranked_top_stories(monkeypatch):
+    import app.utils as utils
+
+    class Feed:
+        status_code = 200
+        text = ("<rss><channel><item><title>Big story - The Hindu</title><link>https://news.google.com/a</link>"
+                "<pubDate>Sun, 27 Sep 2026 08:00:00 GMT</pubDate><source url='https://thehindu.com'>The Hindu</source>"
+                "</item></channel></rss>")
+    seen = []
+    monkeypatch.setattr(utils, "_safe_public_get", lambda url, headers, timeout: seen.append(url) or Feed())
+    rows = ae.search("three most important news headlines in India today", focus="news")
+    assert rows[0]["title"] == "Big story" and rows[0]["publisher"] == "The Hindu" and rows[0]["date"] == "2026-09-27"
+    assert "gl=IN" in seen[0]

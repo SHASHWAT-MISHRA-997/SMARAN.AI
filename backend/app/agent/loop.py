@@ -41,6 +41,7 @@ import asyncio
 import json
 import logging
 import re
+import contextvars
 from typing import AsyncIterator, Dict, List, Optional
 
 from app.agent import checkpoints, safety
@@ -234,6 +235,40 @@ def _attribute_call(text: str) -> Optional[Dict]:
     return None
 
 
+# Which model answered the last turn of this run - per task, so runs side by
+# side do not mix - for the run's measurements ("AI model: -" otherwise).
+_ANSWERED_BY: "contextvars.ContextVar[str]" = contextvars.ContextVar("smaran_agent_model", default="")
+
+
+async def _ask_best_cloud(messages: List[Dict], task: str = "code") -> Optional[str]:
+    """One turn from the best cloud model for code that answers, or None when
+    no cloud model is set up or none answers (the caller then goes local)."""
+    import time as _time
+
+    from app import model_router
+    from app.agent import models as backends
+    from app.main import _auto_cloud_candidates
+
+    try:
+        routes = await _auto_cloud_candidates(task)
+    except Exception:  # noqa: BLE001 - no cloud: the local model answers
+        return None
+    ranked, _skipped = model_router.rank(routes, task)
+    for route in ranked[:4]:
+        began = _time.time()
+        try:
+            reply = await backends.complete(messages, route["model"], route["provider"], route["api_key"],
+                                            attempts=1)
+        except Exception as exc:  # noqa: BLE001 - the next one may answer
+            model_router.record_failure(route["provider"], route["model"], getattr(exc, "status", None), str(exc))
+            continue
+        model_router.record_success(route["provider"], route["model"], latency_ms=(_time.time() - began) * 1000)
+        _ANSWERED_BY.set("%s · %s" % (route["provider"], route["model"]))
+        return reply
+    return None
+
+
+
 async def _ask_model(messages: List[Dict], model: str = "",
                      provider: str = "", api_key: str = "") -> str:
     """One turn from whichever model the agent has been given.
@@ -247,6 +282,13 @@ async def _ask_model(messages: List[Dict], model: str = "",
 
     chosen = model
     if not provider and not chosen:
+        # Auto: the best working cloud model for code, as chat does
+        # (app.model_router) - Auto here used to mean "local only", and on a
+        # 6 GB card that was a 7B model that wrote fizz.py, ran it, and then
+        # told the person to create and run fizz.py themselves.
+        reply = await _ask_best_cloud(messages)
+        if reply is not None:
+            return reply
         from app.main import _auto_route_model, _installed_ollama_models
 
         chosen = _auto_route_model(
@@ -257,6 +299,7 @@ async def _ask_model(messages: List[Dict], model: str = "",
                 "model was given. Install one from the Model Catalog, or pass "
                 "a provider and key.")
 
+    _ANSWERED_BY.set("%s · %s" % (provider, chosen) if provider else "this computer · %s" % chosen)
     return await backends.complete(messages, chosen, provider, api_key)
 
 
@@ -423,7 +466,7 @@ async def run(task: str, model: str = "",
                 yield {"type": "message", "text": (
                     "Note: SMARAN Code did not read, change or run anything - the model answered "
                     "without using its tools. Try again, or choose a stronger model.")}
-            yield {"type": "done", "steps": step, "tools_used": performed}
+            yield {"type": "done", "steps": step, "tools_used": performed, "model": _ANSWERED_BY.get()}
             return
 
         spoken = reply[:call["raw"] and reply.index(call["raw"])].strip()

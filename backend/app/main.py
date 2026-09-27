@@ -3403,8 +3403,12 @@ def _persist_cloud_key(provider: str, api_key: Optional[str]) -> None:
 _CLOUD_STREAM_TIMEOUT = httpx.Timeout(60.0, connect=4.0, read=45.0, write=15.0)
 
 # Trying every configured route on a bad day turned one message into a very
-# long wait. Four attempts is enough to get past a rate limit or an outage.
-_CLOUD_MAX_ATTEMPTS = 4
+# long wait - but four attempts was not enough with eight providers: quota and
+# rate-limit refusals come back at once, and a design gave up after four of
+# them without reaching Groq, which answers. So: up to seven attempts, within
+# a time budget that one slow provider cannot use up on its own.
+_CLOUD_MAX_ATTEMPTS = 7
+_CLOUD_ATTEMPT_BUDGET_S = 75
 
 # A route that just failed is very likely to fail again on the next turn, so
 # it is skipped for a short while instead of being retried every message.
@@ -3632,6 +3636,38 @@ def _routed_event(model: str, source: str, failures: list, task: str) -> str:
     return json.dumps(routed) + '\n'
 
 
+_CUT_CONTINUE_PROMPT = ("Your previous answer was cut off mid-way by a server error. Continue exactly "
+                        "where it stopped - the very next character - with no repetition, no preamble "
+                        "and no new code fence.")
+
+
+async def _finish_cut_reply(messages: list, partial: str, candidates: list):
+    """A reply cut off mid-stream, finished by the next model that answers.
+
+    Returns (text, "provider/model") or None. Gemini, when overloaded, streams
+    part of an answer and then a plain error object ("high demand",
+    UNAVAILABLE) and closes: the reply simply stopped - a design page 1,127
+    characters long - with no word why.
+    """
+    from app import model_router
+    from app.agent.models import complete
+
+    follow = list(messages) + [{"role": "assistant", "content": partial},
+                               {"role": "user", "content": _CUT_CONTINUE_PROMPT}]
+    for provider, model, api_key in candidates[:4]:
+        if model_router.blocked(provider, model):
+            continue
+        try:
+            text = await complete(follow, model=model, provider=provider, api_key=api_key, attempts=1)
+        except Exception as exc:  # noqa: BLE001 - the next one may finish it
+            _note_route_failure(provider, model, message=str(exc)[:200])
+            continue
+        if text and text.strip():
+            _note_route_success(provider, model)
+            return text, "%s/%s" % (provider, model)
+    return None
+
+
 async def _provider_refusal(response) -> str:
     """The provider's own words for refusing - "Payment required", "rate limit" -
     rather than a bare status code nobody can act on."""
@@ -3772,6 +3808,14 @@ async def put_custom_instructions(request: Request, current_user: User = Depends
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"instructions": saved, "max_chars": _custom.MAX_CHARS}
+
+
+@app.get("/api/cloud/provider-status")
+def cloud_provider_status(current_user: User = Depends(get_current_user)):
+    """Each configured provider as it has actually behaved here (app.model_router)."""
+    from app import model_router
+    configured = [p for p, env in _CLOUD_PROVIDER_ENV_VARS.items() if os.getenv(env, "").strip()]
+    return {"providers": [model_router.provider_status(p) for p in sorted(configured)]}
 
 
 @app.get("/api/models/route-health")
@@ -4533,8 +4577,12 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     
     # If the user is asking for a chart, append prompt injection to ensure the model outputs chart schema
     prompt_lower = processing_prompt.lower()
-    chart_keywords = ["chart", "graph", "figure", "visualize", "visualise", "plot", "pie chart", "bar graph", "histogram", "curve", "distribution", "statistics", "dashboard"]
-    if any(kw in prompt_lower for kw in chart_keywords):
+    # Whole words, and never for a designed page: the Design Studio's own
+    # brief mentions dashboards and curves, the reply opened with a chart JSON
+    # block, and the preview showed that instead of the website asked for.
+    wants_chart = req_section != "design" and re.search(
+        r"\b(chart|graph|visuali[sz]e|plot|histogram|pie chart|bar graph)\b", prompt_lower)
+    if wants_chart:
         user_content += (
             "\n\n(Instruction: Please visualize this analysis. If appropriate, render a chart using the format:\n"
             "```chart\n"
@@ -5028,6 +5076,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                             retrieved_chunks, selected_model, chat_req):
                 yield line
             start_time = time.time()
+        local_first_token: dict = {}   # when a local model's first word arrived
 
         # Yield the source references and routed model immediately at the start of stream
         yield json.dumps({"references": retrieved_chunks, "model_routed": selected_model, "detected_language": detected_lang, "target_language": target_language}) + "\n"
@@ -5142,6 +5191,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             # this reply. Four Gemini models in a row answered "exceeded your
             # quota" one after another, and the reply ended with nothing.
             dead_providers: dict = {}
+            routing_started = time.time()
             attempts = 0
             previous = None
             for provider, model, api_key in normalized_candidates:
@@ -5154,7 +5204,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                     continue
                 # Cap the attempts so a long provider list cannot turn a single
                 # message into minutes of sequential failures.
-                if attempts >= _CLOUD_MAX_ATTEMPTS:
+                if attempts >= _CLOUD_MAX_ATTEMPTS or (
+                        attempts >= 2 and time.time() - routing_started > _CLOUD_ATTEMPT_BUDGET_S):
                     break
                 attempts += 1
                 endpoint = endpoints[provider]
@@ -5222,8 +5273,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                     failures.append(f'{provider}/{model}: {why}')
                                     continue
                                 yield _routed_event(model, source, failures, route_task)
+                                stray_lines = []   # anything not "data:" - an error object, mid-stream
                                 async for line in response.aiter_lines():
                                     if not line.startswith('data: '):
+                                        if line.strip():
+                                            stray_lines.append(line)
                                         continue
                                     try:
                                         event = json.loads(line[6:])
@@ -5239,6 +5293,27 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                         yield json.dumps({'token': token}) + '\n'
                                 logger.info('gemini %s finished: %s, %s tokens written', model, gemini_stop or 'no reason given',
                                             usage_tokens)
+                                if emitted and not gemini_stop:
+                                    # Cut off mid-answer: Gemini sends an error object
+                                    # ("high demand") instead of more data and closes.
+                                    try:
+                                        said = json.loads("\n".join(stray_lines)).get("error", {}).get("message", "")
+                                    except ValueError:
+                                        said = ""
+                                    why = said or "the answer stopped mid-way"
+                                    _note_route_failure(provider, model, 503, why, kind='server')
+                                    rest = [c for c in normalized_candidates if (c[0], c[1]) != (provider, model)]
+                                    finished = await _finish_cut_reply(messages_payload, accumulated_response, rest)
+                                    if finished:
+                                        more, who = finished
+                                        accumulated_response += more
+                                        yield json.dumps({'token': more}) + '\n'
+                                        yield json.dumps({'fallback_reason': f'{model} stopped mid-answer ({why[:120]}); '
+                                                                             f'{who} finished it.'}) + '\n'
+                                    else:
+                                        yield json.dumps({'fallback_reason': f'{model} stopped mid-answer ({why[:120]}) '
+                                                                             'and no other model could finish it. Ask again.'}) + '\n'
+                                    gemini_stop = 'STOP'   # handled; not reported twice below
                                 if gemini_stop == 'MAX_TOKENS' and len(accumulated_response) < 400:
                                     # Thinking counts against the length limit: a
                                     # reply can run out before it has said anything.
@@ -5697,6 +5772,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                                 if token:
                                                     inference_success = True
                                                     selected_model = ollama_model
+                                                    local_first_token.setdefault("at", time.time())
                                                     accumulated_response += token
                                                     yield json.dumps({"token": token}) + "\n"
                                             except Exception:
@@ -5872,6 +5948,9 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 "context_remaining": context_remaining,
                 "execution_time_sec": round(elapsed_sec, 2),
                 "tokens_per_sec":   round(tokens_per_sec, 1),
+                # Measured here, like the cloud path: when the first word came.
+                "first_token_ms":   (round((local_first_token["at"] - start_time) * 1000, 1)
+                                     if local_first_token.get("at") else None),
                 "local_datetime":   datetime.now().strftime("%Y-%m-%d %H:%M:%S"),}) + "\n"
             yield json.dumps({"translated_response": display_response, "original_response": accumulated_response, "detected_language": detected_lang, "target_language": target_language}) + "\n"
                 

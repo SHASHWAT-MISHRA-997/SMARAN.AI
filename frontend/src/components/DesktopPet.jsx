@@ -486,17 +486,25 @@ const DesktopPet = () => {
       if (event.detail?.pet && PET_FORMS[event.detail.pet]) setPet(event.detail.pet);
       if (Number.isFinite(event.detail?.size)) setSize(event.detail.size);
     };
+    // A "working" state that nothing ends would show "Crafting response…"
+    // for ever (it did, after a coding run). With no news for 3 minutes the
+    // companion goes back to idle; any new event starts the clock again.
+    let stale = null;
     const react = (event) => {
       const next = STATES[event.detail?.state] ? event.detail.state : 'idle';
       setState(next);
       setShowMessage(Boolean(event.detail?.message));
+      window.clearTimeout(stale);
       if (next !== 'idle' && next !== 'typing' && next !== 'running' && next !== 'review' && next !== 'waiting') {
-        window.setTimeout(() => setState('idle'), 2400);
+        stale = window.setTimeout(() => setState('idle'), 2400);
+      } else if (next !== 'idle') {
+        stale = window.setTimeout(() => { setState('idle'); setShowMessage(false); }, 180000);
       }
     };
     window.addEventListener('smaran:pet-change', update);
     window.addEventListener('smaran:pet-state', react);
     return () => {
+      window.clearTimeout(stale);
       window.removeEventListener('smaran:pet-change', update);
       window.removeEventListener('smaran:pet-state', react);
     };

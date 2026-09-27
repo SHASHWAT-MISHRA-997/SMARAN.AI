@@ -89,10 +89,12 @@ const TerminalPanel = ({ isOpen, onClose }) => {
       let carry = '';
       for (;;) {
         const { value, done } = await reader.read();
-        if (done) break;
-        carry += decoder.decode(value, { stream: true });
+        // The last line may come without a newline - the whole of a
+        // "needs_approval" reply does - and was left in `carry` unread, so
+        // SMARAN's own commands asked for approval that never appeared.
+        if (!done) carry += decoder.decode(value, { stream: true });
         const parts = carry.split('\n');
-        carry = parts.pop() || '';
+        carry = done ? '' : (parts.pop() || '');
         for (const part of parts) {
           if (!part.trim()) continue;
           let event;
@@ -107,6 +109,7 @@ const TerminalPanel = ({ isOpen, onClose }) => {
             setLines((p) => [...p, { kind: event.code === 0 ? 'exit' : 'error', text: event.text }]);
           }
         }
+        if (done) break;
       }
     } catch (err) {
       setLines((p) => [...p, { kind: 'error', text: String(err).slice(0, 200) }]);

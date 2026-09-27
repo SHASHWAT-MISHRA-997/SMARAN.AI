@@ -112,3 +112,13 @@ def test_naming_a_language_is_not_a_coding_request():
     assert mr.classify("write a python function to sort a list") == "code"
     assert mr.classify("fix this exception in my react app") == "code"
     assert mr.classify("here is the traceback, what now?") == "code"
+
+
+def test_first_attempts_span_providers_and_dead_ones_go_last(monkeypatch):
+    monkeypatch.setattr(mr, "provider_status", lambda p: {"state": "no_credit" if p == "samba" else "working"})
+    routes = [{"provider": "g", "model": "gemini-3-flash"}, {"provider": "g", "model": "gemini-3.5-flash"},
+              {"provider": "samba", "model": "gpt-oss-120b"}, {"provider": "groq", "model": "llama-3.3-70b"}]
+    ranked, _ = mr.rank(routes, "chat")
+    providers = [r["provider"] for r in ranked]
+    assert providers[:2] == ["g", "groq"] and providers[-1] == "samba"
+    assert not mr.usable_for_text("mistral-ocr-4")
