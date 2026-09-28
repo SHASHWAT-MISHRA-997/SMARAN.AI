@@ -132,18 +132,32 @@ jobs:
         working-directory: cli
         run: python -m PyInstaller --noconfirm --clean smaran.spec
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: |
-            installer/output/SMARAN.AI-Setup.exe
-            installer/output/SMARAN.AI-Windows-Portable.zip
-            cli/dist/smaran.exe
-          if-no-files-found: error
-          # Only carried to the publish job; the release is the real copy.
-          # At the 90-day default they filled the account's storage and
-          # 1.0.30's build could not hand its files on.
-          retention-days: 2
+      # Straight to the release, not through Actions artifact storage: at
+      # the 90-day default those hand-off copies filled the account's quota
+      # (74 GB) and 1.0.30's build could not pass its files on. Each job
+      # publishes its own files; the last job checks that all of them landed.
+      - name: Upload to the downloads repository
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+        run: |
+          set -e
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::DOWNLOADS_REPO_TOKEN is not set, so there is nowhere to publish."
+            exit 1
+          fi
+          tag="${GITHUB_REF_NAME}"
+          repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
+          mkdir -p release
+          cp installer/output/SMARAN.AI-Setup.exe release/
+          cp installer/output/SMARAN.AI-Windows-Portable.zip release/
+          cp cli/dist/smaran.exe release/
+          ls -la release
+          # Three jobs arrive here in any order; whichever is first creates
+          # the release, and a create that loses the race is not an error.
+          gh release view "$tag" --repo "$repo" >/dev/null 2>&1             || gh release create "$tag" --repo "$repo" --title "SMARAN.AI ${tag#v}" --generate-notes             || gh release view "$tag" --repo "$repo" >/dev/null
+          gh release upload "$tag" release/* --repo "$repo" --clobber
 
   linux:
     name: Linux packages
@@ -224,20 +238,35 @@ jobs:
           pip install -r ../requirements-build.txt
           python3 -m PyInstaller --noconfirm --clean smaran.spec
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux
-          path: |
-            dist/linux/*.AppImage
-            dist/linux/*.deb
-            dist/linux/*.rpm
-            dist/linux/*.tar.gz
-            cli/dist/smaran
-          if-no-files-found: error
-          # Only carried to the publish job; the release is the real copy.
-          # At the 90-day default they filled the account's storage and
-          # 1.0.30's build could not hand its files on.
-          retention-days: 2
+      # Straight to the release, not through Actions artifact storage: at
+      # the 90-day default those hand-off copies filled the account's quota
+      # (74 GB) and 1.0.30's build could not pass its files on. Each job
+      # publishes its own files; the last job checks that all of them landed.
+      - name: Upload to the downloads repository
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+        run: |
+          set -e
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::DOWNLOADS_REPO_TOKEN is not set, so there is nowhere to publish."
+            exit 1
+          fi
+          tag="${GITHUB_REF_NAME}"
+          repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
+          mkdir -p release
+          cp dist/linux/*.AppImage release/SMARAN.AI-x86_64.AppImage
+          cp dist/linux/*.deb release/smaran-ai_amd64.deb
+          cp dist/linux/*.rpm release/smaran-ai.x86_64.rpm
+          cp dist/linux/*.tar.gz release/smaran-ai-linux-x86_64.tar.gz
+          cp cli/dist/smaran release/smaran-linux-x86_64
+          chmod +x release/SMARAN.AI-x86_64.AppImage release/smaran-linux-x86_64
+          ls -la release
+          # Three jobs arrive here in any order; whichever is first creates
+          # the release, and a create that loses the race is not an error.
+          gh release view "$tag" --repo "$repo" >/dev/null 2>&1             || gh release create "$tag" --repo "$repo" --title "SMARAN.AI ${tag#v}" --generate-notes             || gh release view "$tag" --repo "$repo" >/dev/null
+          gh release upload "$tag" release/* --repo "$repo" --clobber
 
   android:
     name: Android APK
@@ -314,79 +343,44 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android
-          path: frontend/android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          # Only carried to the publish job; the release is the real copy.
-          # At the 90-day default they filled the account's storage and
-          # 1.0.30's build could not hand its files on.
-          retention-days: 2
+      # Straight to the release, not through Actions artifact storage: at
+      # the 90-day default those hand-off copies filled the account's quota
+      # (74 GB) and 1.0.30's build could not pass its files on. Each job
+      # publishes its own files; the last job checks that all of them landed.
+      - name: Upload to the downloads repository
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+        run: |
+          set -e
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::DOWNLOADS_REPO_TOKEN is not set, so there is nowhere to publish."
+            exit 1
+          fi
+          tag="${GITHUB_REF_NAME}"
+          repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
+          mkdir -p release
+          cp frontend/android/app/build/outputs/apk/release/app-release.apk release/SMARAN-AI.apk
+          ls -la release
+          # Three jobs arrive here in any order; whichever is first creates
+          # the release, and a create that loses the race is not an error.
+          gh release view "$tag" --repo "$repo" >/dev/null 2>&1             || gh release create "$tag" --repo "$repo" --title "SMARAN.AI ${tag#v}" --generate-notes             || gh release view "$tag" --repo "$repo" >/dev/null
+          gh release upload "$tag" release/* --repo "$repo" --clobber
 
   publish:
-    name: Attach to the release
+    name: Check the release
     needs: [windows, linux, android]
     if: always() && !cancelled() && (needs.windows.result == 'success' || needs.android.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || inputs.publish)
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Name the files as the download page expects
-        run: |
-          mkdir -p release
-          if [ -d artifacts/windows ]; then
-            cp artifacts/windows/installer/output/SMARAN.AI-Setup.exe release/ || true
-            cp artifacts/windows/installer/output/SMARAN.AI-Windows-Portable.zip release/ || true
-            cp artifacts/windows/cli/dist/smaran.exe release/ || true
-          fi
-          if [ -d artifacts/android ]; then
-            cp artifacts/android/app-release.apk release/SMARAN-AI.apk || true
-          fi
-          if [ -d artifacts/linux ]; then
-            cp artifacts/linux/dist/linux/*.AppImage release/SMARAN.AI-x86_64.AppImage 2>/dev/null || true
-            cp artifacts/linux/dist/linux/*.deb release/smaran-ai_amd64.deb 2>/dev/null || true
-            cp artifacts/linux/dist/linux/*.rpm release/smaran-ai.x86_64.rpm 2>/dev/null || true
-            cp artifacts/linux/dist/linux/*.tar.gz release/smaran-ai-linux-x86_64.tar.gz 2>/dev/null || true
-            chmod +x release/SMARAN.AI-x86_64.AppImage 2>/dev/null || true
-            if [ -f artifacts/linux/cli/dist/smaran ]; then
-              cp artifacts/linux/cli/dist/smaran release/smaran-linux-x86_64
-              chmod +x release/smaran-linux-x86_64
-            fi
-          fi
-          ls -la release
-
-      # The downloads repository is what the website links to. Publishing
-      # needs a token with write access to it; the default GITHUB_TOKEN only
-      # covers this repository.
-      - name: Upload to the downloads repository
+      - name: Check every download-page file is on the release
         env:
           GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "DOWNLOADS_REPO_TOKEN is not set, so there is nowhere to publish."
-            echo "The artifacts are attached to this run and can be uploaded by hand."
-            exit 1
-          fi
           tag="${GITHUB_REF_NAME}"
           repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
-          # Re-runnable. `gh release create` fails outright if the release is
-          # already there, so a job that failed after publishing - or a rerun
-          # to add an asset that was missing - could not be repeated without
-          # deleting the release by hand first.
-          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
-            echo "Release $tag exists; replacing its assets."
-            gh release upload "$tag" release/* --repo "$repo" --clobber
-          else
-            gh release create "$tag" release/* \
-              --repo "$repo" \
-              --title "SMARAN.AI ${tag#v}" \
-              --generate-notes
-          fi
-
           # Every file the download page links to, checked against what is
           # actually on the release. The page links through
           # releases/latest/download/<name>, so a missing or renamed asset is
