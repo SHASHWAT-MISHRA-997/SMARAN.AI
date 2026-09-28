@@ -31,7 +31,7 @@ def test_a_webp_from_replicate_is_saved_as_png(tmp_path, monkeypatch):
     routes._jobs[job] = {"id": job, "status": "running", "messages": [], "result": None, "error": None,
                          "started": time.time(), "updated": time.time()}
     out = tmp_path / f"{job}.png"
-    routes._run_cloud(job, routes.CloudImageRequest(prompt="a kite", model="black-forest-labs/flux-schnell",
+    routes._run_cloud(job, routes.CloudImageRequest(prompt="a kite", provider="replicate", model="black-forest-labs/flux-schnell",
                                                     aspect_ratio="1:1"), str(out))
     assert routes._jobs[job]["status"] == "completed", routes._jobs[job]["error"]
     with Image.open(out) as img:

@@ -3117,6 +3117,9 @@ _CLOUD_PROVIDER_ENV_VARS = {
     # Video, not chat. Kept in the same store so it is saved, restored and
     # removed the same way every other key is.
     "replicate": "REPLICATE_API_TOKEN",
+    # Images and video: a free account gets daily credit, and the key opens
+    # the video models (app/cloud_media.py).
+    "pollinations": "POLLINATIONS_API_KEY",
     # Decisions, not chat: a second opinion on risky steps (app/jev.py).
     "typesafe": "TYPESAFE_API_KEY",
 }
@@ -3184,6 +3187,15 @@ async def _fetch_cloud_provider_models(provider: str, api_key: str) -> tuple[lis
         raise HTTPException(status_code=400, detail="Provider or API key is unsupported.")
     if provider == "replicate":
         return await _fetch_replicate_models(api_key), False
+    if provider == "pollinations":
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            checked = await client.get("https://gen.pollinations.ai/account/key",
+                                       headers={"Authorization": f"Bearer {api_key}"})
+        if checked.status_code in (401, 403):
+            raise HTTPException(status_code=401, detail="Pollinations did not accept this key. Copy it again from enter.pollinations.ai.")
+        if checked.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Pollinations could not check the key ({checked.status_code}).")
+        return ["pollinations-media"], False
     if provider == "typesafe":
         from app import jev
         try:

@@ -226,6 +226,12 @@ const ImageStudio = () => {
       setError(err.message);
     }
   };
+  // "Hosted models only" lived here and in the Cloud tab; the Cloud tab is
+  // the one place for it now. A saved choice of it becomes Automatic.
+  useEffect(() => {
+    if (imageSource === 'cloud') changeSource('auto');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageSource]);
 
   // Already on screen when the next request is spoken.
   useEffect(() => {
@@ -324,7 +330,7 @@ const ImageStudio = () => {
             {engine === 'comfy'
               ? 'Made by the ComfyUI on this computer - its checkpoints, or any workflow you export from it.'
               : engine === 'cloud'
-              ? 'Made on Replicate with your key - Flux, Stable Diffusion 3.5, Qwen-Image, Seedream and more, in seconds. Billed to your account.'
+              ? 'Made in the cloud in seconds - FLUX on your free NVIDIA key, Pollinations, or Replicate. Each says what it costs; the picture is saved here.'
               : 'Automatic picks the best source that can answer: a hosted model when you allow it (your prompt is sent to that service), otherwise this computer, where nothing leaves the machine. Every picture says which one made it.'}
           </p>
         </div>
@@ -410,7 +416,6 @@ const ImageStudio = () => {
                         aria-label="Where pictures are made">
                   <option value="auto">Automatic — fastest place for this computer</option>
                   <option value="local">This computer only — nothing is sent anywhere</option>
-                  <option value="cloud">Hosted models only</option>
                 </select>
               </label>
               {imageSource === 'auto' && catalogue?.automatic && (
@@ -427,7 +432,7 @@ const ImageStudio = () => {
               </ul>
             </div>
 
-            <ModelLibrary kind="image" />
+            <ModelLibrary kind="image" onUse={chooseEngine} hasComfy />
 
             {/* The reason a model will not run, from the engine rather than
                 guessed here: it knows the card and the weights. */}

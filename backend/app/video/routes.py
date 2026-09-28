@@ -497,7 +497,8 @@ async def job(job_id: str):
 
 class CloudRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=2000)
-    model: str = Field("", max_length=120)
+    provider: str = Field("pollinations", pattern=r"^(pollinations|replicate)$")
+    model: str = Field("", max_length=160)
     duration: Optional[int] = Field(None, ge=1, le=60)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
     resolution: Optional[str] = Field(None, pattern=r"^\d{3,4}p$")
@@ -505,20 +506,18 @@ class CloudRequest(BaseModel):
 
 @router.get("/cloud")
 async def cloud_status():
+    """Where a video can be made in the cloud (app/cloud_media.py)."""
     import asyncio
-    from . import hosted
-    info = hosted.status()
-    info["models"], info["error"] = [], ""
-    if info["configured"]:
-        try:
-            info["models"] = await asyncio.to_thread(hosted.list_models)
-        except Exception as exc:  # noqa: BLE001 - shown, the page still works
-            info["error"] = str(exc)[:300]
-    return info
+    from app import cloud_media
+    listed = await asyncio.to_thread(cloud_media.providers, "video")
+    for provider in listed:
+        if provider["id"] == "replicate" and provider["ready"]:
+            provider["models"] = await asyncio.to_thread(cloud_media.replicate_models, "video")
+    return {"configured": any(p["ready"] and p["models"] for p in listed), "providers": listed}
 
 
 def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
-    from . import hosted
+    from app import cloud_media
 
     def note(text: str) -> None:
         with _jobs_lock:
@@ -530,13 +529,11 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
             return bool(_jobs[job_id].get("stop_requested"))
 
     try:
-        options = {"duration": req.duration, "aspect_ratio": req.aspect_ratio, "resolution": req.resolution}
-        url = hosted.generate(req.prompt, note, model=req.model, options=options, should_stop=stopping)
-        note("Finished on Replicate; saving the video here.")
-        hosted.download(url, out_path)
+        cloud_media.generate_video(req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
+                                   req.duration, out_path, note, should_stop=stopping)
         with _jobs_lock:
-            _jobs[job_id].update(status="completed", result={"path": out_path, "model": req.model or hosted.model_name(),
-                                                            "where": "replicate"})
+            _jobs[job_id].update(status="completed", result={"path": out_path, "model": req.model,
+                                                            "where": req.provider})
     except Exception as exc:  # noqa: BLE001 - the words are the point
         with _jobs_lock:
             _jobs[job_id].update(status="stopped" if stopping() else "failed", error=str(exc)[:500])
@@ -548,9 +545,6 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
 @router.post("/cloud/generate")
 async def cloud_generate(req: CloudRequest):
     from app.config import settings
-    from . import hosted
-    if not hosted.configured():
-        raise HTTPException(status_code=409, detail="Save a Replicate key first: Model Hub -> Cloud Provider Keys -> Replicate.")
     job_id = uuid.uuid4().hex[:12]
     out_dir = os.path.join(settings.DATA_DIR, "video")
     os.makedirs(out_dir, exist_ok=True)

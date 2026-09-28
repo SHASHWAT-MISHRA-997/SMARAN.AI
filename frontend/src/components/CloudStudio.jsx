@@ -2,11 +2,15 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cloud, Loader2, AlertCircle, Square, Play, Download } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 
-/* Video on Replicate, with your own key: Kling, Hailuo, Seedance, Wan, LTX
-   and whatever else Replicate hosts for text-to-video - listed live from
-   Replicate, never guessed. Minutes instead of the long local render, billed
-   to your Replicate account, and the prompt goes to Replicate. The finished
-   file is saved on this computer (Replicate's own link expires in an hour). */
+/* Pictures and video made in the cloud, with the keys this computer holds.
+
+   It used to be Replicate alone: without a Replicate key the tab was a link
+   and nothing else, so "Cloud" did not work for anyone who had not paid
+   Replicate - while the NVIDIA key already saved could make FLUX pictures
+   for free. Now every provider that can answer is offered, best first, each
+   says what it costs, and a missing key is pasted here rather than hunted
+   for elsewhere (app/cloud_media.py). The finished file is kept on this
+   computer. */
 
 const card = 'rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60';
 const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-zinc-900 dark:text-white outline-none focus:border-indigo-500';
@@ -29,6 +33,10 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
   const [info, setInfo] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [model, setModel] = useState('');
+  const [provider, setProvider] = useState('');
+  const [keyDrafts, setKeyDrafts] = useState({});
+  const [keyBusy, setKeyBusy] = useState('');
+  const [keyNote, setKeyNote] = useState('');
   const [prompt, setPrompt] = useState('');
   const [duration, setDuration] = useState(5);
   const [aspect, setAspect] = useState('16:9');
@@ -36,13 +44,55 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
   const [error, setError] = useState('');
   const timer = useRef(null);
 
+  const load = useCallback(() => fetchWithAuth(`${API_BASE}${K.base}${comfy ? '' : '/cloud'}`)
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((data) => {
+      if (comfy) {
+        setInfo({ ...data, configured: data.running });
+        setModel((m) => m || data.models?.[0]?.id || data.model || '');
+        return;
+      }
+      setInfo(data);
+      const ready = (data.providers || []).filter((p) => p.ready && p.models?.length);
+      setProvider((current) => (ready.some((p) => p.id === current) ? current : ready[0]?.id || ''));
+    })
+    .catch(() => setLoadError('Could not reach SMARAN on this computer.')), [kind]);
+
   useEffect(() => {
-    fetchWithAuth(`${API_BASE}${K.base}${comfy ? '' : '/cloud'}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((data) => { setInfo(comfy ? { ...data, configured: data.running } : data); setModel((m) => m || data.models?.[0]?.id || data.model || ''); })
-      .catch(() => setLoadError('Could not reach SMARAN on this computer.'));
+    load();
     return () => window.clearTimeout(timer.current);
-  }, []);
+  }, [load]);
+
+  const usable = (info?.providers || []).filter((p) => p.ready && p.models?.length);
+  const chosen = usable.find((p) => p.id === provider);
+  useEffect(() => {
+    if (!comfy && chosen && !chosen.models.some((m) => m.id === model)) setModel(chosen.models[0]?.id || '');
+  }, [provider, info]);
+
+  /* A key pasted here is checked with the provider before it is kept - the
+     same path as Model Hub - and the list reloads with what it opened. */
+  const saveKey = async (keyProvider) => {
+    const value = (keyDrafts[keyProvider] || '').trim();
+    if (!value) return;
+    setKeyBusy(keyProvider);
+    setKeyNote('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/cloud/save-key`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: keyProvider, api_key: value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The key was not accepted.');
+      setKeyDrafts((d) => ({ ...d, [keyProvider]: '' }));
+      setKeyNote('Key checked and saved on this computer.');
+      await load();
+      setProvider(keyProvider);
+    } catch (err) {
+      setKeyNote(err.message);
+    } finally {
+      setKeyBusy('');
+    }
+  };
 
   const watch = useCallback((id) => {
     const tick = async () => {
@@ -61,11 +111,13 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
     event?.preventDefault();
     if (!prompt.trim() || job?.status === 'running') return;
     setError('');
-    setJob({ status: 'running', messages: ['Sending to Replicate…'] });
+    setJob({ status: 'running', messages: [comfy ? 'Sending to ComfyUI…' : `Sending to ${chosen?.label || 'the cloud'}…`] });
     try {
       const res = await fetchWithAuth(`${API_BASE}${K.base}${comfy ? '' : '/cloud'}/generate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(kind === 'video' ? { prompt: prompt.trim(), model, duration: Number(duration), aspect_ratio: aspect } : { prompt: prompt.trim(), model, aspect_ratio: aspect, ...(comfy ? { workflow } : {}) }),
+        body: JSON.stringify(kind === 'video'
+          ? { prompt: prompt.trim(), provider, model, duration: Number(duration), aspect_ratio: aspect }
+          : { prompt: prompt.trim(), model, aspect_ratio: aspect, ...(comfy ? { workflow } : { provider }) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `The ${K.noun} could not be started.`);
@@ -76,7 +128,7 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
   const stop = () => job?.id && kind !== 'image' && fetchWithAuth(`${API_BASE}${jobsBase}/job/${job.id}/stop`, { method: 'POST' }).catch(() => {});
 
   if (loadError) return <p className={`${card} p-4 text-sm text-amber-600`}>{loadError}</p>;
-  if (!info) return <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Checking Replicate…</p>;
+  if (!info) return <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Checking what can make it…</p>;
 
   if (comfy && !info.configured) {
     return (
@@ -88,15 +140,36 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
     );
   }
 
-  if (!info.configured) {
-    return (
-      <div className={`${card} space-y-2 p-4 text-sm`}>
-        <p className="font-bold text-zinc-900 dark:text-white">Cloud {K.noun}s need a Replicate key</p>
-        <p className="text-zinc-500">One key reaches {K.names} and the other {K.noun} models Replicate hosts. It is billed to your Replicate account, and the prompt goes to Replicate.</p>
-        <div className="flex flex-wrap gap-2">
-          <a href={info.key_url} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white">Get a key</a>
-          {onOpenModelHub && <button type="button" onClick={onOpenModelHub} className="rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-bold dark:border-zinc-700">Add it in Model Hub</button>}
+  /* Providers that need a key, each with a box to paste it in. Shown on its
+     own when nothing can answer yet, and folded under the form otherwise. */
+  const missing = comfy ? [] : (info.providers || []).filter((p) => !p.ready || !p.models?.length);
+  const keyPanel = missing.length > 0 && (
+    <div className="space-y-2">
+      {missing.map((p) => (
+        <div key={p.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+          <p className="text-xs font-bold text-zinc-900 dark:text-white">{p.label} <span className="font-normal text-zinc-500">- {p.cost}</span></p>
+          <p className="mt-0.5 text-[11px] text-zinc-500">{p.why}</p>
+          <div className="mt-2 flex gap-2">
+            <input type="password" autoComplete="off" value={keyDrafts[p.key_provider] || ''} placeholder={`Paste your ${p.label} key`}
+                   onChange={(e) => setKeyDrafts((d) => ({ ...d, [p.key_provider]: e.target.value }))}
+                   className={`${field} flex-1 font-mono text-xs`} />
+            <button type="button" onClick={() => saveKey(p.key_provider)} disabled={keyBusy === p.key_provider || !(keyDrafts[p.key_provider] || '').trim()}
+                    className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
+              {keyBusy === p.key_provider ? 'Checking…' : 'Save'}
+            </button>
+          </div>
+          <a href={p.key_url} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-[11px] font-bold text-indigo-500">Where do I get one?</a>
         </div>
+      ))}
+      {keyNote && <p className="text-[11px] text-zinc-500">{keyNote}</p>}
+    </div>
+  );
+
+  if (!comfy && !usable.length) {
+    return (
+      <div className={`${card} space-y-3 p-4 text-sm`}>
+        <p className="font-bold text-zinc-900 dark:text-white">Add a key to make {K.noun}s in the cloud</p>
+        {keyPanel}
       </div>
     );
   }
@@ -109,10 +182,20 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
                   placeholder={K.placeholder}
                   className={`${field} resize-y`} />
         <div className="grid gap-3 sm:grid-cols-3">
+          {!comfy && (
+            <div className="sm:col-span-3 flex flex-wrap gap-2">
+              {usable.map((p) => (
+                <button key={p.id} type="button" onClick={() => setProvider(p.id)} disabled={running}
+                        className={`rounded-full border px-3 py-1 text-xs font-bold transition ${provider === p.id ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-zinc-300 text-zinc-600 hover:border-indigo-400 dark:border-zinc-700 dark:text-zinc-300'}`}>
+                  {p.label} <span className="font-normal opacity-80">· {p.cost}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <label className="text-xs font-bold text-zinc-500 sm:col-span-3">Model
-            <select value={model} onChange={(e) => setModel(e.target.value)} disabled={running} className={`${field} mt-1 font-mono text-xs`}>
-              {(info.models?.length ? info.models : [{ id: info.model, description: '' }]).map((m) => (
-                <option key={m.id} value={m.id}>{m.id}{m.description ? ` — ${m.description.slice(0, 70)}` : ''}</option>
+            <select value={model} onChange={(e) => setModel(e.target.value)} disabled={running} className={`${field} mt-1 text-xs`}>
+              {(comfy ? (info.models?.length ? info.models : [{ id: info.model }]) : (chosen?.models || [])).map((m) => (
+                <option key={m.id} value={m.id}>{m.label || m.id}{m.note ? ` - ${m.note}` : ''}{m.description ? ` - ${m.description.slice(0, 70)}` : ''}</option>
               ))}
             </select>
           </label>
@@ -146,10 +229,15 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
                       className={`${field} font-mono text-[11px]`} />
           </details>
         )}
-        {info.error && !comfy && <p className="text-[11px] text-amber-600">{info.error}</p>}
         <p className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Cloud className="h-3.5 w-3.5" /> {comfy
           ? `ComfyUI at ${info.url}${info.device ? ` on ${info.device}` : ''} - nothing leaves this computer.`
-          : 'Settings are sent only to models that take them. Billed to your Replicate account.'}</p>
+          : `The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</p>
+        {keyPanel && (
+          <details className="text-xs">
+            <summary className="cursor-pointer font-bold text-zinc-500">More providers - add a key</summary>
+            <div className="mt-2">{keyPanel}</div>
+          </details>
+        )}
       </form>
 
       {job && (
