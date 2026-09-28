@@ -143,11 +143,24 @@ const ChangePicture = ({ sourceJob, busy, onStart }) => {
 };
 
 const ImageStudio = () => {
-  // This PC (private, needs the image packages and a GPU for speed) or the
-  // cloud (Replicate: Flux, SD 3.5, Qwen-Image... in seconds). Remembered.
+  // This PC (private, free, offline) or the cloud (FLUX on the free NVIDIA
+  // key, Pollinations, or Replicate if you add one). Remembered.
   const [engine, setEngine] = useState(() => {
     try { const saved = localStorage.getItem('smaran.image.engine'); return ['cloud', 'comfy'].includes(saved) ? saved : 'local'; } catch { return 'local'; }
   });
+  const [cloudPick, setCloudPick] = useState(null);
+  /* The ComfyUI tab only when ComfyUI answers on this PC. Shown always, it
+     was a tab that said "not running" and linked to GitHub - a dead end in
+     the middle of a page where This PC and Cloud both already work. */
+  const [comfyUp, setComfyUp] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetchWithAuth(`${API_BASE}/api/image/comfy`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d) => { if (!live) return; setComfyUp(Boolean(d.running)); if (!d.running) setEngine((e) => (e === 'comfy' ? 'local' : e)); })
+      .catch(() => { if (live) setEngine((e) => (e === 'comfy' ? 'local' : e)); });
+    return () => { live = false; };
+  }, []);
   const chooseEngine = (id) => {
     setEngine(id);
     try { localStorage.setItem('smaran.image.engine', id); } catch { /* private mode */ }
@@ -336,7 +349,7 @@ const ImageStudio = () => {
         </div>
 
         <div className="inline-flex rounded-xl border border-zinc-300 dark:border-zinc-700 p-1" role="tablist" aria-label="Where the picture is made">
-          {[['local', 'This PC', Cpu], ['comfy', 'ComfyUI', Workflow], ['cloud', 'Cloud (faster)', Cloud]].map(([id, label, Icon]) => (
+          {[['local', 'This PC', Cpu], ...(comfyUp ? [['comfy', 'ComfyUI', Workflow]] : []), ['cloud', 'Cloud (faster)', Cloud]].map(([id, label, Icon]) => (
             <button key={id} type="button" role="tab" aria-selected={engine === id} onClick={() => chooseEngine(id)}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${engine === id ? 'bg-indigo-600 text-white' : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'}`}>
               <Icon className="h-3.5 w-3.5" /> {label}
@@ -344,7 +357,7 @@ const ImageStudio = () => {
           ))}
         </div>
 
-        {engine === 'cloud' && <CloudVideo kind="image" />}
+        {engine === 'cloud' && <CloudVideo kind="image" pick={cloudPick} />}
         {engine === 'comfy' && <CloudVideo kind="comfy" />}
         {engine === 'local' && (<>
         {loadError && (
@@ -432,7 +445,7 @@ const ImageStudio = () => {
               </ul>
             </div>
 
-            <ModelLibrary kind="image" onUse={chooseEngine} hasComfy />
+            <ModelLibrary kind="image" onUse={(engine, pick) => { setCloudPick(pick || null); chooseEngine(engine); }} />
 
             {/* The reason a model will not run, from the engine rather than
                 guessed here: it knows the card and the weights. */}

@@ -143,8 +143,9 @@
             if (match.index > at) container.appendChild(document.createTextNode(text.slice(at, match.index)));
             const token = match[0];
             if (match[1]) container.appendChild(el('code', 'ic', token.slice(1, -1)));
-            else if (match[2] || match[3]) container.appendChild(el('strong', null, token.slice(2, -2)));
-            else if (match[4]) container.appendChild(el('em', null, token.slice(1, -1)));
+            // Formatting inside formatting: **`stats.cjs`** showed its backticks.
+            else if (match[2] || match[3]) { const b = el('strong'); inline(b, token.slice(2, -2)); container.appendChild(b); }
+            else if (match[4]) { const i = el('em'); inline(i, token.slice(1, -1)); container.appendChild(i); }
             else {
                 const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
                 const a = el('span', 'link', link[1]);
@@ -522,6 +523,28 @@
                 }
             });
             item.appendChild(strip);
+        }
+
+        /* Copy and Edit, as the SMARAN app has them. Reported missing here.
+           Shown on hover, out of the way. */
+        if ((entry.kind === 'you' || entry.kind === 'says') && entry.body) {
+            const tools = el('div', 'msg-tools');
+            const copy = button('Copy', 'tiny', () => {
+                navigator.clipboard.writeText(entry.body).then(() => {
+                    copy.textContent = 'Copied';
+                    setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
+                });
+            });
+            tools.appendChild(copy);
+            if (entry.kind === 'you') {
+                tools.appendChild(button('Edit', 'tiny', () => {
+                    task.value = entry.body;
+                    task.focus();
+                    task.setSelectionRange(task.value.length, task.value.length);
+                    task.dispatchEvent(new Event('input'));
+                }));
+            }
+            item.appendChild(tools);
         }
 
         const said = statusFor(entry);

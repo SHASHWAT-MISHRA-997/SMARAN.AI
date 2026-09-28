@@ -25,7 +25,7 @@ const KINDS = {
            placeholder: 'Describe the picture: subject, style, light, framing. For example: a watercolour of a Varanasi ghat at dawn.' },
 };
 
-export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
+export default function CloudVideo({ onOpenModelHub, kind = 'video', pick = null }) {
   const K = KINDS[kind] || KINDS.video;
   const comfy = kind === 'comfy';
   const jobsBase = K.jobs || K.base;
@@ -54,9 +54,16 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video' }) {
       }
       setInfo(data);
       const ready = (data.providers || []).filter((p) => p.ready && p.models?.length);
+      // A model chosen in the library arrives already selected.
+      const wanted = pick && ready.find((p) => p.id === pick.provider);
+      if (wanted) {
+        setProvider(wanted.id);
+        if (pick.model && wanted.models.some((m) => m.id === pick.model)) setModel(pick.model);
+        return;
+      }
       setProvider((current) => (ready.some((p) => p.id === current) ? current : ready[0]?.id || ''));
     })
-    .catch(() => setLoadError('Could not reach SMARAN on this computer.')), [kind]);
+    .catch(() => setLoadError('Could not reach SMARAN on this computer.')), [kind, pick]);
 
   useEffect(() => {
     load();

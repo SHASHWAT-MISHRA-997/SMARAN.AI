@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.23.1
+
+- **"Hi" is answered, not turned into work.** A greeting got its reply, and
+  then the "act, do not describe" rule pushed the model to call a tool; it
+  listed the project 24 times until the step limit. That rule now applies
+  only when the message asks for work (build, fix, create, run, a file
+  name - Hinglish too), and it no longer prints a line about itself.
+- **The same call with the same result, three times, stops the run** - not
+  only failing ones. The second time the model is told to use what it has.
+- **Copy and Edit** on your messages, **Copy** on replies - on hover.
+- Formatting inside formatting (**`file.js`**) no longer shows backticks,
+  and the spacing between messages is tighter.
+- Replicate: requests carry a named client; "Python-urllib" was refused
+  with 403 by providers behind Cloudflare.
+
 ## 2.23.0
 
 **One history with the SMARAN.AI app.** A coding task begun in the app's

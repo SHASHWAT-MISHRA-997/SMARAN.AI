@@ -105,20 +105,24 @@ IMAGE: List[Dict] = [
      "source": "SD 3.5 Large model card (no VRAM figure)."},
     {"id": "flux1-dev", "name": "FLUX.1 [dev]", "maker": "Black Forest Labs", "params": "12B",
      "min_vram_gb": None, "license": "FLUX.1-dev Non-Commercial", "where": ["nvidia", "comfyui", "replicate"],
+     "free_cloud": {"provider": "nvidia", "model": "black-forest-labs/flux.1-dev"},
      "repo": "https://github.com/black-forest-labs/flux", "weights": "https://huggingface.co/black-forest-labs/FLUX.1-dev",
-     "note": "What SMARAN's Automatic uses in the cloud - about 5 s for 1024x1024.",
+     "note": "Free in the cloud on your NVIDIA key - 1344x768 in about 7-19 s (measured).",
      "source": "FLUX repo README (no VRAM stated); tested on the NVIDIA key."},
     {"id": "flux1-schnell", "name": "FLUX.1 [schnell]", "maker": "Black Forest Labs", "params": "12B",
-     "min_vram_gb": None, "license": "Apache 2.0", "where": ["nvidia", "comfyui", "replicate"],
+     "min_vram_gb": None, "license": "Apache 2.0", "where": ["pollinations", "comfyui", "replicate"],
+     "free_cloud": {"provider": "pollinations", "model": "black-forest-labs/flux.1-schnell"},
      "repo": "https://github.com/black-forest-labs/flux", "weights": "https://huggingface.co/black-forest-labs/FLUX.1-schnell",
      "note": "4-step fast version.", "source": "FLUX repo README."},
     {"id": "flux1-kontext", "name": "FLUX.1 Kontext [dev] (editing)", "maker": "Black Forest Labs", "params": "12B",
-     "min_vram_gb": None, "license": "FLUX.1-dev Non-Commercial", "where": ["comfyui", "replicate"],
+     "min_vram_gb": None, "license": "FLUX.1-dev Non-Commercial", "where": ["pollinations", "comfyui", "replicate"],
+     "free_cloud": {"provider": "pollinations", "model": "black-forest-labs/flux.1-kontext-pro"},
      "repo": "https://github.com/black-forest-labs/flux", "weights": "https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev",
      "note": "Edits a picture from an instruction. NVIDIA's hosted one only accepts its own demo pictures (checked), so it is not used there.",
      "source": "FLUX repo README; NVIDIA API answered 'Expected: example_id'."},
     {"id": "flux2-dev", "name": "FLUX.2 [dev] / Klein", "maker": "Black Forest Labs", "params": "32B (Klein 4B / 9B)",
-     "min_vram_gb": 64.0, "license": "Non-commercial (Klein 4B: Apache 2.0)", "where": ["replicate", "comfyui"],
+     "min_vram_gb": 64.0, "license": "Non-commercial (Klein 4B: Apache 2.0)", "where": ["pollinations", "replicate", "comfyui"],
+     "free_cloud": {"provider": "pollinations", "model": "black-forest-labs/flux.2-klein-4b"},
      "repo": "https://github.com/black-forest-labs/flux2", "weights": "https://huggingface.co/black-forest-labs",
      "note": "Nov 2025. ~64 GB at full precision; GGUF Q4 ~19 GB; Klein 4B ~10 GB.",
      "source": "Black Forest Labs flux2 hardware notes and model listings."},
@@ -207,9 +211,9 @@ def summary(kind: str, vram_gb: float) -> str:
         return {"strong": "Enough for the mid-size open models on this PC; the largest (Wan 2.2 A14B, "
                           "HunyuanVideo) still need cloud GPUs.",
                 "modest": "Small open models run here, slowly (minutes per clip). For speed or the large "
-                          "models, use the cloud tab - Replicate bills per video.",
+                          "models, use the cloud tab - Nova Reel there is free on a Pollinations key; Replicate bills per video.",
                 "light": "Video on this PC will be very slow or will not fit. The cloud tab is the practical "
-                         "route - Replicate bills per video."}[level]
+                         "route - free with a Pollinations key (Nova Reel), or Replicate, which bills per video."}[level]
     return {"strong": "Most open image models fit here; Automatic makes pictures on this PC first.",
             "modest": "Stable Diffusion fits here; FLUX-class models are faster in the cloud, which "
                       "Automatic tries first.",

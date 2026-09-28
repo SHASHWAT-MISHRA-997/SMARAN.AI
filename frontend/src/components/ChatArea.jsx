@@ -889,7 +889,7 @@ const extractBackendMeasurements = (payload = {}) => {
 };
 
 // Per-message row with Gemini-style copy / re-use / delete actions 
-const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopSpeaking, speakText, onConfirmDesktopAction, onCancelDesktopAction, audioEnabled, selectedLanguage }) => {
+const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, speakText, onConfirmDesktopAction, onCancelDesktopAction, audioEnabled, selectedLanguage }) => {
   const [copied, setCopied] = React.useState(false);
   const [isEditing, setIsEditing] = React.useState(false);
   const [editText, setEditText] = React.useState(msg.content);
@@ -1263,18 +1263,6 @@ const MessageRowImpl = ({ msg, onReuse, onEdit, onDelete, isSpeakingAudio, stopS
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 <span>Edit</span>
-              </button>
-            )}
-
-            {/* Re-use (user messages only) */}
-            {msg.role === 'user' && (
-              <button
-                onClick={() => onReuse(msg.content)}
-                title="Paste back into input"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-transparent hover:border-zinc-200 dark:hover:border-zinc-800 transition-all cursor-pointer select-none"
-              >
-                <ArrowDown className="w-3.5 h-3.5 -rotate-90" />
-                <span>Re-use</span>
               </button>
             )}
 
@@ -4007,7 +3995,6 @@ const ChatArea = ({
   };
 
   const rowHandlers = useMemo(() => ({
-    onReuse: (text) => rowHandlersRef.current.setInput(text),
     onRefClick: (ref) => rowHandlersRef.current.setSelectedRef(ref),
     onEdit: (...args) => rowHandlersRef.current.handleEditMessage(...args),
     onDelete: (...args) => rowHandlersRef.current.handleDeleteMessage(...args),
@@ -5446,7 +5433,6 @@ const ChatArea = ({
                 <MessageRow
                   key={msg.id}
                   msg={msg}
-                  onReuse={rowHandlers.onReuse}
                   onRefClick={rowHandlers.onRefClick}
                   onEdit={rowHandlers.onEdit}
                   onDelete={rowHandlers.onDelete}

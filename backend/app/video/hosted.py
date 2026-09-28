@@ -73,6 +73,10 @@ def _call(method: str, path: str, payload: Optional[dict] = None, timeout: int =
         headers={
             "Authorization": "Bearer " + api_key(),
             "Content-Type": "application/json",
+            # Without it urllib says "Python-urllib/3.x", and Replicate's
+            # firewall answers that with 403 - a valid key, refused on every
+            # call, so "my Replicate key does not work" was true for everyone.
+            "User-Agent": "SMARAN.AI (+https://smaran-ai.netlify.app)",
         },
     )
     try:

@@ -313,7 +313,7 @@ def install_ollama(progress=None) -> dict:
         progress("Downloading Ollama's installer from ollama.com.")
 
     try:
-        with urllib.request.urlopen(url, timeout=600) as response,                 open(target, "wb") as handle:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "SMARAN.AI"}), timeout=600) as response,                 open(target, "wb") as handle:
             size = 0
             while True:
                 chunk = response.read(1 << 20)

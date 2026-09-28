@@ -40,8 +40,8 @@ SOURCES = ("auto", "local", "cloud")
 CLOUD_IMAGE_MODELS = (
     {"provider": "nvidia", "model": "black-forest-labs/flux.1-dev", "label": "FLUX.1-dev (NVIDIA)",
      "steps": 28, "extra": {"cfg_scale": 3.5, "mode": "base"}},
-    {"provider": "nvidia", "model": "black-forest-labs/flux.1-schnell", "label": "FLUX.1-schnell (NVIDIA)",
-     "steps": 4, "extra": {}},
+    # FLUX.1-schnell on NVIDIA answered 504 three times in three (2026-09-29);
+    # listing it offered a source that never works. Pollinations serves it.
 )
 
 NVIDIA_URL = "https://ai.api.nvidia.com/v1/genai/"
@@ -259,10 +259,23 @@ def generate_image(prompt: str, out_path: str, *, width: Optional[int] = None,
                     # (credit, key, a refused prompt) is final.
                     if not (first.status and first.status >= 500):
                         raise
-                    progress("%s had a server error; trying it once more." % source["label"])
-                    time.sleep(RETRY_PAUSE)
-                    result = _nvidia_image(source, prompt, width or 1024, height or 1024, seed,
-                                           out_path, progress)
+                    # Measured 2026-09-29: about one in four fail, sometimes
+                    # several in a row - one retry was not enough, and the
+                    # picture fell back to minutes on this PC. Same schedule
+                    # as the Cloud tab (app/cloud_media.py).
+                    result = None
+                    for wait in (RETRY_PAUSE, 5, 8, 10):
+                        progress("%s had a server error; trying again." % source["label"])
+                        time.sleep(wait)
+                        try:
+                            result = _nvidia_image(source, prompt, width or 1024, height or 1024, seed,
+                                                   out_path, progress)
+                            break
+                        except _SourceFailed as again:
+                            if not (again.status and again.status >= 500):
+                                raise
+                    if result is None:
+                        raise first
             else:
                 progress("Making it on this computer with %s." % source["label"])
                 free_gpu_for_media(progress)

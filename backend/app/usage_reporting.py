@@ -58,7 +58,7 @@ except ImportError:  # a source checkout has no generated config
 ENDPOINT = (os.getenv("SMARAN_ANALYTICS_URL") or getattr(_baked, "ENDPOINT", "") or "").strip()
 INGEST_KEY = (os.getenv("SMARAN_ANALYTICS_KEY") or getattr(_baked, "INGEST_KEY", "") or "").strip()
 
-APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.0.37")
+APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.0.38")
 HEARTBEAT_HOURS = 12
 
 _PLATFORMS = {"Windows": "windows", "Darwin": "macos", "Linux": "linux"}
@@ -150,7 +150,7 @@ def report(event: str) -> None:
         request = urllib.request.Request(
             ENDPOINT.rstrip("/") + "/ingest",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-Ingest-Key": INGEST_KEY},
+            headers={"Content-Type": "application/json", "X-Ingest-Key": INGEST_KEY, "User-Agent": "SMARAN.AI"},
             method="POST",
         )
         try:

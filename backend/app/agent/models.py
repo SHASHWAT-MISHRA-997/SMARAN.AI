@@ -88,7 +88,9 @@ KEY_ENV = {
 def _post(url: str, payload: dict, headers: Dict[str, str]) -> dict:
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", **headers},
+        # A named client: "Python-urllib" is refused (403) by providers behind
+        # Cloudflare - measured with Replicate.
+        headers={"Content-Type": "application/json", "User-Agent": "SMARAN.AI", **headers},
     )
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         return json.loads(response.read().decode("utf-8"))

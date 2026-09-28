@@ -79,6 +79,11 @@ def _pollinations_models(kind: str) -> List[Dict]:
     for m in _pollinations_catalog(kind):
         if m.get("community") or m.get("paid_only"):
             continue                    # free tier only; paid ones cost pollen you buy
+        # The image catalogue also lists video models (Nova Reel appeared in
+        # the Images model list); only what makes this kind is offered.
+        outputs = m.get("output_modalities") or []
+        if outputs and kind not in outputs:
+            continue
         health = (m.get("health") or {}).get("status")
         if health not in (None, "healthy", "unknown"):
             continue

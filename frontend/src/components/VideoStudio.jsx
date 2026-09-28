@@ -40,6 +40,7 @@ const VideoStudio = () => {
   const [engine, setEngine] = useState(() => {
     try { return localStorage.getItem('smaran.video.engine') === 'cloud' ? 'cloud' : 'local'; } catch { return 'local'; }
   });
+  const [cloudPick, setCloudPick] = useState(null);
   const chooseEngine = (id) => {
     setEngine(id);
     try { localStorage.setItem('smaran.video.engine', id); } catch { /* private mode */ }
@@ -192,7 +193,7 @@ const VideoStudio = () => {
               "Google Veo ... paid") repeated the Cloud tab and fell behind
               it. The tabs below are the one place that says what can make
               a video. */}
-          <ModelLibrary kind="video" onUse={chooseEngine} />
+          <ModelLibrary kind="video" onUse={(engine, pick) => { setCloudPick(pick || null); chooseEngine(engine); }} />
         </div>
 
         <div className="inline-flex rounded-xl border border-zinc-300 dark:border-zinc-700 p-1" role="tablist" aria-label="Where the video is made">
@@ -204,7 +205,7 @@ const VideoStudio = () => {
           ))}
         </div>
 
-        {engine === 'cloud' && <CloudVideo />}
+        {engine === 'cloud' && <CloudVideo pick={cloudPick} />}
         {engine === 'local' && (<>
         {loadError && (
           <div className={`${card} flex items-start gap-3 p-4 text-sm text-amber-700 dark:text-amber-300`}>

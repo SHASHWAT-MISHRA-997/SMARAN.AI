@@ -73,6 +73,18 @@ const PRODUCT_NAMES = new Set(['node.js', 'vue.js', 'next.js', 'nuxt.js', 'react
     'three.js', 'd3.js', 'chart.js', 'ember.js', 'backbone.js', 'alpine.js', 'solid.js', 'deno.js', 'bun.js',
     'p5.js', 'anime.js', 'socket.io', 'moment.js', 'day.js', 'vite.js', 'svelte.js', 'angular.js', 'knockout.js']);
 
+/** Whether the message asks for work on the project, rather than being a
+ *  greeting or a question. Only then is a reply with no tool call pushed to
+ *  act. English and Hinglish verbs, or a file name. */
+export function asksForWork(task: string): boolean {
+    const t = String(task || '').trim().toLowerCase();
+    if (!t) return false;
+    const words = t.split(/\s+/).length;
+    if (words <= 6 && /^(hi+|hello|hey|namaste|namaskar|thanks|thank you|ok|okay|good (morning|afternoon|evening|night)|how are you|who are you|what can you do|kaise ho|kya haal)\b/.test(t)) return false;
+    if (/\b(create|build|make|write|add|fix|implement|refactor|update|change|edit|delete|remove|rename|run|test|install|set ?up|generate|convert|migrate|debug|deploy|scaffold|rewrite|improve|optimi[sz]e|bana|banao|likho|karo|kar do|chalao|sudharo|hatao)\b/.test(t)) return true;
+    return /(^|[\s`'"(])[\w./-]+\.(md|txt|js|cjs|mjs|ts|tsx|jsx|py|json|html|css|yml|yaml|toml|sh|go|rs|java|kt|c|cpp|h)\b/.test(t);
+}
+
 export function namedFiles(task: string): string[] {
     const found = String(task || '').match(/(?:^|[\s`'"(])((?:[\w-]+\/)*[\w.-]+\.(?:md|txt|js|cjs|mjs|ts|tsx|jsx|py|json|html|css|yml|yaml|toml|sh|go|rs|java|kt|c|cpp|h))(?=[\s`'",.;:)]|$)/g) || [];
     const names = found.map((m) => m.replace(/^[\s`'"(]/, ''))
@@ -911,11 +923,13 @@ ${DELEGATE_SYSTEM}` : '')
             const announces = /^\s*(let'?s|let me|i('| wi)ll|i am going to|first,|next,|now,? i|i need to|to (do|start) this)\b/i.test(reply)
                 || /\?\s*$/.test(reply.trim());
             // Not after a refusal or a "no" from the person: then stopping is right.
-            if (policy.reach !== 'read' && nudges < 2 && (callsTried === 0 || announces) && !declinedAny) {
+            // And only when work was asked for: "Hi" was answered "Hello! How
+            // can I assist you today?", pushed to act anyway, and the model
+            // listed the project 24 times until the step limit.
+            if (policy.reach !== 'read' && nudges < 2 && asksForWork(task) && (callsTried === 0 || announces) && !declinedAny) {
                 nudges += 1;
                 const said = proseBefore(reply);
                 if (said) yield { type: 'message', text: said };
-                yield { type: 'note', text: 'No tool ran yet - asking the model to do the step instead of describing it.' };
                 messages.push({ role: 'assistant', content: reply });
                 messages.push({
                     role: 'user',
@@ -1039,7 +1053,9 @@ ${DELEGATE_SYSTEM}` : '')
            Three times: the run stops and says why, instead of burning steps. */
         const signature = `${call.name}\u0000${JSON.stringify(call.args)}\u0000${String(result).slice(0, 300)}`;
         const failed = /failed|error|not found|appears \d+ times|could not/i.test(String(result));
-        repeats = failed && signature === lastSignature ? repeats + 1 : 0;
+        // Any identical call with an identical result, not only a failing one:
+        // list_files ran 24 times in a row with the same answer each time.
+        repeats = signature === lastSignature ? repeats + 1 : 0;
         lastSignature = signature;
         // A write's diff is for the person; the model wrote the file and needs
         // only to know it landed. Echoing a 250-line file back doubled every
@@ -1053,11 +1069,17 @@ ${DELEGATE_SYSTEM}` : '')
         }
         let feedback = `Result of ${call.name}:\n${told}`;
         if (repeats === 1) {
-            feedback += '\n\nYou sent exactly this call before and it failed the same way. Do not repeat it. '
-                + 'Change approach: read_file the file first to see its current text, then either edit a '
-                + 'unique, larger block, or write_file the whole corrected file.';
+            feedback += failed
+                ? '\n\nYou sent exactly this call before and it failed the same way. Do not repeat it. '
+                    + 'Change approach: read_file the file first to see its current text, then either edit a '
+                    + 'unique, larger block, or write_file the whole corrected file.'
+                : '\n\nYou already ran exactly this and got exactly this result. Do not run it again: use it, '
+                    + 'take the next step, or - if the task is done or was only a question - reply to the '
+                    + 'person with no tool call.';
         } else if (repeats >= 2) {
-            yield { type: 'error', message: `The model repeated the same failing ${call.name} three times (${String(result).slice(0, 160)}). Stopped so it does not loop; files written so far are kept. A stronger model usually gets past this.` };
+            yield { type: 'error', message: failed
+                ? `The model repeated the same failing ${call.name} three times (${String(result).slice(0, 160)}). Stopped so it does not loop; files written so far are kept. A stronger model usually gets past this.`
+                : `The model ran the same ${call.name} three times with the same result. Stopped so it does not loop; nothing was lost. A stronger model usually gets past this.` };
             return;
         }
 

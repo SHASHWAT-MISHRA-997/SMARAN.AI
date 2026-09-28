@@ -156,7 +156,7 @@ test('a reply that only announces the work is asked to act, not taken as finishe
     models.complete = async () => replies.shift();
     const events = [];
     for await (const event of loop.run('build it', root, [], {provider:'',model:'test'}, () => false, {reach:'workspace',approval:'never'}, async () => true)) events.push(event);
-    assert.ok(events.some(e => e.type === 'note' && /No tool ran yet/.test(e.text)));
+    assert.ok(!events.some(e => e.type === 'note' && /No tool ran yet/.test(e.text)));   // asked quietly
     assert.equal(fs.existsSync(path.join(root, 'stats.cjs')), true);
     assert.equal(events.at(-1).type, 'done');
 });
@@ -312,4 +312,32 @@ test("Gemma's own quote marks inside call(...) are not part of the path", () => 
 test('Gemma opening with ( and closing with } is still one call', () => {
     const call = loop.parseToolCall('<|tool_call>call:write_file(path:<|"|>a.js<|"|>, content:<|"|>x = {a: 1};\n<|"|>}<tool_call|>');
     assert.deepEqual([call.args.path, call.args.content], ['a.js', 'x = {a: 1};\n']);
+});
+
+test('a greeting is answered, not turned into work', () => {
+    assert.equal(loop.asksForWork('Hi'), false);
+    assert.equal(loop.asksForWork('hello, kaise ho'), false);
+    assert.equal(loop.asksForWork('What does this project do?'), false);
+    assert.equal(loop.asksForWork('Build a todo app'), true);
+    assert.equal(loop.asksForWork('ek login page banao'), true);
+    assert.equal(loop.asksForWork('look at server.js'), true);
+});
+
+test('"Hi" gets one reply and no tools; the same successful call three times stops', async t => {
+    const root = project(t);
+    const original = models.complete;
+    t.after(() => { models.complete = original; });
+    let replies = ['Hello! How can I assist you today?'];
+    models.complete = async () => replies.shift();
+    let events = [];
+    for await (const event of loop.run('Hi', root, [], {provider:'',model:'test'}, () => false, {reach:'workspace',approval:'never'}, async () => true)) events.push(event);
+    assert.equal(events.filter(e => e.type === 'tool_call').length, 0);
+    assert.equal(events.at(-1).type, 'done');
+    const list = '<tool_call name="list_files"><path>.</path></tool_call>';
+    replies = [list, list, list, list, list];
+    models.complete = async () => replies.shift();
+    events = [];
+    for await (const event of loop.run('build the app', root, [], {provider:'',model:'test'}, () => false, {reach:'workspace',approval:'never'}, async () => true)) events.push(event);
+    assert.equal(events.filter(e => e.type === 'tool_call').length, 3);
+    assert.match(events.at(-1).message, /same list_files three times/);
 });
