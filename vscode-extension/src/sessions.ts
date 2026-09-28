@@ -33,6 +33,8 @@ export interface Entry {
     files?: { name: string; image?: string; mime?: string }[];
     /** A published step list, drawn as a checklist and replaced in place. */
     steps?: { state: 'todo' | 'doing' | 'done'; text: string }[];
+    /** For an action: which tool, and what it acted on (a path, a command). */
+    tool?: { name: string; target: string };
 }
 
 export interface Session {
@@ -121,9 +123,14 @@ export class SessionStore {
         }
     }
 
+    /** Clears this project's conversations. Tasks begun in the desktop app
+     *  are listed in every project and are not this project's to delete: with
+     *  history shared, "Clear all" here would have emptied the app's Code
+     *  section too. Each can still be removed on its own. */
     async clear(config?: SyncConfig): Promise<void> {
         const allStored = this.memento.get<Session[]>(KEY) || [];
         for (const s of allStored) {
+            if (s.projectId === 'desktop') continue;
             await this.remove(s.id, config);
         }
     }

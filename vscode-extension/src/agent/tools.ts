@@ -379,11 +379,14 @@ export function prepareFileChange(name: string, args: Record<string, string>, ro
     const before = existed ? fs.readFileSync(target, 'utf8') : '';
     let after: string;
     if (name === 'write_file') {
-        if (!('content' in args)) throw new ToolError('write_file needs content.');
+        if (!('content' in args)) throw new ToolError('write_file needs content, in its own tags: <tool_call name="write_file"><path>a.js</path><content>...the whole file...</content></tool_call>');
         after = unwrapFence(args.content, args.path);
     } else {
         const find = args.find ?? '';
         if (!('replace' in args)) throw new ToolError('edit_file needs replace.');
+        // A small model "removed a duplicate line" by replacing it with itself,
+        // ten times over. Said plainly, so the next step is a different one.
+        if (find && find === args.replace) throw new ToolError('find and replace are the same text, so this edit would change nothing. To delete lines, use an empty replace with enough surrounding lines in find to be unique, or write_file the whole corrected file.');
         // Models normally send LF even when a Windows editor saved CRLF.
         // Match newline styles without relaxing indentation or other bytes.
         const escaped = find.split(/\r?\n/).map(line => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\r?\\n');

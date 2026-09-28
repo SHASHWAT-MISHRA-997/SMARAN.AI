@@ -34,7 +34,11 @@ def sync_user(request: Request, db: Session = Depends(get_db)):
     if client_ip in ["127.0.0.1", "localhost", "::1"]:
         from app.main import get_current_user
         try:
-            return get_current_user(request, db)
+            # Called directly, not through Depends: its session_token default
+            # is a Cookie() marker object, which was taken for a token and
+            # failed the lookup - so the editor was refused on its own
+            # machine (401) and nothing it did ever reached the desktop.
+            return get_current_user(request, db, session_token=request.cookies.get('session_token'))
         except Exception:
             pass
 
@@ -63,18 +67,125 @@ class Snapshot(BaseModel):
 
 
 def serialize(row):
+    payload = json.loads(row.payload)
     return dict(id=row.id, project_id=row.project_id, title=row.title,
                 revision=row.revision, archived=row.archived, deleted=row.deleted,
-                updated_at=row.updated_at.isoformat(), **json.loads(row.payload))
+                updated_at=row.updated_at.isoformat(),
+                entries=payload.get('entries', []), history=payload.get('history', []))
+
+
+# ── One history for the desktop's Code section and the editor ──────────────
+#
+# The desktop keeps a coding task as a conversation (ChatSession, section
+# "code"); the editor extension kept its own snapshots here. Both clients
+# talk to this backend, and still neither could see the other's work: a task
+# begun in the app's Code section was not in the extension's History, and the
+# other way round. So each side is mirrored into the other here.
+#
+# "synced" in the payload is how many turns both sides already share. Turns
+# past it on the desktop are brought into the snapshot (and its revision goes
+# up, so the extension fetches it); turns past it from the extension are
+# written into the conversation, where the desktop lists them.
+
+DESKTOP_PROJECT = 'desktop'
+
+
+def _turn_entries(role: str, content: str) -> list[dict]:
+    if role == 'user':
+        return [{'kind': 'you', 'title': 'You', 'body': content}]
+    return [{'kind': 'says', 'body': content}]
+
+
+def _mirror_to_desktop(db: Session, user: User, task_id: str, title: str,
+                       history: list[dict], synced: int, deleted: bool) -> int:
+    """Write the extension's new turns into the desktop conversation."""
+    from app.models import ChatMessage, ChatSession
+    chat = db.query(ChatSession).filter_by(id=task_id).first()
+    if chat is not None and chat.user_id != user.id:
+        return synced                        # never touch someone else's conversation
+    if deleted:
+        if chat is not None:
+            db.delete(chat)
+        return 0
+    if chat is None:
+        chat = ChatSession(id=task_id, user_id=user.id, title=title[:200] or 'Coding task',
+                           section='code', created_at=datetime.now(), updated_at=datetime.now())
+        db.add(chat)
+        db.flush()
+    for turn in history[synced:]:
+        db.add(ChatMessage(session_id=task_id, role=turn['role'], content=turn['content'][:200000],
+                           model_used='VS Code'))
+    if len(history) > synced:
+        chat.updated_at = datetime.now()
+    return len(history)
+
+
+def absorb_desktop(db: Session, user: User) -> None:
+    """Bring the desktop's coding conversations, and new turns in them, in."""
+    from app import temporary_chats
+    from app.models import ChatMessage, ChatSession
+    chats = {c.id: c for c in db.query(ChatSession).filter_by(user_id=user.id, section='code')
+             if not temporary_chats.is_temporary(c.id)}
+    rows = {r.id: r for r in db.query(CodingTask).filter_by(user_id=user.id)}
+    changed = False
+    for chat_id, chat in chats.items():
+        messages = (db.query(ChatMessage).filter_by(session_id=chat_id)
+                    .order_by(ChatMessage.created_at, ChatMessage.id).all())
+        row = rows.get(chat_id)
+        if row is None:
+            if not messages:
+                continue                     # an empty "New Coding Task"
+            history = [{'role': m.role, 'content': m.content} for m in messages
+                       if m.role in ('user', 'assistant')]
+            entries = [e for t in history for e in _turn_entries(t['role'], t['content'])]
+            db.add(CodingTask(id=chat_id, user_id=user.id, project_id=DESKTOP_PROJECT,
+                              title=(chat.title or 'Coding task')[:200], revision=1,
+                              payload=json.dumps({'entries': entries, 'history': history,
+                                                  'synced': len(messages)}, ensure_ascii=False),
+                              updated_at=chat.updated_at or datetime.now()))
+            changed = True
+            continue
+        if row.deleted:
+            continue
+        payload = json.loads(row.payload)
+        synced = payload.get('synced', len(payload.get('history', [])))
+        if len(messages) > synced:
+            for m in messages[synced:]:
+                if m.role not in ('user', 'assistant'):
+                    continue
+                payload.setdefault('history', []).append({'role': m.role, 'content': m.content})
+                payload.setdefault('entries', []).extend(_turn_entries(m.role, m.content))
+            payload['synced'] = len(messages)
+            row.payload = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+            row.revision += 1
+            row.updated_at = datetime.now()
+            changed = True
+    # Deleted on the desktop: a tombstone, so the extension removes it too.
+    for row_id, row in rows.items():
+        payload = json.loads(row.payload)
+        if not row.deleted and payload.get('synced') is not None and row_id not in chats:
+            row.deleted = True
+            row.payload = json.dumps({'entries': [], 'history': []})
+            row.revision += 1
+            row.updated_at = datetime.now()
+            changed = True
+    if changed:
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
 
 
 @router.get('')
 def list_tasks(project_id: str | None = None, offset: int = Query(0, ge=0),
                limit: int = Query(100, ge=1, le=200), db: Session = Depends(get_db),
                user: User = Depends(sync_user)):
+    absorb_desktop(db, user)
     query = db.query(CodingTask).filter(CodingTask.user_id == user.id)
     if project_id is not None:
-        query = query.filter(CodingTask.project_id == project_id)
+        # The desktop's tasks belong to no editor folder, so every project
+        # sees them - that is where "carry on in VS Code" starts.
+        query = query.filter(CodingTask.project_id.in_([project_id, DESKTOP_PROJECT]))
     # Includes tombstones so reconnecting clients learn about deletions.
     rows = query.order_by(CodingTask.id).offset(offset).limit(limit + 1).all()
     return {'tasks': [dict(id=r.id, project_id=r.project_id, title=r.title,
@@ -99,18 +210,33 @@ def put_task(task_id: str, body: Snapshot, db: Session = Depends(get_db),
     row = db.query(CodingTask).filter_by(id=task_id).first()
     if row is not None and row.user_id != user.id:
         raise HTTPException(404, 'Coding task not found.')
-    payload = json.dumps({'entries': [] if body.deleted else body.entries,
-                          'history': [] if body.deleted else [t.model_dump() for t in body.history]},
-                         sort_keys=True, ensure_ascii=False)
-    values = dict(project_id=body.project_id, title=body.title, payload=payload,
-                  archived=body.archived, deleted=body.deleted)
+    from app.models import ChatSession
+    owner = db.query(ChatSession.user_id).filter_by(id=task_id).scalar()
+    if owner is not None and owner != user.id:
+        # Somebody else's conversation id: taking it would block their sync.
+        raise HTTPException(404, 'Coding task not found.')
+    history = [] if body.deleted else [t.model_dump() for t in body.history]
+    entries = [] if body.deleted else body.entries
+    previous = json.loads(row.payload) if row is not None else {}
+    # A task begun on the desktop stays the desktop's, wherever it goes on.
+    project = row.project_id if row is not None and row.project_id == DESKTOP_PROJECT else body.project_id
     if row is not None:
         # Retrying a response-lost write is harmless even with the old revision.
-        if all(getattr(row, key) == value for key, value in values.items()):
+        if (row.title == body.title and row.deleted == body.deleted and row.archived == body.archived
+                and previous.get('entries') == entries and previous.get('history') == history):
             return serialize(row)
         if row.deleted or row.revision != body.expected_revision:
             raise HTTPException(409, {'message': 'Task changed; fetch and reconcile before retrying.',
                                       'revision': row.revision})
+    elif body.expected_revision != 0:
+        raise HTTPException(409, 'Task does not exist; preserve local changes.')
+    synced = _mirror_to_desktop(db, user, task_id, body.title, history,
+                                min(previous.get('synced', 0), len(history)), body.deleted)
+    payload = json.dumps({'entries': entries, 'history': history, 'synced': synced},
+                         sort_keys=True, ensure_ascii=False)
+    values = dict(project_id=project, title=body.title, payload=payload,
+                  archived=body.archived, deleted=body.deleted)
+    if row is not None:
         count = db.query(CodingTask).filter_by(id=task_id, user_id=user.id,
                                               revision=body.expected_revision).update(
             dict(**values, revision=body.expected_revision + 1, updated_at=datetime.now()),
@@ -119,8 +245,6 @@ def put_task(task_id: str, body: Snapshot, db: Session = Depends(get_db),
             db.rollback()
             raise HTTPException(409, 'Concurrent task update; fetch and reconcile.')
     else:
-        if body.expected_revision != 0:
-            raise HTTPException(409, 'Task does not exist; preserve local changes.')
         db.add(CodingTask(id=task_id, user_id=user.id, revision=1, **values))
     try:
         db.commit()

@@ -145,3 +145,171 @@ test('undo preserves a file deletion made after the agent edit', async t => {
     assert.match(tools.undoLast(root), /has changed/);
     assert.equal(fs.existsSync(target), false);
 });
+
+test('a reply that only announces the work is asked to act, not taken as finished', async t => {
+    const root = project(t);
+    const original = models.complete;
+    t.after(() => { models.complete = original; });
+    const replies = ["Let's start by inspecting the folder. What files are present?",
+        '<tool_call name="write_file"><path>stats.cjs</path><content>module.exports = 1;\n</content></tool_call>',
+        'Created stats.cjs and checked it.'];
+    models.complete = async () => replies.shift();
+    const events = [];
+    for await (const event of loop.run('build it', root, [], {provider:'',model:'test'}, () => false, {reach:'workspace',approval:'never'}, async () => true)) events.push(event);
+    assert.ok(events.some(e => e.type === 'note' && /No tool ran yet/.test(e.text)));
+    assert.equal(fs.existsSync(path.join(root, 'stats.cjs')), true);
+    assert.equal(events.at(-1).type, 'done');
+});
+
+test('an edit that changes nothing is refused, and a repeated failing call stops the run', async t => {
+    const root = project(t);
+    fs.writeFileSync(path.join(root, 'a.js'), 'x\nx\n');
+    await assert.rejects(async () => tools.prepareFileChange('edit_file', {path:'a.js', find:'x', replace:'x'}, root), /change nothing/);
+    const original = models.complete;
+    t.after(() => { models.complete = original; });
+    const same = '<tool_call name="edit_file"><path>a.js</path><find>x</find><replace>y</replace></tool_call>';
+    let calls = 0;
+    models.complete = async () => { calls += 1; return same; };
+    const events = [];
+    for await (const event of loop.run('fix', root, [], {provider:'',model:'test'}, () => false, {reach:'workspace',approval:'never'}, async () => true)) events.push(event);
+    assert.equal(events.at(-1).type, 'error');
+    assert.match(events.at(-1).message, /repeated the same failing edit_file three times/);
+    assert.equal(calls, 3);
+});
+
+test('a rate limit waits as long as the provider asks, within reason', () => {
+    assert.equal(models.retryDelayMs('Rate limit reached... Please try again in 7.2s. Need more tokens?'), 7450);
+    assert.equal(models.retryDelayMs('try again in 450ms'), 1000);
+    assert.equal(models.retryDelayMs('try again in 2m10s'), 30000);
+    assert.equal(models.retryDelayMs('server busy'), 3000);
+});
+
+test('files the task names are checked before a run calls itself finished', async t => {
+    assert.deepEqual(loop.namedFiles('Create stats.cjs, a stats.test.cjs and a README.md. Do not touch ../x.js'), ['stats.cjs', 'stats.test.cjs', 'README.md']);
+    const root = project(t);
+    const original = models.complete;
+    t.after(() => { models.complete = original; });
+    const replies = ['<tool_call name="write_file"><path>stats.cjs</path><content>x\n</content></tool_call>',
+        'All done.',
+        '<tool_call name="write_file"><path>README.md</path><content># Stats\n</content></tool_call>',
+        'Done: stats.cjs and README.md.'];
+    models.complete = async () => replies.shift();
+    const events = [];
+    for await (const event of loop.run('Create stats.cjs and README.md', root, [], {provider:'',model:'test'}, () => false, {reach:'workspace',approval:'never'}, async () => true)) events.push(event);
+    assert.ok(events.some(e => e.type === 'note' && /README\.md/.test(e.text)));
+    assert.equal(fs.existsSync(path.join(root, 'README.md')), true);
+    assert.equal(events.at(-1).type, 'done');
+});
+
+test("Gemma's own tool-call syntax is read, commas and braces inside strings included", () => {
+    const reply = 'Writing tests.\n<|tool_call>call:write_file{path:<|"|>stats.test.cjs<|"|>,content:<|"|>const a = {x: 1, y: [2, 3]};\n<|"|>}<tool_call|>';
+    const call = loop.parseToolCall(reply);
+    assert.equal(call.name, 'write_file');
+    assert.equal(call.args.path, 'stats.test.cjs');
+    assert.equal(call.args.content, 'const a = {x: 1, y: [2, 3]};\n');
+    assert.equal(loop.proseBefore(reply), 'Writing tests.');
+    const run = loop.parseToolCall('<|tool_call>call:run_command{command:<|"|>node --test stats.test.cjs<|"|>}<tool_call|>');
+    assert.equal(run.args.command, 'node --test stats.test.cjs');
+});
+
+test('a bare content= after the path tag is still the file', () => {
+    const call = loop.parseToolCall('<tool_call name="write_file">\n<path>stats.cjs</path>\ncontent=const a = 1;\nmodule.exports = a;\n</tool_call>');
+    assert.equal(call.args.path, 'stats.cjs');
+    assert.equal(call.args.content, 'const a = 1;\nmodule.exports = a;');
+});
+
+test('a long conversation is shortened to fit the window, oldest output first', () => {
+    const big = 'x'.repeat(5000);
+    const messages = [{role:'system',content:'rules'},{role:'user',content:'task'},
+        {role:'assistant',content:big},{role:'user',content:'Result of read_file:\n'+big},
+        {role:'assistant',content:'a'},{role:'user',content:'b'},{role:'assistant',content:'c'},{role:'user',content:'d'},
+        {role:'assistant',content:'e'},{role:'user',content:big}];
+    loop.fitToWindow(messages, 2000);
+    assert.match(messages[2].content, /shortened to fit/);
+    assert.match(messages[3].content, /shortened to fit/);
+    assert.equal(messages[9].content.length, 5000);   // the latest is kept whole
+    assert.equal(messages[1].content, 'task');
+});
+
+test("Gemma's mixed spelling - <|tool_call>call:name, tags, then content=`...` - is read", () => {
+    const reply = '<|tool_call>call:write_file\n<path>stats.cjs</path>\ncontent=`const s = `${1}`;\nmodule.exports = { s };`\n</tool_call>';
+    const call = loop.parseToolCall(reply);
+    assert.equal(call.name, 'write_file');
+    assert.equal(call.args.path, 'stats.cjs');
+    assert.equal(call.args.content, 'const s = `${1}`;\nmodule.exports = { s };');
+    const todo = loop.parseToolCall('<|tool_call>call:todo\n[ ] One\n[ ] Two\n</blockquote>');
+    assert.equal(todo.name, 'todo');
+    assert.equal(todo.args.items, '[ ] One\n[ ] Two');
+});
+
+test('native call arguments with raw newlines inside strings are read', () => {
+    const models = require('../out/agent/models');
+    const args = models.toolArguments('{"path":"a.js","content":"line 1\nline\t2\n"}');
+    assert.equal(args.content, 'line 1\nline\t2\n');
+    assert.throws(() => models.toolArguments('{"path": '), /Failed to parse tool call/);
+});
+
+test('an earlier native call keeps valid JSON when its file is shortened', () => {
+    const { NATIVE_CALL_PREFIX } = require('../out/agent/models');
+    const call = (n) => ({ role: 'assistant', content: NATIVE_CALL_PREFIX + JSON.stringify({ name: 'write_file', args: { path: `f${n}.js`, content: 'x'.repeat(9000) } }) });
+    const messages = [{ role: 'system', content: 's' }, { role: 'user', content: 'task' },
+        call(1), { role: 'user', content: 'ok' }, call(2), { role: 'user', content: 'ok' }];
+    loop.fitToWindow(messages, 1000, 2);
+    for (const m of messages.slice(2, 4)) {
+        if (m.content.startsWith(NATIVE_CALL_PREFIX)) {
+            const parsed = JSON.parse(m.content.slice(NATIVE_CALL_PREFIX.length));
+            assert.equal(parsed.args.path, 'f1.js');
+            assert.match(parsed.args.content, /shortened to fit/);
+        }
+    }
+    assert.equal(messages[4].content.length > 9000, true);   // the latest call is whole
+});
+
+test("Gemini's 'Please retry in 43.4s' is waited out like Groq's wording", () => {
+    const models = require('../out/agent/models');
+    assert.equal(models.retryDelayMs('Quota exceeded ... Please retry in 43.416128366s.'), 30000);
+    assert.equal(models.retryDelayMs('Please retry in 4.2s.'), 4450);
+});
+
+test("a call Groq refused as unparseable is salvaged from its failed_generation", () => {
+    const models = require('../out/agent/models');
+    const raw = '{"name": "write_file", "arguments": {"path": "a.js", "content": "const a = "x";\nmodule.exports = a;\n"}}';
+    // The inner quotes make it invalid JSON; that one is honestly not salvageable.
+    assert.equal(models.salvageCall(raw, ['write_file']), undefined);
+    const newlines = '<|channel|>commentary to=functions.write_file <|constrain|>json<|message|>{"path":"a.js","content":"line 1\nline 2\n"}';
+    const call = JSON.parse(models.salvageCall(newlines, ['write_file']).slice(models.NATIVE_CALL_PREFIX.length));
+    assert.deepEqual(call, { name: 'write_file', args: { path: 'a.js', content: 'line 1\nline 2\n' } });
+    const wrapped = '{"name":"run_command","arguments":{"command":"node --test"}}';
+    assert.equal(JSON.parse(models.salvageCall(wrapped, ['run_command']).slice(models.NATIVE_CALL_PREFIX.length)).args.command, 'node --test');
+    assert.equal(models.salvageCall('{"name":"rm_everything","arguments":{}}', ['write_file']), undefined);
+});
+
+test('"Node.js" in a task is a runtime, not a file the task asked for', () => {
+    const names = loop.namedFiles('A Notes app with no dependencies (Node.js built-ins only): server.js, public/index.html and README.md.');
+    assert.deepEqual(names, ['server.js', 'public/index.html', 'README.md']);
+});
+
+test("Gemma's call(key=\"value\") form is read, escapes and all", () => {
+    const call = loop.parseToolCall('<|tool_call>call:write_file(path="stats.cjs", content="const a = \\"x\\";\nmodule.exports = a;\n")');
+    assert.equal(call.name, 'write_file');
+    assert.equal(call.args.path, 'stats.cjs');
+    assert.equal(call.args.content, 'const a = "x";\nmodule.exports = a;\n');
+    const list = loop.parseToolCall('<|tool_call>call:list_files(path=".")\n');
+    assert.deepEqual([list.name, list.args.path], ['list_files', '.']);
+    assert.equal(loop.parseToolCall('<|tool_call>call:write_file(path="a.js", content="cut off'), undefined);
+});
+
+test('Gemma naming a one-argument tool and then just the argument is read', () => {
+    const call = loop.parseToolCall('<|tool_call>call:run_command\nnode --test stats.test.cjs\n');
+    assert.deepEqual([call.name, call.args.command], ['run_command', 'node --test stats.test.cjs']);
+});
+
+test("Gemma's own quote marks inside call(...) are not part of the path", () => {
+    const call = loop.parseToolCall('<|tool_call>call:write_file(path=<|"|>stats.cjs<|"|>, content=<|"|>a, b)\n<|"|>)<tool_call|>');
+    assert.deepEqual([call.args.path, call.args.content], ['stats.cjs', 'a, b)\n']);
+});
+
+test('Gemma opening with ( and closing with } is still one call', () => {
+    const call = loop.parseToolCall('<|tool_call>call:write_file(path:<|"|>a.js<|"|>, content:<|"|>x = {a: 1};\n<|"|>}<tool_call|>');
+    assert.deepEqual([call.args.path, call.args.content], ['a.js', 'x = {a: 1};\n']);
+});

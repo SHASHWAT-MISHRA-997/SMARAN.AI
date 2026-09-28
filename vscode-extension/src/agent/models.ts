@@ -37,6 +37,8 @@ export interface Choice {
     ollamaUrl: string;
     /** Where LM Studio's local server is, when that is the provider. */
     lmStudioUrl?: string;
+    /** Room for one reply, in tokens, when the model's window is small. */
+    maxTokens?: number;
 }
 
 export interface NativeTool {
@@ -60,6 +62,67 @@ export const OPENAI_COMPATIBLE: Record<string, string> = {
 
 /** Answered while busy; worth waiting out once. Refused is not. */
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+
+/** The context window asked of Ollama, in tokens (as the desktop agent does). */
+export const OLLAMA_CONTEXT = 16384;
+
+/** The window the model is actually running with, in tokens, where the host
+ *  says (LM Studio loads models at 4-8K by default); undefined for cloud
+ *  models, whose windows are far larger than one agent run. */
+export async function contextWindow(choice: Choice): Promise<number | undefined> {
+    if (choice.provider === '' || choice.provider === 'ollama') return OLLAMA_CONTEXT;
+    if (choice.provider !== 'lmstudio') return undefined;
+    const base = (choice.lmStudioUrl || 'http://127.0.0.1:1234/v1').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+    return new Promise((resolve) => {
+        const request = http.get(`${base}/api/v0/models/${encodeURIComponent(choice.model)}`, { timeout: 3000 }, (response) => {
+            const chunks: Buffer[] = [];
+            response.on('data', (c) => chunks.push(c as Buffer));
+            response.on('end', () => {
+                try {
+                    const info = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+                    const size = Number(info.loaded_context_length || info.max_context_length);
+                    resolve(Number.isFinite(size) && size > 0 ? size : undefined);
+                } catch { resolve(undefined); }
+            });
+        });
+        request.on('error', () => resolve(undefined));
+        request.on('timeout', () => { request.destroy(); resolve(undefined); });
+    });
+}
+
+/** OpenAI-compatible hosts given native function tools on every step. */
+const NATIVE_TOOL_HOSTS = new Set(['openrouter', 'groq']);
+
+/** How long to wait before asking again: what the provider says, else 3 s. */
+/** A native call's arguments. gpt-oss on Groq sometimes puts a file's raw
+ *  newlines and tabs inside a JSON string, which JSON.parse refuses ("Bad
+ *  control character in string literal") - and the web-app build stopped on
+ *  it. Those are escaped and it is read again; anything still unreadable is
+ *  reported as a garbled call, which is asked for again. */
+export function toolArguments(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        const escaped = text.replace(/"(?:[^"\\]|\\.)*"/gs, (literal) => literal.replace(/[\u0000-\u001f]/g,
+            (c) => ({ '\n': '\\n', '\r': '\\r', '\t': '\\t' } as Record<string, string>)[c]
+                ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`));
+        try {
+            return JSON.parse(escaped);
+        } catch {
+            throw new Error('Failed to parse tool call arguments as JSON.');
+        }
+    }
+}
+
+export function retryDelayMs(message: string): number {
+    // Groq: "try again in 7.2s"; Gemini: "Please retry in 43.4s".
+    const found = /(?:try again|retry) in\s*(?:(\d+)m)?\s*([\d.]+)\s*(ms|s)(?![a-z])/i.exec(message || '');
+    if (!found) return 3000;
+    const minutes = Number(found[1] || 0);
+    const amount = Number(found[2]);
+    const ms = minutes * 60000 + (found[3].toLowerCase() === 'ms' ? amount : amount * 1000);
+    return Math.min(30000, Math.max(1000, Math.ceil(ms) + 250));
+}
 
 const TIMEOUT_MS = 300_000;
 
@@ -99,6 +162,19 @@ function post(url: string, payload: unknown, headers: Record<string, string>): P
                 ));
                 return;
             }
+            // LM Studio stops its server on its own; "connect ECONNREFUSED
+            // 127.0.0.1:1234" was all the panel said.
+            if (error.code === 'ECONNREFUSED' && target.port === '1234') {
+                reject(new Error(
+                    `LM Studio's server is not running at ${target.hostname}:1234. Open LM Studio and press ` +
+                    'Start Server (Developer tab), or run "lms server start" in a terminal, then send the task again.',
+                ));
+                return;
+            }
+            if (error.code === 'ECONNREFUSED') {
+                reject(new Error(`Nothing is answering at ${target.hostname}:${target.port}. Start the model server there, or pick another provider in the Setup tab.`));
+                return;
+            }
             reject(error);
         });
         request.write(data);
@@ -109,9 +185,13 @@ function post(url: string, payload: unknown, headers: Record<string, string>): P
 function contentOrThrow(provider: string, status: number, body: string): unknown {
     if (status < 200 || status >= 300) {
         let detail = body.slice(0, 200);
+        let failedGeneration: string | undefined;
         try {
             const parsed = JSON.parse(body);
             detail = parsed?.error?.message || parsed?.detail || detail;
+            // Groq hands back what the model wrote when it rejects a garbled
+            // call; it is often readable with a little leniency.
+            if (typeof parsed?.error?.failed_generation === 'string') failedGeneration = parsed.error.failed_generation;
         } catch { /* the body was not the error shape */ }
         // LM Studio lists a downloaded model even when it has no engine that
         // can run it, so choosing it looked fine until the first message.
@@ -123,9 +203,43 @@ function contentOrThrow(provider: string, status: number, body: string): unknown
         }
         const error = new Error(`${provider} refused the request (HTTP ${status}). ${detail}`);
         (error as Error & { status?: number }).status = status;
+        (error as Error & { failedGeneration?: string }).failedGeneration = failedGeneration;
         throw error;
     }
     return JSON.parse(body);
+}
+
+/** A call the provider refused as unparseable, read leniently: the tool's
+ *  name, then the outermost {...} after it, with raw newlines escaped.
+ *  gpt-oss on Groq garbled the same large write_file three times running
+ *  and the web-app build stopped with five of seven files written. */
+export function salvageCall(generation: string, known: string[]): string | undefined {
+    const text = generation || '';
+    const named = /functions\.([a-z_]+)/i.exec(text) || /"name"\s*:\s*"([a-z_]+)/i.exec(text);
+    const name = named && known.includes(named[1].toLowerCase()) ? named[1].toLowerCase() : undefined;
+    if (!name) return undefined;
+    let body = text.slice(named!.index + named![0].length);
+    const argumentsAt = body.search(/"arguments"\s*:/);
+    if (argumentsAt >= 0) body = body.slice(argumentsAt).replace(/^"arguments"\s*:\s*/, '');
+    const open = body.indexOf('{');
+    const close = body.lastIndexOf('}');
+    if (open < 0 || close <= open) return undefined;
+    let slice = body.slice(open, close + 1);
+    for (let i = 0; i < 3; i += 1) {
+        try {
+            const args = toolArguments(slice) as Record<string, unknown>;
+            if (!args || typeof args !== 'object' || Array.isArray(args)) return undefined;
+            // A wrapper around the arguments: {"name": ..., "arguments": {...}}.
+            const inner = (args.arguments && typeof args.arguments === 'object') ? args.arguments as Record<string, unknown> : args;
+            return NATIVE_CALL_PREFIX + JSON.stringify({ name, args: inner });
+        } catch {
+            // A trailing brace too many (the wrapper's): drop one and retry.
+            const last = slice.lastIndexOf('}', slice.length - 2);
+            if (last <= 0) return undefined;
+            slice = slice.slice(0, last + 1);
+        }
+    }
+    return undefined;
 }
 
 /** The OpenAI content-parts shape, used only when there is a picture. */
@@ -179,7 +293,7 @@ async function openAiStyle(base: string, choice: Choice, messages: Message[], to
             model: choice.model,
             messages: wireMessages,
             temperature: 0.2,
-            max_tokens: 4096,
+            max_tokens: choice.maxTokens || 4096,
             ...(tools?.length ? { tools, parallel_tool_calls: false } : {}),
         },
         choice.apiKey ? { Authorization: `Bearer ${choice.apiKey}` } : {},
@@ -208,7 +322,7 @@ async function openAiStyle(base: string, choice: Choice, messages: Message[], to
             throw new Error('The provider returned multiple or incomplete tool calls. Retry with one complete action per step.');
         }
         const call = message.tool_calls[0].function;
-        const args = JSON.parse(call?.arguments || '{}');
+        const args = toolArguments(call?.arguments || '{}');
         if (!call?.name || !args || typeof args !== 'object' || Array.isArray(args)) {
             throw new Error('The provider returned an invalid tool call.');
         }
@@ -319,7 +433,10 @@ async function ollama(choice: Choice, messages: Message[]): Promise<string> {
                 ? { role: m.role, content: m.content, images: m.images.map((i) => i.data) }
                 : { role: m.role, content: m.content })),
             stream: false,
-            options: { temperature: 0.2, num_predict: 2048 },
+            // The window asked for. Unset, Ollama used its small default and
+            // quietly dropped the start of the conversation - the instructions
+            // and the tool list - so a local model forgot how to call tools.
+            options: { temperature: 0.2, num_predict: 4096, num_ctx: OLLAMA_CONTEXT },
         },
         {},
     );
@@ -362,7 +479,23 @@ export async function complete(messages: Message[], choice: Choice, tools?: Nati
                 choice.lmStudioUrl || 'http://127.0.0.1:1234/v1', choice, messages);
         }
         if (choice.provider in OPENAI_COMPATIBLE) {
-            return openAiStyle(OPENAI_COMPATIBLE[choice.provider], choice, messages, choice.provider === 'openrouter' ? tools : undefined);
+            const base = OPENAI_COMPATIBLE[choice.provider];
+            try {
+                // Native tools where the host supports them on every step. Groq is one:
+                // offered them only after a refusal, gpt-oss then had a native call in
+                // its history and no tools to continue with, and answered with nothing.
+                return await openAiStyle(base, choice, messages, NATIVE_TOOL_HOSTS.has(choice.provider) ? tools : undefined);
+            } catch (error) {
+                /* gpt-oss on Groq reaches for its native tool calling even when
+                   none is offered, and Groq rejects the whole reply: "Tool choice
+                   is none, but model called a tool" (HTTP 400) - the run died on
+                   its first step. Offered the tools, the same call is accepted. */
+                if (tools?.length && !NATIVE_TOOL_HOSTS.has(choice.provider)
+                        && /tool choice is none|model called a tool/i.test((error as Error).message)) {
+                    return openAiStyle(base, choice, messages, tools);
+                }
+                throw error;
+            }
         }
         if (choice.provider === 'gemini') {
             return gemini(choice, messages);
@@ -373,13 +506,43 @@ export async function complete(messages: Message[], choice: Choice, tools?: Nati
         return ollama(choice, messages);
     };
 
-    for (const attempt of [1, 2]) {
+    let waitedMs = 0;
+    for (const attempt of [1, 2, 3, 4, 5]) {
         try {
             return await call();
         } catch (error) {
             const status = (error as Error & { status?: number }).status;
-            if (attempt === 1 && status && RETRYABLE.has(status)) {
-                await new Promise((r) => setTimeout(r, 3000));
+            // A per-minute token limit (Groq's free tier: 8,000 a minute, about
+            // three agent steps) is waited out, up to 90 s in all - a slow run
+            // that finishes beats one that stops half-way.
+            if (status === 429 && attempt < 5 && waitedMs < 90000) {
+                const wait = retryDelayMs((error as Error).message);
+                waitedMs += wait;
+                await new Promise((r) => setTimeout(r, wait));
+                continue;
+            }
+            // gpt-oss now and then returns only its hidden reasoning - no answer,
+            // no tool call - mid-task. Asked again, it carries on.
+            // Groq rejects a call the model itself garbled ("Failed to parse
+            // tool call arguments as JSON", HTTP 400) - a sampling accident,
+            // not a bad request. The web-app build stopped on one. Asked
+            // again, the model writes it cleanly.
+            const generation = (error as Error & { failedGeneration?: string }).failedGeneration;
+            if (generation && tools?.length) {
+                const salvaged = salvageCall(generation, tools.map((t) => t.function.name));
+                if (salvaged) return salvaged;
+            }
+            if (attempt < 3 && /returned reasoning without a final answer|Failed to parse tool call|tool_use_failed/.test((error as Error).message)) {
+                continue;
+            }
+            if (attempt < 4 && status && RETRYABLE.has(status)) {
+                // The wait the provider asks for ("Please try again in 7.2s"),
+                // up to 30 s. A fixed 3 s was shorter than Groq's per-minute
+                // token window, so a free-tier run died half-way. With no
+                // wait named - Gemini's "high demand" 503 - 5, 15, then 30 s:
+                // two tries 3 s apart ended a web-app build half-written.
+                const named = /(?:try again|retry) in/i.test((error as Error).message);
+                await new Promise((r) => setTimeout(r, named ? retryDelayMs((error as Error).message) : [5000, 15000, 30000][attempt - 1]));
                 continue;
             }
             throw error;

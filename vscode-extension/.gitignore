@@ -8,3 +8,4 @@ src/analyticsConfig.ts
 
 # scratch workspace the integration run opens
 test/integration/fixture/
+test/ui/preview.html

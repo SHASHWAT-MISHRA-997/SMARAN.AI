@@ -1053,3 +1053,268 @@ button.tiny.link:hover { text-shadow: var(--glow-cyan); box-shadow: none; }
     border-color: var(--edge-hot);
     background: var(--panel-up);
 }
+
+/* ══ 2.22.2: a transcript that reads like a conversation ═════════════════
+ *
+ * Reported as unclear, boring, and repeating itself. Three changes carry it:
+ * an action is one line that finishes in place (spinner, then a tick or a
+ * cross), the reply is formatted text rather than raw markdown, and the end
+ * of a run is one quiet line instead of a card listing function names.
+ * The motion is small and purposeful - things arrive, finish, open - and
+ * stops entirely when the system asks for reduced motion. */
+
+#log.restoring .item { animation: none !important; }
+
+/* ── the reply ── */
+.item.says {
+    border: none;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 4px 2px 6px;
+    font-size: 13px;
+    line-height: 1.6;
+    animation: settle .32s cubic-bezier(.2, .7, .2, 1) both;
+}
+.md { overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md-p { margin: 0 0 8px; }
+.md .h { font-weight: 650; color: var(--ink); margin: 12px 0 6px; line-height: 1.35; }
+.md .h1 { font-size: 15px; }
+.md .h2 { font-size: 14px; }
+.md .h3, .md .h4 { font-size: 13px; }
+.md-list { margin: 2px 0 8px; padding-left: 20px; }
+.md-list li { margin: 2px 0; }
+.md-list li::marker { color: var(--ink-far); }
+.md .quote {
+    margin: 6px 0;
+    padding: 2px 10px;
+    border-left: 2px solid var(--edge-hot);
+    color: var(--ink-dim);
+}
+.md .rule { border: none; border-top: 1px solid var(--edge); margin: 10px 0; }
+.md strong { font-weight: 650; color: var(--ink); }
+.md .link { color: var(--cyan); text-decoration: underline dotted; cursor: help; }
+code.ic {
+    font-family: var(--vscode-editor-font-family);
+    font-size: .92em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--vscode-textCodeBlock-background, color-mix(in srgb, var(--ink) 9%, transparent));
+    color: var(--ink);
+}
+
+/* ── the question ── */
+.item.you {
+    margin-top: 14px;
+    border: 1px solid color-mix(in srgb, var(--violet) 28%, var(--edge));
+    border-radius: 12px 12px 12px 4px;
+    background: color-mix(in srgb, var(--violet) 9%, var(--panel));
+    animation: settle .28s cubic-bezier(.2, .7, .2, 1) both;
+}
+.item.you .title { font-size: 9px; letter-spacing: .12em; color: var(--violet); margin-bottom: 3px; }
+.item.you pre.prose { font-size: 12.5px; }
+
+/* ── an action ── */
+.item.act {
+    margin: 0 0 1px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    animation: slidein .22s ease-out both;
+}
+.act-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 24px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--ink-dim);
+    transition: background .15s ease;
+}
+.item.act.can-open .act-row { cursor: pointer; }
+.item.act.can-open .act-row:hover,
+.item.act.open .act-row { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.act-row:focus-visible { outline: 1px solid var(--edge-hot); outline-offset: -1px; }
+.act-mark {
+    position: relative;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    font-size: 9px;
+    line-height: 1;
+}
+.act.pending .act-mark {
+    border: 1.5px solid color-mix(in srgb, var(--fam) 25%, transparent);
+    border-top-color: var(--fam);
+    animation: spin .8s linear infinite;
+}
+.act.ok .act-mark { background: color-mix(in srgb, var(--fam) 18%, transparent); color: var(--fam); animation: pop .3s ease-out both; }
+.act.ok .act-mark::before { content: '\2713'; font-weight: 700; }
+.act.bad .act-mark { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); animation: pop .3s ease-out both; }
+.act.bad .act-mark::before { content: '\2715'; font-weight: 700; }
+.act.read  { --fam: var(--cyan); }
+.act.write { --fam: var(--lime); }
+.act.run   { --fam: var(--amber); }
+.act.web   { --fam: var(--magenta); }
+.act.other { --fam: var(--violet); }
+.act-verb { flex: none; font-weight: 600; color: var(--ink); }
+.act-target {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ink-dim);
+}
+code.act-target {
+    font-family: var(--vscode-editor-font-family);
+    font-size: 11.5px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.act-meta {
+    flex: none;
+    margin-left: auto;
+    display: inline-flex;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--ink-far);
+    font-variant-numeric: tabular-nums;
+}
+.act.bad .act-meta { color: var(--red); }
+.act-meta .plus { color: var(--lime); }
+.act-meta .minus { color: var(--red); }
+.act-row .act-open { opacity: 0; transition: opacity .15s ease; }
+.act-row:hover .act-open, .act-row:focus-within .act-open { opacity: 1; }
+.item.act.can-open .act-row::after {
+    content: '\203A';
+    flex: none;
+    color: var(--ink-far);
+    transition: transform .18s ease;
+}
+.item.act.open .act-row::after { transform: rotate(90deg); }
+.act-detail {
+    margin: 3px 0 8px 27px;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    background: var(--vscode-editor-background, var(--void));
+    overflow: hidden;
+    animation: unfold .2s ease-out both;
+}
+.act-detail pre {
+    margin: 0;
+    padding: 8px 10px;
+    max-height: 300px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: var(--vscode-editor-font-family);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-dim);
+}
+.act-detail pre .d-add {
+    display: block;
+    background: var(--vscode-diffEditor-insertedLineBackground, color-mix(in srgb, var(--lime) 14%, transparent));
+    color: var(--ink);
+}
+.act-detail pre .d-del {
+    display: block;
+    background: var(--vscode-diffEditor-removedLineBackground, color-mix(in srgb, var(--red) 14%, transparent));
+    color: var(--ink);
+}
+.act-detail pre .d-skip { display: block; color: var(--ink-far); font-style: italic; }
+.act-detail pre .d-head { display: block; color: var(--ink); font-weight: 600; }
+
+/* ── the end of a run ── */
+.item.done-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0 14px;
+    padding: 6px 12px 6px 7px;
+    border: 1px solid color-mix(in srgb, var(--lime) 30%, var(--edge));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--lime) 7%, transparent);
+    backdrop-filter: none;
+    font-size: 11.5px;
+    color: var(--ink-dim);
+    width: fit-content;
+    max-width: 100%;
+    animation: settle .35s cubic-bezier(.2, .7, .2, 1) both;
+}
+.done-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--lime);
+    color: var(--void);
+    font-size: 10px;
+    font-weight: 800;
+    animation: pop .4s .1s ease-out both;
+}
+.done-word { font-weight: 650; color: var(--ink); }
+
+/* ── the wait ── */
+.item.thinking {
+    border: none;
+    background: none;
+    backdrop-filter: none;
+    padding: 4px 6px;
+}
+.item.thinking .title {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 12px;
+    font-weight: 500;
+    margin: 0;
+    background: linear-gradient(90deg, var(--ink-far) 0%, var(--ink) 45%, var(--ink-far) 90%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 1.8s linear infinite;
+}
+.item.thinking .title span::after { display: none; }
+
+.item.error { border-radius: 10px; animation: settle .3s ease both; }
+.item.error pre.prose { color: var(--ink); }
+
+@keyframes settle { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
+@keyframes slidein { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+@keyframes unfold { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .item, .act-mark, .done-mark, .act-detail, .item.thinking .title { animation: none !important; }
+    .item.thinking .title { color: var(--ink-dim); background: none; }
+}
+.act.quiet .act-mark { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.act.quiet .act-mark::before { content: "\2013"; color: var(--ink-far); }
+.act.declined .act-mark { background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); }
+.act.declined .act-mark::before { content: "\2298"; font-weight: 700; }
+.act.declined .act-meta { color: var(--amber); }
+.act.declined .act-verb, .act.declined .act-target { text-decoration: line-through; text-decoration-color: var(--ink-far); }
+.sync-note { display: flex; align-items: center; gap: 7px; margin: 0 2px 10px; font-size: 11px; color: var(--ink-far); }
+.sync-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-far); flex: none; }
+.sync-note.on .sync-dot { background: var(--lime); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 18%, transparent); }
+.session-from {
+    display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px;
+    font-size: 9.5px; font-weight: 700; letter-spacing: .06em; vertical-align: 1px;
+    color: var(--violet); background: color-mix(in srgb, var(--violet) 15%, transparent);
+}

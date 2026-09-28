@@ -100,7 +100,7 @@
     // ── the conversation ──────────────────────────────────────────────────
 
     /** Code fences become blocks with a copy button; the rest stays text. */
-    function renderBody(container, text) {
+    function renderBody(container, text, formatted) {
         const parts = String(text).split(/```/);
         parts.forEach((part, index) => {
             if (!part) return;
@@ -118,10 +118,229 @@
                 block.appendChild(copy);
                 block.appendChild(pre);
                 container.appendChild(block);
+            } else if (formatted) {
+                const prose = el('div', 'md');
+                markdown(prose, part.replace(/^\n|\n$/g, ''));
+                container.appendChild(prose);
             } else {
                 container.appendChild(el('pre', 'prose', part.replace(/^\n|\n$/g, '')));
             }
         });
+    }
+
+    /* ── a reply, as formatted text ────────────────────────────────────────
+     *
+     * Replies are markdown, and were shown as it: `stats.cjs` in backticks,
+     * **bold** in asterisks, "1." lists as run-on lines. Read as a wall of
+     * symbols, reported as unclear. This draws the common subset - headings,
+     * lists, quotes, bold, italic, inline code, links as text - and it builds
+     * DOM nodes only; no model text is ever parsed as HTML. */
+    function inline(container, text) {
+        const pattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(\*[^*\n]+\*)|(\[[^\]\n]+\]\([^)\s]+\))/g;
+        let at = 0;
+        let match;
+        while ((match = pattern.exec(text))) {
+            if (match.index > at) container.appendChild(document.createTextNode(text.slice(at, match.index)));
+            const token = match[0];
+            if (match[1]) container.appendChild(el('code', 'ic', token.slice(1, -1)));
+            else if (match[2] || match[3]) container.appendChild(el('strong', null, token.slice(2, -2)));
+            else if (match[4]) container.appendChild(el('em', null, token.slice(1, -1)));
+            else {
+                const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
+                const a = el('span', 'link', link[1]);
+                a.title = link[2];
+                container.appendChild(a);
+            }
+            at = match.index + token.length;
+        }
+        if (at < text.length) container.appendChild(document.createTextNode(text.slice(at)));
+    }
+
+    function markdown(container, text) {
+        const lines = String(text).replace(/\r/g, '').split('\n');
+        let list = null;
+        let paragraph = null;
+        const close = () => { list = null; paragraph = null; };
+        lines.forEach((line) => {
+            const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+            const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+            const numbered = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
+            const quote = /^>\s?(.*)$/.exec(line);
+            if (!line.trim()) { close(); return; }
+            if (/^\s*([-*_])\1{2,}\s*$/.test(line)) { close(); container.appendChild(el('hr', 'rule')); return; }
+            if (heading) {
+                close();
+                const h = el('div', 'h h' + heading[1].length);
+                inline(h, heading[2]);
+                container.appendChild(h);
+                return;
+            }
+            if (bullet || numbered) {
+                const tag = bullet ? 'ul' : 'ol';
+                if (!list || list.tagName.toLowerCase() !== tag) {
+                    paragraph = null;
+                    list = el(tag, 'md-list');
+                    if (numbered && numbered[1] !== '1') list.start = Number(numbered[1]);
+                    container.appendChild(list);
+                }
+                const li = el('li');
+                inline(li, bullet ? bullet[1] : numbered[2]);
+                list.appendChild(li);
+                return;
+            }
+            if (quote) {
+                close();
+                const q = el('div', 'quote');
+                inline(q, quote[1]);
+                container.appendChild(q);
+                return;
+            }
+            if (list && /^\s{2,}\S/.test(line)) {       // a list item carried on
+                const last = list.lastChild;
+                last.appendChild(document.createTextNode(' '));
+                inline(last, line.trim());
+                return;
+            }
+            list = null;
+            if (!paragraph) {
+                paragraph = el('p', 'md-p');
+                container.appendChild(paragraph);
+            } else {
+                paragraph.appendChild(el('br'));
+            }
+            inline(paragraph, line);
+        });
+    }
+
+    // ── an action: the call and its result, as one line ───────────────────
+    //
+    // A call and its result were two unrelated boxes - "read_file / path:
+    // README.md" and then, underneath, "▸ 25 characters" - so a run of ten
+    // steps was twenty blocks and nothing said which result was which, or
+    // whether it worked. Now it is one line that says what happened in
+    // words ("Read README.md", "Created public/app.js  +118"), turns from a
+    // spinner to a tick or a cross, and opens to show the diff or output.
+
+    const ACTIONS = {
+        read_file: ['Read', 'read'], list_files: ['Listed', 'read'], search: ['Searched', 'read'],
+        write_file: ['Wrote', 'write'], edit_file: ['Edited', 'write'],
+        run_command: ['Ran', 'run'], git: ['git', 'run'], delegate: ['Asked a helper', 'other'],
+        browser_open: ['Opened', 'web'], browser_check: ['Checked in a browser', 'web'],
+        preview: ['Previewed', 'web'],
+    };
+
+    let openAction = null;
+
+    function actionTarget(entry) {
+        if (entry.tool && entry.tool.target) return entry.tool.target;
+        const named = /(?:^|, )(?:path|command|pattern|query|url|args): ([^,]+)/.exec(entry.body || '');
+        return named ? named[1].trim() : '';
+    }
+
+    function addAction(entry) {
+        const name = (entry.tool && entry.tool.name) || entry.title || 'tool';
+        const [verb, family] = ACTIONS[name] || [name.replace(/_/g, ' '), 'other'];
+        const item = el('div', 'item act ' + family + ' pending');
+        const row = el('div', 'act-row');
+        row.appendChild(el('span', 'act-mark'));
+        row.appendChild(el('span', 'act-verb', verb));
+        let target = actionTarget(entry);
+        if (name === 'list_files' && (!target || target === '.' || target === './')) target = 'the project';
+        const what = el(family === 'run' ? 'code' : 'span', 'act-target', target);
+        what.title = target;
+        row.appendChild(what);
+        row.appendChild(el('span', 'act-meta'));
+        item.appendChild(row);
+        if (['write_file', 'edit_file', 'read_file'].includes(name) && target) {
+            const open = button('open', 'tiny act-open', (event) => {
+                event.stopPropagation();
+                vscode.postMessage({ type: 'openFile', path: target });
+            });
+            row.appendChild(open);
+        }
+        openAction = { item, row, name, family };
+        return item;
+    }
+
+    /** The result lands on its own action rather than in a box of its own. */
+    function finishAction(entry, action) {
+        const body = String(entry.body || '');
+        const { item, row, name } = action;
+        const exit = /^exit code (-?\d+)/.exec(body);
+        const failed = (exit && exit[1] !== '0')
+            || /^[a-z_]+ failed:|^(error|refused)\b|was not run|not found|could not|does not exist|is a folder, not a file|^there is no tool/i.test(body.split('\n')[0]);
+        item.classList.remove('pending');
+        // Declined by the person, or refused by the mode: not a failure of
+        // the tool, and not a success either.
+        item.classList.add(entry.kind === 'note' ? 'declined' : failed ? 'bad' : 'ok');
+        const meta = row.querySelector('.act-meta');
+        const diff = /: \+(\d+) -(\d+)$/m.exec(body);
+        if (entry.kind === 'note') {
+            meta.textContent = entry.body || 'declined';
+        } else if (diff) {
+            meta.appendChild(el('span', 'plus', '+' + diff[1]));
+            if (diff[2] !== '0') meta.appendChild(el('span', 'minus', '−' + diff[2]));
+            if (/^Created /.test(body)) row.querySelector('.act-verb').textContent = 'Created';
+        } else if (exit) {
+            meta.textContent = exit[1] === '0' ? 'exit 0' : 'exit ' + exit[1];
+        } else if (failed) {
+            meta.textContent = 'failed';
+        } else {
+            const lines = body.split('\n').filter((l) => l.trim()).length;
+            meta.textContent = name === 'list_files' ? lines + ' items'
+                : name === 'search' ? lines + ' matches'
+                : lines > 1 ? lines + ' lines' : '';
+        }
+        if (!body || entry.kind === 'note') return;
+        const detail = el('div', 'act-detail');
+        const shown = /^Created [^\n]*\n/.test(body) ? body.replace(/^Created [^\n]*\n/, '') : body;
+        detail.appendChild(DIFF_HEAD.test(shown.split('\n')[0] || '') ? renderDiffBody(shown) : el('pre', null, body));
+        detail.hidden = true;
+        item.appendChild(detail);
+        item.classList.add('can-open');
+        row.tabIndex = 0;
+        row.setAttribute('role', 'button');
+        row.setAttribute('aria-expanded', 'false');
+        const toggle = () => {
+            detail.hidden = !detail.hidden;
+            item.classList.toggle('open', !detail.hidden);
+            row.setAttribute('aria-expanded', String(!detail.hidden));
+        };
+        row.addEventListener('click', toggle);
+        row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+        // A failure is opened by itself: it is the thing to read.
+        if (failed && action.family !== 'read') toggle();
+    }
+
+    /** An action whose result never came - the run was stopped, or the
+     *  conversation was saved mid-step - stops spinning when the run ends. */
+    function settleActions() {
+        log.querySelectorAll('.item.act.pending').forEach((item) => {
+            item.classList.remove('pending');
+            item.classList.add('quiet');
+        });
+        openAction = null;
+    }
+
+    /* "Finished in 8 steps / Tools that ran: read_file, list_files, ..." -
+       a list of function names under a reply that has just said what was
+       done. Now one quiet line: done, how many steps, what changed. */
+    function drawDone(entry) {
+        const item = el('div', 'item done-line');
+        const tools = (/Tools that ran: (.*)$/.exec(entry.body || '') || [])[1] || '';
+        const used = tools ? tools.split(', ') : [];
+        const steps = (/(\d+) steps?/.exec(entry.title || '') || [])[1];
+        const changed = used.filter((t) => t === 'write_file' || t === 'edit_file').length;
+        const ran = used.filter((t) => t === 'run_command').length;
+        item.appendChild(el('span', 'done-mark', '✓'));
+        item.appendChild(el('span', 'done-word', 'Done'));
+        const facts = [];
+        if (steps) facts.push(steps + (steps === '1' ? ' step' : ' steps'));
+        if (changed) facts.push(changed + (changed === 1 ? ' file change' : ' file changes'));
+        if (ran) facts.push(ran + (ran === 1 ? ' command' : ' commands'));
+        item.appendChild(el('span', 'done-facts', facts.join(' · ')));
+        item.title = tools ? 'Tools that ran: ' + tools : '';
+        return item;
     }
 
     /** The transient "thinking" row, so the next entry can replace it. */
@@ -198,6 +417,41 @@
             return;
         }
 
+        // Saved before 2.22.2: the edit's diff as a heading, shown again
+        // by its result. Reopened conversations drop it the same way.
+        if (entry.kind === 'note' && /^Proposed edit:/.test(entry.title || '')) return;
+
+        // A result, or a refusal of the call just made, belongs to that call.
+        if (openAction && openAction.item.isConnected && (entry.kind === 'result'
+            || (entry.kind === 'note' && / was not run$/.test(entry.title || '')))) {
+            const action = openAction;
+            openAction = null;
+            finishAction(entry, action);
+            const said = statusFor(entry);
+            if (said) setStatus(said);
+            scroll();
+            return action.item;
+        }
+        if (entry.kind === 'tool') {
+            // The step list is drawn as a checklist; a line saying "todo"
+            // above it, whose result is never shown, only spun forever.
+            if (((entry.tool && entry.tool.name) || entry.title) === 'todo') return;
+            const item = addAction(entry);
+            const said = statusFor(entry);
+            if (said) setStatus(said);
+            dismissWelcome();
+            log.appendChild(item);
+            scroll();
+            return item;
+        }
+        if (entry.kind === 'done') {
+            const item = drawDone(entry);
+            dismissWelcome();
+            log.appendChild(item);
+            scroll();
+            return item;
+        }
+
         const item = el('div', 'item ' + entry.kind);
 
         if (entry.title) {
@@ -244,8 +498,8 @@
                 fold.appendChild(toggle);
                 fold.appendChild(pre);
                 item.appendChild(fold);
-            } else if (entry.kind === 'tool') {
-                item.appendChild(renderDiffBody(entry.body));
+            } else if (entry.kind === 'says') {
+                renderBody(item, entry.body, true);
             } else {
                 renderBody(item, entry.body);
             }
@@ -572,7 +826,7 @@
 
     // ── history screen ────────────────────────────────────────────────────
 
-    function drawSessions(sessions) {
+    function drawSessions(sessions, sync) {
         history.replaceChildren();
         const head = el('div', 'screen-head');
         head.appendChild(el('h3', null, 'Past conversations'));
@@ -589,9 +843,22 @@
         }
         history.appendChild(head);
 
+        /* Where this history lives. Shared with the SMARAN.AI app's Code
+           section while the app is running on this computer, so a task begun
+           there can be carried on here, and the other way round. */
+        const linked = sync === 'connected';
+        const note = el('div', 'sync-note ' + (linked ? 'on' : 'off'));
+        note.appendChild(el('span', 'sync-dot'));
+        note.appendChild(el('span', null, linked
+            ? 'Shared with SMARAN.AI Code on this computer'
+            : sync === 'conflict'
+                ? 'Changed in both places - this copy is kept until it can be reconciled'
+                : 'Saved here. Open the SMARAN.AI app to share it with its Code section'));
+        history.appendChild(note);
+
         if (!sessions.length) {
             history.appendChild(el('p', 'empty',
-                'Nothing yet. Conversations are saved per project, on this machine only.'));
+                'Nothing yet. Conversations are saved per project on this computer.'));
             return;
         }
 
@@ -602,6 +869,11 @@
                 show('chat');
             });
             const meta = el('span', 'session-meta', ago(session.updatedAt));
+            if (session.fromDesktop) {
+                const tag = el('span', 'session-from', 'App');
+                tag.title = 'Started in the SMARAN.AI app';
+                open.prepend(tag);
+            }
             const remove = button('×', 'tiny', () =>
                 vscode.postMessage({ type: 'deleteSession', id: session.id }));
             row.appendChild(open);
@@ -1022,16 +1294,24 @@
             case 'restore':
                 log.replaceChildren();
                 stepsRow = null;
+                openAction = null;
+                log.classList.add('restoring');         // no entrance animation for old entries
                 (message.entries || []).forEach(addEntry);
+                // A reopened conversation is not running: drawing its entries
+                // set the "Writing an answer" strip, and its timer ran on.
+                setStatus('');
+                settleActions();
+                requestAnimationFrame(() => log.classList.remove('restoring'));
                 break;
 
             case 'cleared':
                 log.replaceChildren();
                 stepsRow = null;
+                openAction = null;
                 break;
 
             case 'thinking':
-                addEntry({ kind: 'note', title: 'Working out what to do…' });
+                addEntry({ kind: 'thinking', title: 'Thinking…' });
                 break;
 
             case 'started':
@@ -1040,6 +1320,7 @@
 
             case 'finished':
                 busy(false);
+                settleActions();
                 break;
 
             case 'needsSetup':
@@ -1108,7 +1389,7 @@
             }
 
             case 'sessions':
-                drawSessions(message.sessions || []);
+                drawSessions(message.sessions || [], message.sync);
                 break;
 
             case 'setup':

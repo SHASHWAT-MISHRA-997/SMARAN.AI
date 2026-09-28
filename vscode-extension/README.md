@@ -69,13 +69,20 @@ tree both fail as a message rather than as a file somewhere else on your disk.
   both you can see which is running without picking one to find out.
 * **History** — every conversation, saved per project, on your machine.
   Reopen one and carry on where it stopped.
+* **One history with the SMARAN.AI app.** With the app running on the same
+  computer, a task begun in its Code section is in this History, and one
+  begun here is in the app. Close one, open the other, and carry on from
+  where you stopped. The app holds the shared copy; nothing goes anywhere
+  else.
 * **Attach** — pull in a file. One inside the project is named for the agent
   to read; one from outside is included, because no tool can reach it.
 * **A live preview beside the code.** Build a page and it opens in the column
   next to the editor, reloading itself as the agent edits. The agent tests the
   same page in a real browser - errors, clicks, typing - and fixes what it finds.
-* **Every step, with its result.** Not a summary — the command that ran and
-  what it printed. If it goes wrong, you can see the step it went wrong on.
+* **Every step, with its result.** Each action is one line — "Read
+  server.js", "Created public/app.js +118", "Ran `node --test`" — that
+  turns into a tick or a cross and opens to show the diff or what the
+  command printed. If it goes wrong, you can see the step it went wrong on.
 * **The tools that actually ran**, listed at the end beside the agent's own
   account of what it did. A small model will write one file and report three.
 
@@ -90,6 +97,12 @@ in Setup. The extension talks to `http://127.0.0.1:1234/v1` unless
 `smaran.lmStudioUrl` says otherwise. If LM Studio lists a model it cannot
 run - it has no engine installed - the panel says so and tells you the fix
 (Settings → Runtime → llama.cpp, or `lms runtime get llama.cpp`).
+
+The context window matters for an agent: each step carries the task, the
+tools and what came back. The extension reads the window LM Studio loaded the
+model with and fits the conversation into it, shortening older output first;
+Ollama is asked for 16K. For long tasks, load the model in LM Studio with a
+larger context (for example `lms load <model> --context-length 16384`).
 
 **Or a provider key.** Groq, Google Gemini, OpenRouter and NVIDIA all have
 free tiers; Anthropic, OpenAI and DeepSeek are paid. Paste it into Setup — it
@@ -125,6 +138,7 @@ problems in this file. Each writes a sentence and hands it to the same agent —
 | `smaran.provider` | Which provider runs the agent. Empty means local Ollama. |
 | `smaran.model` | Model name. Chosen from the Setup tab. |
 | `smaran.ollamaUrl` | Where Ollama is. Only used when no provider is set. |
+| `smaran.backendUrl` | Where the SMARAN.AI app is, for the shared coding history. |
 
 ---
 

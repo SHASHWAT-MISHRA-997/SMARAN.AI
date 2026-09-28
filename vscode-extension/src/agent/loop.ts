@@ -22,7 +22,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { canDelegate, setDelegator, summarise, DELEGATE_STEPS, DELEGATE_SYSTEM } from './delegate';
 import { decide, Policy } from './modes';
-import { Choice, complete, Message, NativeTool, NATIVE_CALL_PREFIX } from './models';
+import { Choice, complete, contextWindow, Message, NativeTool, NATIVE_CALL_PREFIX } from './models';
 import { McpRegistry } from './mcpRegistry';
 import { showPreview } from './preview';
 import { readInstructions } from '../instructions';
@@ -34,6 +34,53 @@ import {
 /** Not a guess at how much work a task needs — a stop, so a model repeating
  *  itself cannot run forever on somebody's machine. Reaching it is reported. */
 export const MAX_STEPS = 24;
+
+/** Roughly how many tokens a text is: about 3.5 characters each. */
+const tokensIn = (text: string) => Math.ceil((text || '').length / 3.5);
+
+/** Shrink the conversation to fit `budget` tokens, oldest first: long tool
+ *  output and long file bodies in earlier steps are shortened to their start;
+ *  the instructions, the task and the last six messages are never touched. */
+export function fitToWindow(messages: Message[], budget: number, keepLast = 6): void {
+    const total = () => messages.reduce((sum, m) => sum + tokensIn(m.content), 0);
+    if (total() <= budget) return;
+    const note = "\n...[earlier output shortened to fit the model's context]";
+    const keepFrom = Math.max(2, messages.length - keepLast);
+    for (let i = 2; i < keepFrom && total() > budget; i += 1) {
+        const m = messages[i];
+        if (m.content.length <= 700) continue;
+        if (m.content.startsWith(NATIVE_CALL_PREFIX)) {
+            /* The model's own earlier call - often a whole file it wrote. It
+               has to stay valid JSON to be sent back, so the long argument is
+               shortened inside it, not the text around it. */
+            try {
+                const call = JSON.parse(m.content.slice(NATIVE_CALL_PREFIX.length));
+                for (const [key, value] of Object.entries(call.args || {})) {
+                    if (typeof value === 'string' && value.length > 350) call.args[key] = value.slice(0, 350) + note;
+                }
+                m.content = NATIVE_CALL_PREFIX + JSON.stringify(call);
+            } catch { /* left as it is */ }
+            continue;
+        }
+        m.content = m.content.slice(0, 350) + note;
+    }
+}
+
+/** File names the task spells out ("stats.cjs", "README.md"), for checking
+ *  that they exist before a run calls itself finished. Plain names and
+ *  relative paths only - nothing with ".." or a drive. */
+const PRODUCT_NAMES = new Set(['node.js', 'vue.js', 'next.js', 'nuxt.js', 'react.js', 'express.js', 'nest.js',
+    'three.js', 'd3.js', 'chart.js', 'ember.js', 'backbone.js', 'alpine.js', 'solid.js', 'deno.js', 'bun.js',
+    'p5.js', 'anime.js', 'socket.io', 'moment.js', 'day.js', 'vite.js', 'svelte.js', 'angular.js', 'knockout.js']);
+
+export function namedFiles(task: string): string[] {
+    const found = String(task || '').match(/(?:^|[\s`'"(])((?:[\w-]+\/)*[\w.-]+\.(?:md|txt|js|cjs|mjs|ts|tsx|jsx|py|json|html|css|yml|yaml|toml|sh|go|rs|java|kt|c|cpp|h))(?=[\s`'",.;:)]|$)/g) || [];
+    const names = found.map((m) => m.replace(/^[\s`'"(]/, ''))
+        .filter((name) => !name.includes('..') && !/^[a-z]:/i.test(name) && !name.startsWith('/'))
+        // Products spelled like files: "Node.js built-ins only" names no file.
+        .filter((name) => !PRODUCT_NAMES.has(name.toLowerCase()));
+    return [...new Set(names)];
+}
 
 const SYSTEM = `You are SMARAN.AI's coding agent, working inside a real folder \
 on this machine. You can read and change files and run commands, and you see \
@@ -47,6 +94,11 @@ what is in them.
 the person asked for the work, not a description of it.
 - Check what you did. Run the tests, run the file, read it back. If something \
 failed, the output will say so - fix it and try again.
+- Treat every requirement the task lists as a checklist item and meet each \
+one - every file it names, every endpoint, every status code. When it asks \
+for tests of named cases, write a test for each named case, not a sample.
+- Write it as it would ship: complete files, real error handling, no \
+placeholders or "TODO" left for later.
 - Stop when it is actually done, and say what you changed.
 
 If the work is something a person would look at - a page, a site, an app \
@@ -184,6 +236,7 @@ function callStarts(text: string): number {
         (text || '').search(/<tool[_-]?call\s+name=/i),
         (text || '').search(/<(?:[a-z0-9_]*function_call|function_calls|tool_calls|tool_use)>/i),
         (text || '').search(/<invoke\s+name=/i),
+        (text || '').indexOf('<|tool_call>'),   // Gemma's own syntax
     ].filter((at) => at >= 0);
     return starts.length ? Math.min(...starts) : -1;
 }
@@ -221,6 +274,143 @@ function keep(key: string, value: string): string {
     return ['content', 'find', 'replace'].includes(key) ? value : value.trim();
 }
 
+/** Gemma's own call syntax, as LM Studio passes it through:
+ *
+ *     <|tool_call>call:write_file{path:<|"|>a.js<|"|>,content:<|"|>...<|"|>}<tool_call|>
+ *
+ *  Strings sit between <|"|> marks and may hold commas and braces, so they are
+ *  read mark to mark rather than split. It was shown as chat text instead of
+ *  run: Gemma 4 "wrote" stats.test.cjs and nothing reached the disk. */
+export function parseGemmaCall(body: string): ToolCall | undefined {
+    const QUOTE = '<|"|>';
+    const start = body.indexOf('<|tool_call>');
+    if (start < 0) return undefined;
+    const head = /^<\|tool_call>\s*call:([A-Za-z_][\w-]*)\s*\{/.exec(body.slice(start));
+    if (!head) return parseGemmaMixed(body.slice(start));
+    const args: Record<string, string> = {};
+    let i = start + head[0].length;
+    while (i < body.length) {
+        while (i < body.length && /[\s,]/.test(body[i])) i += 1;
+        if (body[i] === '}' || i >= body.length) break;
+        const colon = body.indexOf(':', i);
+        if (colon < 0) return undefined;
+        const key = body.slice(i, colon).trim().toLowerCase();
+        i = colon + 1;
+        let value: string;
+        if (body.startsWith(QUOTE, i)) {
+            const end = body.indexOf(QUOTE, i + QUOTE.length);
+            if (end < 0) return undefined;           // cut off mid-string
+            value = body.slice(i + QUOTE.length, end);
+            i = end + QUOTE.length;
+        } else {
+            let j = i;
+            while (j < body.length && body[j] !== ',' && body[j] !== '}') j += 1;
+            value = body.slice(i, j).trim();
+            i = j;
+        }
+        if (key) args[key] = keep(key, value);
+    }
+    const close = body.indexOf('<tool_call|>', i);
+    return { name: head[1].toLowerCase(), args, raw: body.slice(start, close >= 0 ? close + '<tool_call|>'.length : i + 1) };
+}
+
+/** Gemma 4 through LM Studio also mixes the two spellings:
+ *
+ *     <|tool_call>call:write_file
+ *     <path>stats.cjs</path>
+ *     content=`...the file...`
+ *     </tool_call>
+ *
+ *  and for todo, just the list. All three writes of a real run came back as
+ *  "unusable" and the task ended with nothing on disk. */
+function parseGemmaMixed(body: string): ToolCall | undefined {
+    const called = parseGemmaParens(body);
+    if (called) return called;
+    const head = /^<\|tool_call>\s*call:([A-Za-z_][\w-]*)[ \t]*\n?/.exec(body);
+    if (!head) return undefined;
+    const name = head[1].toLowerCase();
+    const rest = body.slice(head[0].length);
+    const closeAt = rest.search(/<\/tool_call>|<tool_call\|>|<\/blockquote>/i);
+    const inner = closeAt >= 0 ? rest.slice(0, closeAt) : rest;
+    const args: Record<string, string> = {};
+    const tag = /<([a-z_]+)>([\s\S]*?)<\/\1>/gi;
+    let found = tag.exec(inner);
+    while (found) {
+        args[found[1].toLowerCase()] = keep(found[1].toLowerCase(), found[2]);
+        found = tag.exec(inner);
+    }
+    const loose = inner.replace(/<([a-z_]+)>[\s\S]*?<\/\1>/gi, '');
+    const bare = /(?:^|\n)\s*([a-z_]+)\s*[=:]\s*([\s\S]*)$/i.exec(loose);
+    if (bare && (TOOLS[name]?.args || []).includes(bare[1].toLowerCase()) && !(bare[1].toLowerCase() in args)) {
+        let value = bare[2].replace(/\s+$/, '');
+        const fenced = /^`([\s\S]*)`$/.exec(value);
+        if (fenced) value = fenced[1];
+        args[bare[1].toLowerCase()] = keep(bare[1].toLowerCase(), value);
+    } else if (name === 'todo' && !args.items && loose.trim()) {
+        args.items = loose.trim();
+    } else if (!Object.keys(args).length && loose.trim() && (TOOLS[name]?.args || []).length === 1) {
+        // "call:run_command" and the command on the next line: a tool that
+        // takes one thing was given one thing.
+        const only = TOOLS[name].args[0];
+        args[only] = keep(only, loose.trim().replace(/^`+|`+$/g, ''));
+    }
+    if (!Object.keys(args).length) return undefined;
+    const end = closeAt >= 0 ? head[0].length + closeAt + (rest.slice(closeAt).match(/^<[^>]*>/)?.[0].length || 0) : body.length;
+    return { name, args, raw: body.slice(0, end) };
+}
+
+/** And a third: a function call, arguments as keywords with quoted,
+ *  escaped strings -
+ *
+ *     <|tool_call>call:write_file(path="stats.cjs", content="line\n...")
+ *
+ *  The same Gemma wrote this on another day, and the run ended with
+ *  "unusable tool calls" three times on a file it had written in full. */
+function parseGemmaParens(body: string): ToolCall | undefined {
+    const head = /^<\|tool_call>\s*call:([A-Za-z_][\w-]*)\s*\(/.exec(body);
+    if (!head) return undefined;
+    const args: Record<string, string> = {};
+    let i = head[0].length;
+    while (i < body.length) {
+        while (i < body.length && /[\s,]/.test(body[i])) i += 1;
+        if (body[i] === ')' || body[i] === '}' || i >= body.length) break;
+        const key = /^([A-Za-z_]\w*)\s*[=:]\s*/.exec(body.slice(i));
+        if (!key) return undefined;
+        i += key[0].length;
+        let value: string;
+        const quote = body[i];
+        if (body.startsWith('<|"|>', i)) {
+            // Gemma's own quote marks, inside the parentheses as well.
+            const close = body.indexOf('<|"|>', i + 5);
+            if (close < 0) return undefined;
+            value = body.slice(i + 5, close);
+            i = close + 5;
+        } else if (quote === '"' || quote === "'") {
+            let j = i + 1;
+            while (j < body.length && body[j] !== quote) j += body[j] === '\\' ? 2 : 1;
+            if (j >= body.length) return undefined;           // cut off mid-string
+            const literal = body.slice(i + 1, j);
+            try {
+                value = JSON.parse('"' + (quote === "'" ? literal.replace(/\\'/g, "'").replace(/"/g, '\\"') : literal)
+                    .replace(/[\u0000-\u001f]/g, (c) => c === '\n' ? '\\n' : c === '\t' ? '\\t' : '') + '"');
+            } catch {
+                value = literal;
+            }
+            i = j + 1;
+        } else {
+            let j = i;
+            while (j < body.length && body[j] !== ',' && body[j] !== ')' && body[j] !== '}') j += 1;
+            value = body.slice(i, j).trim();
+            i = j;
+        }
+        args[key[1].toLowerCase()] = keep(key[1].toLowerCase(), value);
+    }
+    // Opened with "(" and closed with either: "(path:...}" came back too.
+    if (body[i] !== ')' && body[i] !== '}') return undefined;
+    const end = body.indexOf('<tool_call|>', i);
+    return { name: head[1].toLowerCase(), args, raw: body.slice(0, end >= 0 ? end + '<tool_call|>'.length : i + 1) };
+}
+
 export function parseToolCall(text: string): ToolCall | undefined {
     const body = text || '';
     if (body.startsWith(NATIVE_CALL_PREFIX)) {
@@ -244,7 +434,24 @@ export function parseToolCall(text: string): ToolCall | undefined {
             args[key] = keep(key, found[2]);
             found = ARGUMENT.exec(match[2]);
         }
+        /* A bare "content=..." after the tags. Gemma wrote <path>a.js</path>
+           and then content= and the file, so the file was lost and the same
+           call came back three times. The rest of the call is the value. */
+        for (const key of ['content', 'find', 'replace', 'command']) {
+            if (args[key] !== undefined) continue;
+            const bare = new RegExp(`(?:^|\\n)${key}\\s*[=:]\\s*\\n?([\\s\\S]*)$`, 'i').exec(
+                match[2].replace(/<([a-z_]+)>[\s\S]*?<\/\1>/gi, ''));
+            if (bare && bare[1].trim()) {
+                args[key] = keep(key, bare[1].replace(/\n$/, ''));
+                break;
+            }
+        }
         return { name: match[1].toLowerCase(), args, raw: match[0] };
+    }
+
+    const gemma = parseGemmaCall(body);
+    if (gemma) {
+        return gemma;
     }
 
     const invoked = INVOKE.exec(body);
@@ -467,6 +674,8 @@ ${DELEGATE_SYSTEM}` : '')
     // What was actually done, so a claim of completion can be checked against
     // it. A small model will write one file and announce it wrote three.
     const performed: string[] = [];
+    let windowTokens: number | null = null;   // the model's context, once known
+    let keepWhole = 6;                          // messages never shortened; 2 once a request was refused as too large
     const nativeTools: NativeTool[] = Object.entries(TOOLS).map(([name, tool]) => ({
         type: 'function',
         function: { name, description: tool.description, parameters: {
@@ -538,6 +747,13 @@ ${DELEGATE_SYSTEM}` : '')
 
     const limit = asDelegate ? DELEGATE_STEPS : MAX_STEPS;
     let malformedReplies = 0;
+    let nudges = 0;   // "act, do not describe" reminders used
+    let callsTried = 0;     // tool calls the model made, run or not
+    let declinedAny = false; // the person said no, or a call was refused
+    let checkedAsked = 0;     // times the task's named files were checked before "done"
+    let declinedWrite = false; // a file write the person said no to
+    let repeats = 0;          // the same failing call, back to back
+    let lastSignature = "";
     let previewShown = false;
     for (let step = 1; step <= limit; step += 1) {
         if (stopped()) {
@@ -548,7 +764,56 @@ ${DELEGATE_SYSTEM}` : '')
 
         let reply: string;
         try {
-            reply = await complete(messages, choice, nativeTools);
+            if (windowTokens === null) {
+                windowTokens = (await contextWindow(choice)) ?? 0;
+                if (windowTokens) choice = { ...choice, maxTokens: Math.min(4096, Math.floor(windowTokens / 3)) };
+            }
+            // Kept inside the model's window: LM Studio ran Gemma at 8K, and
+            // a few steps in the reply had no room ("ran out of room").
+            fitToWindow(messages, windowTokens ? windowTokens - (choice.maxTokens || 4096) - 300 : 60000, keepWhole);
+            try {
+                reply = await complete(messages, choice, nativeTools);
+            } catch (error) {
+                /* Groq's free tier caps one request at its per-minute limit
+                   ("TPM: Limit 8000, Requested 8139"), reply room included.
+                   The web-app task stopped on that halfway. Shrink what is
+                   sent - older output first - and the reply room, and ask
+                   once more. */
+                const size = /Limit (\d+), Requested (\d+)/i.exec((error as Error).message);
+                if (!size) throw error;
+                const limit = Number(size[1]);
+                const room = Math.max(1024, Math.min(choice.maxTokens || 4096, Math.floor(limit / 3)));
+                choice = { ...choice, maxTokens: room };
+                windowTokens = limit;
+                keepWhole = 2;
+                // Only the latest exchange is kept whole this time: the steps
+                // before it were whole files, written and already on disk.
+                fitToWindow(messages, limit - room - 1200, keepWhole);
+                let fitted: string | undefined;
+                for (let tries = 0; fitted === undefined; tries += 1) {
+                    try {
+                        fitted = await complete(messages, choice, nativeTools);
+                    } catch (again) {
+                        const still = /Limit (\d+), Requested (\d+)/i.exec((again as Error).message);
+                        if (!still || tries >= 4) {
+                            if (!still) throw again;
+                            throw new Error(`This step is larger than ${choice.provider}'s per-minute limit for ${choice.model} (${still[1]} tokens a request, on its free tier): the file being worked on no longer fits beside the instructions. Files written so far are kept. Carry on with a provider that allows more, such as Gemini or OpenRouter, or a paid ${choice.provider} tier.`);
+                        }
+                        // Still over: the difference comes out of the reply
+                        // room while that leaves enough to write with, then
+                        // out of the newest output as well.
+                        const over = Number(still[2]) - Number(still[1]) + 400;
+                        const smaller = (choice.maxTokens || room) - over;
+                        if (smaller >= 1536) {
+                            choice = { ...choice, maxTokens: smaller };
+                        } else {
+                            keepWhole = 1;
+                            fitToWindow(messages, Number(still[1]) - (choice.maxTokens || room) - 1200 - over, keepWhole);
+                        }
+                    }
+                }
+                reply = fitted;
+            }
         } catch (error) {
             yield { type: 'error', message: (error as Error).message };
             return;
@@ -637,6 +902,54 @@ ${DELEGATE_SYSTEM}` : '')
                 });
                 continue;
             }
+            /* Words about the work instead of the work. A small local model
+               answered "Let's start by inspecting the folder. What files are
+               present?" - no tool call - and the run ended there as finished,
+               with nothing built. When nothing has been done yet, or the reply
+               only says what it is about to do, it is asked to act (twice at
+               most; then it is taken as the answer). */
+            const announces = /^\s*(let'?s|let me|i('| wi)ll|i am going to|first,|next,|now,? i|i need to|to (do|start) this)\b/i.test(reply)
+                || /\?\s*$/.test(reply.trim());
+            // Not after a refusal or a "no" from the person: then stopping is right.
+            if (policy.reach !== 'read' && nudges < 2 && (callsTried === 0 || announces) && !declinedAny) {
+                nudges += 1;
+                const said = proseBefore(reply);
+                if (said) yield { type: 'message', text: said };
+                yield { type: 'note', text: 'No tool ran yet - asking the model to do the step instead of describing it.' };
+                messages.push({ role: 'assistant', content: reply });
+                messages.push({
+                    role: 'user',
+                    content: 'Do not describe or ask - act. Nothing has run yet. Call the tool for the next '
+                        + 'step now (list_files to look, write_file to create, run_command to test), one call '
+                        + 'in this form with nothing after it:\n\n'
+                        + '<tool_call name="list_files">\n<path>.</path>\n</tool_call>\n\n'
+                        + 'Reply without a tool call only when the whole task is done and checked.',
+                });
+                continue;
+            }
+            /* Files the task named that are not there. Asked for stats.cjs, its
+               tests and a README.md, a model wrote the first two, ran them and
+               said it was finished - with no README. Checked against the disk
+               once before "done" is accepted. */
+            /* Twice, not once, and a declined command does not excuse a
+               missing file - only a declined write does. A Notes app came
+               back "finished" with no index.html: one check had been spent
+               on "Node.js" (a runtime, not a file) and a declined mkdir had
+               switched the check off. */
+            if (policy.reach !== 'read' && checkedAsked < 2 && !declinedWrite) {
+                checkedAsked += 1;
+                const missing = namedFiles(task).filter((name) => {
+                    try { return !fs.existsSync(path.join(root, name)); } catch { return false; }
+                });
+                if (missing.length) {
+                    const said = proseBefore(reply);
+                    if (said) yield { type: 'message', text: said };
+                    yield { type: 'note', text: `The task asked for ${missing.join(', ')}, which ${missing.length === 1 ? 'does' : 'do'} not exist yet - asking the model to finish.` };
+                    messages.push({ role: 'assistant', content: reply });
+                    messages.push({ role: 'user', content: `Not finished: the task asked for ${missing.join(', ')}, and ${missing.length === 1 ? 'it does' : 'they do'} not exist. Create ${missing.length === 1 ? 'it' : 'them'} now with write_file, then check and summarise.` });
+                    continue;
+                }
+            }
             yield { type: 'message', text: reply };
             yield { type: 'done', steps: step, toolsUsed: performed, text: reply };
             return;
@@ -650,6 +963,7 @@ ${DELEGATE_SYSTEM}` : '')
             yield { type: 'message', text: spoken };
         }
 
+        callsTried += 1;
         yield { type: 'tool_call', name: call.name, args: call.args, step };
 
         // The mode is applied here, where the tool would run, rather than left
@@ -673,11 +987,15 @@ ${DELEGATE_SYSTEM}` : '')
             yield { type: 'tool_result', name: call.name, result, step };
         } else if (decision.act === 'refuse') {
             yield { type: 'refused', name: call.name, because: decision.because, step };
+            declinedAny = true;
+            if (call.name === 'write_file' || call.name === 'edit_file') declinedWrite = true;
             result = decision.because;
         } else if (decision.act === 'ask' && !(await approve(call, decision.because))) {
             const declined = 'The person declined that. Do not repeat it - either '
                 + 'do the work another way, or stop and say what you would have done.';
             yield { type: 'refused', name: call.name, because: 'You said no.', step };
+            declinedAny = true;
+            if (call.name === 'write_file' || call.name === 'edit_file') declinedWrite = true;
             result = declined;
         } else {
             if (stopped()) {
@@ -715,9 +1033,37 @@ ${DELEGATE_SYSTEM}` : '')
             yield { type: 'tool_result', name: call.name, result, step };
         }
 
+        /* The same failing call again. A small model sent one edit_file ten
+           times - identical, failing identically ("appears 2 times") - until
+           the step limit ended the run. Twice: it is told to change approach.
+           Three times: the run stops and says why, instead of burning steps. */
+        const signature = `${call.name}\u0000${JSON.stringify(call.args)}\u0000${String(result).slice(0, 300)}`;
+        const failed = /failed|error|not found|appears \d+ times|could not/i.test(String(result));
+        repeats = failed && signature === lastSignature ? repeats + 1 : 0;
+        lastSignature = signature;
+        // A write's diff is for the person; the model wrote the file and needs
+        // only to know it landed. Echoing a 250-line file back doubled every
+        // later request, and Groq refused one as too large (HTTP 413).
+        let told = String(result);
+        if (call.name === 'write_file' || call.name === 'edit_file') {
+            const lines = told.split('\n');
+            if (lines.length > 42) {
+                told = lines.slice(0, 40).join('\n') + `\n...(${lines.length - 40} more diff lines shown to the person, not repeated here)`;
+            }
+        }
+        let feedback = `Result of ${call.name}:\n${told}`;
+        if (repeats === 1) {
+            feedback += '\n\nYou sent exactly this call before and it failed the same way. Do not repeat it. '
+                + 'Change approach: read_file the file first to see its current text, then either edit a '
+                + 'unique, larger block, or write_file the whole corrected file.';
+        } else if (repeats >= 2) {
+            yield { type: 'error', message: `The model repeated the same failing ${call.name} three times (${String(result).slice(0, 160)}). Stopped so it does not loop; files written so far are kept. A stronger model usually gets past this.` };
+            return;
+        }
+
         // The arrow back. Without these two lines this is 1.5.0 again.
         messages.push({ role: 'assistant', content: reply });
-        messages.push({ role: 'user', content: `Result of ${call.name}:\n${result}` });
+        messages.push({ role: 'user', content: feedback });
     }
 
     yield {

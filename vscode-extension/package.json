@@ -2,7 +2,7 @@
   "name": "smaran-ai-codex",
   "displayName": "SMARAN.AI Codex",
   "description": "A coding agent that reads your project, changes files, runs commands and reads the results — one step at a time, in view.",
-  "version": "2.22.1",
+  "version": "2.23.0",
   "publisher": "ShashwatMishra",
   "icon": "media/agent.png",
   "galleryBanner": {
@@ -216,6 +216,11 @@
           ],
           "markdownDescription": "How much the agent may do without asking. Also switchable from the panel.\n\nThis is enforced where the tool would run, not asked of the model — in Plan mode the tools that change things refuse, whatever the model tries.",
           "description": "Superseded by smaran.reach and smaran.approval. Kept so an existing setting still means what it meant: it is read once, turned into that pair, and not consulted again."
+        },
+        "smaran.backendUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:3003",
+          "markdownDescription": "Where the SMARAN.AI app is running, for sharing coding history with its Code section. Change it only if the app uses another port."
         },
         "smaran.lmStudioUrl": {
           "type": "string",

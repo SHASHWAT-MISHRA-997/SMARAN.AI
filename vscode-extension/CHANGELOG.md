@@ -1,5 +1,78 @@
 # Changelog
 
+## 2.23.0
+
+**One history with the SMARAN.AI app.** A coding task begun in the app's
+Code section is in the extension's History, and can be carried on here from
+where it stopped; carry it on here and the new turns are in the app; a task
+begun here is listed in the app's Code section. Deleting one in either place
+deletes it in both. History shows whether it is shared, and marks tasks that
+came from the app. It needs the app running on this computer (version 1.0.30
+or later) - it is the app that holds the shared copy; nothing goes to a
+server of ours. The sync was in 2.22 but never worked: the app refused the
+extension on its own machine (HTTP 401) and the app's Code conversations
+were a separate store it never read. "Clear all" clears this project's
+tasks only, not the app's.
+
+**Replies that read like a conversation.** Reported as unclear, boring, and
+repeating itself:
+
+- Each action is one line in words - "Read server.js", "Created
+  public/app.js +118", "Ran `node --test`" - with a spinner that becomes a
+  tick, a cross, or a declined mark, and opens to show the coloured diff or
+  the output. A call and its result were two unrelated boxes.
+- Every file edit was shown twice: once as "Proposed edit" squashed into a
+  heading, then again as its result. Now once.
+- Replies are formatted: headings, lists, bold, `code`. They were raw
+  markdown.
+- The end of a run is one line - "Done · 13 steps · 7 file changes" - instead
+  of a list of function names.
+- Small, purposeful motion (entries arrive, actions finish, details unfold),
+  off entirely when the system asks for reduced motion. A reopened
+  conversation no longer shows a "Writing an answer" timer that never stops.
+
+**Finishing what was asked.** A Notes app came back "finished" with no
+index.html: "Node.js" in the task had been taken for a file, and a declined
+command switched the missing-file check off. Runtimes are not files now, the
+check runs twice, and only a declined write excuses a missing file. The
+agent is also told to treat each listed requirement as a checklist item and
+to test each named case.
+
+**Gemma's third spelling.** Gemma 4 in LM Studio also writes calls as
+`call:write_file(path="a.js", content="...")`; those are read now too.
+
+## 2.22.2
+
+Every provider was put through the same real task in a real VS Code - build a
+library with tests and a README, run the tests - and each failure found was
+fixed:
+
+- **Ollama forgot the task.** The extension never set Ollama's context size,
+  so the default small window silently dropped the instructions and the tool
+  list. It now asks for 16K, and every provider's conversation is kept inside
+  the model's real window (older tool output is shortened first).
+- **LM Studio ran out of room** after a few steps: models load at 8K there.
+  The window is read from LM Studio and replies are sized to fit. When the
+  server is not running, the message now says how to start it instead of
+  "connect ECONNREFUSED".
+- **Gemma's own tool-call syntax** (`<|tool_call>call:...`), the mixed form
+  it also writes (that opening, then `<path>` and ``content=`...` ``) and a
+  bare `content=` after the path are understood; files written that way were
+  lost. Gemma 4 in LM Studio now finishes the whole task.
+- **Groq:** gpt-oss is offered native tools on every step (Groq rejected its
+  calls with "Tool choice is none"), and rate limits are waited out as long as
+  Groq asks, up to 90 s, instead of ending the run. A request over Groq's
+  per-minute size ("Request too large", HTTP 413) is shrunk and sent again,
+  and a written file's diff is no longer echoed back to the model in full -
+  that doubled every later request. A call the model garbled (HTTP 400
+  "Failed to parse tool call", or raw newlines inside its JSON) is asked for
+  again instead of ending the run.
+- **Finished means finished.** A reply that only announces the work ("Let's
+  start by...") is asked to act; files the task names are checked on disk
+  before a run calls itself done; the same failing call three times stops the
+  run with a reason instead of looping to the step limit; an edit whose find
+  and replace are identical is refused.
+
 ## 2.22.1
 
 **"ollama" works as Ollama's name in settings.** Ollama's provider id is

@@ -75,7 +75,9 @@ exports.run = async function () {
   };
   AgentPanel.prototype.ask = async function (call) {
     // The only shell command approved for this fixture is its test runner.
-    const allowed = call.name === 'run_command' && /^node --test stats\.test\.cjs\s*$/.test(call.args.command);
+    // A custom task names its own allowed commands (SMARAN_AUDIT_ALLOW, a regex).
+    const allow = process.env.SMARAN_AUDIT_ALLOW ? new RegExp(process.env.SMARAN_AUDIT_ALLOW) : /^node --test stats\.test\.cjs\s*$/;
+    const allowed = call.name === 'run_command' && allow.test(call.args.command);
     entries.push({ kind: 'approval-audit', tool: call.name, allowed });
     return allowed;
   };
@@ -108,6 +110,19 @@ exports.run = async function () {
     checks.push('Real VS Code agent panel opened with scripts and CSP');
     const prompt = 'Build a tiny dependency-free JavaScript statistics library in this empty workspace. Create stats.cjs exporting summarize(numbers), returning {count, sum, min, max, mean}. Empty input returns count 0, sum 0, min null, max null, mean null. Reject non-arrays, non-numbers, NaN and Infinity with TypeError. Include tests in stats.test.cjs using node:test and a short README.md. Inspect the folder first. Run exactly node --test stats.test.cjs and fix failures before finishing. Work only in this folder. Do not install anything, access the network, delegate, use git, or run any other shell command.';
     fs.writeFileSync(path.join(audit, 'extension-live-prompt.txt'), prompt);
+    // SMARAN_AUDIT_TASK_FILE: any task. Recorded step by step with the files
+    // it produced; judging the result is left to whoever runs it.
+    if (process.env.SMARAN_AUDIT_TASK_FILE) {
+      const custom = fs.readFileSync(process.env.SMARAN_AUDIT_TASK_FILE, 'utf8');
+      await panel.submit(custom);
+      const list = (dir, prefix = '') => fs.readdirSync(dir, { withFileTypes: true })
+        .filter(d => !['node_modules', '.vscode', '.git'].includes(d.name))
+        .flatMap(d => d.isDirectory() ? list(path.join(dir, d.name), prefix + d.name + '/') : [prefix + d.name]);
+      const files = list(root);
+      const failed = entries.some(entry => entry.kind === 'error');
+      save({ passed: !failed && entries.some(entry => entry.kind === 'done'), running: false, files });
+      return;
+    }
     const task = process.env.SMARAN_AUDIT_RECOVERY
       ? 'The statistics library has a regression: summarize returns an incorrect count. Inspect the files, run exactly node --test stats.test.cjs to reproduce it, fix the implementation without weakening tests, then run that same command again. Keep the existing API and invalid-input behavior. Work only in this workspace. Do not install anything, use network, delegate, use git or run any other command.'
       : prompt;

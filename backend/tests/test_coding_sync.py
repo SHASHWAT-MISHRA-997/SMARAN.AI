@@ -335,3 +335,94 @@ def test_cowork_desktop_settings_and_memory_import(sync_db, tmp_path, monkeypatc
     # as a browser; it is simply no longer driven by an extension.
 
 
+
+
+def test_desktop_code_and_editor_share_one_history(sync_db):
+    """Started in the app's Code section, carried on in VS Code, and back."""
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer token_user_1"}
+    # 1. A task run in the desktop's Code section.
+    sync_db.add(ChatSession(id="desk-1", user_id=1, title="Build a todo app", section="code"))
+    sync_db.add(ChatSession(id="chat-1", user_id=1, title="Just chatting", section="chat"))
+    sync_db.add(ChatSession(id="desk-other", user_id=2, title="Not yours", section="code"))
+    sync_db.commit()
+    sync_db.add_all([
+        ChatMessage(session_id="desk-1", role="user", content="Build a todo app"),
+        ChatMessage(session_id="desk-1", role="assistant", content="Built index.html"),
+        ChatMessage(session_id="desk-other", role="user", content="secret"),
+    ])
+    sync_db.commit()
+
+    # 2. The editor, in any folder, sees it - and not the chat, nor user 2's.
+    listed = client.get("/api/code/tasks?project_id=my-folder", headers=headers).json()["tasks"]
+    assert [t["id"] for t in listed] == ["desk-1"]
+    full = client.get("/api/code/tasks/desk-1", headers=headers).json()
+    assert full["history"] == [{"role": "user", "content": "Build a todo app"},
+                               {"role": "assistant", "content": "Built index.html"}]
+    assert full["entries"][0]["kind"] == "you" and full["entries"][1]["kind"] == "says"
+
+    # 3. Carried on in the editor: the new turn lands in the desktop conversation.
+    history = full["history"] + [{"role": "user", "content": "Add dark mode"},
+                                 {"role": "assistant", "content": "Dark mode added"}]
+    put = client.put("/api/code/tasks/desk-1", headers=headers, json={
+        "expected_revision": full["revision"], "project_id": "my-folder", "title": full["title"],
+        "entries": full["entries"], "history": history})
+    assert put.status_code == 200, put.text
+    sync_db.expire_all()
+    contents = [m.content for m in sync_db.query(ChatMessage).filter_by(session_id="desk-1")
+                .order_by(ChatMessage.id)]
+    assert contents == ["Build a todo app", "Built index.html", "Add dark mode", "Dark mode added"]
+    assert put.json()["project_id"] == "desktop"
+
+    # 4. Back on the desktop, another turn; the editor's next pull has it.
+    rev = put.json()["revision"]
+    sync_db.add_all([ChatMessage(session_id="desk-1", role="user", content="Deploy it"),
+                     ChatMessage(session_id="desk-1", role="assistant", content="Deployed")])
+    sync_db.commit()
+    client.get("/api/code/tasks?project_id=my-folder", headers=headers)
+    again = client.get("/api/code/tasks/desk-1", headers=headers).json()
+    assert again["revision"] > rev
+    assert again["history"][-1] == {"role": "assistant", "content": "Deployed"}
+    assert len(again["history"]) == 6
+
+    # 5. A task begun in the editor shows up as a desktop Code conversation.
+    client.put("/api/code/tasks/ext-1", headers=headers, json={
+        "expected_revision": 0, "project_id": "my-folder", "title": "Fix tests",
+        "entries": [], "history": [{"role": "user", "content": "Fix tests"},
+                                   {"role": "assistant", "content": "Fixed"}]})
+    sync_db.expire_all()
+    chat = sync_db.query(ChatSession).filter_by(id="ext-1").one()
+    assert chat.section == "code" and chat.user_id == 1
+    assert sync_db.query(ChatMessage).filter_by(session_id="ext-1").count() == 2
+
+    # 6. Deleted on the desktop: the editor is told to remove it too.
+    sync_db.delete(chat)
+    sync_db.commit()
+    tasks = client.get("/api/code/tasks?project_id=my-folder", headers=headers).json()["tasks"]
+    assert next(t for t in tasks if t["id"] == "ext-1")["deleted"] is True
+
+    # 7. Another user's conversation id cannot be written into.
+    denied = client.put("/api/code/tasks/desk-other", headers=headers, json={  # noqa
+        "expected_revision": 0, "project_id": "x", "title": "t", "entries": [],
+        "history": [{"role": "user", "content": "inject"}]})
+    sync_db.expire_all()
+    assert denied.status_code == 404
+    assert sync_db.query(ChatMessage).filter_by(session_id="desk-other", content="inject").count() == 0
+
+
+def test_the_editor_on_this_machine_is_let_in_without_a_token(sync_db, monkeypatch):
+    """The extension sends no token; on loopback it is the owner. It was
+    refused (401) because get_current_user was called without its cookie."""
+    from starlette.requests import Request
+    from app import coding_sync, main
+    seen = {}
+
+    def owner(request, db, session_token=None):
+        seen['token'] = session_token
+        return sync_db.query(User).get(1)
+
+    monkeypatch.setattr(main, 'get_current_user', owner)
+    request = Request({'type': 'http', 'method': 'GET', 'path': '/api/code/tasks', 'headers': [],
+                       'client': ('127.0.0.1', 5555), 'query_string': b''})
+    assert coding_sync.sync_user(request, sync_db).id == 1
+    assert seen['token'] is None            # a real value, not a Cookie() marker

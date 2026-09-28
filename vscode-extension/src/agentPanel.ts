@@ -172,7 +172,9 @@ export class AgentPanel implements vscode.WebviewViewProvider {
                     type: 'sessions',
                     sessions: this.sessions.all().map((s) => ({
                         id: s.id, title: s.title, updatedAt: s.updatedAt, steps: s.entries.length,
+                        fromDesktop: s.projectId === 'desktop',
                     })),
+                    sync: this.sessions.getSyncState(),
                 });
                 break;
 
@@ -199,7 +201,7 @@ export class AgentPanel implements vscode.WebviewViewProvider {
                    window.confirm is blocked there, so the panel's own guard
                    never fired and this arrived unasked. */
                 const answer = await vscode.window.showWarningMessage(
-                    'Delete every saved conversation for this project?',
+                    'Delete every saved conversation for this project? Tasks started in the SMARAN.AI app are kept.',
                     { modal: true },
                     'Delete all',
                 );
@@ -868,6 +870,11 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                 return { kind: 'thinking', title: 'Thinking…' };
 
             case 'note':
+                /* The diff of an edit about to be made. The result of the
+                   same edit carries the same diff a moment later, so the
+                   transcript showed every change twice - once squashed into a
+                   heading. The confirm card shows it when a person is asked. */
+                if (event.text.startsWith('Proposed edit:')) return { kind: 'skip' };
                 return { kind: 'note', title: event.text };
 
             case 'message':
@@ -902,10 +909,14 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                    publishes with the todo tool is the progress that means
                    something. */
                 const shown = args.join(', ');
+                // What it acted on, for the one-line "Read server.js" row.
+                const a = event.args as Record<string, unknown>;
+                const target = String(a.path ?? a.command ?? a.pattern ?? a.query ?? a.url ?? a.args ?? '');
                 return {
                     kind: 'tool',
                     title: event.name,
                     body: shown.length > 140 ? `${shown.slice(0, 140)}…` : shown,
+                    tool: { name: event.name, target: target.length > 200 ? `${target.slice(0, 200)}…` : target },
                 };
             }
 
