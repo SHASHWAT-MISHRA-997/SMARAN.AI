@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.35-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.36-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -194,7 +194,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Phone music control goes to your player (1.0.32): "play", "next" and "previous" said to the phone now go to the music app you were using (Spotify, YouTube Music, YouTube...) instead of whichever app Android last gave the media button to; a refused key on the phone names the provider and where to replace it.
 - Spotify from the phone (1.0.33): with Notification access on for SMARAN.AI (it reads no notifications), play, pause, next and previous are pressed in the music app's own player - the only way into Spotify, which ignores the media keys other apps send. SMARAN asks for it once, the first time it cannot reach your player.
 - Phone commands typed in the chat say what they did (1.0.34): "play", "Spotify kholo" and the rest showed nothing on screen when typed; the result now appears above the box. Opening a music app from the chat also counts as the player "play" should reach.
-- "Play" reaches a paused Spotify (1.0.35): newer Android (16) refuses to let an app start sound from the background, so a paused Spotify ignored "play"; the player is now brought to the front for a moment and then pressed, and plays.
+- "Play" reaches a paused Spotify (1.0.35): newer Android (16) refuses to let an app start sound from the background, so a paused Spotify ignored "play"; the player is now brought to the front for a moment and then pressed, and plays - pressed again until it does, since a player starting from closed takes a few seconds to be ready (1.0.36).
 
 ## Honest limitations
 

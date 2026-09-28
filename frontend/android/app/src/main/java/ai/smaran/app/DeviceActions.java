@@ -171,12 +171,23 @@ final class DeviceActions {
             Intent open = context.getPackageManager().getLaunchIntentForPackage(front);
             if (open != null && launch(context, open)) {
                 final int key = code;
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                    if (pressInSession(context, control, false) == null) {
-                        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
-                        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
-                    }
-                }, 1200);
+                final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+                /* A player started from cold takes a moment to be ready:
+                   Spotify was still "connecting" two seconds in, and one
+                   press at 1.2 s was lost. PLAY only ever means play, so it
+                   is pressed again until something is playing; next and
+                   previous are pressed once, since a second press would skip
+                   a second time. */
+                final long[] at = "play".equals(control) ? new long[] {1200, 2500, 4000, 6000} : new long[] {1500};
+                for (long delay : at) {
+                    main.postDelayed(() -> {
+                        if ("play".equals(control) && audio.isMusicActive()) return;
+                        if (pressInSession(context, control, false) == null) {
+                            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+                            audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+                        }
+                    }, delay);
+                }
                 return said;
             }
         }
