@@ -371,7 +371,8 @@ export async function streamReply({ provider, model, key, messages, signal, onTo
     body: JSON.stringify({ model, messages, stream: true, temperature: 0.6 }),
     signal,
   });
-  if (!res.ok) throw new Error(await readError(res, 'The provider'));
+  // Named: "The provider refused the key" left nothing to go on.
+  if (!res.ok) throw new Error(await readError(res, PROVIDERS.find((p) => p.id === provider)?.label || provider));
   return readSse(res, signal, (json) => {
     const text = json?.choices?.[0]?.delta?.content || '';
     push(text);
@@ -394,7 +395,7 @@ async function readError(res, who) {
   } catch { /* nothing readable came back */ }
 
   if (res.status === 401 || res.status === 403) {
-    return `${who} refused the key. Check it in Settings.`;
+    return `${who} refused the key saved on this phone. Replace it in Settings → AI Provider.`;
   }
   if (res.status === 429) {
     /* What was actually exhausted, not just that something was.

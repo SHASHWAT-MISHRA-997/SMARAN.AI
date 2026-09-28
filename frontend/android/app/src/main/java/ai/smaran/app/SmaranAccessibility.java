@@ -34,7 +34,15 @@ public class SmaranAccessibility extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        // Deliberately nothing: this service acts only when asked.
+        /* One thing only: which music app was last in front, by package
+           name, kept on the phone - so "play" resumes the app the person was
+           listening to rather than whichever one Android last gave the media
+           button to. Nothing on the screen is read here; anything else still
+           happens only when asked. */
+        if (event != null && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                && event.getPackageName() != null) {
+            DeviceActions.rememberPlayer(this, event.getPackageName().toString());
+        }
     }
 
     @Override

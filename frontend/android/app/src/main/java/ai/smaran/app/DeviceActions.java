@@ -146,13 +146,76 @@ final class DeviceActions {
             case "previous": code = KeyEvent.KEYCODE_MEDIA_PREVIOUS; said = "Previous one."; break;
             default: return "";
         }
-        if (!audio.isMusicActive() && !"play".equals(control)) {
+        boolean playing = audio.isMusicActive();
+        if (!playing && ("pause".equals(control) || "stop".equals(control))) {
             // Nothing is playing; pressing pause would do nothing and say "Paused".
-            if ("pause".equals(control) || "stop".equals(control)) return "Nothing is playing right now.";
+            return "Nothing is playing right now.";
         }
+        /* Nothing playing: the key goes to the player the person was using.
+         *
+         * Android hands a media key to whichever app last held the media
+         * button, not the one last listened to. Tested on a phone paused in
+         * Spotify: "play" and "next" went to YouTube, which had played
+         * earlier, and Spotify stayed paused while SMARAN said "Playing". So
+         * the player SMARAN last opened - or, with its accessibility helper
+         * on, the music app last in front - is sent the key directly. While
+         * something is playing, the system's own routing is already right. */
+        String player = playing ? null : lastPlayer(context);
+        if (player != null && sendMediaKey(context, player, code)) return said;
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
         return said;
+    }
+
+    static final String YOUTUBE = "com.google.android.youtube";
+    private static final String MEDIA_PREFS = "smaran_media";
+
+    /** A music or video player whose play button SMARAN may press. */
+    static boolean isPlayer(String packageName) {
+        if (packageName == null) return false;
+        if (YOUTUBE.equals(packageName)) return true;
+        for (String[] service : MUSIC_SERVICES) {
+            if (service[1].equals(packageName)) return true;
+        }
+        return false;
+    }
+
+    /** Only the package name of a known player is kept, on the phone. */
+    static void rememberPlayer(Context context, String packageName) {
+        if (context == null || !isPlayer(packageName)) return;
+        context.getSharedPreferences(MEDIA_PREFS, Context.MODE_PRIVATE)
+            .edit().putString("player", packageName).apply();
+    }
+
+    static String lastPlayer(Context context) {
+        String pkg = context.getSharedPreferences(MEDIA_PREFS, Context.MODE_PRIVATE).getString("player", null);
+        if (pkg == null) return null;
+        try {
+            context.getPackageManager().getPackageInfo(pkg, 0);
+            return pkg;
+        } catch (PackageManager.NameNotFoundException gone) {
+            return null;
+        }
+    }
+
+    /** A headset button press, addressed to one app's media button receiver. */
+    static boolean sendMediaKey(Context context, String packageName, int code) {
+        try {
+            // An app with no receiver for it would drop the press silently
+            // and SMARAN would still say "Playing"; the system key is used then.
+            Intent probe = new Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(packageName);
+            if (context.getPackageManager().queryBroadcastReceivers(probe, 0).isEmpty()) return false;
+            for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                Intent press = new Intent(Intent.ACTION_MEDIA_BUTTON)
+                    .setPackage(packageName)
+                    .putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(action, code));
+                context.sendBroadcast(press);
+            }
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "media key to " + packageName + " refused", e);
+            return false;
+        }
     }
 
     /* YouTube, playing - not a page of results.
@@ -613,10 +676,13 @@ final class DeviceActions {
         Intent intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
         if (intent == null) return "I can't open " + name + " on this phone.";
         String label = String.valueOf(match.loadLabel(context.getPackageManager()));
-        return launch(context, intent) ? "Opening " + label + "." : "I couldn't open " + name + ".";
+        boolean opened = launch(context, intent);
+        if (opened) rememberPlayer(context, pkg);
+        return opened ? "Opening " + label + "." : "I couldn't open " + name + ".";
     }
 
     static String openYouTube(Context context, String query) {
+        rememberPlayer(context, YOUTUBE);
         String text = query == null ? "" : query.trim();
         if (!text.isEmpty()) {
             Intent search = new Intent(Intent.ACTION_SEARCH)
@@ -672,6 +738,7 @@ final class DeviceActions {
             if (!launch(context, musicIntent(text, pkg))) {
                 return app + " isn't installed on this phone.";
             }
+            rememberPlayer(context, pkg);
             if (opensSearch(pkg, text)) {
                 if (SmaranAccessibility.enabled()) {
                     SmaranAccessibility.tapSpotifySong(text, null);
@@ -715,6 +782,7 @@ final class DeviceActions {
                 // network access, so the lookup runs on its own thread and the
                 // reply is said straight away.
                 final String query = command.argument;
+                rememberPlayer(context, YOUTUBE);
                 new Thread(() -> {
                     String id = firstYouTubeVideo(query);
                     if (id == null || !launch(context, youTubeVideo(id))) openYouTube(context, query);

@@ -46,6 +46,11 @@
         <intent>
             <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
         </intent>
+        <!-- "Play" / "next" sent to the music app the person was using, as a
+             headset button would be (DeviceActions.sendMediaKey). -->
+        <intent>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
