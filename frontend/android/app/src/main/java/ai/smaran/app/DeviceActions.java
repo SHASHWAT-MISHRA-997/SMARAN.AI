@@ -160,6 +160,26 @@ final class DeviceActions {
          * the player SMARAN last opened - or, with its accessibility helper
          * on, the music app last in front - is sent the key directly. While
          * something is playing, the system's own routing is already right. */
+        /* Starting sound from the background is refused on newer Android.
+         * Tested on Android 16: Spotify, paused behind SMARAN, received
+         * "play" and asked for the audio, and the system answered "focus
+         * request ignored" (audio hardening) - it stayed paused. An app in
+         * front may start playing, so when nothing is playing the player is
+         * brought forward first and the key pressed a moment later. */
+        String front = playing ? null : lastPlayer(context);
+        if (front != null && ("play".equals(control) || "next".equals(control) || "previous".equals(control))) {
+            Intent open = context.getPackageManager().getLaunchIntentForPackage(front);
+            if (open != null && launch(context, open)) {
+                final int key = code;
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                    if (pressInSession(context, control, false) == null) {
+                        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+                        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+                    }
+                }, 1200);
+                return said;
+            }
+        }
         // Best: the player's own media session - the only way into Spotify.
         String session = pressInSession(context, control, playing);
         if (session != null) return said;
