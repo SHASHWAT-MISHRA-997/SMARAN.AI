@@ -2726,6 +2726,19 @@ const ChatArea = ({
      the hamburger menu - so on the one device where the microphone most often
      will not start, the reason was invisible and Speak just did nothing. */
   const [voiceNotice, setVoiceNotice] = useState('');
+  /* What a typed phone command did ("Playing.", "Opening Spotify.").
+     It was said aloud and put in the companion's bubble - which is hidden
+     while the keyboard is up - so a typed "play" answered with nothing
+     visible at all. Shown above the box for a few seconds instead. */
+  const [deviceNotice, setDeviceNotice] = useState('');
+  const deviceNoticeTimer = useRef(null);
+  const showDeviceNotice = useCallback((text) => {
+    if (!text) return;
+    setDeviceNotice(text);
+    clearTimeout(deviceNoticeTimer.current);
+    deviceNoticeTimer.current = setTimeout(() => setDeviceNotice(''), 6000);
+  }, []);
+  useEffect(() => () => clearTimeout(deviceNoticeTimer.current), []);
   useEffect(() => {
     const failed = (event) => setVoiceNotice(
       event.detail?.message || 'Voice could not start.');
@@ -4323,6 +4336,7 @@ const ChatArea = ({
       window.dispatchEvent(new CustomEvent('smaran:pet-state', {
         detail: { state: 'waving', message: deviceOutcome.spoken },
       }));
+      if (!isVoicePrompt) showDeviceNotice(deviceOutcome.spoken);
       return;
     }
 
@@ -5567,6 +5581,14 @@ const ChatArea = ({
             </button>
           )}
         </div>
+        {deviceNotice && !voiceNotice && (
+          <div
+            role="status"
+            className="device-notice relative z-30 max-w-4xl mx-auto mb-1.5 flex items-center gap-2 rounded-xl border border-indigo-400/40 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-2 text-[12px] leading-relaxed text-indigo-900 dark:text-indigo-100"
+          >
+            <span className="flex-1">{deviceNotice}</span>
+          </div>
+        )}
         {voiceNotice && (
           <div
             role="alert"

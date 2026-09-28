@@ -322,6 +322,9 @@ public class SmaranDevice extends Plugin {
             call.resolve(new JSObject().put("opened", false).put("reason", "refused"));
             return;
         }
+        // A music app opened from the chat is the one "play" should reach
+        // later (DeviceActions.performMedia). Only players are kept.
+        DeviceActions.rememberPlayer(getContext(), pkg);
         String label = String.valueOf(match.loadLabel(getContext().getPackageManager()));
         call.resolve(new JSObject()
             .put("opened", true).put("package", pkg).put("label", label));
@@ -360,6 +363,7 @@ public class SmaranDevice extends Plugin {
         String app = call.getString("app", "");
         String pkg = DeviceActions.musicPackage(app);
         boolean ok = launch(DeviceActions.musicIntent(query, pkg));
+        if (ok && pkg != null) DeviceActions.rememberPlayer(getContext(), pkg);
         // Spotify opens on its search; with the accessibility service on, the
         // song is pressed so it actually plays.
         if (ok && DeviceActions.opensSearch(pkg, query) && SmaranAccessibility.enabled()) {
@@ -407,6 +411,7 @@ public class SmaranDevice extends Plugin {
     @PluginMethod
     public void playYouTube(PluginCall call) {
         String query = call.getString("query", "");
+        DeviceActions.rememberPlayer(getContext(), DeviceActions.YOUTUBE);
         new Thread(() -> {
             String id = DeviceActions.firstYouTubeVideo(query);
             if (id != null && launch(DeviceActions.youTubeVideo(id))) {
@@ -424,6 +429,7 @@ public class SmaranDevice extends Plugin {
     public void openYouTube(PluginCall call) {
         String query = call.getString("query", "");
         String text = query == null ? "" : query.trim();
+        DeviceActions.rememberPlayer(getContext(), DeviceActions.YOUTUBE);
         Intent search = new Intent(Intent.ACTION_SEARCH)
             .setPackage("com.google.android.youtube")
             .putExtra("query", text);
