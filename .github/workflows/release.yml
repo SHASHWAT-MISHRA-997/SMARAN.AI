@@ -140,6 +140,10 @@ jobs:
             installer/output/SMARAN.AI-Windows-Portable.zip
             cli/dist/smaran.exe
           if-no-files-found: error
+          # Only carried to the publish job; the release is the real copy.
+          # At the 90-day default they filled the account's storage and
+          # 1.0.30's build could not hand its files on.
+          retention-days: 2
 
   linux:
     name: Linux packages
@@ -230,6 +234,10 @@ jobs:
             dist/linux/*.tar.gz
             cli/dist/smaran
           if-no-files-found: error
+          # Only carried to the publish job; the release is the real copy.
+          # At the 90-day default they filled the account's storage and
+          # 1.0.30's build could not hand its files on.
+          retention-days: 2
 
   android:
     name: Android APK
@@ -311,6 +319,10 @@ jobs:
           name: android
           path: frontend/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          # Only carried to the publish job; the release is the real copy.
+          # At the 90-day default they filled the account's storage and
+          # 1.0.30's build could not hand its files on.
+          retention-days: 2
 
   publish:
     name: Attach to the release
