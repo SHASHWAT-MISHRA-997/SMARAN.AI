@@ -162,5 +162,17 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/smaran_accessibility" />
         </service>
+        <!-- Notification access, used only to press play/pause/next in the
+             music app's own media session (Spotify has no other way in). It
+             reads no notifications. Only the system may bind it. -->
+        <service
+            android:name=".SmaranMediaListener"
+            android:exported="false"
+            android:label="SMARAN.AI - play, pause and skip in your music app"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

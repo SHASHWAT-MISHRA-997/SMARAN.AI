@@ -160,8 +160,24 @@ final class DeviceActions {
          * the player SMARAN last opened - or, with its accessibility helper
          * on, the music app last in front - is sent the key directly. While
          * something is playing, the system's own routing is already right. */
+        // Best: the player's own media session - the only way into Spotify.
+        String session = pressInSession(context, control, playing);
+        if (session != null) return said;
         String player = playing ? null : lastPlayer(context);
         if (player != null && sendMediaKey(context, player, code)) return said;
+        if (!playing && player != null && !mediaAccess(context)) {
+            // Said once, then left alone: the switch is the person's to turn on.
+            android.content.SharedPreferences prefs = context.getSharedPreferences(MEDIA_PREFS, Context.MODE_PRIVATE);
+            if (!prefs.getBoolean("asked_access", false)) {
+                prefs.edit().putBoolean("asked_access", true).apply();
+                launch(context, new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                // No system key here: it would go to another app (YouTube, in
+                // testing) - the very thing this is about.
+                return "To press play in " + label(context, player) + " itself, turn on SMARAN.AI in "
+                    + "Notification access - it reads no notifications; Android asks for it before one app "
+                    + "may control another's player.";
+            }
+        }
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
         return said;
@@ -194,6 +210,66 @@ final class DeviceActions {
             context.getPackageManager().getPackageInfo(pkg, 0);
             return pkg;
         } catch (PackageManager.NameNotFoundException gone) {
+            return null;
+        }
+    }
+
+    /** Notification access is on for SMARAN (SmaranMediaListener). */
+    static boolean mediaAccess(Context context) {
+        String enabled = android.provider.Settings.Secure.getString(
+            context.getContentResolver(), "enabled_notification_listeners");
+        return enabled != null && enabled.contains(context.getPackageName());
+    }
+
+    static String label(Context context, String packageName) {
+        try {
+            PackageManager pm = context.getPackageManager();
+            return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)));
+        } catch (Exception e) {
+            return packageName;
+        }
+    }
+
+    /**
+     * Presses the control in a player's own media session: the one playing
+     * when something is, otherwise the player last used (or the most recent
+     * session). Null when there is no access or no session to press.
+     */
+    static String pressInSession(Context context, String control, boolean playing) {
+        if (!mediaAccess(context)) return null;
+        try {
+            android.media.session.MediaSessionManager manager =
+                (android.media.session.MediaSessionManager) context.getSystemService(Context.MEDIA_SESSION_SERVICE);
+            List<android.media.session.MediaController> sessions = manager.getActiveSessions(
+                new android.content.ComponentName(context, SmaranMediaListener.class));
+            if (sessions == null || sessions.isEmpty()) return null;
+            android.media.session.MediaController chosen = null;
+            if (playing) {
+                for (android.media.session.MediaController c : sessions) {
+                    android.media.session.PlaybackState s = c.getPlaybackState();
+                    if (s != null && s.getState() == android.media.session.PlaybackState.STATE_PLAYING) { chosen = c; break; }
+                }
+            }
+            String last = lastPlayer(context);
+            if (chosen == null && last != null) {
+                for (android.media.session.MediaController c : sessions) {
+                    if (last.equals(c.getPackageName())) { chosen = c; break; }
+                }
+            }
+            if (chosen == null) chosen = sessions.get(0);           // most recently active
+            android.media.session.MediaController.TransportControls t = chosen.getTransportControls();
+            switch (control) {
+                case "play":     t.play(); break;
+                case "pause":    t.pause(); break;
+                case "stop":     t.stop(); break;
+                case "next":     t.skipToNext(); break;
+                case "previous": t.skipToPrevious(); break;
+                default: return null;
+            }
+            rememberPlayer(context, chosen.getPackageName());
+            return chosen.getPackageName();
+        } catch (SecurityException | IllegalStateException e) {
+            Log.w(TAG, "media session refused", e);
             return null;
         }
     }

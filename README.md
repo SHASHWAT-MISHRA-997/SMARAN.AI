@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.32-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.33-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -192,6 +192,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Phone keeps its computer (1.0.29): a phone that could not reach its computer at launch asked again every 20 s instead of answering on the phone for the whole session; Design's model list offers only models that write text, from providers that answer, ranked for the job.
 - One coding history with VS Code (1.0.31): a task begun in the Code section is listed in the SMARAN.AI Codex extension (2.23.0) and can be carried on there, and the other way round; deleting it in one deletes it in both. The extension was refused by the app on its own computer and never synced before.
 - Phone music control goes to your player (1.0.32): "play", "next" and "previous" said to the phone now go to the music app you were using (Spotify, YouTube Music, YouTube...) instead of whichever app Android last gave the media button to; a refused key on the phone names the provider and where to replace it.
+- Spotify from the phone (1.0.33): with Notification access on for SMARAN.AI (it reads no notifications), play, pause, next and previous are pressed in the music app's own player - the only way into Spotify, which ignores the media keys other apps send. SMARAN asks for it once, the first time it cannot reach your player.
 
 ## Honest limitations
 
