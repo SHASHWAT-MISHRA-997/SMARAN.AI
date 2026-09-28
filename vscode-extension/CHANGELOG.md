@@ -7,7 +7,7 @@ Code section is in the extension's History, and can be carried on here from
 where it stopped; carry it on here and the new turns are in the app; a task
 begun here is listed in the app's Code section. Deleting one in either place
 deletes it in both. History shows whether it is shared, and marks tasks that
-came from the app. It needs the app running on this computer (version 1.0.30
+came from the app. It needs the app running on this computer (version 1.0.31
 or later) - it is the app that holds the shared copy; nothing goes to a
 server of ours. The sync was in 2.22 but never worked: the app refused the
 extension on its own machine (HTTP 401) and the app's Code conversations
