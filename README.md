@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.38-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.39-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -197,6 +197,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - "Play" reaches a paused Spotify (1.0.35): newer Android (16) refuses to let an app start sound from the background, so a paused Spotify ignored "play"; the player is now brought to the front for a moment and then pressed, and plays - pressed again until it does, since a player starting from closed takes a few seconds to be ready (1.0.36).
 - Cloud images and video that work (1.0.37): the Cloud tab made nothing without a paid Replicate key. Images now come from FLUX on your free NVIDIA key, or Pollinations (free, no key), with Replicate optional; video from a free Pollinations key or Replicate - keys pasted and checked right in the tab. The model library offers "Use on this PC", "Use in ComfyUI" or "Make it in the cloud" instead of links to project pages.
 - Honest, tested media (1.0.38): a saved Replicate key works (SMARAN was refused with 403 for its client name); all 12 free Pollinations image models and Nova Reel video were made and checked; the model library offers free cloud only where a free provider really has the model, names Replicate as paid, and ComfyUI appears only when it is running. Re-use is gone from messages.
+- VS Code uses the app's free models (1.0.39): the SMARAN.AI Codex extension (2.24.0) can use the free keys saved in this app - the best free cloud model for code that is answering, with failover - through a local-only endpoint; the keys never leave the app.
 
 ## Honest limitations
 

@@ -25,6 +25,7 @@ import * as vscode from 'vscode';
 import { AgentEvent, run, ToolCall } from './agent/loop';
 import {
     APPROVALS, ApprovalId, describePolicy, FROM_MODE, ModeId, Policy, REACHES, ReachId, PRESETS } from './agent/modes';
+import * as agentModels from './agent/models';
 import { Message } from './agent/models';
 import {
     deleteOllamaModel, firstVisionModel, listModels, ModelOption, PROVIDERS,
@@ -473,11 +474,25 @@ export class AgentPanel implements vscode.WebviewViewProvider {
                 return 'not running';
             }
         };
-        const [ollama, lmstudio] = await Promise.all([
+        // The app: is it open, and does it have a free cloud key to use.
+        const app = async () => {
+            const base = (vscode.workspace.getConfiguration('smaran').get<string>('backendUrl') || 'http://127.0.0.1:3003').replace(/\/+$/, '');
+            try {
+                const res = await fetch(`${base}/api/cloud/keys-status`, { signal: AbortSignal.timeout(2500) });
+                if (!res.ok) return 'not running';
+                const keys = ((await res.json()).configured_providers || []) as string[];
+                const usable = keys.filter((k) => !['replicate', 'pollinations', 'typesafe'].includes(k));
+                return usable.length ? `ready - ${usable.length} provider${usable.length === 1 ? '' : 's'}` : 'open, no keys saved';
+            } catch {
+                return 'not running';
+            }
+        };
+        const [ollama, lmstudio, smaran] = await Promise.all([
             count('', ollamaUrl()),
             count('lmstudio', lmStudioUrl()),
+            app(),
         ]);
-        return { '': ollama, lmstudio };
+        return { '': ollama, lmstudio, smaran };
     }
 
     private async sendSetup(): Promise<void> {
@@ -759,6 +774,9 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         this.post({ type: 'started' });
 
         const history: Message[] = this.session?.history || [];
+        const did: string[] = [];
+        let stoppedBecause = '';
+        let remembered = false;
         const composed = this.compose(task);
         try {
             /* Connect before the first step, so the tools are in the prompt
@@ -833,20 +851,48 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                     .map((a) => ({ data: a.image as string, mime: a.mime as string })),
             )) {
                 this.record(this.asEntry(event, folder));
-                if (event.type === 'done' && this.session) {
+                // Through the app, the model is picked per request: the chip
+                // says which one actually answered, not "auto".
+                if (choice.provider === 'smaran' && agentModels.lastAnsweredBy && event.type !== 'thinking') {
+                    this.post({ type: 'usingModel', model: agentModels.lastAnsweredBy, provider: 'SMARAN.AI app' });
+                }
+                if (event.type === 'tool_call') {
+                    const target = String(event.args.path ?? event.args.command ?? event.args.url ?? '');
+                    did.push(`${event.name}${target ? ` ${target.slice(0, 120)}` : ''}`);
+                } else if (event.type === 'error') {
+                    stoppedBecause = event.message;
+                } else if (event.type === 'done' && this.session) {
                     // Kept so a follow-up - "now add a test for that" - knows
                     // what was already done rather than starting from nothing.
                     this.session.history.push({ role: 'user', content: composed });
                     this.session.history.push({ role: 'assistant', content: event.text });
+                    remembered = true;
                     await this.sessions.save(this.session, this.syncConfig());
                 }
             }
             if (this.stopRequested) {
+                stoppedBecause = stoppedBecause || 'the person pressed Stop';
                 this.record({ kind: 'note', title: 'Stopped. What it had already done is done.' });
             }
         } catch (error) {
+            stoppedBecause = (error as Error).message;
             this.record({ kind: 'error', title: 'Stopped', body: (error as Error).message });
         } finally {
+            /* A run that did not finish is remembered too. Only finished runs
+               were kept, so after "The model returned unusable tool calls",
+               "continue" reached a model that had never heard of the task and
+               asked what to work on. Claude Code and Codex carry on; so does
+               this - the task, what was done, and why it stopped. */
+            if (!remembered && this.session) {
+                this.session.history.push({ role: 'user', content: composed });
+                this.session.history.push({
+                    role: 'assistant',
+                    content: `(Not finished${stoppedBecause ? ` - stopped because: ${stoppedBecause.slice(0, 300)}` : ''}.`
+                        + `${did.length ? ` Done so far: ${did.slice(-25).join('; ')}.` : ' Nothing was done yet.'}`
+                        + ' If asked to continue, carry on with this task from where it stopped.)',
+                });
+                void this.sessions.save(this.session, this.syncConfig());
+            }
             this.busy = false;
             this.pendingApproval = undefined;
             this.attachments = [];
@@ -911,7 +957,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                 const shown = args.join(', ');
                 // What it acted on, for the one-line "Read server.js" row.
                 const a = event.args as Record<string, unknown>;
-                const target = String(a.path ?? a.command ?? a.pattern ?? a.query ?? a.url ?? a.args ?? '');
+                const target = String(a.path ?? a.command ?? a.pattern ?? a.query ?? a.url ?? a.keys ?? a.into ?? a.text ?? a.args ?? '');
                 return {
                     kind: 'tool',
                     title: event.name,

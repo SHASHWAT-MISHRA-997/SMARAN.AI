@@ -88,6 +88,12 @@ tree both fail as a message rather than as a file somewhere else on your disk.
 
 ## Where the model comes from
 
+**The SMARAN.AI app, free (recommended).** If the SMARAN.AI app is open on
+this computer, choose **SMARAN.AI app** in Setup. It uses the free keys you
+saved in the app - Groq, Gemini, NVIDIA, Mistral, OpenRouter - picks the best
+one that is answering for code, and switches when one fails. Nothing to paste
+here; the keys stay in the app.
+
 **Ollama, on your machine.** `ollama pull qwen2.5-coder:7b`, leave the
 provider empty. Nothing leaves the computer.
 

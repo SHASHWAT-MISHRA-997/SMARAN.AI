@@ -164,6 +164,9 @@ export async function resolveChoice(keys: Keys): Promise<Resolved> {
 
     // The local runners have no key to check; whether they are running is
     // something only the request itself can answer.
+    if (provider === 'smaran') {
+        return { provider, model: model || 'auto', apiKey: '', ollamaUrl: url, lmStudioUrl: lmStudio };
+    }
     if (provider === 'lmstudio') {
         return {
             provider, model, apiKey: '', ollamaUrl: url, lmStudioUrl: lmStudio,

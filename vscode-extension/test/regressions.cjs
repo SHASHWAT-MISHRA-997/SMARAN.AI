@@ -341,3 +341,40 @@ test('"Hi" gets one reply and no tools; the same successful call three times sto
     assert.equal(events.filter(e => e.type === 'tool_call').length, 3);
     assert.match(events.at(-1).message, /same list_files three times/);
 });
+
+test('a write_file with the file in a ``` block beside it writes that file', () => {
+    const reply = 'Here is the page.\n<tool_call name="write_file"><path>index.html</path></tool_call>\n```html\n<!DOCTYPE html>\n<p>snake</p>\n```';
+    const call = loop.parseToolCall(reply);
+    loop.fillContentFromFence(call, reply);
+    assert.equal(call.args.content, '<!DOCTYPE html>\n<p>snake</p>\n');
+    const kept = loop.parseToolCall('<tool_call name="write_file"><path>a.js</path><content>x\n</content></tool_call>\n```js\ny\n```');
+    loop.fillContentFromFence(kept, '');
+    assert.equal(kept.args.content, 'x\n');
+});
+
+test('open_browser opens a project page from disk, and leaves addresses alone', () => {
+    const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'page-'));
+    fs.writeFileSync(path.join(root, 'index.html'), '<p>x</p>');
+    const url = tools.pageAddress('index.html', root);
+    assert.match(url, /^file:\/\/\/.*index\.html$/);
+    assert.equal(tools.pageAddress('localhost:3000', root), 'localhost:3000');
+    assert.equal(tools.pageAddress('https://example.com', root), 'https://example.com');
+    assert.equal(tools.pageAddress('../../secret.html', root), '../../secret.html');   // outside: not opened as a file
+});
+
+test('a cycle of the same calls stops, even when no two neighbours match; aliases are accepted', async t => {
+    const root = project(t);
+    fs.writeFileSync(path.join(root, 'a.txt'), 'x\n');
+    const original = models.complete;
+    t.after(() => { models.complete = original; });
+    const read = '<tool_call name="read_file"><path>a.txt</path></tool_call>';
+    const list = '<tool_call name="list_files"><path>.</path></tool_call>';
+    const replies = [read, list, read, list, read, list, read, list];
+    models.complete = async () => replies.shift();
+    const events = [];
+    for await (const event of loop.run('build the app', root, [], {provider:'',model:'test'}, () => false, {reach:'workspace',approval:'never'}, async () => true)) events.push(event);
+    assert.ok(events.filter(e => e.type === 'tool_call').length <= 6);
+    assert.equal(events.at(-1).type, 'error');
+    assert.deepEqual(tools.normalizeArgs('open_browser', { path: 'index.html' }), { path: 'index.html', url: 'index.html' });
+    assert.deepEqual(tools.normalizeArgs('run_command', { cmd: 'npm test' }), { cmd: 'npm test', command: 'npm test' });
+});

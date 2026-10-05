@@ -103,6 +103,11 @@ let nextId = 1;
 let currentUrl = '';
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
 const collected: Collected = { console: [], exceptions: [], failedRequests: [] };
+/** Ordinary console.log lines, and dialogs the page opened (answered). */
+const logged: string[] = [];
+const dialogs: string[] = [];
+/** A fingerprint of each canvas at the last check, to say whether it changed. */
+let lastCanvasPrints: string[] = [];
 
 /** Keep a bounded amount: a page in a reload loop would otherwise fill memory. */
 const MAX_KEPT = 60;
@@ -184,12 +189,26 @@ function listen(message: any): void {
     switch (message.method) {
         case 'Runtime.consoleAPICalled': {
             const level = message.params?.type;
-            // Only what indicates something is wrong. A page that logs its own
-            // progress would otherwise bury the one line that matters.
-            if (level !== 'error' && level !== 'warning' && level !== 'assert') return;
             const text = describeArgs(message.params?.args);
+            // Problems are counted as problems. Ordinary logs are kept apart
+            // and shown after them: an agent that adds console.log to debug
+            // was told "nothing logged" and never saw its own lines.
+            if (level !== 'error' && level !== 'warning' && level !== 'assert') {
+                if (text) remember(logged, text.slice(0, 300));
+                return;
+            }
             if (text) remember(collected.console, `${level}: ${text}`);
             break;
+        }
+        case 'Page.javascriptDialogOpening': {
+            /* An alert() stops the page until someone clicks OK. A game that
+               said "Game over!" froze, the next check timed out after 20 s,
+               and the agent took a working game for a crashed one. Answered
+               at once, and reported in its own words. */
+            const kind = message.params?.type || 'alert';
+            remember(dialogs, `${kind}: ${String(message.params?.message ?? '').slice(0, 200)}`);
+            void send('Page.handleJavaScriptDialog', { accept: true }).catch(() => undefined);
+            return;
         }
         case 'Runtime.exceptionThrown': {
             const details = message.params?.exceptionDetails ?? {};
@@ -315,16 +334,42 @@ export async function check(): Promise<string> {
     let title = '';
     let text = '';
     let ok = true;
+    let canvases: { id: string; w: number; h: number; shown: boolean; painted: number | null; colours: number | null; print: string }[] = [];
     try {
         const result = await send('Runtime.evaluate', {
+            // Canvases too: a game draws, it does not write. "The page
+            // rendered no text" was read as broken, and a working snake game
+            // was "debugged" for twenty steps. Each canvas is sampled for how
+            // much of it is painted and in how many colours.
             expression: `(() => ({
                 title: document.title,
-                text: (document.body ? document.body.innerText : '').slice(0, 4000)
+                text: (document.body ? document.body.innerText : '').slice(0, 4000),
+                canvases: [...document.querySelectorAll('canvas')].slice(0, 4).map((c) => {
+                    const box = c.getBoundingClientRect();
+                    let painted = null, colours = null, print = '';
+                    try {
+                        const g = c.getContext('2d');
+                        if (g && c.width && c.height) {
+                            const d = g.getImageData(0, 0, c.width, c.height).data;
+                            const seen = new Set(); let n = 0, total = 0;
+                            for (let i = 0; i < d.length; i += 4 * 97) {
+                                total++;
+                                if (d[i + 3] > 0) { n++; seen.add(d[i] + ',' + d[i + 1] + ',' + d[i + 2]); }
+                            }
+                            painted = Math.round(100 * n / Math.max(1, total)); colours = seen.size;
+                            let h = 0;
+                            for (let i = 0; i < d.length; i += 4 * 13) h = (h * 31 + d[i] * 7 + d[i + 1] * 3 + d[i + 2]) | 0;
+                            print = String(h);
+                        }
+                    } catch (e) { painted = null; }
+                    return { id: c.id, w: c.width, h: c.height, shown: box.width > 0 && box.height > 0, painted, colours, print };
+                })
             }))()`,
             returnByValue: true,
         });
         title = result?.result?.value?.title ?? '';
         text = result?.result?.value?.text ?? '';
+        canvases = result?.result?.value?.canvases ?? [];
     } catch (error) {
         ok = false;
         text = `The page could not be read: ${(error as Error).message}`;
@@ -356,8 +401,31 @@ export async function check(): Promise<string> {
 
     // The text last, because when something is broken the errors are what
     // matters and a wall of page copy pushes them out of view.
+    if (dialogs.length) {
+        lines.push('', 'Dialogs the page opened (answered with OK):');
+        dialogs.splice(0).forEach((d) => lines.push(`  ${d}`));
+    }
+    if (logged.length) {
+        lines.push('', 'Logged (console.log, newest last):');
+        logged.slice(-15).forEach((l) => lines.push(`  ${l}`));
+        logged.length = 0;
+    }
+    if (canvases.length) {
+        lines.push('', 'Canvases:');
+        canvases.forEach((c, i) => {
+            const before = lastCanvasPrints[i];
+            const change = !c.print || before === undefined ? '' : before === c.print ? ' - unchanged since the last check' : ' - changed since the last check';
+            lines.push(`  <canvas${c.id ? ` id="${c.id}"` : ''}> ${c.w}x${c.h}, ${c.shown ? 'on screen' : 'not visible'}, `
+                + (c.painted === null ? 'not a 2D canvas (WebGL or unreadable)' : c.painted === 0 ? 'nothing drawn on it'
+                    : `${c.painted}% painted in ${c.colours} colour${c.colours === 1 ? '' : 's'}`) + change);
+        });
+        lastCanvasPrints = canvases.map((c) => c.print);
+    }
     if (text.trim()) {
         lines.push('', 'What the page shows:', text.trim());
+    } else if (ok && canvases.some((c) => c.painted)) {
+        lines.push('', 'No text on the page - it draws on its canvas, which is normal for a game. '
+            + 'To try it, use browser_key (arrow keys, Space) and check again to see the canvas change.');
     } else if (ok) {
         lines.push('', 'The page rendered no text at all, which usually means it '
             + 'failed before drawing anything.');
@@ -469,6 +537,44 @@ export async function type(into: string, text: string, enter = false): Promise<s
     return `Typed into the ${found.tag} that reads "${found.what}"`
         + (enter ? ', then pressed Enter. ' : '. ')
         + 'Use browser_check to see what happened.';
+}
+
+/** Keys a page listens for, with the codes a browser sends for them. */
+const KEYS: Record<string, [string, number]> = {
+    arrowup: ['ArrowUp', 38], arrowdown: ['ArrowDown', 40], arrowleft: ['ArrowLeft', 37], arrowright: ['ArrowRight', 39],
+    enter: ['Enter', 13], space: [' ', 32], ' ': [' ', 32], escape: ['Escape', 27], esc: ['Escape', 27],
+    tab: ['Tab', 9], backspace: ['Backspace', 8], w: ['w', 87], a: ['a', 65], s: ['s', 83], d: ['d', 68], p: ['p', 80], r: ['r', 82],
+};
+
+/**
+ * Press keys on the page, as a person playing it would.
+ *
+ * A snake game was built and opened, and then could not be tried: "ArrowUp"
+ * was sent to browser_click and browser_type, which look for something on
+ * the page that reads "ArrowUp", and there is nothing. Keyboard games,
+ * shortcuts and menus need the key itself.
+ */
+export async function press(keys: string, times = 1): Promise<string> {
+    if (!socket) throw new BrowserError('No page is open. Use open_browser first.');
+    const wanted = keys.split(/[\s,]+/).filter(Boolean);
+    if (!wanted.length) throw new BrowserError('Say which key: ArrowUp, ArrowLeft, Enter, Space, Escape, or a letter.');
+    const count = Math.max(1, Math.min(20, Math.floor(times) || 1));
+    for (let round = 0; round < count; round += 1) {
+        for (const name of wanted) {
+            const known = KEYS[name.toLowerCase()];
+            const [key, code] = known || [name, name.length === 1 ? name.toUpperCase().charCodeAt(0) : 0];
+            const domCode = key.startsWith('Arrow') || key.length > 1 ? key : `Key${key.toUpperCase()}`;
+            for (const type of ['keyDown', 'keyUp']) {
+                await send('Input.dispatchKeyEvent', {
+                    type, key, code: key === ' ' ? 'Space' : domCode, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code,
+                    ...(type === 'keyDown' && key.length === 1 ? { text: key } : {}),
+                });
+            }
+            await new Promise((r) => setTimeout(r, 120));
+        }
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    return `Pressed ${wanted.join(', ')}${count > 1 ? ` ${count} times` : ''}. Use browser_check to see what changed.`;
 }
 
 /** Reload and report, which is the whole loop after a fix. */

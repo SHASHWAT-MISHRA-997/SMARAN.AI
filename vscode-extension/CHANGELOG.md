@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.24.0
+
+Tested the way it was reported - "Create a snake game", then "CONTINUE" - in
+a real VS Code, and fixed what went wrong:
+
+- **A free model that can do the job: "SMARAN.AI app".** A new provider at
+  the top of Setup. It uses the free keys already saved in the SMARAN.AI
+  app (Groq, Gemini, NVIDIA, Mistral, OpenRouter...), picks the best one
+  that is answering, and moves to another when one fails; the chip shows
+  which model answered. The keys stay in the app; only this computer may
+  ask. With it, a snake game was written, opened, played with the arrow
+  keys and fixed by the agent - checked by hand afterwards.
+- **It remembers.** A run that stopped (step limit, unusable calls, Stop)
+  was forgotten, so "continue" reached a model that asked what to work on.
+  Every run is now kept with what was done and why it stopped.
+- **Play-testing.** `browser_key` presses keys on the page (arrows, Space,
+  Enter). `browser_check` describes canvases - painted or empty, and whether
+  the picture changed since the last check - shows console.log lines, and
+  answers alert() dialogs instead of freezing for 20 s.
+- **Pages open from disk.** `open_browser index.html` opens the file; it
+  used to try localhost:8000 with no server running.
+- **Fewer wasted steps.** A file written in a ``` block beside the call is
+  used; common wrong argument names (path for url, cmd for command) are
+  accepted; a cycle of identical calls stops even when they alternate; a
+  blank command is a failure, not a tick.
+- The agent may only say "tested" or "works" for what a tool showed, and
+  may not fix a check by removing the rule it tests.
+
 ## 2.23.1
 
 - **"Hi" is answered, not turned into work.** A greeting got its reply, and

@@ -27,7 +27,7 @@ import { McpRegistry } from './mcpRegistry';
 import { showPreview } from './preview';
 import { readInstructions } from '../instructions';
 import {
-    confineToFolder, describeTools, execute, parseTodo, TodoItem, TOOLS,
+    confineToFolder, describeTools, execute, normalizeArgs, parseTodo, TodoItem, TOOLS,
     prepareFileChange, applyFileChange, PreparedChange,
 } from './tools';
 
@@ -73,6 +73,30 @@ const PRODUCT_NAMES = new Set(['node.js', 'vue.js', 'next.js', 'nuxt.js', 'react
     'three.js', 'd3.js', 'chart.js', 'ember.js', 'backbone.js', 'alpine.js', 'solid.js', 'deno.js', 'bun.js',
     'p5.js', 'anime.js', 'socket.io', 'moment.js', 'day.js', 'vite.js', 'svelte.js', 'angular.js', 'knockout.js']);
 
+/** A write_file with its file beside the call, not inside it.
+ *
+ *  qwen2.5-coder wrote <tool_call name="write_file"><path>index.html</path>
+ *  </tool_call> and then the page in a ```html block - three files running,
+ *  each refused as "needs content", and nothing reached the disk. When the
+ *  call has no content and the reply has exactly one fenced block (or one
+ *  right after the call), that block is the file. */
+export function fillContentFromFence(call: ToolCall, reply: string): void {
+    if (call.name !== 'write_file' || (call.args.content ?? '').trim()) return;
+    const text = reply || '';
+    const fence = /```[\w.+-]*[ \t]*\n([\s\S]*?)\n?```/g;
+    const blocks: { at: number; body: string }[] = [];
+    let found = fence.exec(text);
+    while (found) {
+        blocks.push({ at: found.index, body: found[1] });
+        found = fence.exec(text);
+    }
+    if (!blocks.length) return;
+    const callAt = call.raw ? text.indexOf(call.raw) : -1;
+    const after = callAt >= 0 ? blocks.find((b) => b.at >= callAt + call.raw.length) : undefined;
+    const chosen = after || (blocks.length === 1 ? blocks[0] : undefined);
+    if (chosen && chosen.body.trim()) call.args.content = chosen.body.endsWith('\n') ? chosen.body : chosen.body + '\n';
+}
+
 /** Whether the message asks for work on the project, rather than being a
  *  greeting or a question. Only then is a reply with no tool call pushed to
  *  act. English and Hinglish verbs, or a file name. */
@@ -111,6 +135,10 @@ one - every file it names, every endpoint, every status code. When it asks \
 for tests of named cases, write a test for each named case, not a sample.
 - Write it as it would ship: complete files, real error handling, no \
 placeholders or "TODO" left for later.
+- Never claim what you did not check. "Verified", "tested" or "works" only \
+for what a tool result in this conversation showed; for anything else say \
+plainly that you did not test it. Never fix a failing check by removing the \
+rule it tests (a wall that ends the game, a validation, an assertion).
 - Stop when it is actually done, and say what you changed.
 
 If the work is something a person would look at - a page, a site, an app \
@@ -121,7 +149,9 @@ learn whether it works rather than assuming. Fix what it reports and use \
 browser_reload to see whether the fix took. Half of what a page does only \
 happens after something is pressed, so use browser_click and browser_type \
 to try it the way somebody would - fill the form, submit it, open the menu \
-- and read it back. Saying a page is finished \
+- and browser_key for anything played or driven from the keyboard (a game: \
+ArrowUp, Space), then read it back. A plain HTML page opens from its file \
+name; start a server only when the app needs one. Saying a page is finished \
 without ever having looked at it is the thing to avoid.
 
 To use a tool, emit exactly this and nothing after it in that message:
@@ -766,6 +796,7 @@ ${DELEGATE_SYSTEM}` : '')
     let declinedWrite = false; // a file write the person said no to
     let repeats = 0;          // the same failing call, back to back
     let lastSignature = "";
+    const recentSignatures: string[] = [];   // the last twelve calls, for cycles
     let previewShown = false;
     for (let step = 1; step <= limit; step += 1) {
         if (stopped()) {
@@ -836,6 +867,8 @@ ${DELEGATE_SYSTEM}` : '')
         }
 
         let call = parseToolCall(reply);
+        if (call) call.args = normalizeArgs(call.name, call.args);
+        if (call) fillContentFromFence(call, reply);
 
         /* A call that was cut off may be read, but must not be run if it
            writes.
@@ -1052,10 +1085,18 @@ ${DELEGATE_SYSTEM}` : '')
            the step limit ended the run. Twice: it is told to change approach.
            Three times: the run stops and says why, instead of burning steps. */
         const signature = `${call.name}\u0000${JSON.stringify(call.args)}\u0000${String(result).slice(0, 300)}`;
-        const failed = /failed|error|not found|appears \d+ times|could not/i.test(String(result));
+        // The words of a failure, not the word "error" anywhere: "No errors,
+        // no failed requests" from browser_check was counted as a failure.
+        const failed = /(^|\n)[a-z_]+ failed:|(^|\n)error\b|not found|appears \d+ times|could not|does not exist|^exit code [1-9]/i
+            .test(String(result).replace(/no errors[^\n]*/gi, ''));
         // Any identical call with an identical result, not only a failing one:
         // list_files ran 24 times in a row with the same answer each time.
-        repeats = signature === lastSignature ? repeats + 1 : 0;
+        // And not only back to back: a model cycled open_browser,
+        // open_browser, read_file, write_file (unchanged) for twenty steps,
+        // so no two neighbours matched. Counted over the last twelve calls.
+        recentSignatures.push(signature);
+        if (recentSignatures.length > 12) recentSignatures.shift();
+        repeats = recentSignatures.filter((s) => s === signature).length - 1;
         lastSignature = signature;
         // A write's diff is for the person; the model wrote the file and needs
         // only to know it landed. Echoing a 250-line file back doubled every

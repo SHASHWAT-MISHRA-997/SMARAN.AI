@@ -135,7 +135,10 @@ function post(url: string, payload: unknown, headers: Record<string, string>): P
             target,
             {
                 method: 'POST',
-                timeout: TIMEOUT_MS,
+                // A model on this computer is free and slow: qwen2.5-coder 7B on
+                // a 6 GB card took over five minutes for one long file, and the
+                // run ended "did not answer in time". Local hosts get 15 min.
+                timeout: /^(127\.0\.0\.1|localhost|\[::1\])$/.test(target.hostname) ? 900_000 : TIMEOUT_MS,
                 headers: {
                     'Content-Type': 'application/json',
                     'Content-Length': Buffer.byteLength(data),
@@ -470,10 +473,44 @@ export async function firstInstalledOllamaModel(ollamaUrl: string): Promise<stri
     });
 }
 
+/** The SMARAN.AI app's routing: POST the conversation, get the best free
+ *  model's reply. The app keeps the keys; only this computer may ask. */
+async function smaranApp(messages: Message[]): Promise<string> {
+    const vscode = await import('vscode');
+    const base = (vscode.workspace.getConfiguration('smaran').get<string>('backendUrl') || 'http://127.0.0.1:3003').replace(/\/+$/, '');
+    const payload = { messages: messages.map((m) => ({ role: m.role, content: m.content })) };
+    let status: number;
+    let body: string;
+    try {
+        ({ status, body } = await post(`${base}/api/code/complete`, payload, {}));
+    } catch (error) {
+        if (/ECONNREFUSED|ENOTFOUND|socket hang up/i.test((error as Error).message)) {
+            throw new Error('The SMARAN.AI app is not running on this computer. Open it, then send the task again - or choose another provider in Setup.');
+        }
+        throw error;
+    }
+    if (status !== 200) {
+        let detail = body.slice(0, 300);
+        try { detail = JSON.parse(body).detail || detail; } catch { /* as it came */ }
+        const error = new Error(`SMARAN.AI app: ${detail}`);
+        (error as Error & { status?: number }).status = status;
+        throw error;
+    }
+    const data = JSON.parse(body);
+    lastAnsweredBy = String(data.model || '');
+    return String(data.reply || '');
+}
+
+/** Which model answered the last request through the app, for the chip. */
+export let lastAnsweredBy = '';
+
 export async function complete(messages: Message[], choice: Choice, tools?: NativeTool[]): Promise<string> {
     const call = async (): Promise<string> => {
         // LM Studio speaks the OpenAI shape too; it just lives on this machine
         // and its address is a setting rather than a constant.
+        if (choice.provider === 'smaran') {
+            return smaranApp(messages);
+        }
         if (choice.provider === 'lmstudio') {
             return openAiStyle(
                 choice.lmStudioUrl || 'http://127.0.0.1:1234/v1', choice, messages);

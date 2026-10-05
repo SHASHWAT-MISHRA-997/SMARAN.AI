@@ -226,8 +226,9 @@
         read_file: ['Read', 'read'], list_files: ['Listed', 'read'], search: ['Searched', 'read'],
         write_file: ['Wrote', 'write'], edit_file: ['Edited', 'write'],
         run_command: ['Ran', 'run'], git: ['git', 'run'], delegate: ['Asked a helper', 'other'],
-        browser_open: ['Opened', 'web'], browser_check: ['Checked in a browser', 'web'],
-        preview: ['Previewed', 'web'],
+        open_browser: ['Opened', 'web'], browser_check: ['Checked the page', 'web'],
+        browser_click: ['Clicked', 'web'], browser_type: ['Typed into', 'web'], browser_key: ['Pressed', 'web'],
+        browser_reload: ['Reloaded', 'web'], preview: ['Previewed', 'web'], todo: ['Planned', 'other'],
     };
 
     let openAction = null;
@@ -949,7 +950,7 @@
                 // What is in it, now, so somebody with both runners installed
                 // can see which is running without selecting each in turn.
                 const status = (setupState.localStatus || {})[p.id];
-                const running = status && status !== 'not running';
+                const running = status && status !== 'not running' && !/no keys/.test(status);
                 line.appendChild(el('span', running ? 'badge ok' : 'badge', status || 'on this machine'));
             }
             /* One badge, and it only ever means a key entered here. The
@@ -1195,7 +1196,9 @@
         const note = el('p', 'empty');
         note.textContent =
             provider?.free_models === 'all'
-                ? (provider.local
+                ? (provider.id === 'smaran'
+                    ? 'Free cloud models through the SMARAN.AI app, on the keys saved there. The app picks the best one answering and switches when one fails.'
+                    : provider.local
                     ? 'Runs on this machine. Nothing here costs anything.'
                     : 'This provider’s free tier covers everything listed, up to its quota.')
                 : provider?.free_models === 'none'

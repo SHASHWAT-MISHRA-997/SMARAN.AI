@@ -426,3 +426,26 @@ def test_the_editor_on_this_machine_is_let_in_without_a_token(sync_db, monkeypat
                        'client': ('127.0.0.1', 5555), 'query_string': b''})
     assert coding_sync.sync_user(request, sync_db).id == 1
     assert seen['token'] is None            # a real value, not a Cookie() marker
+
+
+def test_the_app_models_answer_the_editor_only_on_this_computer(sync_db, monkeypatch):
+    from app.agent import loop as agent_loop
+
+    async def best(messages, task="code"):
+        agent_loop._ANSWERED_BY.set("groq · openai/gpt-oss-120b")
+        return "<tool_call name=\"list_files\"><path>.</path></tool_call>"
+
+    monkeypatch.setattr(agent_loop, "_ask_best_cloud", best)
+    client = TestClient(app)          # host "testclient": not this computer
+    headers = {"Authorization": "Bearer token_user_1"}
+    body = {"messages": [{"role": "user", "content": "build it"}]}
+    assert client.post("/api/code/complete", headers=headers, json=body).status_code == 403
+    local = TestClient(app, client=("127.0.0.1", 5000))
+    answer = local.post("/api/code/complete", headers=headers, json=body)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["model"].startswith("groq")
+
+    async def none(messages, task="code"):
+        return None
+    monkeypatch.setattr(agent_loop, "_ask_best_cloud", none)
+    assert local.post("/api/code/complete", headers=headers, json=body).status_code == 503

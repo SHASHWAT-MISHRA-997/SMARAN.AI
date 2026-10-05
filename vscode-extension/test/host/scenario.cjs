@@ -88,7 +88,7 @@ exports.run = async function () {
   const requested = process.env.SMARAN_AUDIT_PROVIDER || 'openrouter';
   // Ollama is the empty provider; LM Studio is named. Neither takes a key.
   const provider = requested === 'ollama' ? '' : requested;
-  const local = provider === '' || provider === 'lmstudio';
+  const local = provider === '' || provider === 'lmstudio' || provider === 'smaran';
   const key = local ? '' : String((provider === 'openrouter' && process.env.SMARAN_AUDIT_OPENROUTER_KEY) || JSON.parse(fs.readFileSync(keyFile, 'utf8'))[provider] || '').trim();
   if (!local && !key) {
     save({ passed: false, running: false, error: 'Configured provider credential is unavailable' });
@@ -99,6 +99,9 @@ exports.run = async function () {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     assert.equal(path.resolve(root).toLowerCase(), path.join(audit, 'extension-sample-app').toLowerCase());
     const config = vscode.workspace.getConfiguration('smaran');
+    // The SMARAN.AI app provider talks to the app's backend; a dev copy can
+    // be named so a change is tested before the installed app has it.
+    if (process.env.SMARAN_AUDIT_BACKEND) await config.update('backendUrl', process.env.SMARAN_AUDIT_BACKEND, vscode.ConfigurationTarget.Workspace);
     for (const [name, value] of Object.entries({ provider, model: process.env.SMARAN_AUDIT_MODEL || 'cohere/north-mini-code:free', reach: 'workspace', approval: 'commands' })) {
       await config.update(name, value, vscode.ConfigurationTarget.Workspace);
     }
@@ -113,8 +116,12 @@ exports.run = async function () {
     // SMARAN_AUDIT_TASK_FILE: any task. Recorded step by step with the files
     // it produced; judging the result is left to whoever runs it.
     if (process.env.SMARAN_AUDIT_TASK_FILE) {
+      // Several messages in one conversation, separated by a line of ---,
+      // to test that a follow-up ("continue") knows what came before.
       const custom = fs.readFileSync(process.env.SMARAN_AUDIT_TASK_FILE, 'utf8');
-      await panel.submit(custom);
+      for (const message of custom.split(/\r?\n---\r?\n/).map(m => m.trim()).filter(Boolean)) {
+        await panel.submit(message);
+      }
       const list = (dir, prefix = '') => fs.readdirSync(dir, { withFileTypes: true })
         .filter(d => !['node_modules', '.vscode', '.git'].includes(d.name))
         .flatMap(d => d.isDirectory() ? list(path.join(dir, d.name), prefix + d.name + '/') : [prefix + d.name]);

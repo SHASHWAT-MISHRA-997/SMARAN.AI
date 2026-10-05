@@ -253,3 +253,44 @@ def put_task(task_id: str, body: Snapshot, db: Session = Depends(get_db),
         raise HTTPException(409, 'Concurrent task creation; fetch and reconcile.') from None
     db.expire_all()
     return serialize(db.query(CodingTask).filter_by(id=task_id, user_id=user.id).one())
+
+
+# ── The app's model routing, for the editor extension ──────────────────────
+#
+# A 7B model on a laptop cannot do what Claude Code does: asked for a snake
+# game it wrote three write_file calls with no content and then forgot the
+# task. The app already picks the best working free cloud model for code and
+# fails over between providers (app.agent.loop._ask_best_cloud) with the keys
+# saved here. This lends that to the extension. The keys never leave this
+# process; only this computer (or a signed-in session) may ask.
+
+completion_router = APIRouter(prefix='/api/code', tags=['coding-sync'])
+
+
+class CompletionTurn(BaseModel):
+    role: Literal['system', 'user', 'assistant']
+    content: str = Field(max_length=400000)
+
+
+class CompletionRequest(BaseModel):
+    messages: list[CompletionTurn] = Field(min_length=1, max_length=400)
+
+    @model_validator(mode='after')
+    def bounded(self):
+        if sum(len(m.content) for m in self.messages) > 1_500_000:
+            raise ValueError('The conversation is too long to send; start a new one.')
+        return self
+
+
+@completion_router.post('/complete')
+async def complete(body: CompletionRequest, request: Request, user: User = Depends(sync_user)):
+    client_ip = request.client.host if request.client else ''
+    if client_ip not in ('127.0.0.1', 'localhost', '::1'):
+        raise HTTPException(403, 'Only this computer may use the app\'s models.')
+    from app.agent import loop as agent_loop
+    messages = [m.model_dump() for m in body.messages]
+    reply = await agent_loop._ask_best_cloud(messages, task='code')  # noqa: SLF001
+    if reply is None:
+        raise HTTPException(503, 'No cloud model answered. Add a free key in the SMARAN.AI app '
+                                 '(Settings -> Model Hub: Groq, Gemini, NVIDIA, OpenRouter...) and try again.')
+    return {'reply': reply, 'model': agent_loop._ANSWERED_BY.get('')}  # noqa: SLF001

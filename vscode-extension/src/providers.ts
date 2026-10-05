@@ -43,6 +43,16 @@ export interface Provider {
    the next person does not spend an afternoon proving it is possible. */
 export const PROVIDERS: Provider[] = [
     {
+        /* The SMARAN.AI app's own routing: the best free cloud model for code
+           that is answering right now, with failover between providers, on
+           the keys saved in the app. Nothing to paste here; the app must be
+           running on this computer. A 7B model on a laptop cannot do what
+           this can - it wrote three empty write_file calls for a snake game. */
+        id: 'smaran', free_models: 'all', label: 'SMARAN.AI app - best free cloud model', local: true,
+        setupUrl: 'https://smaran-ai.netlify.app', setupLabel: 'Get SMARAN.AI',
+        hint: 'Uses the free keys saved in the SMARAN.AI app (Groq, Gemini, NVIDIA, OpenRouter...) and moves to another model when one fails. The app must be open on this computer.',
+    },
+    {
         id: '', free_models: 'all', label: 'Ollama (on this machine)', local: true,
         setupUrl: 'https://ollama.com', setupLabel: 'Get Ollama',
         hint: 'No key, nothing leaves your computer. Any model you have pulled shows up below.',
@@ -270,6 +280,9 @@ export async function listModels(
     lmStudioUrl = 'http://127.0.0.1:1234/v1',
 ): Promise<ModelOption[]> {
     switch (provider) {
+        // The app picks the model per request; there is one choice to show.
+        case 'smaran':
+            return [{ id: 'auto', label: 'Automatic - best free model that is answering' } as ModelOption];
         // Whatever is loaded in LM Studio's local server. It speaks the
         // OpenAI shape, so this is the same call as the cloud hosts with no
         // key and a different address.

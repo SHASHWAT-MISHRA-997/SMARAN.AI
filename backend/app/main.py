@@ -506,8 +506,9 @@ from app.plugin_system import plugin_manager, PluginConfig
 app.include_router(plugin_router)
 from app.agent.routes import router as agent_router
 app.include_router(agent_router)
-from .coding_sync import router as coding_sync_router
+from .coding_sync import router as coding_sync_router, completion_router as code_completion_router
 app.include_router(coding_sync_router)
+app.include_router(code_completion_router)
 from app.model_info import router as model_info_router
 app.include_router(model_info_router)
 from app.ollama_manager import router as ollama_manager_router

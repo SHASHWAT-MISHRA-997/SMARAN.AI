@@ -142,7 +142,7 @@ export const TOOLS: Record<string, { args: string[]; description: string; change
      * added once reading has earned its place. */
     open_browser: {
         args: ['url'],
-        description: 'Open a page in a real browser window and watch it. Use this after starting a dev server, and whenever the task is about something a person would look at. Example url: localhost:3000',
+        description: 'Open a page in a real browser window and watch it. For a plain HTML page, pass its file name (index.html) and it is opened from disk - no server needed. For an app with a dev server, start the server with run_command first, then pass its address (localhost:3000).',
         changes: false,
     },
     browser_check: {
@@ -160,6 +160,11 @@ export const TOOLS: Record<string, { args: string[]; description: string; change
     browser_click: {
         args: ['text'],
         description: 'Click something by the words on it - the label a person would read, for example "Save" or "Sign in". Not a CSS selector. If more than one thing matches it clicks nothing and tells you what it saw.',
+        changes: true,
+    },
+    browser_key: {
+        args: ['keys', 'times'],
+        description: 'Press keys on the open page, as a person would - for games, shortcuts and menus. keys: ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Enter, Space, Escape or a letter; several separated by spaces. times: how many rounds (default 1).',
         changes: true,
     },
     browser_type: {
@@ -469,18 +474,61 @@ function runCommand(root: string, args: Record<string, string>): Promise<string>
     });
 }
 
+/** A file in the project opens from disk; anything else is an address.
+ *  The agent opened http://localhost:8000/index.html with no server running
+ *  for a page that was a file in the folder. */
+export function pageAddress(url: string, root: string): string {
+    const text = url.trim();
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(text)) return text;
+    if (/\.html?$/i.test(text) || /^[a-z]:[\\/]/i.test(text) || text.startsWith('/') || text.startsWith('./')) {
+        try {
+            const file = resolveInside(root, text);
+            return 'file:///' + file.split(path.sep).join('/').replace(/^\/+/, '');
+        } catch { return text; }
+    }
+    return text;
+}
+
+/* The names models use instead of the real ones. open_browser was called
+   with "path" twelve times, refused as "needs url" each time, and the run
+   ended at the step limit - over one word. */
+const ALIASES: Record<string, string[]> = {
+    url: ['path', 'href', 'link', 'address', 'page'],
+    command: ['cmd', 'script', 'shell'],
+    path: ['file', 'filename', 'file_path', 'filepath'],
+    content: ['text', 'code', 'contents', 'body'],
+};
+
+/** The call's arguments under the names the tool actually takes. */
+export function normalizeArgs(name: string, args: Record<string, string>): Record<string, string> {
+    const tool = TOOLS[name];
+    if (!tool) return args;
+    let out = args;
+    for (const wanted of tool.args) {
+        if (wanted in out) continue;
+        const alias = (ALIASES[wanted] || []).find((a) => a in out && !tool.args.includes(a));
+        if (alias) out = { ...out, [wanted]: out[alias] };
+    }
+    return out;
+}
+
 export async function execute(
     name: string,
     args: Record<string, string>,
     root: string,
 ): Promise<string> {
     const tool = TOOLS[name];
+    args = normalizeArgs(name, args);
     if (!tool) {
         return `There is no tool called ${JSON.stringify(name)}. The ones that exist are: ${Object.keys(TOOLS).join(', ')}.`;
     }
-    const missing = tool.args.filter((a) => !(a === 'path' && name === 'list_files') && !(a === 'enter' && name === 'browser_type') && !(a in args));
+    // Blank counts as missing: a run_command of "   " ran nothing and came
+    // back "exit code 0", shown as a tick. Said as a failure, so it is one.
+    const blankOk = new Set(['content', 'replace']);
+    const missing = tool.args.filter((a) => !(a === 'path' && name === 'list_files') && !(a === 'enter' && name === 'browser_type') && !(a === 'times' && name === 'browser_key')
+        && (!(a in args) || (!blankOk.has(a) && !String(args[a] ?? '').trim())));
     if (missing.length) {
-        return `${name} needs ${missing.join(' and ')}.`;
+        return `${name} failed: it needs ${missing.join(' and ')}.`;
     }
 
     try {
@@ -492,11 +540,12 @@ export async function execute(
             case 'search': return search(root, args);
             case 'run_command': return await runCommand(root, args);
             case 'git': return await runCommand(root, { command: `git ${args.subcommand ?? ''}` });
-            case 'open_browser': return await browser.open(String(args.url ?? ''));
+            case 'open_browser': return await browser.open(pageAddress(String(args.url ?? ''), root));
             case 'delegate': return await delegate(String(args.task ?? ''));
             case 'browser_check': return await browser.check();
             case 'preview': return await showPreview(root, String(args.target ?? ''));
             case 'browser_click': return await browser.click(String(args.text ?? ''));
+            case 'browser_key': return await browser.press(String(args.keys ?? ''), Number(args.times ?? 1));
             case 'browser_type': return await browser.type(
                 String(args.into ?? ''), String(args.text ?? ''),
                 /^(y|yes|true|1)$/i.test(String(args.enter ?? '')));
