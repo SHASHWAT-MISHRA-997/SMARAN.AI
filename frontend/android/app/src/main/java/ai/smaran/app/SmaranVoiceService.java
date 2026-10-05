@@ -235,6 +235,7 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
     }
 
     private static final int RESTART_NOTIFICATION_ID = 4103;
+    private static final int WAKE_NOTIFICATION_ID = 4104;
 
     /** A notification that reopens SMARAN, which starts listening again from the foreground. */
     private void offerRestart() {
@@ -251,6 +252,29 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(tap)
             .setAutoCancel(true)
+            .build());
+    }
+
+    /** "I heard you": a notification that opens the call, for when Android
+     *  would not let SMARAN come forward by itself. */
+    private void offerCall(String rest) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        buildNotification("", null); // makes sure the channel exists
+        SmaranDevice.setPendingWake(rest);
+        Intent open = new Intent(this, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            .putExtra(EXTRA_WAKE, true);
+        PendingIntent tap = PendingIntent.getActivity(this, 3, open,
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        manager.notify(WAKE_NOTIFICATION_ID, new Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("SMARAN heard you")
+            .setContentText("Tap to talk. To open by itself, allow \u201cDisplay over other apps\u201d in SMARAN's Voice settings.")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .setTimeoutAfter(60000)
             .build());
     }
 
@@ -393,7 +417,14 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
             // Android may decline to bring an app forward from the background.
             // If it has not come up, ask here instead.
             main.postDelayed(() -> {
-                if (conversing && !uiVisible && !pageListening) say(GREETING, this::hearInstruction);
+                if (conversing && !uiVisible && !pageListening) {
+                    // Blocked: Android 14+ does not let an app come forward from
+                    // the background unless it may display over other apps
+                    // (logged as "Background activity launch blocked"). The wake
+                    // was heard; say so where it can be seen, one tap away.
+                    offerCall(heard.rest);
+                    say(GREETING, this::hearInstruction);
+                }
             }, 1500);
             return;
         }

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { isNativeApp } from '../utils/hostLink';
 import { FLOAT_VIEWS, getFloatView, setFloatView } from '../utils/floatView';
 import { heySmaranOn, setHeySmaran } from '../utils/wakeSetting';
-import { startWakeListening, stopBackgroundListening } from '../utils/deviceControl';
+import { startWakeListening, stopBackgroundListening, overlayAllowed, openOverlaySettings } from '../utils/deviceControl';
 
 export default function VoicePreferences() {
   const [microphones, setMicrophones] = useState([]);
@@ -19,6 +19,19 @@ export default function VoicePreferences() {
   const [floatView, setFloatViewState] = useState(getFloatView);
   const [heySmaran, setHeySmaranState] = useState(heySmaranOn);
   const [wakeNotice, setWakeNotice] = useState('');
+  /* Android 14+ will not let SMARAN come forward from another app when it
+     hears "Hey SMARAN" unless it may display over other apps - the wake was
+     heard and then "Background activity launch blocked". Shown, and
+     re-checked on return from Android's settings page. */
+  const [overlayOk, setOverlayOk] = useState(true);
+  useEffect(() => {
+    if (!isNativeApp()) return undefined;
+    const check = () => overlayAllowed().then(setOverlayOk);
+    check();
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   const handleHeySmaran = async (on) => {
     setWakeNotice('');
@@ -237,6 +250,22 @@ export default function VoicePreferences() {
             />
           </label>
           {wakeNotice && <p className="text-xs text-amber-400">{wakeNotice}</p>}
+          {heySmaran && (
+            overlayOk ? (
+              <p className="text-[11px] text-emerald-500">Opens by itself from any app when it hears you.</p>
+            ) : (
+              <div className="flex items-start justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5">
+                <p className="text-[11px] text-ink-muted">
+                  From another app, Android only lets SMARAN show a notification when it hears you. To open the
+                  call by itself, allow <span className="font-semibold text-ink">Display over other apps</span>.
+                </p>
+                <button type="button" onClick={() => openOverlaySettings()}
+                        className="shrink-0 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                  Allow
+                </button>
+              </div>
+            )
+          )}
         </div>
       )}
 

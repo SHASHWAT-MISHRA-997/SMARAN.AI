@@ -335,3 +335,23 @@ export function forgetFollowUp() {
 }
 
 export default handleIfDeviceCommand;
+
+/** Whether "Hey SMARAN" may bring the app forward over other apps (Android 14+). */
+export async function overlayAllowed() {
+  if (!isNativeApp()) return true;
+  try {
+    return Boolean((await device.overlayStatus())?.allowed);
+  } catch {
+    return true; // an older app without the check: nothing to offer
+  }
+}
+
+/** Android's "Display over other apps" page for SMARAN. */
+export async function openOverlaySettings() {
+  if (!isNativeApp()) return false;
+  try {
+    return Boolean((await device.openOverlaySettings())?.opened);
+  } catch {
+    return false;
+  }
+}

@@ -184,6 +184,31 @@ public class SmaranDevice extends Plugin {
         call.resolve(new JSObject().put("listening", listening));
     }
 
+    /** Whether SMARAN may come forward over other apps - what "Hey SMARAN"
+     *  needs to open the call from anywhere on Android 14 and later. */
+    @PluginMethod
+    public void overlayStatus(PluginCall call) {
+        boolean allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+            || android.provider.Settings.canDrawOverlays(getContext());
+        call.resolve(new JSObject().put("allowed", allowed));
+    }
+
+    /** Android's "Display over other apps" page for SMARAN, where the person allows it. */
+    @PluginMethod
+    public void openOverlaySettings(PluginCall call) {
+        boolean opened;
+        try {
+            Intent page = new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + getContext().getPackageName()))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(page);
+            opened = true;
+        } catch (Exception e) {
+            opened = false;
+        }
+        call.resolve(new JSObject().put("opened", opened));
+    }
+
     /** Whether SMARAN's accessibility service is on (it presses play and Skip ad). */
     @PluginMethod
     public void accessibilityStatus(PluginCall call) {

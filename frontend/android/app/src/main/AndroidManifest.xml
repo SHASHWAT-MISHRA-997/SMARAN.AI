@@ -59,6 +59,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Speak: the microphone. Screen vision: the camera. -->
+    <!-- "Hey SMARAN" from another app: Android 14+ blocks an app from coming
+         forward from the background ("Background activity launch blocked")
+         unless the person allows it to display over other apps. Asked for
+         in Settings -> Voice, never silently. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- A short buzz when "Hey SMARAN" is heard, so waking is felt at once. -->
     <uses-permission android:name="android.permission.VIBRATE" />
