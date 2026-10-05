@@ -248,6 +248,34 @@ def claim_pairing(claim: PairingClaim, db: Session = Depends(get_db)):
     }
 
 
+class ProveRequest(BaseModel):
+    device_id: str
+    nonce: str
+
+
+@router.post("/prove")
+def prove_identity(req: ProveRequest, db: Session = Depends(get_db)):
+    """Prove this is the computer a phone paired with, without sending its token.
+
+    A router hands the computer a new address now and then; the phone kept
+    calling the old one (seen: 192.168.1.2 for weeks while the PC was .10) and
+    said the computer was "not answering". The phone now looks for it on the
+    same network - and gives its pairing token only to a host that proves it
+    already holds that token: an HMAC of the phone's fresh random challenge.
+    Anything else on the network that answers this learns nothing.
+    """
+    import hashlib
+    import hmac as _hmac
+
+    if not (16 <= len(req.nonce) <= 128) or not req.nonce.isalnum() or len(req.device_id) > 64:
+        raise HTTPException(status_code=400, detail="Bad challenge.")
+    device = db.query(PairedDevice).filter(PairedDevice.id == req.device_id).first()
+    if not device:
+        raise HTTPException(status_code=404, detail="Not paired with this computer.")
+    proof = _hmac.new(device.token.encode(), ("smaran-prove:" + req.nonce).encode(), hashlib.sha256).hexdigest()
+    return {"app": "SMARAN.AI", "proof": proof}
+
+
 def _device_from_token(db: Session, token: str) -> PairedDevice:
     device = db.query(PairedDevice).filter(PairedDevice.token == token).first()
     if not device:

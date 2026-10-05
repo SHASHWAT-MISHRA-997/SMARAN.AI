@@ -37,6 +37,7 @@ PUBLIC = (
     "/api/companion/commands",
     "/api/companion/from-device",
     "/api/companion/status",
+    "/api/companion/prove",             # proves it holds a token, never returns one
     "/api/agent/gateway/webhook/",      # verifies X-Webhook-Secret
     "/api/ping",
     "/api/test/ping",

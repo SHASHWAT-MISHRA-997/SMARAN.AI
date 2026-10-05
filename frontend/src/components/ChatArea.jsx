@@ -4,7 +4,7 @@ import { ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, Use
 import { API_BASE } from '../context/AuthContext';
 import GenerationProgress from './GenerationProgress';
 import { asList, parseJsonResponse } from '../utils/api';
-import { isNativeApp, loadLink, probeHost, queueForSync, syncWithHost } from '../utils/hostLink';
+import { isNativeApp, loadLink, probeHost, queueForSync, rediscoverHost, syncWithHost } from '../utils/hostLink';
 import { handleIfDeviceCommand, startBackgroundListening, stopBackgroundListening, startWakeListening, setPageListening, setPageSpeaking, takePendingQuery, takePendingWake, onDeviceEvent, moveAppToBack } from '../utils/deviceControl';
 import { heySmaranOn, setHeySmaran, WAKE_GREETING } from '../utils/wakeSetting';
 import { setSpeaking } from '../utils/speakingState';
@@ -1575,6 +1575,7 @@ const ChatArea = ({
    * speak, nothing; and the desktop app working perfectly, because on the
    * desktop the backend is right there. */
   const [hostAlive, setHostAlive] = useState(null);
+  const rediscoveredAt = useRef(0);
   const hostProbedAt = useRef(0);
 
   /* Mirror the conversation with the paired computer, while it is paired.
@@ -4441,11 +4442,25 @@ const ChatArea = ({
       setHostAlive(alive);
       if (!alive) {
         onDevice = true;
+        // Its address may simply have changed: look for it (at most every two
+        // minutes) and, when it proves who it is, reconnect after this reply.
+        const searched = Date.now() - rediscoveredAt.current < 120000;
+        if (!searched) {
+          rediscoveredAt.current = Date.now();
+          rediscoverHost().then((found) => {
+            if (!found) return;
+            window.dispatchEvent(new CustomEvent('smaran:dictation-error', {
+              detail: { message: 'Found your computer at its new address - reconnecting.' },
+            }));
+            setTimeout(() => window.location.reload(), 2500);
+          });
+        }
         window.dispatchEvent(new CustomEvent('smaran:dictation-error', {
           detail: {
             message: 'The computer this phone is linked to is not answering, so '
-              + 'this was answered on the phone. Documents and local models need '
-              + 'that computer; ordinary questions do not.',
+              + 'this was answered on the phone. Looking for it on this Wi-Fi in case '
+              + 'its address changed. Documents and local models need that computer; '
+              + 'ordinary questions do not.',
           },
         }));
       }

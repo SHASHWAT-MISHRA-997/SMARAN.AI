@@ -63,6 +63,61 @@ export const probeHost = async (baseUrl) => {
 };
 
 /**
+ * Find the paired computer again after its address changed.
+ *
+ * A router gives the computer a new address now and then; the phone kept
+ * calling the old one (192.168.1.2 for weeks while the PC was 192.168.1.10)
+ * and answered every message itself. This looks on the same network for a
+ * host that proves it holds this phone's pairing token - an HMAC of a fresh
+ * random challenge, checked here - so the token is never sent to anything
+ * that merely claims to be SMARAN.AI. Returns the new base URL, or ''.
+ */
+export const rediscoverHost = async (link = loadLink()) => {
+  if (!link?.url || !link?.token || !link?.deviceId || !globalThis.crypto?.subtle) return '';
+  let old;
+  try { old = new URL(link.url); } catch { return ''; }
+  const parts = old.hostname.split('.');
+  if (parts.length !== 4 || parts.some((p) => !/^\d+$/.test(p))) return '';
+  const prefix = parts.slice(0, 3).join('.');
+  const port = old.port || '80';
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(link.token),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const expected = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key,
+    new TextEncoder().encode(`smaran-prove:${nonce}`))), (b) => b.toString(16).padStart(2, '0')).join('');
+
+  const tryHost = async (host) => {
+    const base = `${old.protocol}//${host}:${port}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const res = await fetch(`${base}/api/companion/prove`, {
+        method: 'POST', signal: controller.signal, cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: link.deviceId, nonce }),
+      });
+      const data = res.ok ? await res.json() : null;
+      return data?.proof === expected ? base : '';
+    } catch {
+      return '';
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const hosts = [];
+  for (let i = 1; i < 255; i += 1) if (`${prefix}.${i}` !== old.hostname) hosts.push(`${prefix}.${i}`);
+  for (let i = 0; i < hosts.length; i += 32) {
+    const found = (await Promise.all(hosts.slice(i, i + 32).map(tryHost))).find(Boolean);
+    if (found) {
+      saveLink({ ...link, url: found });
+      return found;
+    }
+  }
+  return '';
+};
+
+/**
  * Resolve the API base for this launch.
  *
  * Returns `{ base, mode }` where mode is 'origin' (desktop build),
