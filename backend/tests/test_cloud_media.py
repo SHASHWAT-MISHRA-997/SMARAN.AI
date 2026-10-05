@@ -146,3 +146,14 @@ def test_used_up_pollinations_credit_falls_back_to_the_keyless_picture(monkeypat
                                       str(tmp_path / "a.png"), notes.append)
     assert calls == [True, False] and made["path"].endswith(".jpg")
     assert any("without the key" in n for n in notes)
+
+
+def test_keyless_waits_when_asked_and_says_which_made_it(monkeypatch, tmp_path):
+    answers = [_Resp(status=402, text="{}", content=b""), _Resp(content=bytes([0xFF, 0xD8, 0xFF]) + b"0" * 100)]
+    monkeypatch.setattr(cloud_media.httpx, "get", lambda *a, **k: answers.pop(0))
+    slept = []
+    monkeypatch.setattr(cloud_media.time, "sleep", slept.append)
+    notes = []
+    made = cloud_media.generate_image("pollinations", "keyless", "a kite", "1:1", str(tmp_path / "k.png"), notes.append)
+    assert made["used"] == ("pollinations", "keyless") and slept == [16]
+    assert any("every 15 seconds" in n for n in notes)

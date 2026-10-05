@@ -314,7 +314,8 @@ async def file(job_id: str):
     from fastapi.responses import FileResponse
     from app.config import settings
 
-    if not re.fullmatch(r"[a-f0-9]{12}", job_id):
+    # job_id, or job_id-1..3 for the other pictures of a set of four.
+    if not re.fullmatch(r"[a-f0-9]{12}(-[1-3])?", job_id):
         raise HTTPException(status_code=404, detail="No such image.")
     # PNG from this machine, JPEG from NVIDIA - whichever was made.
     for extension, media_type in ((".png", "image/png"), (".jpg", "image/jpeg")):
@@ -334,6 +335,9 @@ class CloudImageRequest(BaseModel):
     provider: str = Field("nvidia", pattern=r"^(nvidia|pollinations)$")
     model: str = Field("", max_length=160)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
+    # Grok Imagine makes four per prompt and has Speed and Quality modes.
+    count: int = Field(1, ge=1, le=4)
+    quality: str = Field("standard", pattern=r"^(speed|standard|quality)$")
 
 
 @router.get("/cloud")
@@ -357,11 +361,10 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str) -> None:
             _jobs[job_id]["messages"].append(text)
             _jobs[job_id]["updated"] = time.time()
 
-    try:
-        provider, model = req.provider, req.model
+    def make_one(path: str, provider: str, model: str) -> tuple:
         try:
             made = cloud_media.generate_image(provider, model, req.prompt, req.aspect_ratio or "1:1",
-                                              out_path, note)
+                                              path, note, req.quality)
         except cloud_media.CloudMediaError as first:
             # NVIDIA kept failing: made on Pollinations instead, and said so,
             # rather than a busy provider ending in no picture at all.
@@ -374,13 +377,43 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str) -> None:
                 free = cloud_media._pollinations_models("image")  # noqa: SLF001
                 model = free[0]["id"] if free else "keyless"
             made = cloud_media.generate_image(provider, model, req.prompt, req.aspect_ratio or "1:1",
-                                              out_path, note)
-        with _jobs_lock:
-            _jobs[job_id].update(status="completed", result={"path": made["path"], "model": model,
-                                                             "where": provider}, updated=time.time())
-    except Exception as exc:  # noqa: BLE001
-        with _jobs_lock:
-            _jobs[job_id].update(status="failed", error=str(exc)[:500], updated=time.time())
+                                              path, note, req.quality)
+        return made, provider, model
+
+    files, last_error, used = [], None, (req.provider, req.model)
+    worked = None          # where the first picture was made: the rest go straight there
+    base, ext = os.path.splitext(out_path)
+    failed = []
+    # Each one that fails is tried once more at the end: the free servers turn
+    # a request away now and then and take the same one seconds later.
+    for index in list(range(req.count)) + [None]:
+        if index is None:
+            if not failed:
+                break
+            retry, failed = failed, []
+        for i in ([index] if index is not None else retry):
+            file_id = job_id if i == 0 else f"{job_id}-{i}"
+            if req.count > 1:
+                note(f"Picture {i + 1} of {req.count}{' (again)' if index is None else ''}…")
+            # Once a picture is made, the others skip what failed for it (a
+            # down NVIDIA, a used-up key) instead of waiting it out each time.
+            provider, model = worked or (req.provider, req.model)
+            try:
+                made, provider, model = make_one(base.replace(job_id, file_id) + ext, provider, model)
+                files.append(file_id)
+                used = worked = tuple(made.get("used") or (provider, model))
+            except Exception as exc:  # noqa: BLE001 - the others may still work
+                last_error = exc
+                if index is not None:
+                    failed.append(i)
+                note(f"Picture {i + 1} was not made: {str(exc)[:200]}")
+    files.sort(key=lambda f: int(f.split("-")[1]) if "-" in f else 0)
+    with _jobs_lock:
+        if files:
+            _jobs[job_id].update(status="completed", updated=time.time(),
+                                 result={"files": files, "model": used[1], "where": used[0]})
+        else:
+            _jobs[job_id].update(status="failed", error=str(last_error)[:500], updated=time.time())
 
 
 @router.post("/cloud/generate")

@@ -526,6 +526,53 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
             _jobs[job_id]["updated"] = time.time()
 
 
+class ExtendRequest(BaseModel):
+    source: str = Field(..., pattern=r"^[a-f0-9]{12}$")
+    prompt: str = Field(..., min_length=3, max_length=2000)
+    duration: Optional[int] = Field(4, ge=1, le=8)
+
+
+def _run_extend(job_id: str, req: ExtendRequest, source_path: str, out_path: str) -> None:
+    from app import cloud_media
+
+    def note(text: str) -> None:
+        with _jobs_lock:
+            _jobs[job_id]["messages"].append(text)
+            _jobs[job_id]["updated"] = time.time()
+
+    def stopping() -> bool:
+        with _jobs_lock:
+            return bool(_jobs[job_id].get("stop_requested"))
+
+    try:
+        cloud_media.extend_video(source_path, req.prompt, req.duration, out_path, note, should_stop=stopping)
+        with _jobs_lock:
+            _jobs[job_id].update(status="completed", result={"path": out_path, "extended_from": req.source})
+    except Exception as exc:  # noqa: BLE001
+        with _jobs_lock:
+            _jobs[job_id].update(status="stopped" if stopping() else "failed", error=str(exc)[:500])
+    finally:
+        with _jobs_lock:
+            _jobs[job_id]["updated"] = time.time()
+
+
+@router.post("/cloud/extend")
+async def cloud_extend(req: ExtendRequest):
+    """Carry a finished video on from its last frame (free, Hugging Face)."""
+    from app.config import settings
+    out_dir = os.path.join(settings.DATA_DIR, "video")
+    source_path = os.path.join(out_dir, req.source + ".mp4")
+    if not os.path.isfile(source_path):
+        raise HTTPException(status_code=404, detail="That video is no longer on this computer.")
+    job_id = uuid.uuid4().hex[:12]
+    with _jobs_lock:
+        _jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None, "error": None,
+                         "started": time.time(), "updated": time.time(), "where": "cloud"}
+    threading.Thread(target=_run_extend, args=(job_id, req, source_path, os.path.join(out_dir, job_id + ".mp4")),
+                     daemon=True).start()
+    return {"job_id": job_id, "status": "running"}
+
+
 @router.post("/cloud/generate")
 async def cloud_generate(req: CloudRequest):
     from app.config import settings

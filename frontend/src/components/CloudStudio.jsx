@@ -40,6 +40,9 @@ export default function CloudVideo({ kind = 'video' }) {
   const [prompt, setPrompt] = useState('');
   const [duration, setDuration] = useState(4);
   const [aspect, setAspect] = useState('16:9');
+  // Grok Imagine's Speed / Quality modes and four pictures per prompt.
+  const [quality, setQuality] = useState(() => localStorage.getItem('sm_image_quality') || 'standard');
+  const [count, setCount] = useState(() => Number(localStorage.getItem('sm_image_count') || 1));
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
   const timer = useRef(null);
@@ -124,10 +127,30 @@ export default function CloudVideo({ kind = 'video' }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(kind === 'video'
           ? { prompt: prompt.trim(), provider, model, duration: Number(duration), aspect_ratio: aspect }
-          : { prompt: prompt.trim(), model, aspect_ratio: aspect, ...(comfy ? { workflow } : { provider }) }),
+          : { prompt: prompt.trim(), model, aspect_ratio: aspect,
+              ...(comfy ? { workflow } : { provider, count: Number(count), quality }) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `The ${K.noun} could not be started.`);
+      watch(data.job_id);
+    } catch (err) { setJob(null); setError(err.message); }
+  };
+
+  /* Grok Imagine's "extend from frame" (its button is held back until a real
+     run has been watched end to end): the finished clip's last frame is
+     carried on with the prompt as it now reads, and the two are joined. */
+  const extend = async () => {
+    if (!job?.id || !prompt.trim()) return;
+    const source = job.id;
+    setError('');
+    setJob({ status: 'running', messages: ['Continuing the video from its last frame…'] });
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/video/cloud/extend`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source, prompt: prompt.trim(), duration: Math.min(Number(duration) || 4, 8) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The video could not be continued.');
       watch(data.job_id);
     } catch (err) { setJob(null); setError(err.message); }
   };
@@ -215,6 +238,28 @@ export default function CloudVideo({ kind = 'video' }) {
               ))}
             </select>
           </label>
+          {kind === 'image' && (
+            <div className="sm:col-span-3 grid gap-3 sm:grid-cols-2">
+              <div className="text-xs font-bold text-zinc-500">Mode
+                <div className="mt-1 flex gap-1 rounded-xl border border-zinc-300 p-1 dark:border-zinc-700" role="radiogroup" aria-label="Speed or quality">
+                  {[['speed', 'Speed'], ['standard', 'Standard'], ['quality', 'Quality']].map(([id, label]) => (
+                    <button key={id} type="button" role="radio" aria-checked={quality === id} disabled={running}
+                            onClick={() => { setQuality(id); localStorage.setItem('sm_image_quality', id); }}
+                            className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-bold ${quality === id ? 'bg-indigo-600 text-white' : 'text-zinc-600 dark:text-zinc-300'}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="mt-1 block text-[10px] font-normal">{quality === 'speed' ? 'Fewer steps - fastest.' : quality === 'quality' ? 'Most detail - slower.' : 'Balanced.'}</span>
+              </div>
+              <label className="text-xs font-bold text-zinc-500">Pictures
+                <select value={count} onChange={(e) => { setCount(Number(e.target.value)); localStorage.setItem('sm_image_count', e.target.value); }}
+                        disabled={running} className={`${field} mt-1`}>
+                  <option value={1}>1 picture</option><option value={2}>2 pictures</option><option value={4}>4 pictures - pick the best</option>
+                </select>
+              </label>
+            </div>
+          )}
           {kind === 'video' ? (
           <label className="text-xs font-bold text-zinc-500">Length (seconds)
             <input type="number" min={1} max={provider === 'huggingface' ? 8 : 60} value={duration} onChange={(e) => setDuration(e.target.value)} disabled={running} className={`${field} mt-1`} />
@@ -280,11 +325,28 @@ export default function CloudVideo({ kind = 'video' }) {
           {job.status === 'completed' && (
             <>
               {kind === 'video'
-                ? <video controls src={`${API_BASE}${K.file}/${job.id}`} className="w-full rounded-xl bg-black" />
-                : <img src={`${API_BASE}${K.file}/${job.id}`} alt={prompt} className="w-full rounded-xl bg-black object-contain" />}
-              <a href={`${API_BASE}${K.file}/${job.id}`} download={`smaran-${job.id}.${K.ext}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-500">
-                <Download className="h-3.5 w-3.5" /> Download
-              </a>
+                ? (
+                  <>
+                    <video controls src={`${API_BASE}${K.file}/${job.id}`} className="w-full rounded-xl bg-black" />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a href={`${API_BASE}${K.file}/${job.id}`} download={`smaran-${job.id}.${K.ext}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-500">
+                        <Download className="h-3.5 w-3.5" /> Download
+                      </a>
+                    </div>
+                  </>
+                )
+                : (
+                  <div className={(job.result?.files?.length || 1) > 1 ? 'grid grid-cols-2 gap-2' : ''}>
+                    {(job.result?.files || [job.id]).map((id) => (
+                      <figure key={id} className="space-y-1">
+                        <img src={`${API_BASE}${K.file}/${id}`} alt={prompt} className="w-full rounded-xl bg-black object-contain" />
+                        <a href={`${API_BASE}${K.file}/${id}`} download={`smaran-${id}.${K.ext}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-500">
+                          <Download className="h-3.5 w-3.5" /> Download
+                        </a>
+                      </figure>
+                    ))}
+                  </div>
+                )}
             </>
           )}
         </div>

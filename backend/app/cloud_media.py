@@ -168,14 +168,21 @@ def _describe(status: int, provider: str, body: str) -> str:
     return f"{provider} answered {status}. {str(detail)[:240]}".strip()
 
 
+#: Speed / Quality, as in Grok Imagine's two modes. On NVIDIA FLUX it is the
+#: number of steps (FLUX.1-dev takes up to 50); Pollinations has no steps, so
+#: Quality there asks it to enhance the prompt.
+QUALITY_STEPS = {"speed": 16, "standard": 28, "quality": 50}
+
+
 def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path: str,
-                   note: Callable[[str], None]) -> Dict:
+                   note: Callable[[str], None], quality: str = "standard") -> Dict:
     width, height = SIZES.get(aspect or "1:1", SIZES["1:1"])
     seed = random.randint(1, 2 ** 31 - 1)
     if provider == "nvidia":
         from app import media_router
         entry = next((e for e in media_router.CLOUD_IMAGE_MODELS if e["model"] == model), None) \
             or media_router.CLOUD_IMAGE_MODELS[0]
+        entry = {**entry, "steps": QUALITY_STEPS.get(quality, entry["steps"])}
         note(f"Making it on NVIDIA ({entry['label']})…")
         # NVIDIA's gateway answers 504 now and then on a request that goes
         # through a moment later - measured: fail, then 8.6 s success, same
@@ -207,11 +214,15 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
             note(f"Making it on Pollinations ({model})…")
             url = f"{POLLINATIONS}/image/{parse.quote(prompt[:1800])}"
             params = {"model": model, "width": width, "height": height, "seed": seed}
+            if quality == "quality":
+                params["enhance"] = "true"
             headers = {"Authorization": f"Bearer {key}"}
         else:
             note("Making it on Pollinations (basic, no key)…")
             url = POLLINATIONS_KEYLESS + parse.quote(prompt[:1800])
             params = {"width": width, "height": height, "seed": seed, "nologo": "true", "model": "flux"}
+            if quality == "quality":
+                params["enhance"] = "true"
             headers = {}
         response = None
         for attempt in range(3):
@@ -230,19 +241,33 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                     raise CloudMediaError("Could not reach Pollinations - check the internet connection and try again.") from exc
                 note("The connection dropped; trying again…")
                 time.sleep(3)
+        # Keyless: Pollinations lets one connection make about one free
+        # picture every 15 seconds and answers 402/429 to the rest (measured:
+        # 1 of 4 made back to back). It is waited for and asked again.
+        if not headers:
+            for _wait in range(2):
+                if response.status_code not in (402, 429):
+                    break
+                note("Pollinations allows one free picture about every 15 seconds - waiting…")
+                time.sleep(16)
+                try:
+                    response = httpx.get(url, params=params, headers=headers, timeout=180, follow_redirects=True)
+                except (httpx.TransportError, OSError) as exc:
+                    raise CloudMediaError("Could not reach Pollinations - check the internet connection and try again.") from exc
         # The key's free daily credit used up (402) or the key refused: the
         # keyless picture costs no credit, so it is made that way instead of
         # ending in an error (seen: NVIDIA 504 -> Pollinations 402 -> nothing).
         if headers and response.status_code in (401, 402, 403, 429):
             note(f"{_describe(response.status_code, 'Pollinations', response.text)} Making it without the key…")
-            return generate_image("pollinations", "keyless", prompt, aspect, out_path, note)
+            return generate_image("pollinations", "keyless", prompt, aspect, out_path, note, quality)
         if response.status_code != 200 or not response.headers.get("content-type", "").startswith("image/"):
             raise CloudMediaError(_describe(response.status_code, "Pollinations", response.text))
         ext = ".png" if response.content[:4] == b"\x89PNG" else ".jpg"
         path = os.path.splitext(out_path)[0] + ext
         with open(path, "wb") as handle:
             handle.write(response.content)
-        return {"path": path, "width": width, "height": height, "seed": seed}
+        return {"path": path, "width": width, "height": height, "seed": seed,
+                "used": ("pollinations", model if headers else "keyless")}
     raise CloudMediaError("Choose where to make it.")
 
 
@@ -331,6 +356,82 @@ def _download(url: str, out_path: str, label: str) -> None:
         handle.write(response.content)
 
 
+def _upload(space: str, picture: str, label: str) -> str:
+    try:
+        with open(picture, "rb") as handle:
+            uploaded = httpx.post(f"{space}/gradio_api/upload", headers=_hf_headers(), timeout=120,
+                                  files={"files": (os.path.basename(picture), handle, "image/png")})
+        uploaded.raise_for_status()
+        return uploaded.json()[0]
+    except Exception as exc:  # noqa: BLE001
+        raise CloudMediaError(f"The frame could not be sent to {label} - try again.") from exc
+
+
+def _animate(entry: Dict, picture: str, prompt: str, seconds: int, negative: str,
+             should_stop: Callable[[], bool]) -> Dict:
+    """A picture made to move: Wan 2.2, or LTX-Video's image-to-video."""
+    remote = _upload(entry["space"], picture, entry["label"])
+    frame = {"path": remote, "meta": {"_type": "gradio.FileData"}}
+    if entry["id"] == "ltx-video":
+        return _gradio(entry["space"], "image_to_video",
+                       [prompt[:1500], negative, frame, None, 512, 704, "image-to-video",
+                        seconds, 9, 42, True, 1, True], should_stop, entry["label"])
+    return _gradio(entry["space"], "generate_video",
+                   [frame, prompt[:1500], 6, negative, seconds, 1, 1, 42, True], should_stop, entry["label"])
+
+
+def extend_video(source_path: str, prompt: str, seconds: Optional[int], out_path: str,
+                 note: Callable[[str], None], should_stop: Callable[[], bool] = lambda: False) -> Dict:
+    """Carry on from a finished clip's last frame and join the two - like Grok
+    Imagine's "extend from frame". Free: Wan 2.2, or LTX-Video when Wan is busy."""
+    from app.video import continuity
+
+    if not os.path.isfile(source_path):
+        raise CloudMediaError("That video is no longer on this computer.")
+    work = os.path.splitext(out_path)[0]
+    try:
+        still = continuity.last_frame(source_path, work + "-last.png")
+    except continuity.ContinuityError as exc:
+        raise CloudMediaError(str(exc)) from exc
+    negative = "worst quality, inconsistent motion, blurry, jittery, distorted, watermark, text"
+    found, last_error = None, None
+    for entry in HF_VIDEO_MODELS:
+        secs = max(1, min(int(seconds or 4), entry["max_seconds"]))
+        note(f"Continuing from the last frame with {entry['label']} on Hugging Face (free)…")
+        try:
+            found = _animate(entry, still, prompt, secs, negative, should_stop)
+            break
+        except CloudMediaError as exc:
+            if should_stop():
+                raise
+            last_error = exc
+            note(f"{exc}")
+    if not found:
+        raise last_error or CloudMediaError("No free video model could continue it right now.")
+    part = work + "-part.mp4"
+    _download(found["url"], part, "the next part")
+    note("Joining the two parts…")
+    try:
+        if continuity.probe_size(source_path) == continuity.probe_size(part):
+            continuity.concatenate([source_path, part], out_path)
+        else:
+            w, h = continuity.probe_size(source_path)
+            continuity._run(  # noqa: SLF001 - same ffmpeg wrapper, sizes differ so it re-encodes
+                ["-i", source_path, "-i", part, "-filter_complex",
+                 f"[1:v]scale={w}:{h},setsar=1[b];[0:v]setsar=1[a];[a][b]concat=n=2:v=1:a=0[v]",
+                 "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", out_path],
+                "Joining the two parts")
+    except continuity.ContinuityError as exc:
+        raise CloudMediaError(str(exc)) from exc
+    finally:
+        for leftover in (part, still):
+            try:
+                os.remove(leftover)
+            except OSError:
+                pass
+    return {"path": out_path}
+
+
 def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out_path: str,
               note: Callable[[str], None], should_stop: Callable[[], bool]) -> Dict:
     entry = next((m for m in HF_VIDEO_MODELS if m["id"] == model), HF_VIDEO_MODELS[0])
@@ -362,17 +463,7 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
         if should_stop():
             raise CloudMediaError("Stopped.")
         note(f"Bringing it to life with {entry['label']} on Hugging Face (free) - about a minute…")
-        try:
-            with open(picture, "rb") as handle:
-                uploaded = httpx.post(f"{entry['space']}/gradio_api/upload", headers=_hf_headers(), timeout=120,
-                                      files={"files": (os.path.basename(picture), handle, "image/png")})
-            uploaded.raise_for_status()
-            remote = uploaded.json()[0]
-        except Exception as exc:  # noqa: BLE001
-            raise CloudMediaError(f"The first frame could not be sent to {entry['label']} - try again.") from exc
-        found = _gradio(entry["space"], "generate_video",
-                        [{"path": remote, "meta": {"_type": "gradio.FileData"}}, prompt[:1500], 6, negative,
-                         seconds, 1, 1, 42, True], should_stop, entry["label"])
+        found = _animate(entry, picture, prompt, seconds, negative, should_stop)
     note("Saving the video here…")
     _download(found["url"], out_path, entry["label"])
     return {"path": out_path}
