@@ -284,6 +284,12 @@ const VideoPackages = () => {
   );
 };
 
+const MODEL_CHOICE_STORE = 'sm_cloud_model_choice';
+const NOT_A_CHAT_PICK = /allam|jais|guard|whisper|orpheus|tts|embed|rerank|moderation|safeguard|playai/i;
+const readJson = (key) => {
+  try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { return {}; }
+};
+
 const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel }) => {
   const setModel = onModelChange || onSelectModel;
   const mobileDevice = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
@@ -365,8 +371,35 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
   });
 
   const [keySaveNotice, setKeySaveNotice] = useState(null);
-  const [cloudModels, setCloudModels] = useState({});
-  const [providerModels, setProviderModels] = useState({});
+  /* The lists a key returned last time are shown straight away and refreshed
+     behind them. They used to start empty on every open and fill in as each
+     provider answered, so the page grew under the finger and a tap landed on
+     something else (seen on the owner's phone: "Details" opened a provider's
+     website). And the model picked for each provider is remembered: it used
+     to start empty too, so every open quietly picked the first one again
+     (qwen3.8-27b one time, gpt-oss-20b the next). */
+  const [cloudModels, setCloudModels] = useState(() => {
+    const picked = readJson(MODEL_CHOICE_STORE);
+    const inChat = readJson('sm_cloud_selected_models');
+    return inChat.provider && inChat.model && !picked[inChat.provider]
+      ? { ...picked, [inChat.provider]: inChat.model } : picked;
+  });
+  const [providerModels, setProviderModels] = useState(() => readJson('sm_cloud_provider_models'));
+  const chooseCloudModel = (providerId, modelId) => {
+    if (!modelId) return;
+    setCloudModels((prev) => ({ ...prev, [providerId]: modelId }));
+    try { localStorage.setItem(MODEL_CHOICE_STORE, JSON.stringify({ ...readJson(MODEL_CHOICE_STORE), [providerId]: modelId })); } catch { /* storage full or off */ }
+  };
+  const keepChoice = (providerId, models) => setCloudModels((prev) => {
+    const inChat = readJson('sm_cloud_selected_models');
+    const wanted = [prev[providerId], readJson(MODEL_CHOICE_STORE)[providerId],
+      inChat.provider === providerId ? inChat.model : ''];
+    const kept = wanted.find((id) => id && models.includes(id));
+    // Never a model that is not for chatting as a first pick: alphabetical
+    // order put allam-2-7b (Arabic only) first on Groq.
+    const general = models.find((id) => !NOT_A_CHAT_PICK.test(id));
+    return { ...prev, [providerId]: kept || general || models[0] };
+  });
   const [providerLoading, setProviderLoading] = useState({});
   const [providerErrors, setProviderErrors] = useState({});
   const [providerNotices, setProviderNotices] = useState({});
@@ -380,7 +413,8 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
       try {
         const models = standalone.usable(await standalone.listModels(providerId, key)).map((m) => m.id);
         setProviderModels((prev) => ({ ...prev, [providerId]: models }));
-        if (models.length) setCloudModels((prev) => ({ ...prev, [providerId]: prev[providerId] || models[0] }));
+        try { localStorage.setItem('sm_cloud_provider_models', JSON.stringify({ ...readJson('sm_cloud_provider_models'), [providerId]: models })); } catch { /* storage full or off */ }
+        if (models.length) keepChoice(providerId, models);
         else setProviderErrors((prev) => ({ ...prev, [providerId]: 'This key returned no selectable chat models.' }));
         return models.length > 0;
       } catch (e) {
@@ -408,7 +442,7 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
       setProviderModels((prev) => ({ ...prev, [providerId]: models }));
       setProviderNotices((prev) => ({ ...prev, [providerId]: data.notice || '' }));
       try { const cached = JSON.parse(localStorage.getItem('sm_cloud_provider_models') || '{}'); localStorage.setItem('sm_cloud_provider_models', JSON.stringify({ ...cached, [providerId]: models })); } catch  {}
-      if (models.length) setCloudModels((prev) => ({ ...prev, [providerId]: prev[providerId] || models[0] }));
+      if (models.length) keepChoice(providerId, models);
       else setProviderErrors((prev) => ({ ...prev, [providerId]: 'This key returned no selectable chat models.' }));
       return models.length > 0;
     } catch (e) {
@@ -749,11 +783,11 @@ Download it anyway?`)) {
             </div>
           </div>
 
-          {/* The key notice, on its own line: in the header's button row it
-              could not shrink and squeezed the title to one word per line on
-              a phone, and it bounced and was green even when a key failed. */}
+          {/* The key notice floats over the page: in the header's button row it
+              squeezed the title to one word per line on a phone, and as a line
+              of its own it pushed everything down as it appeared. */}
           {keySaveNotice && (
-            <p role="status" className={`px-4 sm:px-6 py-2 text-xs font-semibold border-b shrink-0 ${
+            <p role="status" className={`fixed bottom-6 left-1/2 z-[10003] w-[min(92vw,36rem)] -translate-x-1/2 rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-2xl backdrop-blur ${
               /works|passed|removed/i.test(keySaveNotice)
                 ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20'
                 : 'text-amber-300 bg-amber-500/10 border-amber-500/20'}`}>
@@ -1247,7 +1281,7 @@ Download it anyway?`)) {
                         {savedKey && provider.chatCompatible && (
                           <div className="mt-2 space-y-2">
                             <div className="flex gap-2">
-                              <select value={cloudModels[provider.id] || ''} onChange={(e) => setCloudModels((prev) => ({ ...prev, [provider.id]: e.target.value }))} disabled={providerLoading[provider.id] || !(providerModels[provider.id] || []).length} className="min-w-0 flex-1 bg-zinc-950 border border-emerald-500/30 rounded-xl px-3 py-2 text-[11px] font-mono text-white outline-none disabled:opacity-60">
+                              <select value={cloudModels[provider.id] || ''} onChange={(e) => chooseCloudModel(provider.id, e.target.value)} disabled={!(providerModels[provider.id] || []).length} className="min-w-0 flex-1 bg-zinc-950 border border-emerald-500/30 rounded-xl px-3 py-2 text-[11px] font-mono text-white outline-none disabled:opacity-60">
                                 <option value="">{providerLoading[provider.id] ? 'Loading models from provider…' : 'Save key to load real provider models'}</option>
                                 {(providerModels[provider.id] || []).map((modelId) => <option key={modelId} value={modelId}>{modelId}</option>)}
                               </select>
@@ -1255,7 +1289,7 @@ Download it anyway?`)) {
                             </div>
                             {providerNotices[provider.id] && <p className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-[10px] font-bold leading-relaxed text-sky-200">{providerNotices[provider.id]}</p>}
                             <button type="button" disabled={!cloudModels[provider.id]} onClick={() => setInfoTarget({ kind: 'cloud', provider: provider.id, id: cloudModels[provider.id] })} className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-[11px] font-black text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"><Info className="w-3.5 h-3.5" /> Details of the selected model</button>
-                            <button type="button" disabled={!cloudModels[provider.id]} onClick={() => { const modelId = cloudModels[provider.id]; localStorage.setItem('sm_cloud_selected_models', JSON.stringify({ provider: provider.id, model: modelId })); setModel?.(`cloud:${provider.id}:${modelId}`); onClose?.(); }} className="w-full rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-[11px] font-black text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50">Use selected Cloud API model in Chat</button>
+                            <button type="button" disabled={!cloudModels[provider.id]} onClick={() => { const modelId = cloudModels[provider.id]; localStorage.setItem('sm_cloud_selected_models', JSON.stringify({ provider: provider.id, model: modelId })); chooseCloudModel(provider.id, modelId); setModel?.(`cloud:${provider.id}:${modelId}`); onClose?.(); }} className="w-full rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-[11px] font-black text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50">Use selected Cloud API model in Chat</button>
                           </div>
                         )}
                         {savedKey && !provider.chatCompatible && <p className="text-[10px] font-bold text-zinc-400">{provider.purpose || 'Key saved. This provider is listed for direct access, but it is not connected to the chat engine yet.'}</p>}
