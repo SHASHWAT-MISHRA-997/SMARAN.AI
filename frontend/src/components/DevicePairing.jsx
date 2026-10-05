@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, QrCode, RefreshCw, Smartphone, Trash2, X } from 'lucide-react';
 import { API_BASE } from '../context/AuthContext';
-import { isNativeApp, loadLink, pairWithPayload, saveLink, syncWithHost } from '../utils/hostLink';
+import { checkLink, isNativeApp, loadLink, pairWithPayload, saveLink, syncWithHost } from '../utils/hostLink';
 import { companionHeaders } from '../utils/companionAuth';
 
 /**
@@ -218,6 +218,14 @@ const PhonePairing = ({ onPaired }) => {
   const rafRef = useRef(null);
 
   const [link, setLink] = useState(() => loadLink());
+  const [linkState, setLinkState] = useState('checking');
+  useEffect(() => {
+    if (!link) return undefined;
+    let live = true;
+    setLinkState('checking');
+    checkLink(link).then((state) => { if (live) setLinkState(state); });
+    return () => { live = false; };
+  }, [link]);
   const [scanning, setScanning] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -324,15 +332,24 @@ const PhonePairing = ({ onPaired }) => {
   };
 
   if (link) {
+    // Asked, not assumed: the computer may have forgotten this phone.
+    const unknown = linkState === 'unknown';
+    const away = linkState === 'unreachable';
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[.07] p-5 text-center">
-          <Smartphone className="mx-auto h-6 w-6 text-emerald-400" />
-          <p className="mt-2 text-sm font-black text-white">Linked to your computer</p>
+        <div className={`rounded-2xl border p-5 text-center ${unknown ? 'border-amber-500/40 bg-amber-500/[.07]' : 'border-emerald-500/30 bg-emerald-500/[.07]'}`}>
+          <Smartphone className={`mx-auto h-6 w-6 ${unknown ? 'text-amber-400' : 'text-emerald-400'}`} />
+          <p className="mt-2 text-sm font-black text-white">
+            {linkState === 'checking' ? 'Checking the link…'
+              : unknown ? 'Your computer no longer recognises this phone'
+                : away ? 'Linked - the computer is not answering right now' : 'Linked to your computer'}
+          </p>
           <p className="mt-1 font-mono text-[11px] text-zinc-400">{displayName(link.url)}</p>
           <p className="mt-3 text-[11px] leading-5 text-zinc-400">
-            Conversations sync both ways. When the computer is off this app keeps working on its own,
-            and anything you say here appears there the next time it starts.
+            {unknown
+              ? "Unlink it below, then link it again with the code from the computer's Settings -> Connectors & Devices."
+              : 'Conversations sync both ways. When the computer is off this app keeps working on its own, '
+                + 'and anything you say here appears there the next time it starts.'}
           </p>
         </div>
         <button

@@ -39,8 +39,24 @@ remote = TestClient(app, client=("192.168.1.50", 54321))
 
 @pytest.fixture(autouse=True)
 def schema():
+    """These tests are about a computer nobody has signed in on: then the
+    device account is the owner. (Once someone signs in, they are - see
+    test_local_owner_signed_in.py.) Sessions other tests left are set aside
+    for the duration and put back."""
     Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    from datetime import datetime, timedelta
+    live = db.query(User).filter(User.session_expires.isnot(None),
+                                 User.session_expires > datetime.now()).all()
+    kept = {u.id: u.session_expires for u in live}
+    for u in live:
+        u.session_expires = datetime.now() - timedelta(days=1)
+    db.commit()
     yield
+    for u in db.query(User).filter(User.id.in_(list(kept))).all():
+        u.session_expires = kept[u.id]
+    db.commit()
+    db.close()
 
 
 def accounts_named(prefix):

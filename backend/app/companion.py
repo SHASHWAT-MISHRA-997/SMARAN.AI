@@ -98,13 +98,11 @@ def get_current_user_dep(request: Request, db: Session = Depends(get_db)) -> Use
             raise HTTPException(status_code=401, detail="That session is not valid.")
         return holder
 
-    user = db.query(User).filter(User.username == "local_user").first()
-    if not user:
-        user = User(username="local_user", email="local@smaran.ai", is_approved=True, role="admin")
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    return user
+    # The same owner as every other route (main._local_owner). This used its
+    # own "local_user" account, so a phone paired here and everything it
+    # synced landed in a third account the window never showed.
+    from app.main import _local_owner
+    return _local_owner(db)
 
 # A pairing code is only useful for the couple of minutes the QR is on screen.
 PAIRING_TTL_SECONDS = 300
@@ -604,6 +602,21 @@ def notify_paired_devices(text: str) -> int:
         return len(devices)
     finally:
         db.close()
+
+
+@router.get("/whoami")
+def device_whoami(request: Request, db: Session = Depends(get_db)):
+    """Does this computer still recognise the phone asking? Read-only.
+
+    The phone's "Linked to your computer" screen showed that from what the
+    phone remembered, never asking - and on the owner's phone it was false:
+    the computer no longer held that pairing at all.
+    """
+    presented = request.headers.get("X-Companion-Token", "").strip()
+    device = db.query(PairedDevice).filter(PairedDevice.token == presented).first() if presented else None
+    if not device:
+        raise HTTPException(status_code=401, detail="This computer does not recognise this device.")
+    return {"paired": True, "device_id": device.id, "name": device.name}
 
 
 @router.get("/commands")

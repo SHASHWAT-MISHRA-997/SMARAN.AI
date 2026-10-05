@@ -254,6 +254,25 @@ export const askHost = async (link, action, params = {}) => {
 };
 
 /** Collect anything the desktop queued for this device. */
+/** Ask the linked computer whether it still knows this phone:
+ *  'ok', 'unknown' (it answered and does not - pair again) or 'unreachable'. */
+export const checkLink = async (link = loadLink()) => {
+  if (!link?.url || !link?.token) return 'unknown';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REACH_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${link.url}/api/companion/whoami`, {
+      cache: 'no-store', signal: controller.signal, headers: { 'X-Companion-Token': link.token },
+    });
+    if (response.ok) return 'ok';
+    return response.status === 401 ? 'unknown' : 'unreachable';
+  } catch {
+    return 'unreachable';
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const pollHostCommands = async (link) => {
   if (!link?.url || !link?.token) return [];
   try {

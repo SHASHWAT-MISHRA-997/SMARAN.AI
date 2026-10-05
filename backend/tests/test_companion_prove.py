@@ -45,3 +45,20 @@ def test_unknown_phone_and_bad_challenge_are_refused():
 
 def test_prove_is_reachable_from_the_network_without_a_token():
     assert lan_guard.is_public("/api/companion/prove")
+
+
+def test_whoami_says_whether_this_computer_still_knows_the_phone():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    db = SessionLocal()
+    try:
+        _device(db, token="tok_whoami_1")
+        client = TestClient(app, client=("192.168.1.50", 1234))
+        ok = client.get("/api/companion/whoami", headers={"X-Companion-Token": "tok_whoami_1"})
+        assert ok.status_code == 200 and ok.json()["paired"] is True
+        gone = client.get("/api/companion/whoami", headers={"X-Companion-Token": "not-a-pairing"})
+        assert gone.status_code == 401
+    finally:
+        db.query(PairedDevice).filter(PairedDevice.id == "dev_prove_test").delete()
+        db.commit()
+        db.close()

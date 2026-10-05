@@ -1192,6 +1192,24 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "::ffff:127.0.0.1"}
 LOCAL_OWNER_DEVICE_ID = "local_default_user"
 
 
+def _local_owner(db: Session, device_fingerprint: str = None) -> User:
+    """The one person this computer belongs to.
+
+    It was always the anonymous device account, even after signing in - so a
+    request that arrived without the session cookie (a voice call's socket, a
+    background job, the paired phone) wrote to a different account from the
+    window. On the owner's PC the history had split: 88 chats, 10 memories and
+    12 coding tasks under the device account, 11 chats under the signed-in
+    one, and the phone paired to the former. Once someone has signed in here,
+    they are the owner; until then, the device account is.
+    """
+    signed_in = (db.query(User)
+                 .filter(User.session_expires.isnot(None), User.session_expires > datetime.now(),
+                         ~User.username.like("device_%"))
+                 .order_by(User.session_expires.desc()).first())
+    return signed_in or _get_or_create_device_user(db, LOCAL_OWNER_DEVICE_ID, device_fingerprint)
+
+
 def _get_or_create_device_user(db: Session, device_id: str, device_fingerprint: str = None) -> User:
     user = db.query(User).filter(User.username == f"device_{device_id}").first()
     if not user:
@@ -1254,7 +1272,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db), session_to
         # Remote callers are unchanged: the companion phone authenticates with
         # a pairing token above and never reaches here, and a device id from
         # off-machine still identifies its own account.
-        return _get_or_create_device_user(db, LOCAL_OWNER_DEVICE_ID, device_fingerprint)
+        return _local_owner(db, device_fingerprint)
 
     # From anywhere else, a credential or nothing.
     #
@@ -1402,9 +1420,9 @@ async def device_login(req: DeviceRequest, request: Request, db: Session = Depen
     # rule as get_current_user - on this machine there is one owner.
     client_ip = request.client.host if request.client else "127.0.0.1"
     if client_ip in LOOPBACK_HOSTS:
-        device_id = LOCAL_OWNER_DEVICE_ID
-
-    user = _get_or_create_device_user(db, device_id, req.device_fingerprint)
+        user = _local_owner(db, req.device_fingerprint)
+    else:
+        user = _get_or_create_device_user(db, device_id, req.device_fingerprint)
     return UserResponse(
         id=user.id, 
         username=user.username, 
@@ -7598,7 +7616,7 @@ def _websocket_user_id(websocket: WebSocket) -> Optional[int]:
         if client in LOOPBACK_HOSTS:
             # The same rule as get_current_user, so the call and the meter on
             # screen always mean the same person.
-            return _get_or_create_device_user(db, LOCAL_OWNER_DEVICE_ID, "").id
+            return _local_owner(db).id
         return None
     finally:
         db.close()
