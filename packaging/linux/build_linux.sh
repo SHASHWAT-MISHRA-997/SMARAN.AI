@@ -111,6 +111,22 @@ exec "/opt/$APP_ID/$APP_NAME" "\$@"
 EOF
 chmod 755 "$TREE/usr/bin/$APP_ID"
 
+# The command line tool, as "smaran". It was a separate download only, so
+# after installing the package "smaran" in a terminal was "command not found".
+CLI_BIN="$ROOT/cli/dist/smaran"
+if [ -x "$CLI_BIN" ]; then
+    cp "$CLI_BIN" "$TREE/opt/$APP_ID/smaran"
+    chmod 755 "$TREE/opt/$APP_ID/smaran"
+    cat > "$TREE/usr/bin/smaran" <<EOF
+#!/bin/sh
+exec "/opt/$APP_ID/smaran" "\$@"
+EOF
+    chmod 755 "$TREE/usr/bin/smaran"
+else
+    echo "[linux] the CLI is missing at $CLI_BIN - build it first (container_build.sh)" >&2
+    exit 1
+fi
+
 cat > "$TREE/usr/share/applications/$APP_ID.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -181,7 +197,8 @@ cat > "$PORTABLE/run.sh" <<EOF
 cd "\$(dirname "\$0")"
 exec "./$APP_NAME" "\$@"
 EOF
-chmod 755 "$PORTABLE/run.sh" "$PORTABLE/$APP_NAME"
+cp "$CLI_BIN" "$PORTABLE/smaran"
+chmod 755 "$PORTABLE/run.sh" "$PORTABLE/$APP_NAME" "$PORTABLE/smaran"
 tar -C "$OUT/portable" -czf "$OUT/${APP_ID}-${VERSION}-linux-x86_64.tar.gz" "$APP_ID-$VERSION"
 rm -rf "$OUT/portable"
 echo "[linux] built $(basename "$OUT/${APP_ID}-${VERSION}-linux-x86_64.tar.gz")"
@@ -220,6 +237,7 @@ webview Windows ships with cannot be bundled to work across distributions.
 %files
 /opt/$APP_ID
 /usr/bin/$APP_ID
+/usr/bin/smaran
 /usr/share/applications/$APP_ID.desktop
 /usr/share/icons/hicolor/256x256/apps/$APP_ID.png
 

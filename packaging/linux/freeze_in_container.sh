@@ -73,7 +73,7 @@ if [ "$(id -u)" -ne 0 ]; then
     SUBDIR="${BUILD_ROOT#"$ROOT"}"
     docker run --rm -v "$ROOT:/src" -w /src "$IMAGE" \
         chown -R "$(id -u):$(id -g)" \
-        "/src${SUBDIR}/dist" "/src${SUBDIR}/build" 2>/dev/null || true
+        "/src${SUBDIR}/dist" "/src${SUBDIR}/build" /src/cli/dist /src/cli/build 2>/dev/null || true
 fi
 
 test -x "$FROZEN_DIR/SMARAN.AI" || {

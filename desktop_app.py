@@ -615,12 +615,31 @@ _BROWSERS = (
 def _report_fatal(message: str) -> None:
     """Show a readable error instead of a silent crash or a dead browser tab."""
     sys.stderr.write(f"{APP_NAME}: {message}\n")
-    try:
-        import ctypes
+    if sys.platform == "win32":
+        try:
+            import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, message, f"{APP_NAME} — Startup Error", 0x10)
-    except Exception:
-        pass
+            ctypes.windll.user32.MessageBoxW(None, message, f"{APP_NAME} — Startup Error", 0x10)
+        except Exception:
+            pass
+        return
+    # Linux: opened from the menu there is no terminal, so stderr went
+    # nowhere and a failed start looked like nothing happening. The desktop's
+    # own dialog tool, whichever is installed; a notification as the last try.
+    import shutil
+    import subprocess
+
+    title = f"{APP_NAME} could not start"
+    for argv in (["zenity", "--error", "--title", title, "--width", "520", "--text", message],
+                 ["kdialog", "--title", title, "--error", message],
+                 ["notify-send", "-u", "critical", title, message[:500]],
+                 ["xmessage", "-center", f"{title}\n\n{message}"]):
+        if shutil.which(argv[0]):
+            try:
+                subprocess.run(argv, timeout=600, check=False)
+                return
+            except Exception:
+                continue
 
 
 def _run_tts_worker(argv: list[str]) -> int:
@@ -695,7 +714,13 @@ def main() -> int:
 
     running = _existing_instance()
     if running is not None:
-        _raise_existing_window()
+        # On Linux the interface is a browser window, and closing it leaves
+        # the engine running. Opening SMARAN.AI again then found it "already
+        # running", said so to a terminal nobody had open, and exited: from
+        # the menu, nothing happened at all - reported as "it does not run on
+        # any distro". There is no window to raise there, so one is opened.
+        if not _raise_existing_window():
+            _open_browser_window(f"http://127.0.0.1:{running}/")
         print(f"{APP_NAME} is already running at http://127.0.0.1:{running}/")
         return 0
 

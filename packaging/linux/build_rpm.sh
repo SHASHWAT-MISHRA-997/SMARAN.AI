@@ -31,7 +31,7 @@ test -f "$tree/opt/$app_id/SMARAN.AI"
 # ffmpeg stay runnable while group and other lose write.
 find "$tree" -type d -exec chmod 755 {} +
 find "$tree" -type f -exec chmod a=rX,u+w {} +
-chmod 755 "$tree/usr/bin/$app_id" "$tree/opt/$app_id/SMARAN.AI"
+chmod 755 "$tree/usr/bin/$app_id" "$tree/opt/$app_id/SMARAN.AI" "$tree/usr/bin/smaran" "$tree/opt/$app_id/smaran"
 
 # AutoReqProv is off in the spec deliberately; see build_linux.sh.
 rpmbuild --quiet \

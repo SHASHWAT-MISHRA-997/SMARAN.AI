@@ -231,12 +231,15 @@ jobs:
           chmod +x packaging/linux/check_packages.sh
           packaging/linux/check_packages.sh
 
-      - name: Build the command line tool
-        working-directory: cli
+      # The command line tool is built in the glibc 2.28 container with the
+      # app (container_build.sh) and is inside every package as "smaran".
+      # Built out here on the runner's Ubuntu it needed glibc 2.38 and failed
+      # on Ubuntu 22.04, Debian 12, Mint 21 and RHEL 9.
+      - name: Check the command line tool runs on old glibc
         run: |
-          python3 -m pip install --upgrade pip
-          pip install -r ../requirements-build.txt
-          python3 -m PyInstaller --noconfirm --clean smaran.spec
+          test -x cli/dist/smaran
+          cli/dist/smaran --version
+          objdump -T cli/dist/smaran | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
 
       # Straight to the release, not through Actions artifact storage: at
       # the 90-day default those hand-off copies filled the account's quota
