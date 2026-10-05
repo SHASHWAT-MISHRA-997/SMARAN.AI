@@ -7,12 +7,15 @@ import { API_BASE } from '../context/AuthContext';
 import * as standalone from '../utils/standalone';
 import { isNativeApp, loadLink } from '../utils/hostLink';
 
-/* The phone with no PC paired has no SMARAN backend to ask. It checked every
-   key through one anyway, so on the phone a working Groq key always came back
-   "was not saved because verification failed". There the key is checked with
-   the provider itself and kept on the phone - the same store the phone's chat
-   reads (utils/standalone.js). */
+/* On the phone a key is checked with the provider itself and kept on the
+   phone - the store the phone's chat reads (utils/standalone.js). It used to
+   go through the paired PC: with no PC paired, or a paired PC that could not
+   be reached (seen on the owner's phone: the request never arrived), a
+   working Groq key came back "verification failed" with no reason shown.
+   The PC still gets the key too when it answers. */
+const onPhone = () => isNativeApp();
 const phoneOnly = () => isNativeApp() && !loadLink()?.url;
+const phoneCanCheck = (id) => standalone.PROVIDERS.some((x) => x.id === id);
 import ModelComparisonModal from './ModelComparisonModal';
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
@@ -378,7 +381,7 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
     if (!key) return false;
     setProviderLoading((prev) => ({ ...prev, [providerId]: true }));
     setProviderErrors((prev) => ({ ...prev, [providerId]: null }));
-    if (phoneOnly()) {
+    if (onPhone() && (phoneCanCheck(providerId) || phoneOnly())) {
       try {
         const models = standalone.usable(await standalone.listModels(providerId, key)).map((m) => m.id);
         setProviderModels((prev) => ({ ...prev, [providerId]: models }));
@@ -426,8 +429,9 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
   const handleSaveApiKey = async (providerId, keyVal) => {
     const cleanKey = keyVal.trim();
     try {
-      if (phoneOnly()) {
+      if (onPhone() && (phoneCanCheck(providerId) || phoneOnly())) {
         if (cleanKey && !(await loadProviderModels(providerId, cleanKey))) {
+          setKeySaveNotice(`${providerId.toUpperCase()} key was not saved - the reason is under the key.`);
           setTimeout(() => setKeySaveNotice(null), 6000);
           return;
         }
@@ -437,10 +441,24 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
         if (cleanKey) updated[providerId] = cleanKey; else delete updated[providerId];
         setApiKeys(updated);
         localStorage.setItem('sm_cloud_api_keys', JSON.stringify(updated));
+        // The paired PC as well, when it answers - it checks the key again itself.
+        let onPc = '';
+        if (!phoneOnly()) {
+          try {
+            const pc = await fetch(`${API_BASE}/api/cloud/save-key`, {
+              method: 'POST', credentials: 'include',
+              headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+              body: JSON.stringify({ provider: providerId, api_key: cleanKey }),
+            });
+            onPc = pc.ok ? ' and on your PC' : ' (your PC did not take it)';
+          } catch {
+            onPc = ' (your PC could not be reached, so not there)';
+          }
+        }
         setKeySaveNotice(cleanKey
-          ? `${providerId.toUpperCase()} key works - saved on this phone.`
-          : `${providerId.toUpperCase()} key removed from this phone.`);
-        setTimeout(() => setKeySaveNotice(null), 4000);
+          ? `${providerId.toUpperCase()} key works - saved on this phone${onPc}.`
+          : `${providerId.toUpperCase()} key removed from this phone${onPc}.`);
+        setTimeout(() => setKeySaveNotice(null), 6000);
         return;
       }
       if (!cleanKey) {
@@ -1230,6 +1248,7 @@ Download it anyway?`)) {
                             Save
                           </button>
                         </div>
+                        {providerErrors[provider.id] && <p className="text-[11px] font-bold text-amber-300">{providerErrors[provider.id]}</p>}
                         {savedKey && provider.chatCompatible && (
                           <div className="mt-2 space-y-2">
                             <div className="flex gap-2">
@@ -1239,7 +1258,6 @@ Download it anyway?`)) {
                               </select>
                               <button type="button" onClick={() => loadProviderModels(provider.id, savedKey)} disabled={providerLoading[provider.id]} title="Refresh models from provider" className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-indigo-300 hover:bg-zinc-800 disabled:opacity-50"><RefreshCw className={`w-4 h-4 ${providerLoading[provider.id] ? 'animate-spin' : ''}`} /></button>
                             </div>
-                            {providerErrors[provider.id] && <p className="text-[10px] font-bold text-amber-300">{providerErrors[provider.id]}</p>}
                             {providerNotices[provider.id] && <p className="rounded-xl border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-[10px] font-bold leading-relaxed text-sky-200">{providerNotices[provider.id]}</p>}
                             <button type="button" disabled={!cloudModels[provider.id]} onClick={() => setInfoTarget({ kind: 'cloud', provider: provider.id, id: cloudModels[provider.id] })} className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-[11px] font-black text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"><Info className="w-3.5 h-3.5" /> Details of the selected model</button>
                             <button type="button" disabled={!cloudModels[provider.id]} onClick={() => { const modelId = cloudModels[provider.id]; localStorage.setItem('sm_cloud_selected_models', JSON.stringify({ provider: provider.id, model: modelId })); setModel?.(`cloud:${provider.id}:${modelId}`); onClose?.(); }} className="w-full rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-[11px] font-black text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50">Use selected Cloud API model in Chat</button>
