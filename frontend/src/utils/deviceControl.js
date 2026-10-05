@@ -346,6 +346,26 @@ export async function overlayAllowed() {
   }
 }
 
+/** Whether SMARAN may post notifications ("SMARAN heard you - tap to talk"). */
+export async function notificationsAllowed() {
+  if (!isNativeApp()) return true;
+  try {
+    return Boolean((await device.notificationStatus())?.allowed);
+  } catch {
+    return true; // an older app without the check: nothing to offer
+  }
+}
+
+/** Android's notification prompt for SMARAN, or its notification page once refused. */
+export async function requestNotifications() {
+  if (!isNativeApp()) return false;
+  try {
+    return Boolean((await device.requestNotifications())?.opened);
+  } catch {
+    return false;
+  }
+}
+
 /** Android's "Display over other apps" page for SMARAN. */
 export async function openOverlaySettings() {
   if (!isNativeApp()) return false;

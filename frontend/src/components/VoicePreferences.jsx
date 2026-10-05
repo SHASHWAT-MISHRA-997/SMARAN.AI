@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { isNativeApp } from '../utils/hostLink';
 import { FLOAT_VIEWS, getFloatView, setFloatView } from '../utils/floatView';
 import { heySmaranOn, setHeySmaran } from '../utils/wakeSetting';
-import { startWakeListening, stopBackgroundListening, overlayAllowed, openOverlaySettings } from '../utils/deviceControl';
+import {
+  startWakeListening, stopBackgroundListening, overlayAllowed, openOverlaySettings,
+  notificationsAllowed, requestNotifications,
+} from '../utils/deviceControl';
 
 export default function VoicePreferences() {
   const [microphones, setMicrophones] = useState([]);
@@ -24,9 +27,22 @@ export default function VoicePreferences() {
      heard and then "Background activity launch blocked". Shown, and
      re-checked on return from Android's settings page. */
   const [overlayOk, setOverlayOk] = useState(true);
+  /* Notifications: SMARAN never asked for them, so on Android 13+ the
+     "SMARAN heard you - tap to talk" and "stopped listening" notices were
+     dropped and a wake that could not open the app looked like nothing. */
+  const [notifyOk, setNotifyOk] = useState(true);
+  const checkNotify = () => notificationsAllowed().then(setNotifyOk);
+  const askNotify = async () => {
+    await requestNotifications();
+    // Android's own dialog does not hide the page, so look again while it is up.
+    for (let i = 0; i < 20; i += 1) {
+      await new Promise((r) => setTimeout(r, 1000));
+      if (await notificationsAllowed()) { setNotifyOk(true); return; }
+    }
+  };
   useEffect(() => {
     if (!isNativeApp()) return undefined;
-    const check = () => overlayAllowed().then(setOverlayOk);
+    const check = () => { overlayAllowed().then(setOverlayOk); checkNotify(); };
     check();
     const onVisible = () => { if (document.visibilityState === 'visible') check(); };
     document.addEventListener('visibilitychange', onVisible);
@@ -246,6 +262,17 @@ export default function VoicePreferences() {
             />
           </label>
           {wakeNotice && <p className="text-xs text-amber-400">{wakeNotice}</p>}
+          {heySmaran && !notifyOk && (
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5">
+              <p className="text-[11px] text-ink-muted">
+                Notifications are off, so you cannot see when SMARAN heard you or stopped listening.
+              </p>
+              <button type="button" onClick={askNotify}
+                      className="shrink-0 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                Allow
+              </button>
+            </div>
+          )}
           {heySmaran && (
             overlayOk ? (
               <p className="text-[11px] text-emerald-500">Opens by itself from any app when it hears you.</p>

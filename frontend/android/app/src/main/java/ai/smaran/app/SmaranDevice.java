@@ -209,6 +209,45 @@ public class SmaranDevice extends Plugin {
         call.resolve(new JSObject().put("opened", opened));
     }
 
+    /** Whether SMARAN may post notifications. Without it "SMARAN heard you -
+     *  tap to talk" and "stopped listening" are never seen: the app never
+     *  asked, so on Android 13+ they were silently dropped. */
+    @PluginMethod
+    public void notificationStatus(PluginCall call) {
+        boolean allowed = androidx.core.app.NotificationManagerCompat.from(getContext())
+            .areNotificationsEnabled();
+        call.resolve(new JSObject().put("allowed", allowed));
+    }
+
+    /** Ask for notifications: Android's own dialog the first time, its
+     *  notification page for SMARAN after that (the dialog is not shown again
+     *  once refused). */
+    @PluginMethod
+    public void requestNotifications(PluginCall call) {
+        android.content.SharedPreferences prefs =
+            getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        boolean opened;
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && getActivity() != null
+                    && !prefs.getBoolean(NOTIFICATIONS_ASKED, false)) {
+                prefs.edit().putBoolean(NOTIFICATIONS_ASKED, true).apply();
+                androidx.core.app.ActivityCompat.requestPermissions(getActivity(),
+                    new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 4105);
+            } else {
+                Intent page = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getContext().getPackageName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(page);
+            }
+            opened = true;
+        } catch (Exception e) {
+            opened = false;
+        }
+        call.resolve(new JSObject().put("opened", opened));
+    }
+
+    private static final String NOTIFICATIONS_ASKED = "notifications_asked";
+
     /** Whether SMARAN's accessibility service is on (it presses play and Skip ad). */
     @PluginMethod
     public void accessibilityStatus(PluginCall call) {
