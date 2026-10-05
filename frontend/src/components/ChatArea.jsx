@@ -48,6 +48,7 @@ const SEARCH_FOCUSES = [
    HTML page. Module scope, because the message rows are their own components
    and need to know too. */
 const noBackend = () => isNativeApp() && !loadLink()?.url;
+const PROVIDER_LABEL = Object.fromEntries(standalone.PROVIDERS.map((p) => [p.id, p.label]));
 import ArtifactRenderer from './ArtifactRenderer';
 import ModelCompareModal from './ModelCompareModal';
 import HackerVoiceAssistant from './HackerVoiceAssistant';
@@ -1151,6 +1152,16 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                    from the device there is no backend to report them, so the
                    whole card would say "Not measured" six times - a panel
                    whose only content is its own absence. */
+                if (msg.onDevice) {
+                  const label = PROVIDER_LABEL[msg.onDevice.provider] || msg.onDevice.provider;
+                  return (
+                    <p className="mt-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                      Answered on this phone · {label} · {msg.onDevice.model}
+                      {Number.isFinite(msg.onDevice.seconds) ? ` · ${safeToFixed(msg.onDevice.seconds, 1)} s` : ''}
+                    </p>
+                  );
+                }
+                // The paired computer was not asked, so there is nothing it measured.
                 if (noBackend()) return null;
 
                 return (
@@ -4047,9 +4058,22 @@ const ChatArea = ({
 
   /** Answer with no backend, streaming into the bubble already on screen. */
   const answerOnDevice = async ({ prompt, sessionId, assistantId, spoken, voiceSession }) => {
-    const provider = standalone.getProvider();
-    const key = standalone.loadKeys()[provider];
+    /* The model in the top bar answers. The phone kept a separate provider and
+       model of its own (Settings -> AI Provider), so with "GROQ · gpt-oss-120b"
+       chosen in Model Hub the reply could come from another model entirely,
+       and nothing on screen said which. A cloud model the phone holds a key
+       for is used as chosen; otherwise the phone's own choice, as before. */
+    let provider = standalone.getProvider();
     let model = standalone.getModel();
+    if (selectedModel?.startsWith('cloud:')) {
+      const [, chosenProvider, ...rest] = selectedModel.split(':');
+      if (standalone.loadKeys()[chosenProvider]) {
+        provider = chosenProvider;
+        model = rest.join(':');
+      }
+    }
+    const key = standalone.loadKeys()[provider];
+    const startedAt = performance.now();
 
     const fail = (text) => {
       setMessages((prev) => prev.map((m) =>
@@ -4111,10 +4135,13 @@ const ChatArea = ({
         setMessages((prev) => prev.map((m) =>
           m.id === assistantId ? { ...m, content: sofar, isLoading: false } : m));
       }
+      // What answered, and how long it took: said under the reply.
+      const answeredBy = { onDevice: { provider, model, seconds: (performance.now() - startedAt) / 1000 } };
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, ...answeredBy } : m)));
 
       // Kept on the device, so the conversation is still here tomorrow.
       localChat.saveMessages(sessionId, messagesRef.current.map((m) =>
-        (m.id === assistantId ? { ...m, content: sofar, isLoading: false } : m)));
+        (m.id === assistantId ? { ...m, content: sofar, isLoading: false, ...answeredBy } : m)));
 
       /* Queued for the paired computer.
          queueForSync has existed with no callers at all, so the sync endpoint

@@ -122,6 +122,62 @@ def status() -> Dict[str, Any]:
     }
 
 
+# ── Window changes go through Win32 directly, never through pywebview ───────
+#
+# Setting pywebview's window properties from a request thread froze the whole
+# app on the owner's PC (2026-10-05, py-spy dump): "Hey Jarvis" called
+# bring_to_front on the server's event loop, `window.on_top = True` set
+# WinForms' TopMost from that thread, TopMost sends a message to the window's
+# thread and waits - while holding the Python lock - and the window's thread
+# needed that lock to run its own Python handlers. Each waited for the other
+# for ever: the window stopped responding and the backend stopped answering,
+# the phone included. ctypes lets go of the Python lock for every call, so the
+# same requests made through user32 cannot deadlock like that.
+
+_SWP_NOSIZE, _SWP_NOMOVE, _SWP_NOACTIVATE, _SWP_NOZORDER = 0x0001, 0x0002, 0x0010, 0x0004
+_HWND_TOPMOST, _HWND_NOTOPMOST = -1, -2
+
+
+def _user32():
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    return user32
+
+
+def _rect(hwnd: int) -> Dict[str, int]:
+    import ctypes
+    from ctypes import wintypes
+
+    r = wintypes.RECT()
+    ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return {"x": r.left, "y": r.top, "width": r.right - r.left, "height": r.bottom - r.top}
+
+
+def _screen() -> Dict[str, int]:
+    import ctypes
+
+    return {"width": ctypes.windll.user32.GetSystemMetrics(0), "height": ctypes.windll.user32.GetSystemMetrics(1)}
+
+
+def _topmost(hwnd: int, on: bool) -> None:
+    _user32().SetWindowPos(hwnd, _HWND_TOPMOST if on else _HWND_NOTOPMOST, 0, 0, 0, 0,
+                           _SWP_NOMOVE | _SWP_NOSIZE | _SWP_NOACTIVATE)
+
+
+def _place(hwnd: int, x: int, y: int, width: int, height: int) -> None:
+    _user32().SetWindowPos(hwnd, 0, x, y, width, height, _SWP_NOZORDER | _SWP_NOACTIVATE)
+
+
+def _window_handle() -> Optional[int]:
+    if not available():
+        return None
+    return _handle()
+
+
 def enter_pip(mode: str = "pip") -> Dict[str, Any]:
     """Pin the window above the others, either as the assistant or as the app.
 
@@ -131,41 +187,26 @@ def enter_pip(mode: str = "pip") -> Dict[str, Any]:
     global _previous, _mode
     if not available():
         return {"ok": False, "error": status()["detail"]}
+    hwnd = _handle()
+    if not hwnd:
+        return {"ok": False, "error": "The SMARAN.AI window could not be found to pin."}
 
     width, height = (FLOAT_WIDTH, FLOAT_HEIGHT) if mode == "float" else (PIP_WIDTH, PIP_HEIGHT)
-
-    # Never taller or wider than the screen it has to fit on. A fixed size
-    # that happens to suit this monitor runs off the bottom of a shorter one,
-    # and the part that goes missing is the bottom - which is where the
-    # composer and the call controls are. The margin leaves room for the
-    # taskbar rather than hiding behind it.
     try:
-        screen = __import__("webview").screens[0]
-        width = min(width, max(240, int(screen.width) - 80))
-        height = min(height, max(320, int(screen.height) - 120))
-    except Exception:
-        logger.info("Could not read the screen size; using the requested size.")
-
-    try:
+        # Never taller or wider than the screen it has to fit on: the part
+        # that would go missing is the bottom, where the composer and the call
+        # controls are. The margin leaves room for the taskbar.
+        screen = _screen()
+        width = min(width, max(240, screen["width"] - 80))
+        height = min(height, max(320, screen["height"] - 120))
         if _previous is None:
-            _previous = {"width": int(_window.width), "height": int(_window.height),
-                         "x": int(_window.x), "y": int(_window.y)}
+            _previous = _rect(hwnd)
         _mode = mode
-        _window.resize(width, height)
-        # Centred. It used to go to the bottom right corner, which is the
-        # convention for a video thumbnail you glance at - but this is a
-        # character you talk to and look at, and in the corner it read as
-        # something that had been shoved out of the way. Screen size is read
-        # rather than assumed; a hardcoded 1920x1080 would land off-screen on
-        # a smaller display.
-        try:
-            screens = __import__("webview").screens
-            screen = screens[0]
-            _window.move(max(0, (int(screen.width) - width) // 2),
-                         max(0, (int(screen.height) - height) // 2))
-        except Exception:
-            logger.info("Could not read the screen size; leaving the window where it is.")
-        _window.on_top = True
+        _user32().ShowWindow(hwnd, 9)                    # SW_RESTORE
+        # Centred: a character you talk to, not a thumbnail shoved in a corner.
+        _place(hwnd, max(0, (screen["width"] - width) // 2), max(0, (screen["height"] - height) // 2),
+               width, height)
+        _topmost(hwnd, True)
         rounded = _set_corners(True)
         return {"ok": True, "pinned": True, "rounded": rounded, "mode": mode,
                 "width": width, "height": height,
@@ -182,12 +223,14 @@ def exit_pip() -> Dict[str, Any]:
     global _previous, _mode
     if not available():
         return {"ok": False, "error": status()["detail"]}
+    hwnd = _handle()
+    if not hwnd:
+        return {"ok": False, "error": "The SMARAN.AI window could not be found."}
     try:
-        _window.on_top = False
+        _topmost(hwnd, False)
         _set_corners(False)
         if _previous:
-            _window.resize(_previous["width"], _previous["height"])
-            _window.move(_previous["x"], _previous["y"])
+            _place(hwnd, _previous["x"], _previous["y"], _previous["width"], _previous["height"])
             _previous = None
         _mode = None
         return {"ok": True, "pinned": False, "mode": None,
@@ -200,25 +243,21 @@ def bring_to_front() -> Dict[str, Any]:
     """Restore the window if minimised and put it in front of the others.
 
     Windows only lets a background process take the foreground in limited
-    cases; restoring the window and asking for it twice (with the window
-    briefly on top) is the reliable way that stays within the rules.
+    cases; restoring the window and making it briefly topmost is the reliable
+    way that stays within the rules.
     """
     if not available():
         return {"ok": False, "error": status()["detail"]}
+    hwnd = _handle()
+    if not hwnd:
+        return {"ok": False, "error": "The SMARAN.AI window could not be found."}
     try:
-        _window.restore()
-        _window.show()
-        hwnd = _handle()
-        if hwnd:
-            import ctypes
-
-            user32 = ctypes.windll.user32
-            user32.ShowWindow(hwnd, 9)          # SW_RESTORE
-            was_on_top = bool(_window.on_top)
-            _window.on_top = True               # above the rest, just for a moment
-            user32.SetForegroundWindow(hwnd)
-            if not was_on_top and _mode is None:
-                _window.on_top = False
+        user32 = _user32()
+        user32.ShowWindow(hwnd, 9)                       # SW_RESTORE, also un-hides
+        _topmost(hwnd, True)                             # above the rest, just for a moment
+        user32.SetForegroundWindow(hwnd)
+        if _mode is None:                                # pinned windows stay on top
+            _topmost(hwnd, False)
         return {"ok": True}
     except Exception as exc:
         return {"ok": False, "error": "Could not bring the window forward: %s" % str(exc)[:120]}

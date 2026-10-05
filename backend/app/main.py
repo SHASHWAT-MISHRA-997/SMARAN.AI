@@ -7648,7 +7648,12 @@ async def window_front_endpoint():
     """Bring SMARAN's window forward - "Hey Jarvis" heard while it was minimised."""
     from app import host_window
 
-    return host_window.bring_to_front()
+    # Never on the event loop: a window call that waits would stop every other
+    # request with it (this froze the app - see app/host_window.py).
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(host_window.bring_to_front), timeout=5)
+    except asyncio.TimeoutError:
+        return {"ok": False, "error": "The window did not answer in time."}
 
 
 @app.websocket("/ws/voice/live")
@@ -8874,8 +8879,11 @@ async def window_pip_endpoint(request: Request):
     if mode not in ("pip", "float"):
         raise HTTPException(status_code=400,
                             detail="mode must be 'pip' or 'float'.")
-    result = (host_window.enter_pip(mode) if body.get("on", True)
-              else host_window.exit_pip())
+    call = (lambda: host_window.enter_pip(mode)) if body.get("on", True) else host_window.exit_pip
+    try:   # off the event loop, as /api/window/front - see app/host_window.py
+        result = await asyncio.wait_for(asyncio.to_thread(call), timeout=5)
+    except asyncio.TimeoutError:
+        result = {"ok": False, "error": "The window did not answer in time."}
     if not result.get("ok"):
         raise HTTPException(status_code=409, detail=result.get("error", "Not available."))
     return result
