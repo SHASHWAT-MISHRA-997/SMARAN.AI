@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isChatProvider } from '../utils/providerKinds';
-import { ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal , EyeOff } from 'lucide-react';
+import { ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
 import { API_BASE } from '../context/AuthContext';
 import GenerationProgress from './GenerationProgress';
 import { asList, parseJsonResponse } from '../utils/api';
@@ -1327,8 +1327,6 @@ const ChatArea = ({
   onEnsureSession,
   performancePosition,
   activeSection = 'code',
-  isTemporary = false,
-  onStartTemporary,
 }) => {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
@@ -3776,7 +3774,6 @@ const ChatArea = ({
               web_search: isWebSearchEnabled,
               search_mode: searchMode,
               search_focus: searchFocus,
-              temporary: isTemporary,
               rag_enabled: isRagEnabled,
               assistant_gender: assistantGender(),
               ...getCloudRoutingPayload(),
@@ -4567,7 +4564,6 @@ const ChatArea = ({
           web_search: isVoiceTurn ? false : isWebSearchEnabled,
           search_mode: searchMode,
           search_focus: searchFocus,
-          temporary: isTemporary,
           // Whether RAG is on is what the toggle says, and nothing else.
           //
           // This used to also require `activeCollections.length > 0`, so with
@@ -5041,24 +5037,6 @@ const ChatArea = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Temporary chat: not in history, not remembered, deleted on leaving. */}
-          {onStartTemporary && activeSection === 'chat' && !noBackend() && (
-            <button
-              type="button"
-              onClick={() => { if (!isTemporary) onStartTemporary(); }}
-              aria-pressed={isTemporary}
-              title={isTemporary ? 'This chat is temporary - it is deleted when you leave it'
-                : 'Start a temporary chat: not saved in history, nothing added to memory'}
-              className={`h-8 w-8 md:w-auto md:px-2.5 rounded-xl border shadow-xs transition-all flex items-center justify-center gap-1.5 font-bold text-xs shrink-0 ${
-                isTemporary
-                  ? 'bg-zinc-800 text-white border-zinc-600 cursor-default'
-                  : 'bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 cursor-pointer'
-              }`}
-            >
-              <EyeOff className="w-4 h-4 shrink-0" />
-              <span className="hidden md:inline text-[11px]">{isTemporary ? 'Temporary' : 'Temporary chat'}</span>
-            </button>
-          )}
           {/* Clear Current Chat */}
           <ShareConversation messages={messages} />
           {messages.length > 0 && (
@@ -5343,13 +5321,6 @@ const ChatArea = ({
               })()}
             </div>
           </div>
-        </div>
-      )}
-
-      {isTemporary && (
-        <div role="status" className="relative z-10 flex items-center justify-center gap-2 border-b border-zinc-200 bg-zinc-100 px-3 py-1.5 text-[11px] font-semibold text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-          <EyeOff className="h-3.5 w-3.5" />
-          Temporary chat — not saved in your history, nothing added to memory, deleted when you leave it.
         </div>
       )}
 

@@ -37,13 +37,36 @@ def test_images_work_with_no_key_at_all_and_nvidia_leads_when_saved(monkeypatch)
     assert first["id"] == "nvidia" and first["ready"] and first["cost"] == "free"
 
 
-def test_video_says_what_key_it_needs_and_lists_only_free_models_with_one(monkeypatch):
-    listed = {p["id"]: p for p in cloud_media.providers("video")}
-    assert "nvidia" not in listed
-    assert not listed["pollinations"]["ready"] and "enter.pollinations.ai" in listed["pollinations"]["why"]
+def test_video_is_free_with_no_key_and_pollinations_only_when_it_has_free_models(monkeypatch):
+    listed = cloud_media.providers("video")
+    assert listed[0]["id"] == "huggingface" and listed[0]["ready"] and listed[0]["cost"] == "free"
+    assert [m["id"] for m in listed[0]["models"]] == ["wan-2.2", "ltx-video"]
+    assert "nvidia" not in {p["id"] for p in listed}
+    # No key: Pollinations has no free video, so it is not offered at all.
+    assert "pollinations" not in {p["id"] for p in listed}
     monkeypatch.setenv("POLLINATIONS_API_KEY", "sk_test")
     polli = next(p for p in cloud_media.providers("video") if p["id"] == "pollinations")
     assert polli["ready"] and [m["id"] for m in polli["models"]] == ["free/model"]
+    # Every video model paid (what Pollinations lists now): gone again.
+    monkeypatch.setattr(cloud_media, "_pollinations_catalog", lambda kind: [{"name": "paid/model", "paid_only": True}])
+    assert "pollinations" not in {p["id"] for p in cloud_media.providers("video")}
+
+
+def test_busy_wan_falls_back_to_ltx(monkeypatch, tmp_path):
+    tried = []
+
+    def fake(model, *args, **kwargs):
+        tried.append(model)
+        if model == "wan-2.2":
+            raise cloud_media.CloudMediaError("Wan 2.2 on Hugging Face could not make it this time.")
+        return {"path": "made.mp4"}
+
+    monkeypatch.setattr(cloud_media, "_hf_video", fake)
+    notes = []
+    made = cloud_media.generate_video("huggingface", "wan-2.2", "a kite", "16:9", 4,
+                                      str(tmp_path / "v.mp4"), notes.append)
+    assert made == {"path": "made.mp4"} and tried == ["wan-2.2", "ltx-video"]
+    assert "LTX-Video instead" in notes[-1]
 
 
 def test_keyless_image_is_saved_with_its_real_format(monkeypatch, tmp_path):

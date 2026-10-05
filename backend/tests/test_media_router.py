@@ -151,23 +151,3 @@ def test_the_reason_for_the_order_is_given(monkeypatch):
     big = media_router.hardware()
     assert big["strong"] and big["automatic"].startswith("This computer first")
 
-
-def test_the_catalogue_says_what_fits_and_invents_nothing():
-    from app import media_catalog
-    video = media_catalog.catalogue("video", 6.0)
-    by_id = {m["id"]: m for m in video["models"]}
-    assert by_id["cogvideox-2b"]["fits"] == "yes"
-    assert by_id["wan22-a14b"]["fits"] == "no" and "Replicate" in by_id["wan22-a14b"]["why"]
-    assert by_id["ltx-video-13b"]["fits"] == "unknown"          # its README gives no figure
-    assert all(m["source"] and m["repo"].startswith("https://") for m in video["models"])
-    assert {c["name"] for c in video["closed"]} >= {"Kling", "Seedance", "Runway Gen-4.5"}
-    assert media_catalog.catalogue("image", 24.0)["tier"] == "strong"
-
-
-def test_smaran_s_own_check_outranks_a_missing_figure():
-    from app import media_catalog
-    rows = {m["id"]: m for m in media_catalog.catalogue("video", 6.0, {"ltx-video-2b": True})["models"]}
-    assert rows["ltx-video-2b"]["fits"] == "yes"
-    busy = media_catalog.fit({"min_vram_gb": 5.0, "where": ["smaran"]}, 6.0, "Needs 5 GB; 2 GB is free.")
-    assert busy["fits"] == "not now" and "2 GB is free" in busy["why"]
-    assert "video" not in media_catalog.summary("image", 6.0)

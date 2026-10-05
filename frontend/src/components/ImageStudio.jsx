@@ -5,7 +5,6 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp } from '../utils/hostLink';
 import MediaPackages from './MediaPackages';
 import CloudVideo from './CloudStudio';
-import ModelLibrary from './ModelLibrary';
 
 /**
  * A screen for making pictures.
@@ -144,11 +143,10 @@ const ChangePicture = ({ sourceJob, busy, onStart }) => {
 
 const ImageStudio = () => {
   // This PC (private, free, offline) or the cloud (FLUX on the free NVIDIA
-  // key, Pollinations, or Replicate if you add one). Remembered.
+  // key or Pollinations; Replicate only if you choose it). Remembered.
   const [engine, setEngine] = useState(() => {
     try { const saved = localStorage.getItem('smaran.image.engine'); return ['cloud', 'comfy'].includes(saved) ? saved : 'local'; } catch { return 'local'; }
   });
-  const [cloudPick, setCloudPick] = useState(null);
   /* The ComfyUI tab only when ComfyUI answers on this PC. Shown always, it
      was a tab that said "not running" and linked to GitHub - a dead end in
      the middle of a page where This PC and Cloud both already work. */
@@ -343,7 +341,7 @@ const ImageStudio = () => {
             {engine === 'comfy'
               ? 'Made by the ComfyUI on this computer - its checkpoints, or any workflow you export from it.'
               : engine === 'cloud'
-              ? 'Made in the cloud in seconds - FLUX on your free NVIDIA key, Pollinations, or Replicate. Each says what it costs; the picture is saved here.'
+              ? 'Made free in the cloud in seconds - FLUX.1-dev on your free NVIDIA key, or Pollinations with no key. The picture is saved here.'
               : 'Automatic picks the best source that can answer: a hosted model when you allow it (your prompt is sent to that service), otherwise this computer, where nothing leaves the machine. Every picture says which one made it.'}
           </p>
         </div>
@@ -357,7 +355,7 @@ const ImageStudio = () => {
           ))}
         </div>
 
-        {engine === 'cloud' && <CloudVideo kind="image" pick={cloudPick} />}
+        {engine === 'cloud' && <CloudVideo kind="image" />}
         {engine === 'comfy' && <CloudVideo kind="comfy" />}
         {engine === 'local' && (<>
         {loadError && (
@@ -445,7 +443,6 @@ const ImageStudio = () => {
               </ul>
             </div>
 
-            <ModelLibrary kind="image" onUse={(engine, pick) => { setCloudPick(pick || null); chooseEngine(engine); }} />
 
             {/* The reason a model will not run, from the engine rather than
                 guessed here: it knows the card and the weights. */}

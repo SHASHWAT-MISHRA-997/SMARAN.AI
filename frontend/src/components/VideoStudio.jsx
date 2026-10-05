@@ -5,7 +5,6 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp } from '../utils/hostLink';
 import MediaPackages from './MediaPackages';
 import CloudVideo from './CloudStudio';
-import ModelLibrary from './ModelLibrary';
 
 /**
  * A screen for making short clips.
@@ -36,11 +35,10 @@ const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-
 
 const VideoStudio = () => {
   // Where the clip is made: this PC (private, slow on small cards) or the
-  // cloud (Replicate, minutes). Remembered on this device.
+  // cloud (free on Hugging Face, about a minute). Remembered on this device.
   const [engine, setEngine] = useState(() => {
     try { return localStorage.getItem('smaran.video.engine') === 'cloud' ? 'cloud' : 'local'; } catch { return 'local'; }
   });
-  const [cloudPick, setCloudPick] = useState(null);
   const chooseEngine = (id) => {
     setEngine(id);
     try { localStorage.setItem('smaran.video.engine', id); } catch { /* private mode */ }
@@ -186,14 +184,13 @@ const VideoStudio = () => {
           </h1>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             {engine === 'cloud'
-              ? 'Made in the cloud with your key - Pollinations (free daily credit) or Replicate. Minutes, not hours; the video is saved here.'
+              ? 'Made free in the cloud - Wan 2.2 and LTX-Video on Hugging Face, no key needed. About a minute; the video is saved here.'
               : 'Videos rendered on this machine, from a few seconds up to an hour. Nothing is uploaded, and the weights stay on your disk once fetched. Hosted services charge per video, so they are only used when you choose one.'}
           </p>
           {/* The list of video sources that sat here ("Replicate ... paid",
               "Google Veo ... paid") repeated the Cloud tab and fell behind
               it. The tabs below are the one place that says what can make
               a video. */}
-          <ModelLibrary kind="video" onUse={(engine, pick) => { setCloudPick(pick || null); chooseEngine(engine); }} />
         </div>
 
         <div className="inline-flex rounded-xl border border-zinc-300 dark:border-zinc-700 p-1" role="tablist" aria-label="Where the video is made">
@@ -205,7 +202,7 @@ const VideoStudio = () => {
           ))}
         </div>
 
-        {engine === 'cloud' && <CloudVideo pick={cloudPick} />}
+        {engine === 'cloud' && <CloudVideo />}
         {engine === 'local' && (<>
         {loadError && (
           <div className={`${card} flex items-start gap-3 p-4 text-sm text-amber-700 dark:text-amber-300`}>

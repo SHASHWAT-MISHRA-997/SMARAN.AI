@@ -60,19 +60,6 @@ async def change_prefs(change: PrefsChange):
             "automatic": media_router.hardware()["automatic"]}
 
 
-@router.get("/catalog")
-async def catalog():
-    """The open image models worth knowing, sourced, with whether this PC can run each."""
-    import asyncio as _asyncio
-    from app import media_catalog, media_router
-    hw = await _asyncio.to_thread(media_router.hardware)
-    card = await _asyncio.to_thread(probe)
-    verdicts = {model.id: evaluate(model, card) for model in MODELS}
-    runs_here = {key: True if v.get("runnable") else (v.get("reason") or "not enough free memory")
-                 for key, v in verdicts.items()}
-    return {**media_catalog.catalogue("image", hw["vram_gb"], runs_here), "hardware": hw}
-
-
 @router.get("/models")
 async def models():
     """Every model, with its terms and whether this card can run it."""

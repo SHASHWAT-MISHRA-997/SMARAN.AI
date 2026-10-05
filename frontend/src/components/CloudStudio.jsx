@@ -17,7 +17,7 @@ const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-
 const POLL_MS = 2500;
 
 const KINDS = {
-  video: { base: '/api/video', file: '/api/video/file', ext: 'mp4', noun: 'video', names: 'Kling, Hailuo, Seedance, Wan, LTX',
+  video: { base: '/api/video', file: '/api/video/file', ext: 'mp4', noun: 'video', names: 'Wan 2.2, LTX-Video',
            placeholder: 'Describe the clip: subject, action, camera, light. For example: a red kite over Jaipur at sunrise, slow drone shot.' },
   comfy: { base: '/api/image/comfy', jobs: '/api/image', file: '/api/image/file', ext: 'png', noun: 'image', names: 'your ComfyUI checkpoints',
            placeholder: 'Describe the picture. ComfyUI on this computer makes it with the checkpoint you choose - or with your own workflow below.' },
@@ -25,7 +25,7 @@ const KINDS = {
            placeholder: 'Describe the picture: subject, style, light, framing. For example: a watercolour of a Varanasi ghat at dawn.' },
 };
 
-export default function CloudVideo({ onOpenModelHub, kind = 'video', pick = null }) {
+export default function CloudVideo({ kind = 'video' }) {
   const K = KINDS[kind] || KINDS.video;
   const comfy = kind === 'comfy';
   const jobsBase = K.jobs || K.base;
@@ -38,7 +38,7 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video', pick = null
   const [keyBusy, setKeyBusy] = useState('');
   const [keyNote, setKeyNote] = useState('');
   const [prompt, setPrompt] = useState('');
-  const [duration, setDuration] = useState(5);
+  const [duration, setDuration] = useState(4);
   const [aspect, setAspect] = useState('16:9');
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
@@ -54,23 +54,23 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video', pick = null
       }
       setInfo(data);
       const ready = (data.providers || []).filter((p) => p.ready && p.models?.length);
-      // A model chosen in the library arrives already selected.
-      const wanted = pick && ready.find((p) => p.id === pick.provider);
-      if (wanted) {
-        setProvider(wanted.id);
-        if (pick.model && wanted.models.some((m) => m.id === pick.model)) setModel(pick.model);
-        return;
-      }
-      setProvider((current) => (ready.some((p) => p.id === current) ? current : ready[0]?.id || ''));
+      const firstFree = ready.find((p) => !/paid/i.test(p.cost || '')) || ready[0];
+      setProvider((current) => (ready.some((p) => p.id === current) ? current : firstFree?.id || ''));
     })
-    .catch(() => setLoadError('Could not reach SMARAN on this computer.')), [kind, pick]);
+    .catch(() => setLoadError('Could not reach SMARAN on this computer.')), [kind]);
 
   useEffect(() => {
     load();
     return () => window.clearTimeout(timer.current);
   }, [load]);
 
-  const usable = (info?.providers || []).filter((p) => p.ready && p.models?.length);
+  // Free first, and paid only where asked for: a paid provider is never
+  // the one selected by itself, and its button sits folded away.
+  const isPaid = (p) => /paid/i.test(p.cost || '');
+  const usable = (info?.providers || []).filter((p) => p.ready && p.models?.length)
+    .sort((a, b) => Number(isPaid(a)) - Number(isPaid(b)));
+  const freeUsable = usable.filter((p) => !isPaid(p));
+  const paidUsable = usable.filter(isPaid);
   const chosen = usable.find((p) => p.id === provider);
   useEffect(() => {
     if (!comfy && chosen && !chosen.models.some((m) => m.id === model)) setModel(chosen.models[0]?.id || '');
@@ -182,6 +182,12 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video', pick = null
   }
 
   const running = job?.status === 'running';
+  const pill = (p) => (
+    <button key={p.id} type="button" onClick={() => setProvider(p.id)} disabled={running}
+            className={`rounded-full border px-3 py-1 text-xs font-bold transition ${provider === p.id ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-zinc-300 text-zinc-600 hover:border-indigo-400 dark:border-zinc-700 dark:text-zinc-300'}`}>
+      {p.label} <span className="font-normal opacity-80">· {p.cost}</span>
+    </button>
+  );
   return (
     <div className="space-y-4">
       <form onSubmit={start} className={`${card} space-y-3 p-4 sm:p-5`}>
@@ -191,12 +197,15 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video', pick = null
         <div className="grid gap-3 sm:grid-cols-3">
           {!comfy && (
             <div className="sm:col-span-3 flex flex-wrap gap-2">
-              {usable.map((p) => (
-                <button key={p.id} type="button" onClick={() => setProvider(p.id)} disabled={running}
-                        className={`rounded-full border px-3 py-1 text-xs font-bold transition ${provider === p.id ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-zinc-300 text-zinc-600 hover:border-indigo-400 dark:border-zinc-700 dark:text-zinc-300'}`}>
-                  {p.label} <span className="font-normal opacity-80">· {p.cost}</span>
-                </button>
-              ))}
+              {(freeUsable.length ? freeUsable : usable).map(pill)}
+              {freeUsable.length > 0 && paidUsable.length > 0 && (
+                paidUsable.some((p) => p.id === provider) ? paidUsable.map(pill) : (
+                  <details className="self-center text-xs">
+                    <summary className="cursor-pointer text-zinc-500">Paid, with your own key</summary>
+                    <div className="mt-2 flex flex-wrap gap-2">{paidUsable.map(pill)}</div>
+                  </details>
+                )
+              )}
             </div>
           )}
           <label className="text-xs font-bold text-zinc-500 sm:col-span-3">Model
@@ -208,7 +217,7 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video', pick = null
           </label>
           {kind === 'video' ? (
           <label className="text-xs font-bold text-zinc-500">Length (seconds)
-            <input type="number" min={1} max={60} value={duration} onChange={(e) => setDuration(e.target.value)} disabled={running} className={`${field} mt-1`} />
+            <input type="number" min={1} max={provider === 'huggingface' ? 8 : 60} value={duration} onChange={(e) => setDuration(e.target.value)} disabled={running} className={`${field} mt-1`} />
           </label>) : <div className="hidden sm:block" />}
           <label className="text-xs font-bold text-zinc-500">Shape
             <select value={aspect} onChange={(e) => setAspect(e.target.value)} disabled={running} className={`${field} mt-1`}>
@@ -236,12 +245,29 @@ export default function CloudVideo({ onOpenModelHub, kind = 'video', pick = null
                       className={`${field} font-mono text-[11px]`} />
           </details>
         )}
+        {chosen?.key_optional && !chosen.has_key && (
+          <details className="text-xs">
+            <summary className="cursor-pointer font-bold text-zinc-500">More free {K.noun}s each day - add a free {chosen.label} token</summary>
+            <p className="my-1 text-[11px] text-zinc-500">Without one, everyone on your internet connection shares a few minutes of free GPU a day. A free token gives your account its own. It stays on this computer.</p>
+            <div className="flex gap-2">
+              <input type="password" autoComplete="off" value={keyDrafts[chosen.key_provider] || ''} placeholder={`Paste your ${chosen.label} token`}
+                     onChange={(e) => setKeyDrafts((d) => ({ ...d, [chosen.key_provider]: e.target.value }))}
+                     className={`${field} flex-1 font-mono text-xs`} />
+              <button type="button" onClick={() => saveKey(chosen.key_provider)} disabled={keyBusy === chosen.key_provider || !(keyDrafts[chosen.key_provider] || '').trim()}
+                      className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
+                {keyBusy === chosen.key_provider ? 'Checking…' : 'Save'}
+              </button>
+            </div>
+            <a href={chosen.key_url} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-[11px] font-bold text-indigo-500">Get a free token (read access is enough)</a>
+            {keyNote && <p className="mt-1 text-[11px] text-zinc-500">{keyNote}</p>}
+          </details>
+        )}
         <p className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Cloud className="h-3.5 w-3.5" /> {comfy
           ? `ComfyUI at ${info.url}${info.device ? ` on ${info.device}` : ''} - nothing leaves this computer.`
           : `The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</p>
         {keyPanel && (
           <details className="text-xs">
-            <summary className="cursor-pointer font-bold text-zinc-500">More providers - add a key</summary>
+            <summary className="cursor-pointer font-bold text-zinc-500">Other providers (optional, your own key)</summary>
             <div className="mt-2">{keyPanel}</div>
           </details>
         )}

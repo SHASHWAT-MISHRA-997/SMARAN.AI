@@ -80,17 +80,6 @@ async def sources():
     return {"sources": await _asyncio.to_thread(media_router.video_sources)}
 
 
-@router.get("/catalog")
-async def catalog():
-    """The open video models worth knowing, sourced, with whether this PC can run each."""
-    import asyncio as _asyncio
-    from app import media_catalog, media_router
-    hw = await _asyncio.to_thread(media_router.hardware)
-    local = (await _asyncio.to_thread(media_router.video_sources))[0]
-    return {**media_catalog.catalogue("video", hw["vram_gb"], {"ltx-video-2b": True if local.get("usable") else (local.get("why") or "")}),
-            "hardware": hw}
-
-
 @router.get("/capabilities")
 async def capabilities(capability: str = "text-to-video"):
     """What this machine can run, and the reason where it cannot."""
@@ -497,7 +486,7 @@ async def job(job_id: str):
 
 class CloudRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=2000)
-    provider: str = Field("pollinations", pattern=r"^(pollinations|replicate)$")
+    provider: str = Field("huggingface", pattern=r"^(huggingface|pollinations|replicate)$")
     model: str = Field("", max_length=160)
     duration: Optional[int] = Field(None, ge=1, le=60)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")

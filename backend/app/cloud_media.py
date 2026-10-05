@@ -12,6 +12,9 @@ machine before writing this:
     Pollinations, with a free account key  its free-tier image models, and
                                            Amazon Nova Reel for video
     Replicate                              anything it hosts, billed per run
+    Hugging Face Spaces (free GPUs, no key) LTX-Video: text to 704x512 video in
+                                           ~17 s. Wan 2.2: a FLUX picture made
+                                           to move, 832x608 in ~41 s.
 
 So a provider is offered when it can answer, best first, and each one says what
 it costs. Nothing paid is picked by itself: a model that bills is shown as such
@@ -36,6 +39,19 @@ POLLINATIONS = "https://gen.pollinations.ai"
 POLLINATIONS_KEYLESS = "https://image.pollinations.ai/prompt/"
 POLLINATIONS_KEY_URL = "https://enter.pollinations.ai"
 REPLICATE_KEY_URL = "https://replicate.com/account/api-tokens"
+HF_KEY_URL = "https://huggingface.co/settings/tokens"
+
+# Free video on Hugging Face's shared GPUs (ZeroGPU). Each is a public Space
+# called through its Gradio API; both were run from here before being listed.
+# Without a key every visitor shares a small daily GPU allowance; a free
+# Hugging Face token (the one chat can use) gives this account its own.
+HF_VIDEO_MODELS = [
+    {"id": "wan-2.2", "label": "Wan 2.2", "note": "best free video - a FLUX picture brought to life, up to 5 s, about a minute",
+     "space": "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space", "max_seconds": 5},
+    {"id": "ltx-video", "label": "LTX-Video", "note": "fastest - straight from text, up to 8 s, about 20 s",
+     "space": "https://lightricks-ltx-video-distilled.hf.space", "max_seconds": 8},
+]
+LTX_SIZES = {"16:9": (768, 448), "9:16": (448, 768), "1:1": (576, 576)}
 
 SIZES = {"16:9": (1344, 768), "9:16": (768, 1344), "1:1": (1024, 1024), "4:3": (1152, 896), "3:4": (896, 1152)}
 
@@ -56,6 +72,10 @@ def pollinations_key() -> str:
 
 def replicate_key() -> str:
     return _key("REPLICATE_API_TOKEN")
+
+
+def huggingface_key() -> str:
+    return _key("HUGGINGFACE_API_KEY")
 
 
 def _pollinations_catalog(kind: str) -> List[Dict]:
@@ -102,21 +122,31 @@ def providers(kind: str) -> List[Dict]:
             "models": [{"id": "black-forest-labs/flux.1-dev", "label": "FLUX.1-dev",
                         "note": "best quality, about 10 s"}],
         })
-    if pollinations_key():
+    if kind == "video":
+        listed.append({
+            "id": "huggingface", "label": "Hugging Face", "ready": True, "cost": "free",
+            "why": "", "key_url": HF_KEY_URL, "key_provider": "huggingface",
+            # Optional: without one, everyone on this connection shares a few
+            # minutes of free GPU a day; a free token gives this account its own.
+            "key_optional": True, "has_key": bool(huggingface_key()),
+            "models": [{k: m[k] for k in ("id", "label", "note")} for m in HF_VIDEO_MODELS],
+        })
+    free_on_pollinations = _pollinations_models(kind) if pollinations_key() else []
+    if free_on_pollinations:
         listed.append({
             "id": "pollinations", "label": "Pollinations", "ready": True, "cost": "free daily credit",
             "why": "", "key_url": POLLINATIONS_KEY_URL, "key_provider": "pollinations",
-            "models": _pollinations_models(kind),
+            "models": free_on_pollinations,
         })
-    else:
+    elif kind == "image":
+        # Pollinations moved every video model to paid (October 2026: all 20
+        # "paid_only", Nova Reel gone), so for video it is not offered at all -
+        # it used to sit in the list with nothing in it.
         listed.append({
-            "id": "pollinations", "label": "Pollinations", "cost": "free",
-            "ready": kind == "image",
-            "why": ("" if kind == "image" else
-                    "Needs a free Pollinations key: sign in at enter.pollinations.ai, copy the key, paste it here."),
+            "id": "pollinations", "label": "Pollinations", "cost": "free", "ready": True, "why": "",
             "key_url": POLLINATIONS_KEY_URL, "key_provider": "pollinations",
-            "models": ([{"id": "keyless", "label": "Pollinations basic",
-                         "note": "no key; lower quality, with a watermark"}] if kind == "image" else []),
+            "models": [{"id": "keyless", "label": "Pollinations basic",
+                        "note": "no key; lower quality, with a watermark"}],
         })
     listed.append({
         "id": "replicate", "label": "Replicate", "ready": bool(replicate_key()), "cost": "paid per run",
@@ -133,7 +163,12 @@ def replicate_models(kind: str) -> List[Dict]:
     except Exception as exc:  # noqa: BLE001
         logger.warning("Replicate models could not be listed: %s", exc)
         return []
-    return [{"id": m.get("id"), "label": m.get("id"), "note": "paid"} for m in found if m.get("id")]
+    seen, out = set(), []
+    for m in found:
+        if m.get("id") and m["id"] not in seen:     # Replicate's search repeats some
+            seen.add(m["id"])
+            out.append({"id": m["id"], "label": m["id"], "note": "paid"})
+    return out
 
 
 # ── making it ────────────────────────────────────────────────────────────────
@@ -237,9 +272,151 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
     raise CloudMediaError("Choose where to make it.")
 
 
+def _hf_headers() -> Dict[str, str]:
+    headers = {"User-Agent": "SMARAN.AI (+https://smaran-ai.netlify.app)"}
+    if huggingface_key():
+        headers["Authorization"] = f"Bearer {huggingface_key()}"
+    return headers
+
+
+def _gradio(space: str, endpoint: str, data: list, should_stop: Callable[[], bool], label: str) -> Dict:
+    """Run one call on a public Gradio Space and return its output file."""
+    api = f"{space}/gradio_api"
+    try:
+        started = httpx.post(f"{api}/call/{endpoint}", json={"data": data}, headers=_hf_headers(), timeout=60)
+    except (httpx.TransportError, OSError) as exc:
+        raise CloudMediaError(f"Could not reach {label} on Hugging Face - check the internet connection.") from exc
+    if started.status_code != 200:
+        raise CloudMediaError(_describe(started.status_code, f"{label} (Hugging Face)", started.text))
+    event_id = started.json().get("event_id")
+    event = ""
+    # Heartbeats keep a queued call alive for ever; a busy Space is said so
+    # after five minutes instead of the tab spinning (seen: 4+ minutes, nothing).
+    deadline = time.time() + 300
+    try:
+        # A live call sends a heartbeat every few seconds; sixty seconds of
+        # nothing means it is not coming (seen: a call that never answered).
+        with httpx.stream("GET", f"{api}/call/{endpoint}/{event_id}", headers=_hf_headers(),
+                          timeout=httpx.Timeout(60, connect=30)) as stream:
+            for line in stream.iter_lines():
+                if should_stop():
+                    raise CloudMediaError("Stopped.")
+                if time.time() > deadline:
+                    raise CloudMediaError(f"{label} on Hugging Face is queued behind other people - try again in a few minutes.")
+                if line.startswith("event:"):
+                    event = line[6:].strip()
+                    continue
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if event == "error":
+                    raise CloudMediaError(_space_error(label, payload))
+                if event == "complete":
+                    result = json.loads(payload)[0]
+                    found = result.get("video") if isinstance(result, dict) and "video" in result else result
+                    if not isinstance(found, dict) or not found.get("url"):
+                        raise CloudMediaError(f"{label} finished without a video.")
+                    return found
+    except httpx.ReadTimeout as exc:
+        raise CloudMediaError(f"{label} on Hugging Face stopped answering - it is busy or today's free "
+                              "GPU time is used up. Try again later.") from exc
+    except (httpx.TransportError, OSError) as exc:
+        raise CloudMediaError(f"The connection to {label} dropped - try again.") from exc
+    raise CloudMediaError(f"{label} stopped answering before the video was ready - try again.")
+
+
+def _space_error(label: str, payload: str) -> str:
+    """Gradio's error, in words. The usual one is the shared daily GPU allowance."""
+    try:
+        text = json.loads(payload) if payload and payload != "null" else ""
+    except ValueError:
+        text = payload
+    text = str(text or "").strip()
+    if "quota" in text.lower():
+        hint = ("" if huggingface_key() else
+                " A free Hugging Face token (Settings -> AI Provider) gives you your own daily allowance.")
+        return f"{label}: today's free GPU time on Hugging Face is used up. {text[:200]}{hint}".strip()
+    if not text:
+        # Gradio hides the reason. Measured: it is what a used-up daily
+        # allowance looks like to a caller without a token.
+        hint = ("" if huggingface_key() else
+                " Without a token the free GPU time is shared and small; a free Hugging Face token gives you your own.")
+        return (f"{label} on Hugging Face did not make it - usually today's free GPU time is used up, "
+                f"or the Space is busy. Try again later.{hint}")
+    return f"{label} on Hugging Face: {text[:300]}"
+
+
+def _download(url: str, out_path: str, label: str) -> None:
+    try:
+        response = httpx.get(url, headers=_hf_headers(), timeout=120, follow_redirects=True)
+    except (httpx.TransportError, OSError) as exc:
+        raise CloudMediaError(f"{label} made the video but the download dropped - try again.") from exc
+    if response.status_code != 200 or len(response.content) < 1000:
+        raise CloudMediaError(f"{label} made the video but it could not be downloaded ({response.status_code}).")
+    with open(out_path, "wb") as handle:
+        handle.write(response.content)
+
+
+def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out_path: str,
+              note: Callable[[str], None], should_stop: Callable[[], bool]) -> Dict:
+    entry = next((m for m in HF_VIDEO_MODELS if m["id"] == model), HF_VIDEO_MODELS[0])
+    asked = int(duration or 4)
+    seconds = max(1, min(asked, entry["max_seconds"]))
+    if seconds != asked:
+        note(f"{entry['label']} makes up to {entry['max_seconds']} s; making {seconds} s.")
+    negative = "worst quality, inconsistent motion, blurry, jittery, distorted, watermark, text"
+    if entry["id"] == "ltx-video":
+        width, height = LTX_SIZES.get(aspect or "16:9", LTX_SIZES["16:9"])
+        note(f"Making it with {entry['label']} on Hugging Face (free)…")
+        found = _gradio(entry["space"], "text_to_video",
+                        [prompt[:1500], negative, None, None, height, width, "text-to-video",
+                         seconds, 9, 42, True, 1, True], should_stop, entry["label"])
+    else:
+        # Wan 2.2 brings a picture to life, so the picture comes first - FLUX
+        # on the free NVIDIA key, or Pollinations without one.
+        note("Painting the first frame (FLUX, free)…")
+        start = os.path.splitext(out_path)[0] + "-start.png"
+        made = None
+        if nvidia_key():
+            try:
+                made = generate_image("nvidia", "black-forest-labs/flux.1-dev", prompt, aspect or "16:9", start, note)
+            except CloudMediaError as exc:
+                note(f"{exc} Painting it on Pollinations instead…")
+        if made is None:
+            made = generate_image("pollinations", "keyless", prompt, aspect or "16:9", start, note)
+        picture = made["path"]
+        if should_stop():
+            raise CloudMediaError("Stopped.")
+        note(f"Bringing it to life with {entry['label']} on Hugging Face (free) - about a minute…")
+        try:
+            with open(picture, "rb") as handle:
+                uploaded = httpx.post(f"{entry['space']}/gradio_api/upload", headers=_hf_headers(), timeout=120,
+                                      files={"files": (os.path.basename(picture), handle, "image/png")})
+            uploaded.raise_for_status()
+            remote = uploaded.json()[0]
+        except Exception as exc:  # noqa: BLE001
+            raise CloudMediaError(f"The first frame could not be sent to {entry['label']} - try again.") from exc
+        found = _gradio(entry["space"], "generate_video",
+                        [{"path": remote, "meta": {"_type": "gradio.FileData"}}, prompt[:1500], 6, negative,
+                         seconds, 1, 1, 42, True], should_stop, entry["label"])
+    note("Saving the video here…")
+    _download(found["url"], out_path, entry["label"])
+    return {"path": out_path}
+
+
 def generate_video(provider: str, model: str, prompt: str, aspect: str, duration: Optional[int],
                    out_path: str, note: Callable[[str], None],
                    should_stop: Callable[[], bool] = lambda: False) -> Dict:
+    if provider == "huggingface":
+        try:
+            return _hf_video(model, prompt, aspect, duration, out_path, note, should_stop)
+        except CloudMediaError as exc:
+            # The free GPUs are shared: Wan 2.2 asks for the most time and is
+            # the first to be refused. LTX-Video needs a fraction of it.
+            if model == "ltx-video" or should_stop() or str(exc) == "Stopped.":
+                raise
+            note(f"{exc} Making it with LTX-Video instead (free)…")
+            return _hf_video("ltx-video", prompt, aspect, duration, out_path, note, should_stop)
     if provider == "pollinations":
         key = pollinations_key()
         if not key:

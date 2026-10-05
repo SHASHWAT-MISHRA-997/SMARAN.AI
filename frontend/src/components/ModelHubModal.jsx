@@ -4,6 +4,15 @@ import { X, Search, Cpu, Download, Trash2, CheckCircle2, BarChart2, Filter, Chec
 import ModelInfoPanel from './ModelInfoPanel';
 import OllamaManager from './OllamaManager';
 import { API_BASE } from '../context/AuthContext';
+import * as standalone from '../utils/standalone';
+import { isNativeApp, loadLink } from '../utils/hostLink';
+
+/* The phone with no PC paired has no SMARAN backend to ask. It checked every
+   key through one anyway, so on the phone a working Groq key always came back
+   "was not saved because verification failed". There the key is checked with
+   the provider itself and kept on the phone - the same store the phone's chat
+   reads (utils/standalone.js). */
+const phoneOnly = () => isNativeApp() && !loadLink()?.url;
 import ModelComparisonModal from './ModelComparisonModal';
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
@@ -369,6 +378,25 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
     if (!key) return false;
     setProviderLoading((prev) => ({ ...prev, [providerId]: true }));
     setProviderErrors((prev) => ({ ...prev, [providerId]: null }));
+    if (phoneOnly()) {
+      try {
+        const models = standalone.usable(await standalone.listModels(providerId, key)).map((m) => m.id);
+        setProviderModels((prev) => ({ ...prev, [providerId]: models }));
+        if (models.length) setCloudModels((prev) => ({ ...prev, [providerId]: prev[providerId] || models[0] }));
+        else setProviderErrors((prev) => ({ ...prev, [providerId]: 'This key returned no selectable chat models.' }));
+        return models.length > 0;
+      } catch (e) {
+        const known = standalone.PROVIDERS.map((x) => x.label).join(', ');
+        const reason = /not a provider this knows/.test(e.message || '')
+          ? `On the phone by itself SMARAN talks to ${known}. Pair your PC (Settings -> Devices) for this one.`
+          : (e.message === 'Failed to fetch' ? 'Could not reach the provider - check the internet connection.' : e.message);
+        setProviderErrors((prev) => ({ ...prev, [providerId]: reason }));
+        setKeySaveNotice(reason);
+        return false;
+      } finally {
+        setProviderLoading((prev) => ({ ...prev, [providerId]: false }));
+      }
+    }
     try {
       const res = await fetch(`${API_BASE}/api/cloud/models`, {
         method: 'POST',
@@ -385,13 +413,36 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
       if (models.length) setCloudModels((prev) => ({ ...prev, [providerId]: prev[providerId] || models[0] }));
       else setProviderErrors((prev) => ({ ...prev, [providerId]: 'This key returned no selectable chat models.' }));
       return models.length > 0;
-    } catch (e) { setProviderErrors((prev) => ({ ...prev, [providerId]: e.message || 'Could not load provider models.' })); return false; }
+    } catch (e) {
+      const reason = e.message === 'Failed to fetch'
+        ? 'Could not reach SMARAN on your PC to check the key - is it open?'
+        : (e.message || 'Could not load provider models.');
+      setProviderErrors((prev) => ({ ...prev, [providerId]: reason }));
+      return false;
+    }
     finally { setProviderLoading((prev) => ({ ...prev, [providerId]: false })); }
   };
 
   const handleSaveApiKey = async (providerId, keyVal) => {
     const cleanKey = keyVal.trim();
     try {
+      if (phoneOnly()) {
+        if (cleanKey && !(await loadProviderModels(providerId, cleanKey))) {
+          setTimeout(() => setKeySaveNotice(null), 6000);
+          return;
+        }
+        standalone.saveKey(providerId, cleanKey);
+        if (cleanKey && !standalone.isReady()) standalone.setProvider(providerId);
+        const updated = { ...apiKeys };
+        if (cleanKey) updated[providerId] = cleanKey; else delete updated[providerId];
+        setApiKeys(updated);
+        localStorage.setItem('sm_cloud_api_keys', JSON.stringify(updated));
+        setKeySaveNotice(cleanKey
+          ? `${providerId.toUpperCase()} key works - saved on this phone.`
+          : `${providerId.toUpperCase()} key removed from this phone.`);
+        setTimeout(() => setKeySaveNotice(null), 4000);
+        return;
+      }
       if (!cleanKey) {
         const removeResponse = await fetch(`${API_BASE}/api/cloud/save-key`, {
           method: 'POST',
@@ -423,7 +474,7 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
         localStorage.setItem('sm_cloud_api_keys', JSON.stringify(updated));
         setKeySaveNotice(`${providerId.toUpperCase()} provider probe passed; the key is configured for this runtime.`);
       } else {
-        setKeySaveNotice(`${providerId.toUpperCase()} key was not saved because verification failed.`);
+        setKeySaveNotice(`${providerId.toUpperCase()} key was not saved: the check failed - the reason is under the key.`);
       }
       setTimeout(() => setKeySaveNotice(null), 4000);
     } catch (e) {
@@ -675,11 +726,6 @@ Download it anyway?`)) {
 
             {/* Modal Action buttons */}
             <div className="flex items-center gap-2 shrink-0">
-              {keySaveNotice && (
-                <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl animate-bounce">
-                  {keySaveNotice}
-                </span>
-              )}
               <button
                 onClick={onClose}
                 aria-label="Close model hub"
@@ -689,6 +735,18 @@ Download it anyway?`)) {
               </button>
             </div>
           </div>
+
+          {/* The key notice, on its own line: in the header's button row it
+              could not shrink and squeezed the title to one word per line on
+              a phone, and it bounced and was green even when a key failed. */}
+          {keySaveNotice && (
+            <p role="status" className={`px-4 sm:px-6 py-2 text-xs font-semibold border-b shrink-0 ${
+              /works|passed|removed/i.test(keySaveNotice)
+                ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20'
+                : 'text-amber-300 bg-amber-500/10 border-amber-500/20'}`}>
+              {keySaveNotice}
+            </p>
+          )}
 
           {/* Primary View Navigation Tabs */}
           <div className="px-3 sm:px-6 pt-3 pb-0 bg-zinc-900/30 border-b border-zinc-800/80 flex items-center gap-2 shrink-0 overflow-x-auto">
