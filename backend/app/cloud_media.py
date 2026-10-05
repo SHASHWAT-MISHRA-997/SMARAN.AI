@@ -214,15 +214,28 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
             params = {"width": width, "height": height, "seed": seed, "nologo": "true", "model": "flux"}
             headers = {}
         response = None
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 response = httpx.get(url, params=params, headers=headers, timeout=180, follow_redirects=True)
+                # The keyless server answers 500 now and then and the same
+                # request works seconds later (measured): tried again.
+                if response.status_code >= 500 and attempt < 2:
+                    note("Pollinations was busy; trying again…")
+                    params = {**params, "seed": random.randint(1, 2 ** 31 - 1)}
+                    time.sleep(3)
+                    continue
                 break
             except (httpx.TransportError, OSError) as exc:
                 if attempt:
                     raise CloudMediaError("Could not reach Pollinations - check the internet connection and try again.") from exc
                 note("The connection dropped; trying again…")
                 time.sleep(3)
+        # The key's free daily credit used up (402) or the key refused: the
+        # keyless picture costs no credit, so it is made that way instead of
+        # ending in an error (seen: NVIDIA 504 -> Pollinations 402 -> nothing).
+        if headers and response.status_code in (401, 402, 403, 429):
+            note(f"{_describe(response.status_code, 'Pollinations', response.text)} Making it without the key…")
+            return generate_image("pollinations", "keyless", prompt, aspect, out_path, note)
         if response.status_code != 200 or not response.headers.get("content-type", "").startswith("image/"):
             raise CloudMediaError(_describe(response.status_code, "Pollinations", response.text))
         ext = ".png" if response.content[:4] == b"\x89PNG" else ".jpg"

@@ -128,3 +128,21 @@ def test_nvidia_busy_is_tried_again(monkeypatch, tmp_path):
                                       str(tmp_path / "n.png"), notes.append)
     assert made["path"].endswith("n.png") and len(calls) == 2
     assert any("trying again" in n for n in notes)
+
+
+def test_used_up_pollinations_credit_falls_back_to_the_keyless_picture(monkeypatch, tmp_path):
+    monkeypatch.setenv("POLLINATIONS_API_KEY", "sk_test")
+    calls = []
+
+    def fake_get(url, params=None, headers=None, **_):
+        calls.append(bool(headers))
+        if headers:
+            return _Resp(status=402, text='{"error": "credit"}', content=b"")
+        return _Resp(content=bytes([0xFF, 0xD8, 0xFF]) + b"0" * 100)
+
+    monkeypatch.setattr(cloud_media.httpx, "get", fake_get)
+    notes = []
+    made = cloud_media.generate_image("pollinations", "free/model", "a red apple", "1:1",
+                                      str(tmp_path / "a.png"), notes.append)
+    assert calls == [True, False] and made["path"].endswith(".jpg")
+    assert any("without the key" in n for n in notes)
