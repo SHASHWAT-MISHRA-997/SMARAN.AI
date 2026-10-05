@@ -4931,33 +4931,46 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             if not ready.get("recommended"):
                 reason = (ready.get("candidates") or [{}])[0].get(
                     "reason", "no video model can run on this machine")
-                from app.video import hosted as hosted_video
-
-                # Somebody else's machine, when this one cannot. Only with a
-                # key that is already saved: the generation is billed to that
-                # account and the prompt goes to that company, so it is never
-                # a silent fallback.
-                if hosted_video.configured():
-                    yield json.dumps({"token":
-                        "This machine cannot make it, so it is going to "
-                        "Replicate with your key. Billed to your account.\n\n"
-                        }) + "\n"
-                    lines_seen = []
-                    try:
-                        loop = asyncio.get_running_loop()
-                        url = await loop.run_in_executor(
-                            None,
-                            lambda: hosted_video.generate(
-                                clean_prompt, lines_seen.append))
-                    except Exception as hosted_error:
-                        yield json.dumps(
-                            {"token": str(hosted_error)}) + "\n"
-                        return
-                    for line in lines_seen:
+                # Somebody else's machine, when this one cannot - the free
+                # one: Wan 2.2 / LTX-Video on Hugging Face's shared GPUs
+                # (app/cloud_media.py), no key and nothing billed. This used
+                # to be Replicate, paid per video; the owner removed it.
+                from app.video.routes import CloudRequest, _jobs, _jobs_lock, _run_cloud
+                import threading as _threading
+                import uuid as _uuid
+                yield json.dumps({"token":
+                    "This machine cannot make it, so it is going to the free "
+                    "cloud video (Hugging Face) - about a minute.\n\n"}) + "\n"
+                job_id = _uuid.uuid4().hex[:12]
+                out_dir = os.path.join(settings.DATA_DIR, "video")
+                os.makedirs(out_dir, exist_ok=True)
+                with _jobs_lock:
+                    _jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None,
+                                     "error": None, "started": time.time(), "updated": time.time(),
+                                     "where": "cloud"}
+                cloud_req = CloudRequest(prompt=clean_prompt[:2000] if len(clean_prompt) >= 3 else "a short video",
+                                         provider="huggingface", model="wan-2.2",
+                                         duration=int(want_seconds) if want_seconds else 4,
+                                         aspect_ratio=want_aspect if want_aspect in ("16:9", "9:16", "1:1") else "16:9")
+                _threading.Thread(target=_run_cloud, args=(job_id, cloud_req, os.path.join(out_dir, job_id + ".mp4")),
+                                  daemon=True).start()
+                seen = 0
+                while True:
+                    await asyncio.sleep(2)
+                    with _jobs_lock:
+                        record = dict(_jobs.get(job_id) or {})
+                    messages = record.get("messages") or []
+                    for line in messages[seen:]:
                         yield json.dumps({"token": str(line) + "\n"}) + "\n"
-                    yield json.dumps(
-                        {"token": "\n\n" + url}) + "\n"
-                    return
+                    seen = len(messages)
+                    if record.get("status") == "completed":
+                        yield json.dumps({"token": VIDEO_TAG_TEMPLATE.format(job_id=job_id)}) + "\n"
+                        return
+                    if not record or record.get("status") in ("failed", "stopped"):
+                        yield json.dumps({"token": "The free cloud video did not work: "
+                                                   + str(record.get("error") or "unknown error")
+                                                   + "\n\nOn this machine: " + reason}) + "\n"
+                        return
 
                 yield json.dumps(
                     {"token": "I cannot make that video here: " + reason}) + "\n"
@@ -4972,9 +4985,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                     if install.get("can_install"):
                         hint = (
                             "\n\nThey can be installed from Settings -> "
-                            "Model Matrix -> Video packages. About %.1f GB. "
-                            "Or save a Replicate key there to make it on "
-                            "hosted hardware instead."
+                            "Model Matrix -> Video packages. About %.1f GB."
                             % install.get("approx_download_gb", 3.0))
                         yield json.dumps({"token": hint}) + "\n"
                     elif install.get("blocker"):

@@ -479,14 +479,12 @@ async def job(job_id: str):
 
 
 # ---------------------------------------------------------------------------
-# Cloud video (Replicate): Kling, Hailuo, Seedance, Wan, LTX... on your key.
-# hosted.py had it all and nothing called it - the Video page only ever
-# rendered on this PC.
+# Cloud video: free on Hugging Face (Wan 2.2, LTX-Video) - app/cloud_media.py.
 # ---------------------------------------------------------------------------
 
 class CloudRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=2000)
-    provider: str = Field("huggingface", pattern=r"^(huggingface|pollinations|replicate)$")
+    provider: str = Field("huggingface", pattern=r"^(huggingface|pollinations)$")
     model: str = Field("", max_length=160)
     duration: Optional[int] = Field(None, ge=1, le=60)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
@@ -499,9 +497,6 @@ async def cloud_status():
     import asyncio
     from app import cloud_media
     listed = await asyncio.to_thread(cloud_media.providers, "video")
-    for provider in listed:
-        if provider["id"] == "replicate" and provider["ready"]:
-            provider["models"] = await asyncio.to_thread(cloud_media.replicate_models, "video")
     return {"configured": any(p["ready"] and p["models"] for p in listed), "providers": listed}
 
 

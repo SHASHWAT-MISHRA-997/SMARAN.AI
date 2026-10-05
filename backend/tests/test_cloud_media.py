@@ -52,6 +52,13 @@ def test_video_is_free_with_no_key_and_pollinations_only_when_it_has_free_models
     assert "pollinations" not in {p["id"] for p in cloud_media.providers("video")}
 
 
+def test_video_never_offers_replicate_even_with_a_key(monkeypatch):
+    monkeypatch.setenv("REPLICATE_API_TOKEN", "r8_test")
+    assert "replicate" not in {p["id"] for p in cloud_media.providers("video")}
+    with pytest.raises(cloud_media.CloudMediaError):
+        cloud_media.generate_video("replicate", "any/model", "a kite", "16:9", 4, "x.mp4", lambda _m: None)
+
+
 def test_busy_wan_falls_back_to_ltx(monkeypatch, tmp_path):
     tried = []
 

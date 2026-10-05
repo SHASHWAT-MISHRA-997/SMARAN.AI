@@ -335,10 +335,8 @@ def video_sources() -> List[Dict]:
     except Exception as exc:  # noqa: BLE001 - a status line, not a failure
         rows.append({"kind": "local", "label": "LTX-Video (this computer)", "usable": False,
                      "paid": False, "why": str(exc)[:200]})
-    from app.video import hosted
-    rows.append({"kind": "cloud", "label": "Replicate (%s)" % hosted.model_name(), "usable": hosted.configured(),
-                 "paid": True, "why": "" if hosted.configured() else
-                 "no Replicate key saved - billed per video when added"})
+    rows.append({"kind": "cloud", "label": "Wan 2.2 / LTX-Video (Hugging Face, free)", "usable": True,
+                 "paid": False, "why": ""})
     if (os.getenv("GEMINI_API_KEY") or "").strip():
         rows.append({"kind": "cloud", "label": "Google Veo (your Gemini key)", "usable": False, "paid": True,
                      "why": "charged per second of video, so it is not used without your say-so"})

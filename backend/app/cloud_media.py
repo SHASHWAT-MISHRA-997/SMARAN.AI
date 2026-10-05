@@ -148,6 +148,8 @@ def providers(kind: str) -> List[Dict]:
             "models": [{"id": "keyless", "label": "Pollinations basic",
                         "note": "no key; lower quality, with a watermark"}],
         })
+    if kind == "video":
+        return listed        # Replicate removed from video on the owner's request
     listed.append({
         "id": "replicate", "label": "Replicate", "ready": bool(replicate_key()), "cost": "paid per run",
         "why": "" if replicate_key() else "Needs a Replicate key; every run is billed to your Replicate account.",
@@ -438,14 +440,5 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
                     if should_stop():
                         raise CloudMediaError("Stopped.")
                     handle.write(chunk)
-        return {"path": out_path}
-    if provider == "replicate":
-        from app.video import hosted
-        if not replicate_key():
-            raise CloudMediaError("Save a Replicate key first.")
-        url = hosted.generate(prompt, note, model=model,
-                              options={"duration": duration, "aspect_ratio": aspect}, should_stop=should_stop)
-        note("Finished on Replicate; saving the video here.")
-        hosted.download(url, out_path)
         return {"path": out_path}
     raise CloudMediaError("Choose where to make it.")
