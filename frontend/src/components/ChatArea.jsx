@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isChatProvider } from '../utils/providerKinds';
 import { ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
-import { API_BASE } from '../context/AuthContext';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import GenerationProgress from './GenerationProgress';
 import { asList, parseJsonResponse } from '../utils/api';
 import { isNativeApp, loadLink, probeHost, queueForSync, rediscoverHost, syncWithHost } from '../utils/hostLink';
@@ -50,6 +50,7 @@ const SEARCH_FOCUSES = [
 const noBackend = () => isNativeApp() && !loadLink()?.url;
 const PROVIDER_LABEL = Object.fromEntries(standalone.PROVIDERS.map((p) => [p.id, p.label]));
 import ArtifactRenderer from './ArtifactRenderer';
+import ChatAppCard, { APP_MARKER, appMarker } from './ChatAppCard';
 import ModelCompareModal from './ModelCompareModal';
 import HackerVoiceAssistant from './HackerVoiceAssistant';
 import HeroLogo3D from './HeroLogo3D';
@@ -299,6 +300,15 @@ const MarkdownText = ({ text }) => {
          no HTML branch at all. So the reward for waiting out a generation was
          the tag itself, printed as text. Nothing in the frontend referenced
          /api/video/file anywhere, which is how it stayed that way. */
+      // An app opened in this conversation (/notes, /tasks, /schedule).
+      const appMatch = trimmed.match(APP_MARKER);
+      if (appMatch) {
+        flushTable(lineIdx);
+        flushList(lineIdx);
+        elements.push(<ChatAppCard key={`app-${appMatch[2]}`} appId={appMatch[1]} instance={appMatch[2]} />);
+        return;
+      }
+
       const videoMatch = trimmed.match(/<video[^>]*\ssrc=["']([^"']+)["'][^>]*>/i);
       if (videoMatch) {
         flushTable(lineIdx);
@@ -1152,6 +1162,8 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                    from the device there is no backend to report them, so the
                    whole card would say "Not measured" six times - a panel
                    whose only content is its own absence. */
+                // An app card is not a model reply: nothing was measured.
+                if (APP_MARKER.test(String(msg.content || '').trim())) return null;
                 if (msg.onDevice) {
                   const label = PROVIDER_LABEL[msg.onDevice.provider] || msg.onDevice.provider;
                   return (
@@ -1340,6 +1352,12 @@ const ChatArea = ({
   activeSection = 'code',
 }) => {
   const [messages, setMessages] = useState([]);
+  const [appsMenuOpen, setAppsMenuOpen] = useState(false);
+  useEffect(() => {
+    const onCompose = (e) => { setInput(String(e.detail || '')); };
+    window.addEventListener('smaran:compose', onCompose);
+    return () => window.removeEventListener('smaran:compose', onCompose);
+  }, []);
   const [input, setInput] = useState('');
   // SMARAN Code's approval mode - manual, smart or off - kept by the backend
   // (/api/agent/safety) so every place that runs the agent agrees.
@@ -4283,6 +4301,33 @@ const ChatArea = ({
     // job, so it is saved even if this screen is closed before it ends).
   };
 
+  /* Open an app inside the conversation and keep it there: the card is a
+     message of its own, saved with the chat, so it is back after a reload
+     with whatever was in it (the app's data lives on the computer). */
+  const openChatApp = async (appId) => {
+    if (noBackend()) {
+      window.dispatchEvent(new CustomEvent('smaran:dictation-error', {
+        detail: { message: 'Apps in chat run on your computer - link this phone to it first (Settings -> Connectors & Devices).' },
+      }));
+      return;
+    }
+    let sessionId = activeSessionId;
+    if (!sessionId) sessionId = (await onEnsureSession?.())?.id;
+    const marker = appMarker(appId);
+    const now = Date.now();
+    setMessages((prev) => [...prev,
+      { id: `app-user-${now}`, role: 'user', content: `/${appId}` },
+      { id: `app-${now}`, role: 'assistant', content: marker }]);
+    if (sessionId) {
+      fetchWithAuth(`${API_BASE}/api/chat/sessions/${sessionId}/messages`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', content: `/${appId}` }, { role: 'assistant', content: marker }] }),
+      }).catch(() => {});
+    }
+    setAppsMenuOpen(false);
+    setTimeout(scrollToBottom, 80);
+  };
+
   const handleSend = async (e, directPrompt = null, isVoicePrompt = false) => {
     const voiceSession = voiceSessionRef.current;
     if (e && e.preventDefault) e.preventDefault();
@@ -4316,6 +4361,12 @@ const ChatArea = ({
     // Placed after the empty/streaming guard so a command is never swallowed
     // mid-answer, and before anything is added to the transcript, because a
     // command that opens an app is not a question anyone wants a record of.
+    const appCommand = userPrompt.match(/^\/(notes|tasks|schedule)\s*$/i);
+    if (appCommand) {
+      setInput('');
+      await openChatApp(appCommand[1].toLowerCase());
+      return;
+    }
     const deviceOutcome = await handleIfDeviceCommand(userPrompt);
     if (isVoicePrompt && voiceSession !== voiceSessionRef.current) return;
     if (deviceOutcome) {
@@ -5625,6 +5676,26 @@ const ChatArea = ({
 
           {/* Desktop Left Tools (sm+) */}
           <div className="composer-desktop-left hidden sm:flex items-center gap-1 shrink-0">
+            <div className="relative">
+              <button type="button" onClick={() => setAppsMenuOpen((v) => !v)} aria-expanded={appsMenuOpen}
+                      className="p-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl transition-colors cursor-pointer"
+                      title="Apps in this chat - Notes, Tasks, Schedule (or type /notes, /tasks, /schedule)">
+                <LayoutDashboard className="w-4 h-4" />
+              </button>
+              {appsMenuOpen && (
+                <div className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+                  {[['notes', '📝 Notes', 'A notepad that keeps what you write'],
+                    ['tasks', '✅ Tasks', 'A to-do list, kept between visits'],
+                    ['schedule', '⏰ Schedule', 'Your real scheduled jobs']].map(([id, label, hint]) => (
+                    <button key={id} type="button" onClick={() => openChatApp(id)}
+                            className="block w-full rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                      <span className="block text-xs font-bold text-zinc-900 dark:text-white">{label}</span>
+                      <span className="block text-[11px] text-zinc-500">{hint}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!activeSessionId || directUploading} className="p-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl transition-colors cursor-pointer disabled:opacity-35" title="Attach Files">
               <Upload className="w-4 h-4" />
             </button>

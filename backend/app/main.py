@@ -729,6 +729,8 @@ app.include_router(mcp_router)
 
 from app.companion import router as companion_router
 app.include_router(companion_router)
+from app.chat_apps import router as chat_apps_router  # noqa: E402
+app.include_router(chat_apps_router)
 
 # Local video generation. Imported lazily inside the try so a machine
 # without torch installed still starts: video is one feature, not a
