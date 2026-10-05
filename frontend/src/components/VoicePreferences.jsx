@@ -68,8 +68,8 @@ export default function VoicePreferences() {
         .catch(() => {});
     }
 
-    // Enumerate TTS voices
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    // Enumerate TTS voices (the picker is not shown on the phone)
+    if (!isNativeApp() && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const updateVoices = () => {
         const available = window.speechSynthesis.getVoices();
         setVoices(available);
@@ -110,12 +110,8 @@ export default function VoicePreferences() {
 
   /* Named once because both the warning under the dropdown and the
      Test Voice guard say it. */
-  const noVoicesHelp = isNativeApp()
-    ? 'No speech voices are installed. Open Android Settings → System → '
-      + 'Languages & input → Text-to-speech output, pick an engine such as '
-      + 'Google Speech Services, and install the voice data for your language.'
-    : 'No speech voices are installed on this system. Add a text-to-speech '
-      + 'voice in your operating system settings, then reopen this panel.';
+  const noVoicesHelp = 'No speech voices are installed on this system. Add a text-to-speech '
+    + 'voice in your operating system settings, then reopen this panel.';
 
   const testVoicePlayback = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -299,7 +295,11 @@ export default function VoicePreferences() {
         </div>
       )}
 
-      {/* TTS Voice Selection & Preview */}
+      {/* TTS Voice Selection & Preview. Not on the phone: the Android
+          WebView lists no speech voices, so the picker only ever read "No
+          voices installed" and Test Voice did nothing. The phone speaks
+          with the persona's own voice instead. */}
+      {!isNativeApp() && (
       <div className="border-b border-line pb-4 space-y-2">
         <label htmlFor="sm-tts-select" className="text-sm font-semibold text-ink flex items-center justify-between">
           <span>Speech Synthesizer Voice</span>
@@ -342,6 +342,7 @@ export default function VoicePreferences() {
             only if somebody presses Test Voice and nothing happens. */}
         {testNotice && <p className="text-xs leading-relaxed text-indigo-400 mt-1">{testNotice}</p>}
       </div>
+      )}
 
       {/* Dictation Settings */}
       <div className="space-y-3">
