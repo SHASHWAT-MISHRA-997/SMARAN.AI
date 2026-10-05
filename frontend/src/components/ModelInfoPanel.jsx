@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { X, Download, Heart, Clock, ExternalLink, Eye, Wrench, Brain, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { API_BASE } from '../context/AuthContext';
+import { isNativeApp } from '../utils/hostLink';
+import { cloudModelInfo } from '../utils/cloudModelInfo';
 
 /**
  * Everything known about one model, the way LM Studio shows it: downloads,
@@ -201,7 +203,12 @@ export default function ModelInfoPanel({ target, onClose, onPull, pullNote }) {
     const fail = (where) => (err) => live && setErrors((e) => [...e, `${where}: ${err.message}`]);
     if (target?.kind === 'cloud') {
       const q = new URLSearchParams({ provider: target.provider, model: target.id });
-      jobs.push(getJson(`${API_BASE}/api/models/info/cloud?${q}`).then((d) => live && setCloud(d), fail('Details')));
+      // The phone reads models.dev itself: the PC it would ask may not be
+      // there ("Details: Failed to fetch" on the owner's phone).
+      const details = isNativeApp()
+        ? cloudModelInfo(target.provider, target.id)
+        : getJson(`${API_BASE}/api/models/info/cloud?${q}`);
+      jobs.push(details.then((d) => live && setCloud(d), fail('Details')));
     } else if (model) {
       if (model.hf_repo) {
         jobs.push(getJson(`${API_BASE}/api/models/info/hf?repo=${encodeURIComponent(model.hf_repo)}`)
