@@ -3117,7 +3117,6 @@ _CLOUD_PROVIDER_ENV_VARS = {
     "anthropic": "ANTHROPIC_API_KEY",
     # Video, not chat. Kept in the same store so it is saved, restored and
     # removed the same way every other key is.
-    "replicate": "REPLICATE_API_TOKEN",
     # Images and video: a free account gets daily credit, and the key opens
     # the video models (app/cloud_media.py).
     "pollinations": "POLLINATIONS_API_KEY",
@@ -3162,32 +3161,11 @@ async def _fetch_huggingface_models(api_key: str) -> list[str]:
     return models
 
 
-async def _fetch_replicate_models(api_key: str) -> list[str]:
-    """Replicate is for video here, not chat, and was missing from the provider
-    table - so every Replicate key failed verification as "unsupported". The
-    key is checked with /account; the list is Replicate's own text-to-video
-    collection, the models this key can use for video."""
-    headers = {"Authorization": f"Bearer {api_key}"}
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        account = await client.get("https://api.replicate.com/v1/account", headers=headers)
-        if account.status_code == 401:
-            raise HTTPException(status_code=401, detail="Replicate did not accept this token. Copy it again from replicate.com/account/api-tokens.")
-        if account.status_code != 200:
-            raise HTTPException(status_code=502, detail=f"Replicate could not check the token ({account.status_code}).")
-        collection = await client.get("https://api.replicate.com/v1/collections/text-to-video", headers=headers)
-    if collection.status_code != 200:
-        return []
-    return [f"{m['owner']}/{m['name']}" for m in collection.json().get("models", []) if m.get("owner") and m.get("name")]
-
-
 async def _fetch_cloud_provider_models(provider: str, api_key: str) -> tuple[list[str], bool]:
     """Probe a provider with the supplied key and return only its reported model ids."""
-    # Checked before the endpoint table, which lists chat providers only: a
-    # Replicate key used to be refused as "unsupported" without being tried.
+    # Checked before the endpoint table, which lists chat providers only.
     if not api_key:
         raise HTTPException(status_code=400, detail="Provider or API key is unsupported.")
-    if provider == "replicate":
-        return await _fetch_replicate_models(api_key), False
     if provider == "pollinations":
         async with httpx.AsyncClient(timeout=20.0) as client:
             checked = await client.get("https://gen.pollinations.ai/account/key",
@@ -4934,7 +4912,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 # Somebody else's machine, when this one cannot - the free
                 # one: Wan 2.2 / LTX-Video on Hugging Face's shared GPUs
                 # (app/cloud_media.py), no key and nothing billed. This used
-                # to be Replicate, paid per video; the owner removed it.
+                # to be Replicate, paid per video; removed on the owner's request.
                 from app.video.routes import CloudRequest, _jobs, _jobs_lock, _run_cloud
                 import threading as _threading
                 import uuid as _uuid

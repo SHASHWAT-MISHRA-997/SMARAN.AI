@@ -31,7 +31,7 @@ def no_keys(monkeypatch):
 def test_images_work_with_no_key_at_all_and_nvidia_leads_when_saved(monkeypatch):
     listed = {p["id"]: p for p in cloud_media.providers("image")}
     assert listed["pollinations"]["ready"] and listed["pollinations"]["models"][0]["id"] == "keyless"
-    assert not listed["nvidia"]["ready"] and not listed["replicate"]["ready"]
+    assert not listed["nvidia"]["ready"] and "replicate" not in listed
     monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test")
     first = cloud_media.providers("image")[0]
     assert first["id"] == "nvidia" and first["ready"] and first["cost"] == "free"

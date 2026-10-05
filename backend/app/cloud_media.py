@@ -11,14 +11,13 @@ machine before writing this:
                                            it ignored "watercolour"
     Pollinations, with a free account key  its free-tier image models, and
                                            Amazon Nova Reel for video
-    Replicate                              anything it hosts, billed per run
     Hugging Face Spaces (free GPUs, no key) LTX-Video: text to 704x512 video in
                                            ~17 s. Wan 2.2: a FLUX picture made
                                            to move, 832x608 in ~41 s.
 
 So a provider is offered when it can answer, best first, and each one says what
-it costs. Nothing paid is picked by itself: a model that bills is shown as such
-and runs only when it is chosen.
+it costs. Replicate (paid per run) was removed on the owner's request: only
+free providers make pictures and video here.
 """
 
 from __future__ import annotations
@@ -38,7 +37,6 @@ logger = logging.getLogger(__name__)
 POLLINATIONS = "https://gen.pollinations.ai"
 POLLINATIONS_KEYLESS = "https://image.pollinations.ai/prompt/"
 POLLINATIONS_KEY_URL = "https://enter.pollinations.ai"
-REPLICATE_KEY_URL = "https://replicate.com/account/api-tokens"
 HF_KEY_URL = "https://huggingface.co/settings/tokens"
 
 # Free video on Hugging Face's shared GPUs (ZeroGPU). Each is a public Space
@@ -68,10 +66,6 @@ def nvidia_key() -> str:
 
 def pollinations_key() -> str:
     return _key("POLLINATIONS_API_KEY")
-
-
-def replicate_key() -> str:
-    return _key("REPLICATE_API_TOKEN")
 
 
 def huggingface_key() -> str:
@@ -148,29 +142,7 @@ def providers(kind: str) -> List[Dict]:
             "models": [{"id": "keyless", "label": "Pollinations basic",
                         "note": "no key; lower quality, with a watermark"}],
         })
-    if kind == "video":
-        return listed        # Replicate removed from video on the owner's request
-    listed.append({
-        "id": "replicate", "label": "Replicate", "ready": bool(replicate_key()), "cost": "paid per run",
-        "why": "" if replicate_key() else "Needs a Replicate key; every run is billed to your Replicate account.",
-        "key_url": REPLICATE_KEY_URL, "key_provider": "replicate", "models": [],
-    })
     return listed
-
-
-def replicate_models(kind: str) -> List[Dict]:
-    from app.video import hosted
-    try:
-        found = hosted.list_models("text-to-image" if kind == "image" else "text-to-video")
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Replicate models could not be listed: %s", exc)
-        return []
-    seen, out = set(), []
-    for m in found:
-        if m.get("id") and m["id"] not in seen:     # Replicate's search repeats some
-            seen.add(m["id"])
-            out.append({"id": m["id"], "label": m["id"], "note": "paid"})
-    return out
 
 
 # ── making it ────────────────────────────────────────────────────────────────
@@ -258,19 +230,6 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
         with open(path, "wb") as handle:
             handle.write(response.content)
         return {"path": path, "width": width, "height": height, "seed": seed}
-    if provider == "replicate":
-        from app.video import hosted
-        if not replicate_key():
-            raise CloudMediaError("Save a Replicate key first.")
-        url = hosted.generate(prompt, note, model=model,
-                              options={"aspect_ratio": aspect, "output_format": "png"}, kind="image")
-        raw = out_path + ".download"
-        hosted.download(url, raw)
-        from PIL import Image
-        with Image.open(raw) as img:
-            img.convert("RGBA" if img.mode in ("RGBA", "LA", "P") else "RGB").save(out_path, "PNG")
-        os.remove(raw)
-        return {"path": out_path}
     raise CloudMediaError("Choose where to make it.")
 
 

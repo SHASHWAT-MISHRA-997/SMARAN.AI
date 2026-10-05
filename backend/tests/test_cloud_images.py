@@ -1,39 +1,25 @@
-"""Cloud images through Replicate: the text-to-image list, and a PNG on disk."""
-import time
+"""Cloud images: free providers only. Replicate (paid per run) was removed on
+the owner's request, from the list, the request and the key table."""
+import pytest
+from pydantic import ValidationError
 
-from PIL import Image
-
+from app import cloud_media
 from app.imaging import routes
-from app.video import hosted
 
 
-def test_images_list_their_own_collection(monkeypatch):
-    seen = []
-    monkeypatch.setattr(hosted, "_call", lambda m, path, p=None, timeout=60: seen.append(path) or {
-        "models": [{"owner": "black-forest-labs", "name": "flux-schnell", "run_count": 5}]})
-    assert hosted.list_models("text-to-image")[0]["id"] == "black-forest-labs/flux-schnell"
-    assert seen == ["/collections/text-to-image"]
-
-
-def test_a_webp_from_replicate_is_saved_as_png(tmp_path, monkeypatch):
+def test_replicate_is_not_offered_even_with_a_key_saved(monkeypatch):
     monkeypatch.setenv("REPLICATE_API_TOKEN", "r8_x")
-    sent = {}
+    for kind in ("image", "video"):
+        assert "replicate" not in {p["id"] for p in cloud_media.providers(kind)}
 
-    def fake_generate(prompt, note, model="", options=None, kind="video", should_stop=None):
-        sent.update(model=model, options=options, kind=kind)
-        return "https://replicate.delivery/x/out.webp"
 
-    def fake_download(url, path):
-        Image.new("RGB", (64, 48), "orange").save(path, "WEBP")
-    monkeypatch.setattr(hosted, "generate", fake_generate)
-    monkeypatch.setattr(hosted, "download", fake_download)
-    job = "abcdef123456"
-    routes._jobs[job] = {"id": job, "status": "running", "messages": [], "result": None, "error": None,
-                         "started": time.time(), "updated": time.time()}
-    out = tmp_path / f"{job}.png"
-    routes._run_cloud(job, routes.CloudImageRequest(prompt="a kite", provider="replicate", model="black-forest-labs/flux-schnell",
-                                                    aspect_ratio="1:1"), str(out))
-    assert routes._jobs[job]["status"] == "completed", routes._jobs[job]["error"]
-    with Image.open(out) as img:
-        assert img.format == "PNG" and img.size == (64, 48)
-    assert sent["kind"] == "image" and sent["options"]["aspect_ratio"] == "1:1"
+def test_a_replicate_request_is_refused(monkeypatch):
+    with pytest.raises(ValidationError):
+        routes.CloudImageRequest(prompt="a kite", provider="replicate", model="x/y")
+    with pytest.raises(cloud_media.CloudMediaError):
+        cloud_media.generate_image("replicate", "x/y", "a kite", "1:1", "out.png", lambda _m: None)
+
+
+def test_a_replicate_key_is_not_a_provider_key():
+    from app import main
+    assert "replicate" not in main._CLOUD_PROVIDER_ENV_VARS

@@ -481,7 +481,7 @@ export class AgentPanel implements vscode.WebviewViewProvider {
                 const res = await fetch(`${base}/api/cloud/keys-status`, { signal: AbortSignal.timeout(2500) });
                 if (!res.ok) return 'not running';
                 const keys = ((await res.json()).configured_providers || []) as string[];
-                const usable = keys.filter((k) => !['replicate', 'pollinations', 'typesafe'].includes(k));
+                const usable = keys.filter((k) => !['pollinations', 'typesafe'].includes(k));
                 return usable.length ? `ready - ${usable.length} provider${usable.length === 1 ? '' : 's'}` : 'open, no keys saved';
             } catch {
                 return 'not running';

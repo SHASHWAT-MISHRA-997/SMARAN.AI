@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.48-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.49-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -199,6 +199,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Honest, tested media (1.0.38): a saved Replicate key works (SMARAN was refused with 403 for its client name); all 12 free Pollinations image models and Nova Reel video were made and checked; the model library offers free cloud only where a free provider really has the model, names Replicate as paid, and ComfyUI appears only when it is running. Re-use is gone from messages.
 - VS Code uses the app's free models (1.0.39): the SMARAN.AI Codex extension (2.24.0) can use the free keys saved in this app - the best free cloud model for code that is answering, with failover - through a local-only endpoint; the keys never leave the app.
 - Linux that starts every time (1.0.40): opening SMARAN.AI again after closing its window did nothing - the engine was still running and nothing was shown; it now opens a window. A failed start shows a dialog instead of writing to an unseen terminal. The "smaran" command is inside the .deb, .rpm and .tar.gz, and is built for glibc 2.28 - it failed on Ubuntu 22.04, Debian 12, Mint 21 and RHEL 9 with "GLIBC_2.38 not found".
+- Replicate removed completely (1.0.49): gone from Images too, and from the key table, so SMARAN no longer has anything that spends money on Replicate. Pictures are FLUX on the free NVIDIA key or Pollinations; video is Wan 2.2 / LTX-Video on Hugging Face.
 - Video without Replicate (1.0.48): Replicate is removed from video everywhere - the Video tab, the list of video sources, and chat. When this PC cannot make a video asked for in chat, it now goes to the free cloud video (Wan 2.2 / LTX-Video on Hugging Face) instead of paid Replicate.
 - Model Hub (1.0.47): Replicate removed from Model Hub & Cloud APIs.
 - Phone model details (1.0.46): "Details of the selected model" on the phone reads models.dev directly instead of asking the paired PC, which showed "Failed to fetch" when the PC could not be reached.

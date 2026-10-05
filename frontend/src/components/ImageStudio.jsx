@@ -143,7 +143,7 @@ const ChangePicture = ({ sourceJob, busy, onStart }) => {
 
 const ImageStudio = () => {
   // This PC (private, free, offline) or the cloud (FLUX on the free NVIDIA
-  // key or Pollinations; Replicate only if you choose it). Remembered.
+  // key or Pollinations). Remembered.
   const [engine, setEngine] = useState(() => {
     try { const saved = localStorage.getItem('smaran.image.engine'); return ['cloud', 'comfy'].includes(saved) ? saved : 'local'; } catch { return 'local'; }
   });

@@ -18,7 +18,7 @@ credit or refusing the key is passed over for hours rather than retried on
 every picture.
 
 Sources that charge per image or per second of video (Gemini image models,
-Veo, Replicate) are not used by this router: none are wired to spend money
+Veo) are not used by this router: none are wired to spend money
 without an explicit, tested opt-in.
 """
 from __future__ import annotations

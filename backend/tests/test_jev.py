@@ -101,17 +101,11 @@ def test_computer_use_asks_when_jev_says_risky(monkeypatch):
     assert ca.second_opinion("tidy up", {"action": "click", "x": 1, "y": 1}) is None
 
 
-def test_replicate_and_typesafe_keys_are_actually_checked(monkeypatch):
-    """They are not in the chat endpoint table; they used to be refused as
-    "unsupported" before any check ran."""
+def test_typesafe_key_is_actually_checked(monkeypatch):
+    """Not in the chat endpoint table; it used to be refused as "unsupported"
+    before any check ran."""
     from app import main
     called = []
-
-    async def replicate(key):
-        called.append(key)
-        return ["owner/model"]
-    monkeypatch.setattr(main, "_fetch_replicate_models", replicate)
     monkeypatch.setattr(jev, "verify", lambda key: called.append(key) or True)
-    assert asyncio.run(main._fetch_cloud_provider_models("replicate", "r8_x")) == (["owner/model"], False)
     assert asyncio.run(main._fetch_cloud_provider_models("typesafe", "ts_x")) == (["jev-latest"], False)
-    assert called == ["r8_x", "ts_x"]
+    assert called == ["ts_x"]

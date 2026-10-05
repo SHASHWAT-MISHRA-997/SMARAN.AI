@@ -269,7 +269,7 @@ def _run_edit(job_id: str, req: EditRequest, source: str, out_path: str) -> None
 async def start_edit(req: EditRequest):
     """Change a picture by instruction, on this computer (image-to-image).
     Hosted editing (FLUX Kontext) is not offered: NVIDIA's accepts only its own
-    sample pictures, checked; Replicate's costs money per picture."""
+    sample pictures, checked."""
     from app.config import settings
 
     model = by_id(req.model)
@@ -325,14 +325,13 @@ async def file(job_id: str):
 
 
 # ---------------------------------------------------------------------------
-# Cloud images (Replicate): Flux, Stable Diffusion 3.5, Qwen-Image, Seedream,
-# Ideogram, Recraft... whatever Replicate hosts for text-to-image, on your key.
+# Cloud images: FLUX on the free NVIDIA key, or Pollinations - app/cloud_media.py.
 # Seconds instead of a local install and a big GPU.
 # ---------------------------------------------------------------------------
 
 class CloudImageRequest(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=2000)
-    provider: str = Field("nvidia", pattern=r"^(nvidia|pollinations|replicate)$")
+    provider: str = Field("nvidia", pattern=r"^(nvidia|pollinations)$")
     model: str = Field("", max_length=160)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
 
@@ -347,9 +346,6 @@ async def cloud_status():
     import asyncio
     from app import cloud_media
     listed = await asyncio.to_thread(cloud_media.providers, "image")
-    for provider in listed:
-        if provider["id"] == "replicate" and provider["ready"]:
-            provider["models"] = await asyncio.to_thread(cloud_media.replicate_models, "image")
     return {"configured": any(p["ready"] and p["models"] for p in listed), "providers": listed}
 
 
