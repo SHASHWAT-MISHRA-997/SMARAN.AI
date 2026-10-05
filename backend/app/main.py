@@ -190,6 +190,7 @@ except Exception:
 limiter = Limiter(key_func=get_remote_address)
 auth_limiter = Limiter(key_func=get_remote_address)
 
+from app import companion_bond  # noqa: E402,F401 - its table is created below
 Base.metadata.create_all(bind=engine)
 
 # User security columns migration
@@ -7577,6 +7578,73 @@ def live_voice_status(current_user: User = Depends(get_current_user)):
     }
 
 
+def _websocket_user_id(websocket: WebSocket) -> Optional[int]:
+    """Whose call this is: the session cookie, a paired phone's owner, or - on
+    this computer with neither - the local owner, exactly as get_current_user."""
+    from app.models import PairedDevice
+    db = SessionLocal()
+    try:
+        token = (websocket.cookies.get("session_token") or "").strip()
+        if token:
+            user = db.query(User).filter(User.session_token == token).first()
+            if user and user.session_expires and user.session_expires > datetime.now():
+                return user.id
+        paired = (websocket.query_params.get("companion_token") or "").strip()
+        if paired:
+            device = db.query(PairedDevice).filter(PairedDevice.token == paired).first()
+            if device:
+                return device.user_id
+        client = websocket.client.host if websocket.client else ""
+        if client in LOOPBACK_HOSTS:
+            # The same rule as get_current_user, so the call and the meter on
+            # screen always mean the same person.
+            return _get_or_create_device_user(db, LOCAL_OWNER_DEVICE_ID, "").id
+        return None
+    finally:
+        db.close()
+
+
+def _companion_context(user_id: Optional[int], persona: str) -> str:
+    if not user_id:
+        return ""
+    db = SessionLocal()
+    try:
+        facts = [m.fact for m in db.query(UserMemory).filter(UserMemory.user_id == user_id)
+                 .order_by(UserMemory.created_at.desc()).limit(12).all()]
+        return companion_bond.call_context(db, user_id, persona, facts)
+    except Exception as exc:  # noqa: BLE001 - a call without memory is still a call
+        logger.warning("companion context unavailable: %s", exc)
+        return ""
+    finally:
+        db.close()
+
+
+def _record_companion_call(user_id: Optional[int], persona: str, lines: list, seconds: float) -> None:
+    if not user_id:
+        return
+    db = SessionLocal()
+    try:
+        companion_bond.record_call(db, user_id, persona, lines, seconds)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("companion call not recorded: %s", exc)
+    finally:
+        db.close()
+
+
+@app.get("/api/companion/bond")
+def companion_bond_status(persona: str = "amarya", db: Session = Depends(get_db),
+                          current_user: User = Depends(get_current_user)):
+    """How close you and this character are, and what she remembers of your calls."""
+    return companion_bond.status(db, current_user.id, persona)
+
+
+@app.post("/api/companion/bond/reset")
+def companion_bond_reset(persona: str = "amarya", db: Session = Depends(get_db),
+                         current_user: User = Depends(get_current_user)):
+    companion_bond.reset(db, current_user.id, persona)
+    return companion_bond.status(db, current_user.id, persona)
+
+
 def websocket_caller_allowed(websocket: WebSocket) -> bool:
     """The WebSocket form of get_current_user's rule.
 
@@ -7704,6 +7772,19 @@ async def websocket_voice_live(websocket: WebSocket):
         await websocket.close()
         return
 
+    # Who is calling, how close they and this character are, and what she
+    # remembers - so a call no longer starts from nothing (app/companion_bond.py).
+    call_user_id = await asyncio.to_thread(_websocket_user_id, websocket)
+    bond_context = await asyncio.to_thread(_companion_context, call_user_id, persona)
+    call_started = time.time()
+    said_lines: list = []
+    said_now: list = []
+
+    def close_turn() -> None:
+        if said_now:
+            said_lines.append("".join(said_now).strip())
+            said_now.clear()
+
     upstream_url = f"wss://{_LIVE_VOICE_HOST}{_LIVE_VOICE_PATH}?key={api_key}"
     setup_message = {
         "setup": {
@@ -7719,7 +7800,8 @@ async def websocket_voice_live(websocket: WebSocket):
             # nothing to put there during a spoken reply.
             "inputAudioTranscription": {},
             "outputAudioTranscription": {},
-            "systemInstruction": {"parts": [{"text": _live_voice_system_prompt(language, persona)}]},
+            "systemInstruction": {"parts": [{"text": _live_voice_system_prompt(language, persona)
+                                               + ("\n\n" + bond_context if bond_context else "")}]},
         }
     }
 
@@ -7791,8 +7873,11 @@ async def websocket_voice_live(websocket: WebSocket):
             spoken = (server_content.get("outputTranscription") or {}).get("text")
             if spoken:
                 await websocket.send_json({"type": "assistant_transcript", "text": spoken})
+            if spoken:
+                close_turn()         # she is answering: what they said is one turn
             heard = (server_content.get("inputTranscription") or {}).get("text")
             if heard:
+                said_now.append(heard)
                 await websocket.send_json({"type": "user_transcript", "text": heard})
 
             # The model was cut off because the user started speaking.
@@ -7838,6 +7923,9 @@ async def websocket_voice_live(websocket: WebSocket):
             await websocket.close()
         except Exception:
             pass
+        close_turn()
+        await asyncio.to_thread(_record_companion_call, call_user_id, persona, said_lines,
+                                time.time() - call_started)
 
 
 @app.websocket("/ws/telemetry")

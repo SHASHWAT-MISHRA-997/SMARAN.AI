@@ -113,6 +113,39 @@ const isMobileVoiceDevice = () => typeof window !== 'undefined' && window.matchM
 /** A short boot log, so the panel has something to say before data arrives. */
 
 
+/* How close you and this character are (app/companion_bond.py): grows with
+   real calls, shown as the level and the way to the next one. Read again when
+   a call ends, a moment after, once the server has counted it. */
+function BondMeter({ apiBase, persona, refreshKey }) {
+  const [bond, setBond] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => fetch(`${apiBase || ''}/api/companion/bond?persona=${persona}`, { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (live) setBond(d); }).catch(() => {});
+    load();
+    const again = setTimeout(load, 2500);
+    return () => { live = false; clearTimeout(again); };
+  }, [apiBase, persona, refreshKey]);
+  if (!bond?.level) return null;
+  const { level, points, calls } = bond;
+  const span = level.next_at ? level.next_at - level.floor : 1;
+  const filled = level.next_at ? Math.max(0, Math.min(1, (points - level.floor) / span)) : 1;
+  const tip = `${level.name} - ${points} points from ${calls} call${calls === 1 ? '' : 's'}. `
+    + 'Grows with real conversations and kind words; rude words and weeks without a call lower it.'
+    + (level.next_name ? ` ${Math.ceil(level.next_at - points)} more to ${level.next_name}.` : '');
+  return (
+    <div className="hidden sm:flex shrink-0 items-center gap-1.5 rounded-xl border border-pink-500/30 bg-pink-500/10 px-2 py-1" title={tip} aria-label={tip}>
+      <span aria-hidden className="text-pink-400">♥</span>
+      <div className="min-w-0">
+        <div className="text-[10px] font-bold text-pink-200 leading-none">{level.name}</div>
+        <div className="mt-1 h-1 w-16 overflow-hidden rounded-full bg-pink-950/60">
+          <div className="h-full rounded-full bg-pink-400 transition-all duration-700" style={{ width: `${Math.round(filled * 100)}%` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingAudio, speechProgress, stopSpeaking, speakText, selectedLanguage = 'hi', voiceAiResponse = '', activeModelDisplay = 'Auto Model', API_BASE, token, audioEnabled, autoSpeakEnabled }) => {
   const [voiceState, setVoiceState] = useState('idle');
   const [transcript, setTranscript] = useState('');
@@ -2091,6 +2124,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               <span className="truncate">{currentVoiceStatus.label}</span>
             </p>
           </div>
+          {showAvatar && <BondMeter apiBase={API_BASE} persona={avatarId === 'evelyn' ? 'myraa' : 'myra'} refreshKey={`${isOpen}-${liveActive}`} />}
         </div>
 
         {/* Never squeezed: this side keeps its size and the title side gives way. */}
