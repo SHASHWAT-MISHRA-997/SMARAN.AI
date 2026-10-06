@@ -1595,6 +1595,7 @@ const ChatArea = ({
   const [hostAlive, setHostAlive] = useState(null);
   const rediscoveredAt = useRef(0);
   const hostProbedAt = useRef(0);
+  const fetchMessagesRef = useRef(null);
 
   /* Mirror the conversation with the paired computer, while it is paired.
      Sync only ran when the pairing screen was opened, so what was said on
@@ -1610,7 +1611,16 @@ const ChatArea = ({
       const touched = localChat.mergeRemote(data.messages);
       // Only redraw if this conversation is one of the ones that changed.
       if (activeSessionId && touched.has(activeSessionId)) {
-        setMessages(localChat.loadMessages(activeSessionId));
+        // Never over a reply that is still arriving.
+        if (streamingRef.current) return;
+        // The sync carries only the text and the model. Redrawing from that
+        // copy wiped a reply's sources, measurements and follow-ups about
+        // 20 s after it arrived (seen on the phone: "2 + 2 = 4 [1][5][6]"
+        // with no sources and an empty measurements card, while the
+        // computer had all of it saved). With the computer answering, its
+        // saved conversation is the full record.
+        if (!noBackend()) fetchMessagesRef.current?.();
+        else setMessages(localChat.loadMessages(activeSessionId));
       }
     };
 
@@ -3405,6 +3415,9 @@ const ChatArea = ({
       console.error(err);
     }
   };
+
+  // For the sync effect above, which is declared before this function.
+  fetchMessagesRef.current = fetchMessages;
 
   const handleClearCurrentChat = async () => {
     if (!activeSessionId) {

@@ -233,7 +233,35 @@ def search(query: str, focus: str = "web", max_results: int = 8) -> List[Dict]:
             break
     if not rows:
         logger.warning("search found nothing for %r", query)
+    rows = unmerge(rows)
     return [r for r in rows if r["url"].startswith(("http://", "https://")) and not _MIRROR.search(_domain(r["url"]))]
+
+
+def unmerge(rows: List[Dict]) -> List[Dict]:
+    """Cut a result where the next results were glued onto it.
+
+    An engine handed back one result whose title was its own followed by the
+    next ones' ("2 plus 2 | Simple Math for Kids - YouTubeWhat is 2+2? - Joke
+    Community - humornama.com..."), with their snippets run on the same way,
+    and it was shown as source 1 (seen on the phone). Where a title or a
+    snippet contains another result's title or opening words, it ends there.
+    """
+    def cut(text: str, others: List[str]) -> str:
+        end = len(text)
+        for other in others:
+            if len(other) >= 12:
+                at = text.find(other, 1)
+                if 0 < at < end:
+                    end = at
+        return text[:end].rstrip(" -|·") if end < len(text) else text
+
+    out = []
+    for i, row in enumerate(rows):
+        rest = [r for j, r in enumerate(rows) if j != i]
+        title = cut(row.get("title", ""), [r.get("title", "") for r in rest])
+        snippet = cut(row.get("snippet", ""), [r.get("snippet", "")[:40] for r in rest])
+        out.append({**row, "title": title or row.get("title", ""), "snippet": snippet or row.get("snippet", "")})
+    return out
 
 
 # Proxies and mirrors of other sites ("www-python-org.nproxy.org"): the real

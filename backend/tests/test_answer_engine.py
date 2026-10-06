@@ -164,3 +164,30 @@ def test_headline_questions_use_the_ranked_top_stories(monkeypatch):
     rows = ae.search("three most important news headlines in India today", focus="news")
     assert rows[0]["title"] == "Big story" and rows[0]["publisher"] == "The Hindu" and rows[0]["date"] == "2026-09-27"
     assert "gl=IN" in seen[0]
+
+
+def test_a_result_with_the_next_ones_glued_on_is_cut_back():
+    """Seen on the phone: source 1 carried sources 2 and 3 in its title and snippet."""
+    from app import answer_engine as ae
+    rows = [
+        {"title": "2 plus 2 | Simple Math for Kids - YouTubeWhat is 2+2? - Joke Community - humornama.com"
+                  "Donald Trump was asked \" what is 2+2\"?? : r/Jokes - Reddit",
+         "url": "https://www.youtube.com/watch?v=v1xgZ_2gQok",
+         "snippet": "Mar 30, 2023 · Educational Video for Children. What is 2+2? "
+                    "Nov 6, 2023 · Then the interviewer calls in the accountant"},
+        {"title": "What is 2+2? - Joke Community - humornama.com", "url": "https://humornama.com/x",
+         "snippet": "Nov 6, 2023 · Then the interviewer calls in the accountant and poses the same question"},
+        {"title": "Donald Trump was asked \" what is 2+2\"?? : r/Jokes - Reddit", "url": "https://reddit.com/x",
+         "snippet": "The US is effectively two countries"},
+    ]
+    out = ae.unmerge(rows)
+    assert out[0]["title"] == "2 plus 2 | Simple Math for Kids - YouTube"
+    assert out[0]["snippet"] == "Mar 30, 2023 · Educational Video for Children. What is 2+2?"
+    assert out[1] == rows[1] and out[2] == rows[2]
+
+
+def test_unmerge_leaves_ordinary_results_alone():
+    from app import answer_engine as ae
+    rows = [{"title": "Python 3.13 release notes", "url": "https://a", "snippet": "What is new in Python 3.13"},
+            {"title": "Python", "url": "https://b", "snippet": "Python is a language"}]
+    assert ae.unmerge(rows) == rows
