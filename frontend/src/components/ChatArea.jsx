@@ -1133,7 +1133,6 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                 const executionSeconds = firstReportedNumber(msg.backendExecutionTimeSec, msg.execution_time_sec);
                 const responseMilliseconds = firstReportedNumber(msg.backendResponseTimeMs, msg.response_time_ms);
                 const tokenCount = firstReportedNumber(msg.backendTokenCount, msg.token_count);
-                const contextTokens = firstReportedNumber(msg.backendContextTokens, msg.total_context);
                 const firstTokenMs = firstReportedNumber(msg.backendFirstTokenMs, msg.first_token_ms);
                 const TASK_WORDS = { chat: 'conversation', code: 'coding', reasoning: 'reasoning', writing: 'long writing', design: 'a designed page', vision: 'reading an image', search: 'web research' };
                 const routeTask = msg.routeTaskLabel || TASK_WORDS[msg.routeTask || msg.route_task] || '';
@@ -1143,19 +1142,15 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                                   : responseMilliseconds !== null
                                     ? `${safeToFixed(responseMilliseconds / 1000, 2) || "0"} s`
                                     : '—';
-                const formatContext = contextTokens === null
-                                  ? '—'
-                                  : contextTokens >= 1000
-                                    ? `${safeToFixed(contextTokens / 1024, contextTokens % 1024 === 0 ? 0 : 1) || "0"}K tokens`
-                                    : `${contextTokens} tokens`;
+                // Context and Source were removed at the owner's request: Context was
+                // almost always "—", and Source repeated the measuring method in
+                // words nobody needed under every reply.
                 const measurements = [
                                   ['AI model', modelName ? modelName.split('/').pop() : '—'],
                                   ['Speed', tokensPerSecond === null ? '—' : `${safeToFixed(tokensPerSecond, 1) || "0"} tok/s`],
                                   ['First token', firstTokenMs === null ? '—' : firstTokenMs >= 1000 ? `${safeToFixed(firstTokenMs / 1000, 2)} s` : `${Math.round(firstTokenMs)} ms`],
                                   ['Response time', responseTime],
                                   ['Total tokens', tokenCount === null ? '—' : `${tokenCount}`],
-                                  ['Context', formatContext],
-                                  ['Source', hasVerifiedSource ? measurementSource : (measurementSource || '—')],
                                 ];
 
                 /* These readings come from the backend. On a phone answering
@@ -1181,13 +1176,13 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200/50 dark:border-zinc-800 pb-2">
                       <div className="text-[10px] font-black text-indigo-700 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
                         <span className={`h-2 w-2 rounded-full ${hasVerifiedSource ? 'bg-emerald-500' : 'bg-zinc-500'}`} />
-                        Backend-reported response measurements
+                        Response stats
                       </div>
                       <span className="text-[9px] font-mono text-zinc-500 dark:text-zinc-400 font-bold">
                         Missing values are shown as —; estimates say so
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2 text-[10px] font-mono">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[10px] font-mono">
                       {measurements.map(([label, value]) => (
                         <div key={label} className="min-w-0 p-2 rounded-xl bg-white/60 dark:bg-zinc-900/60 border border-zinc-200/60 dark:border-zinc-800/80">
                           <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-wider block">{label}</span>
