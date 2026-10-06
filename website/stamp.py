@@ -110,7 +110,7 @@ def stamp_shared_theme() -> None:
 # for the next release instead of only fixing this one.
 VERSION_PATTERNS = [
     ("index.html", r'("softwareVersion":\s*")[0-9]+\.[0-9]+\.[0-9]+(")'),
-    ("showcase.html", r'(Official Release Version )[0-9]+\.[0-9]+\.[0-9]+()'),
+    ("showcase.html", r'(own machine • Release )[0-9]+\.[0-9]+\.[0-9]+()'),
     ("terms.html", r'(Software Version: )[0-9]+\.[0-9]+\.[0-9]+( Production)'),
 ]
 
