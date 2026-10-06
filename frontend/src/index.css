@@ -1054,6 +1054,33 @@ html.sm-phone-device.sm-phone-landscape .composer-desktop-right select {
   font-size: .65rem !important;
 }
 
+/* Sideways, the conversation had about 80px of a 300px screen: the SMARAN
+   header (42px), a 66px engine bar and a two-row composer took the rest, and
+   an app opened in the chat could not be used at all (seen on the phone).
+   The header goes (its menu button moves into the engine bar), the bar is
+   one slim row, and the composer's buttons are shorter. */
+html.sm-phone-device.sm-phone-landscape .sidebar-mobile-header {
+  display: none !important;
+}
+html.sm-phone-device.sm-phone-landscape .sm-landscape-nav {
+  display: flex !important;
+}
+html.sm-phone-device.sm-phone-landscape .engine-banner {
+  padding-block: .2rem !important;
+  min-height: 0 !important;
+}
+html.sm-phone-device.sm-phone-landscape .engine-banner button {
+  min-height: 0 !important;
+  padding-block: .25rem !important;
+}
+/* 36px rather than the 44px touch minimum: still a comfortable fingertip,
+   and on a 300px-tall screen the difference is two more lines of chat. */
+html.sm-phone-device.sm-phone-landscape .composer-shell button,
+html.sm-phone-device.sm-phone-landscape .composer-shell select {
+  min-height: 2.25rem !important;
+  height: 2.25rem !important;
+}
+
 /* Shorter landscape screens need a full-width typing row. */
 @media (max-width: 740px) {
   html.sm-phone-device.sm-phone-landscape .composer-shell {

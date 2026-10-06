@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isChatProvider } from '../utils/providerKinds';
-import { ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
+import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import GenerationProgress from './GenerationProgress';
 import { asList, parseJsonResponse } from '../utils/api';
@@ -5082,8 +5082,19 @@ const ChatArea = ({
       </div>
 
       {/* 3D Glowing Top Engine Banner */}
-      <div className="px-4 sm:px-6 py-2.5 sm:py-3 bg-white/80 dark:bg-zinc-950/60 backdrop-blur-xl border-b border-zinc-200 dark:border-zinc-800/80 flex flex-row items-center justify-between text-[11px] sm:text-xs text-zinc-800 dark:text-zinc-300 select-none font-bold transition-all duration-300 gap-3 overflow-hidden shrink-0 relative z-10 shadow-xs">
+      <div className="engine-banner px-4 sm:px-6 py-2.5 sm:py-3 bg-white/80 dark:bg-zinc-950/60 backdrop-blur-xl border-b border-zinc-200 dark:border-zinc-800/80 flex flex-row items-center justify-between text-[11px] sm:text-xs text-zinc-800 dark:text-zinc-300 select-none font-bold transition-all duration-300 gap-3 overflow-hidden shrink-0 relative z-10 shadow-xs">
         <div className="flex items-center gap-2.5 min-w-0">
+          {/* A phone on its side has ~300px of height, and the SMARAN header
+              above this bar took 42 of them for a logo and this one button.
+              In that position the header is hidden and the button is here. */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('smaran:open-nav'))}
+            className="sm-landscape-nav hidden w-8 h-8 shrink-0 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800/90 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300"
+            aria-label="Open navigation menu"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
           <div className="relative flex items-center justify-center shrink-0">
             <span className="absolute w-3 h-3 rounded-full bg-indigo-500 animate-ping opacity-75" />
             <Sparkles className="relative w-4 h-4 text-indigo-600 dark:text-indigo-400 filter drop-shadow-[0_0_8px_rgba(99,102,241,0.8)]" />

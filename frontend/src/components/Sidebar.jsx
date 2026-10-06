@@ -114,6 +114,13 @@ const Sidebar = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // The engine bar's menu button, used when the phone is on its side and
+  // this component's own header is hidden to give the conversation room.
+  useEffect(() => {
+    const open = () => setMobileOpen(true);
+    window.addEventListener('smaran:open-nav', open);
+    return () => window.removeEventListener('smaran:open-nav', open);
+  }, []);
   // Scheduled runs cron on the machine hosting SMARAN, which a phone or tablet
   // is not. The way in is removed there rather than left to open an empty page.
   const handheld = isHandheld();
