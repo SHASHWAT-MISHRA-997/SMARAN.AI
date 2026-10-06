@@ -24,6 +24,7 @@ import * as standalone from '../utils/standalone';
 import * as localChat from '../utils/localChat';
 import { usagePercent } from '../utils/usageBar';
 import { avatarFor, clearAvatar, loadAvatar, setAvatarFromFile } from '../utils/profileAvatar';
+import UsageReportingSwitch from './UsageReportingSwitch';
 
 /* Written in at build time, from package.json. It used to be the string
    "2.8.6" typed into the markup, so a phone that could not check for
@@ -1614,6 +1615,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     </button>
                   )}
                 </div>
+
+                <UsageReportingSwitch />
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">

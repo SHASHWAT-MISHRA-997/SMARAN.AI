@@ -74,6 +74,8 @@ tab first (ctrl+n or ctrl+t) and check it is empty. Do not save unless asked.
 Never close, minimise, move or click inside another app's window (chat apps,
 browsers, anything not in the goal) - if something covers what you need, use
 open_file or open_app again, or ask.
+Do not click buttons on the taskbar: clicking the button of the window already in
+front minimises it. To bring a window forward, use open_file or open_app again.
 To add to the end of a document, press ctrl+end first, then type. Before typing,
 check in the screenshot that the right window is in front.
 Say "done" only when the screenshot shows the result."""
@@ -339,6 +341,157 @@ def _visible_window_titles() -> List[str]:
     return titles
 
 
+#: Controls whose text Windows hands over (WM_GETTEXT): Notepad, WordPad,
+#: classic edit boxes. Browsers and most modern apps do not - there typing
+#: cannot be read back, and the agent says so rather than claiming it.
+_READABLE = re.compile(r"^(Edit|RichEdit\w*|RICHEDIT\w*|TextBox|Scintilla)$", re.I)
+
+
+def focused_text() -> Optional[Dict[str, str]]:
+    """The window in front, its focused control, and that control's text -
+    or None when the text cannot be read (off Windows, or an app that does
+    not expose it)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+
+        class GUITHREADINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD),
+                        ("hwndActive", wintypes.HWND), ("hwndFocus", wintypes.HWND),
+                        ("hwndCapture", wintypes.HWND), ("hwndMenuOwner", wintypes.HWND),
+                        ("hwndMoveSize", wintypes.HWND), ("hwndCaret", wintypes.HWND),
+                        ("rcCaret", wintypes.RECT)]
+
+        front = user32.GetForegroundWindow()
+        info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+        user32.GetGUIThreadInfo(user32.GetWindowThreadProcessId(front, None), ctypes.byref(info))
+        hwnd = info.hwndFocus
+        if not hwnd:
+            return None
+        cls = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(hwnd, cls, 128)
+        if not _READABLE.match(cls.value):
+            return None
+        WM_GETTEXTLENGTH, WM_GETTEXT, SMTO_ABORTIFHUNG = 0x000E, 0x000D, 0x0002
+        length = ctypes.c_size_t()
+        if not user32.SendMessageTimeoutW(hwnd, WM_GETTEXTLENGTH, 0, 0, SMTO_ABORTIFHUNG, 1000,
+                                          ctypes.byref(length)):
+            return None
+        size = min(length.value, 2_000_000) + 1
+        buf = ctypes.create_unicode_buffer(size)
+        got = ctypes.c_size_t()
+        if not user32.SendMessageTimeoutW(hwnd, WM_GETTEXT, size, buf, SMTO_ABORTIFHUNG, 1000,
+                                          ctypes.byref(got)):
+            return None
+        title = ctypes.create_unicode_buffer(256)
+        user32.GetWindowTextW(front, title, 256)
+        return {"window": title.value, "control": cls.value, "text": buf.value}
+    except Exception:  # noqa: BLE001 - a check that cannot run is not a failure of the step
+        return None
+
+
+def _flat(text: str) -> str:
+    return " ".join(str(text or "").replace("\r", " ").replace("\n", " ").split())
+
+
+def typing_landed(typed: str, before: Optional[Dict[str, str]], after: Optional[Dict[str, str]]) -> Optional[bool]:
+    """True when the typed text is now in the field and was not before, False
+    when the field was readable and it is not there, None when unknowable."""
+    if not after or not _flat(typed):
+        return None
+    want = _flat(typed)[-60:]
+    now = _flat(after["text"])
+    if want not in now:
+        return False
+    if before and before.get("control") == after.get("control"):
+        # Already there before typing would not prove anything: count it.
+        return now.count(want) > _flat(before["text"]).count(want)
+    return True
+
+
+def window_text(title_part: str) -> Optional[Dict[str, str]]:
+    """The text of the document in the window whose title contains
+    `title_part`, read by window - not by focus, so a minimised or covered
+    window still answers. None when there is no such window or its text
+    cannot be read."""
+    if sys.platform != "win32" or not title_part:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        want = title_part.lower()
+        found: List[Dict[str, str]] = []
+        proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        WM_GETTEXTLENGTH, WM_GETTEXT, SMTO_ABORTIFHUNG = 0x000E, 0x000D, 0x0002
+
+        def text_of(hwnd) -> Optional[str]:
+            length = ctypes.c_size_t()
+            if not user32.SendMessageTimeoutW(hwnd, WM_GETTEXTLENGTH, 0, 0, SMTO_ABORTIFHUNG, 1000,
+                                              ctypes.byref(length)):
+                return None
+            size = min(length.value, 2_000_000) + 1
+            buf = ctypes.create_unicode_buffer(size)
+            if not user32.SendMessageTimeoutW(hwnd, WM_GETTEXT, size, buf, SMTO_ABORTIFHUNG, 1000,
+                                              ctypes.byref(ctypes.c_size_t())):
+                return None
+            return buf.value
+
+        def each_top(hwnd, _):
+            if found or not user32.IsWindowVisible(hwnd):
+                return True
+            title = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, title, 256)
+            if want not in title.value.lower():
+                return True
+
+            def each_child(child, _):
+                cls = ctypes.create_unicode_buffer(128)
+                user32.GetClassNameW(child, cls, 128)
+                if _READABLE.match(cls.value):
+                    text = text_of(child)
+                    if text is not None:
+                        found.append({"window": title.value, "control": cls.value, "text": text})
+                        return False
+                return True
+
+            user32.EnumChildWindows(hwnd, proc(each_child), 0)
+            return not found
+
+        user32.EnumWindows(proc(each_top), 0)
+        return found[0] if found else None
+    except Exception:  # noqa: BLE001 - a check that cannot run is not a failure of the step
+        return None
+
+
+#: Window classes that mean no app is in front: the taskbar and the desktop.
+#: Seen live: the agent clicked Notepad's taskbar button while Notepad was in
+#: front - that minimises it - and then "typed" into nothing.
+_SHELL_CLASSES = {"shell_traywnd", "shell_secondarytraywnd", "progman", "workerw"}
+
+
+def shell_in_front() -> bool:
+    """True when the taskbar or the desktop has the keyboard."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return True
+        cls = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(hwnd, cls, 128)
+        return cls.value.lower() in _SHELL_CLASSES
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def foreground_title() -> str:
     """Title of the window keys would go to now ("" off Windows or if unknown)."""
     if sys.platform != "win32":
@@ -435,6 +588,9 @@ async def run(goal: str, emit: Emit, token: str,
     history: List[str] = []
     recent_actions: List[str] = []
     expected_window = ""
+    opened_doc = ""             # the file open_file opened - its text is read at "done"
+    typed: List[str] = []       # every text typed this run
+    doc_checks = 0
     pinned: List[str] = []      # what the person said mid-task - kept for the whole run
     failures = 0
     checks = 0
@@ -498,6 +654,26 @@ async def run(goal: str, emit: Emit, token: str,
                           "result": "Not done yet: " + note})
                     history.append(f"{n}. said done, but a check of the screen found: {note}. Fix it.")
                     continue
+        if step.get("action") == "done" and opened_doc and typed:
+            # The screen check above said yes to a document that did not have
+            # the text (it was minimised; the "namaste" it saw was SMARAN's own
+            # step list). The document itself is the proof: read it by window.
+            doc = await asyncio.to_thread(window_text, opened_doc)
+            missing = [t for t in typed if doc and _flat(t)[-60:] not in _flat(doc["text"])]
+            if missing:
+                doc_checks += 1
+                what = f'"{opened_doc}" does not contain "{_flat(missing[-1])[:60]}"'
+                if doc_checks > 2:
+                    emit({**base, "action": "check", "label": "Read the document", "ok": False,
+                          "result": "Not done: " + what + "."})
+                    emit({"type": "question", "question": f"I could not get the text into it: {what}. "
+                                                          "Do it yourself, or tell me how to continue."})
+                    return
+                emit({**base, "action": "check", "label": "Read the document", "ok": False,
+                      "result": "Not done yet: " + what + "."})
+                history.append(f"{n}. said done, but reading the file found: {what}. Bring it to the front "
+                               "with open_file, press ctrl+end, and type it again.")
+                continue
         if step.get("action") == "done":
             late = agent_steer.take("computer")
             if late:
@@ -534,15 +710,38 @@ async def run(goal: str, emit: Emit, token: str,
         # was (seen on the owner's PC). Until it clicks somewhere itself, keys
         # only go to the window it opened.
         front = await asyncio.to_thread(foreground_title)
-        if (step.get("action") in ("type", "key") and expected_window and front
+        if step.get("action") in ("type", "key") and await asyncio.to_thread(shell_in_front):
+            result = {"success": False,
+                      "error": "Not typed: no window is in front - only the taskbar or desktop "
+                               "(a window may have been minimised). Use open_file or open_app to bring it back."}
+        elif (step.get("action") in ("type", "key") and expected_window and front
                 and expected_window.lower() not in front.lower()):
             result = {"success": False,
                       "error": f'Not typed: "{expected_window}" is not in front - "{front[:80]}" is. '
                                "Click it (or wait for it to open) first."}
         else:
+            before = await asyncio.to_thread(focused_text) if step.get("action") == "type" else None
             result = await act(step, scale, token)
+            if step.get("action") == "type" and result.get("success"):
+                # Read the field back: "Typed" with "done" after it, and the
+                # document unchanged, is what happened on the owner's PC.
+                await asyncio.sleep(0.4)
+                after = await asyncio.to_thread(focused_text)
+                landed = typing_landed(str(step.get("text", "")), before, after)
+                if landed is False:
+                    result = {"success": False,
+                              "error": f'Typed, but it is not in the text of "{after["window"][:60]}" - '
+                                       "the cursor was not in that document. Click inside it and type again."}
+                elif landed is True:
+                    result = {**result, "message": f'Typed and read back: it is in "{after["window"][:60]}".'}
+                else:
+                    result = {**result, "message": (result.get("message") or "Typed")
+                              + " (this app does not let SMARAN read it back - check the screen)."}
+            if step.get("action") == "type" and result.get("success"):
+                typed.append(str(step.get("text", "")))
             if result.get("success") and step.get("action") == "open_file":
                 expected_window = os.path.basename(str(step.get("path", "")).strip().strip('"'))
+                opened_doc = expected_window
             elif result.get("success") and step.get("action") == "open_app":
                 expected_window = str(step.get("name", "")).strip()
             elif step.get("action") in ("click", "open_url"):

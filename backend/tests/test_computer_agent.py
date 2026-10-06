@@ -22,6 +22,9 @@ def fake_screen(monkeypatch):
     # open on the machine running them would block every step).
     monkeypatch.setattr(ca, "_visible_window_titles", lambda: [])
     monkeypatch.setattr(ca, "foreground_title", lambda: "")
+    monkeypatch.setattr(ca, "focused_text", lambda: None)
+    monkeypatch.setattr(ca, "window_text", lambda title: None)
+    monkeypatch.setattr(ca, "shell_in_front", lambda: False)
     done = []
 
     async def act(step, scale, token=""):
@@ -237,3 +240,100 @@ def test_computer_note_stays_in_every_later_prompt(fake_screen, monkeypatch):
 
 def test_the_prompt_forbids_touching_other_apps():
     assert "Never close, minimise, move or click inside another app" in ca.PROMPT
+
+
+def test_typing_landed_reads_the_field():
+    note = {"window": "a.txt - Notepad", "control": "RichEditD2DPT", "text": "first line\r\n"}
+    after = {**note, "text": "first line\r\nnamaste from SMARAN"}
+    assert ca.typing_landed("namaste from SMARAN", note, after) is True
+    assert ca.typing_landed("namaste from SMARAN", note, note) is False
+    assert ca.typing_landed("namaste from SMARAN", None, None) is None        # unreadable app
+    twice = {**note, "text": "namaste from SMARAN"}
+    assert ca.typing_landed("namaste from SMARAN", twice, twice) is False      # was there already
+
+
+def test_a_type_that_did_not_land_is_reported_as_failed(fake_screen, monkeypatch):
+    """Seen live: 'Typed: namaste from SMARAN', then 'done' - and the document unchanged."""
+    monkeypatch.setattr(ca, "second_opinion", lambda goal, step: None)
+    monkeypatch.setattr(ca, "needs_owner", lambda step, goal: None)
+    field = {"window": "t.txt - Notepad", "control": "RichEditD2DPT", "text": "SMARAN computer-use test file."}
+    monkeypatch.setattr(ca, "focused_text", lambda: field)          # never changes: the text went elsewhere
+    events = _run(['{"action":"type","text":"namaste from SMARAN"}', '{"action":"ask","question":"?"}'])
+    step = [e for e in events if e["type"] == "step"][0]
+    assert step["ok"] is False and "not in the text" in step["result"]
+
+
+def test_a_type_that_landed_says_it_was_read_back(fake_screen, monkeypatch):
+    monkeypatch.setattr(ca, "second_opinion", lambda goal, step: None)
+    monkeypatch.setattr(ca, "needs_owner", lambda step, goal: None)
+    reads = iter([{"window": "t.txt - Notepad", "control": "RichEditD2DPT", "text": "x"},
+                  {"window": "t.txt - Notepad", "control": "RichEditD2DPT", "text": "x namaste"}])
+    monkeypatch.setattr(ca, "focused_text", lambda: next(reads))
+    events = _run(['{"action":"type","text":"namaste"}', '{"action":"ask","question":"?"}'])
+    step = [e for e in events if e["type"] == "step"][0]
+    assert step["ok"] is True and "read back" in step["result"]
+
+
+def test_focused_text_reads_nothing_off_windows_or_returns_a_dict():
+    got = ca.focused_text()
+    assert got is None or {"window", "control", "text"} <= set(got)
+
+
+def test_no_typing_when_only_the_taskbar_is_in_front(fake_screen, monkeypatch):
+    """Seen live: a click on Notepad's taskbar button minimised it, then the text went nowhere."""
+    monkeypatch.setattr(ca, "second_opinion", lambda goal, step: None)
+    monkeypatch.setattr(ca, "needs_owner", lambda step, goal: None)
+    monkeypatch.setattr(ca, "shell_in_front", lambda: True)
+    events = _run(['{"action":"type","text":"namaste"}', '{"action":"ask","question":"?"}'])
+    step = [e for e in events if e["type"] == "step"][0]
+    assert step["ok"] is False and "no window is in front" in step["result"]
+    assert fake_screen == []
+
+
+def test_done_is_refused_while_the_opened_file_lacks_the_text(fake_screen, monkeypatch, tmp_path):
+    """Seen live: 'Goal reached' - the screen check saw 'namaste' in SMARAN's own step list."""
+    monkeypatch.setattr(ca, "second_opinion", lambda goal, step: None)
+    monkeypatch.setattr(ca, "needs_owner", lambda step, goal: None)
+    note = tmp_path / "steer-test.txt"
+    note.write_text("x")
+    doc = {"text": "SMARAN computer-use test file."}
+    monkeypatch.setattr(ca, "window_text", lambda title: {"window": title + " - Notepad",
+                                                          "control": "RichEditD2DPT", "text": doc["text"]})
+    real_act = ca.act
+
+    async def act(step, scale, token=""):
+        if step["action"] == "open_file":
+            return {"success": True, "message": "Opened"}
+        return await real_act(step, scale, token)
+
+    monkeypatch.setattr(ca, "act", act)
+    yes = '{"visible": true, "evidence": "namaste is shown"}'
+    done = '{"action":"done","summary":"ok"}'
+    events = _run([json_open(str(note)), '{"action":"type","text":"namaste from SMARAN"}',
+                   done, yes, done, yes, done, done])
+    checks = [e for e in events if e.get("label") == "Read the document"]
+    assert checks and all(c["ok"] is False for c in checks)
+    assert not any(e["type"] == "done" for e in events)
+    assert events[-1]["type"] == "question" and "steer-test.txt" in events[-1]["question"]
+
+
+def test_done_is_accepted_once_the_file_has_the_text(fake_screen, monkeypatch, tmp_path):
+    monkeypatch.setattr(ca, "second_opinion", lambda goal, step: None)
+    monkeypatch.setattr(ca, "needs_owner", lambda step, goal: None)
+    note = tmp_path / "steer-test.txt"
+    note.write_text("x")
+    monkeypatch.setattr(ca, "window_text", lambda title: {"window": title, "control": "Edit",
+                                                          "text": "x\r\nnamaste from SMARAN"})
+
+    async def act(step, scale, token=""):
+        return {"success": True, "message": "ok"}
+
+    monkeypatch.setattr(ca, "act", act)
+    events = _run([json_open(str(note)), '{"action":"type","text":"namaste from SMARAN"}',
+                   '{"action":"done","summary":"ok"}', '{"visible": true, "evidence": "x"}'])
+    assert events[-1]["type"] == "done"
+
+
+def test_window_text_reads_nothing_or_a_dict():
+    got = ca.window_text("no window has this title 9f3c")
+    assert got is None

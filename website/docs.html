@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Documentation &amp; User Manual — SMARAN.AI</title>
-  <meta name="description" content="Comprehensive documentation, hardware requirements, model catalog, code studio instructions, and developer manual for SMARAN.AI sovereign private artificial intelligence platform." />
+  <meta name="description" content="How to install and use SMARAN.AI: hardware, the Model Hub, SMARAN Code, voice, the VS Code extension, linking your phone, and where your data lives." />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -322,7 +322,7 @@
         <a href="showcase.html">Showcase</a>
         <a href="terms.html">Terms</a>
         <a href="index.html#download">Download</a>
-        <span class="nav-badge">v1.0.60 Stable</span>
+        <span class="nav-badge">v1.0.61 Stable</span>
         <button type="button" class="theme-toggle" aria-label="Switch to light">
           <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -337,19 +337,19 @@
       <div class="sidebar-group">
         <div class="sidebar-title">Getting Started</div>
         <ul class="sidebar-links">
-          <li><a href="#quickstart">Quickstart &amp; Setup</a></li>
+          <li><a href="#quickstart">Quickstart</a></li>
           <li><a href="#hardware">Hardware Requirements</a></li>
           <li><a href="#downloads-install">Installation Steps</a></li>
         </ul>
       </div>
 
       <div class="sidebar-group">
-        <div class="sidebar-title">Core Engines</div>
+        <div class="sidebar-title">Inside the App</div>
         <ul class="sidebar-links">
-          <li><a href="#models">Model Catalog &amp; Quantization</a></li>
-          <li><a href="#code-mode">SMARAN Code Mode</a></li>
-          <li><a href="#voice">Voice &amp; Speech Engine</a></li>
-          <li><a href="#design-studio">Design &amp; Sites Studio</a></li>
+          <li><a href="#models">Model Hub</a></li>
+          <li><a href="#code-mode">SMARAN Code</a></li>
+          <li><a href="#voice">Voice &amp; Speech</a></li>
+          <li><a href="#design-studio">Design Studio &amp; Sites</a></li>
         </ul>
       </div>
 
@@ -357,9 +357,9 @@
         <div class="sidebar-title">Ecosystem</div>
         <ul class="sidebar-links">
           <li><a href="#vscode-ext">VS Code Extension</a></li>
-          <li><a href="#android">Android App &amp; LAN Pairing</a></li>
-          <li><a href="#database">Database &amp; Data Storage</a></li>
-          <li><a href="#security">Privacy &amp; Air-Gapped Security</a></li>
+          <li><a href="#android">Android &amp; Linking</a></li>
+          <li><a href="#database">Where Your Data Lives</a></li>
+          <li><a href="#security">Privacy &amp; What Is Sent</a></li>
         </ul>
       </div>
     </aside>
@@ -369,7 +369,7 @@
       <div class="doc-hero">
         <h1>SMARAN.AI Documentation</h1>
         <p>
-          The authoritative developer manual and operations guide for running sovereign, private, and local artificial intelligence on Windows, Linux, and Android.
+          How to install SMARAN.AI, what each part does, and where your data is kept - on Windows, Linux and Android.
         </p>
       </div>
 
@@ -381,27 +381,29 @@
           <div class="sidebar-group">
             <div class="sidebar-title">Getting Started</div>
             <ul class="sidebar-links">
-              <li><a href="#quickstart">Quickstart &amp; Setup</a></li>
+              <li><a href="#quickstart">Quickstart</a></li>
               <li><a href="#hardware">Hardware Requirements</a></li>
               <li><a href="#downloads-install">Installation Steps</a></li>
             </ul>
           </div>
+
           <div class="sidebar-group">
-            <div class="sidebar-title">Core Engines</div>
+            <div class="sidebar-title">Inside the App</div>
             <ul class="sidebar-links">
-              <li><a href="#models">Model Catalog &amp; Quantization</a></li>
-              <li><a href="#code-mode">SMARAN Code Mode</a></li>
-              <li><a href="#voice">Voice &amp; Speech Engine</a></li>
-              <li><a href="#design-studio">Design &amp; Sites Studio</a></li>
+              <li><a href="#models">Model Hub</a></li>
+              <li><a href="#code-mode">SMARAN Code</a></li>
+              <li><a href="#voice">Voice &amp; Speech</a></li>
+              <li><a href="#design-studio">Design Studio &amp; Sites</a></li>
             </ul>
           </div>
+
           <div class="sidebar-group">
             <div class="sidebar-title">Ecosystem</div>
             <ul class="sidebar-links">
               <li><a href="#vscode-ext">VS Code Extension</a></li>
-              <li><a href="#android">Android App &amp; LAN Pairing</a></li>
-              <li><a href="#database">Database &amp; Data Storage</a></li>
-              <li><a href="#security">Privacy &amp; Air-Gapped Security</a></li>
+              <li><a href="#android">Android &amp; Linking</a></li>
+              <li><a href="#database">Where Your Data Lives</a></li>
+              <li><a href="#security">Privacy &amp; What Is Sent</a></li>
             </ul>
           </div>
         </div>
@@ -411,176 +413,158 @@
       <section class="doc-section" id="quickstart">
         <h2><span class="sec-num">01</span> Quickstart Overview</h2>
         <p>
-          SMARAN.AI is an autonomous workstation that runs local open-source Large Language Models (DeepSeek R1, Qwen 2.5 Coder, Llama 3.2, etc.) directly on your own GPU/CPU without sending any code, prompts, or conversation history to cloud servers.
+          SMARAN.AI is a personal assistant that runs on your own computer. It can run open models locally through
+          Ollama, so a conversation with a local model never leaves your machine. When you want a bigger model, you can
+          add a key for a cloud provider - then that request goes to that provider.
         </p>
         <div class="callout callout-success">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
           <div class="callout-body">
-            <strong>Zero Telemetry Guarantee</strong>
-            <p>Your chats, code, embeddings, and audio never leave your local machine. All processing happens through local GGUF quantizations or Ollama runtime.</p>
+            <strong>What stays on your machine</strong>
+            <p>Your chats, documents, memory and API keys are stored in your own user folder. Nothing you type is sent
+            anywhere unless you pick a cloud model, switch on web search, or use the Gemini voice engine.</p>
           </div>
         </div>
 
         <div class="doc-grid">
           <div class="doc-card">
-            <h3>🖥️ Desktop Autonomous App</h3>
-            <p>Native Windows installer (.exe) with high-performance GPU acceleration, integrated Python backend, and WebUI.</p>
+            <h3>🖥️ Desktop app</h3>
+            <p>Windows installer or portable zip, and Linux AppImage, .deb, .rpm or .tar.gz. Python is bundled; local models need Ollama, which the app can install for you.</p>
           </div>
           <div class="doc-card">
-            <h3>📱 Android Companion</h3>
-            <p>Self-contained mobile APK with local mobile chat, speech synthesis, and local LAN sync with your PC.</p>
+            <h3>📱 Android app</h3>
+            <p>Works on its own with a free Gemini, Groq or OpenRouter key, and links to your PC for local models, your documents and PC control.</p>
           </div>
           <div class="doc-card">
-            <h3>⚡ VS Code Extension</h3>
-            <p>Context-aware code completion, inline refactoring, and code generation integrated with your local SMARAN instance.</p>
+            <h3>⚡ VS Code extension</h3>
+            <p>SMARAN.AI Codex: ask about the open file, propose edits and run commands, with a local model or your own cloud key.</p>
           </div>
         </div>
       </section>
 
       <!-- SECTION 2: HARDWARE -->
       <section class="doc-section" id="hardware">
-        <h2><span class="sec-num">02</span> Hardware &amp; GPU Specifications</h2>
+        <h2><span class="sec-num">02</span> Hardware Requirements</h2>
         <p>
-          SMARAN.AI dynamically allocates layers between GPU VRAM and System RAM. Use the table below to determine which models your system can run with high token throughput:
+          The app itself runs on any 64-bit Windows 10/11 PC, or Linux x86-64 with glibc 2.28 or newer. What you need
+          beyond that depends on which model you run. Every model in the Model Hub shows its memory requirement before
+          you download it: across the 63 models in the catalogue it runs from 4 GB to 512 GB, and 18 of them need
+          8 GB or less.
         </p>
-
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Documentation table"><table class="doc-table">
-          <thead>
-            <tr>
-              <th>Tier</th>
-              <th>Recommended Hardware</th>
-              <th>Supported Models</th>
-              <th>Expected Speed</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>Lightweight (CPU)</strong></td>
-              <td>8GB RAM, Any modern 4-Core CPU</td>
-              <td>Llama 3.2 1B (Q4_K_M), Phi-3.5 Mini</td>
-              <td>18–35 tok/sec</td>
-            </tr>
-            <tr>
-              <td><strong>Mainstream (Entry GPU)</strong></td>
-              <td>GTX 1650 / RTX 3050 (4GB–6GB VRAM)</td>
-              <td>Qwen 2.5 3B, DeepSeek R1 1.5B</td>
-              <td>40–75 tok/sec</td>
-            </tr>
-            <tr>
-              <td><strong>Pro Developer (Recommended)</strong></td>
-              <td>RTX 3060 / 4060 (8GB–12GB VRAM)</td>
-              <td>Qwen 2.5 Coder 7B, DeepSeek R1 7B / 8B</td>
-              <td>50–110 tok/sec</td>
-            </tr>
-            <tr>
-              <td><strong>Workstation Enthusiast</strong></td>
-              <td>RTX 3090 / 4090 (16GB–24GB VRAM)</td>
-              <td>Qwen 2.5 14B / 32B, DeepSeek R1 14B</td>
-              <td>65–130 tok/sec</td>
-            </tr>
-          </tbody>
-        </table></div>
+        <ul>
+          <li>A GPU makes local models faster; it is not required.</li>
+          <li>Cloud models need no particular hardware - only a key and a connection.</li>
+          <li>A webcam only if you want vision from the camera.</li>
+        </ul>
       </section>
 
       <!-- SECTION 3: INSTALLATION -->
       <section class="doc-section" id="downloads-install">
         <h2><span class="sec-num">03</span> Installation Steps</h2>
-        <p>Follow the simple step-by-step instructions for your operating system:</p>
-
+        <p>
+          Download from the <a href="index.html#download">download section</a>. Step-by-step instructions for each
+          platform, including the Windows SmartScreen warning (the app is not code-signed yet), are in the
+          <a href="index.html#install">install guide</a>.
+        </p>
         <div class="code-box">
           <div class="code-header">
-            <span>PowerShell (Windows One-Line Install)</span>
-            <span>cmd</span>
-          </div>
-          <pre><code>irm https://smaran-ai.netlify.app/install-smaran.ps1 | iex</code></pre>
-        </div>
-
-        <div class="code-box">
-          <div class="code-header">
-            <span>Linux / macOS Terminal</span>
+            <span>Linux AppImage</span>
             <span>bash</span>
           </div>
-          <pre><code>curl -fsSL https://smaran-ai.netlify.app/install-smaran.sh | bash</code></pre>
+          <pre><code>chmod +x SMARAN.AI-x86_64.AppImage
+./SMARAN.AI-x86_64.AppImage</code></pre>
+        </div>
+        <div class="code-box">
+          <div class="code-header">
+            <span>Command-line client (Windows)</span>
+            <span>PowerShell</span>
+          </div>
+          <pre><code>curl.exe -L -o smaran.exe https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe</code></pre>
         </div>
       </section>
 
       <!-- SECTION 4: MODELS -->
       <section class="doc-section" id="models">
-        <h2><span class="sec-num">04</span> Model Catalog &amp; Verified Benchmarks</h2>
+        <h2><span class="sec-num">04</span> Model Hub</h2>
         <p>
-          Every benchmark reported in SMARAN.AI is backed by official model cards and primary technical papers. No fabricated scores:
+          The Model Hub lists 63 models, filtered by what they are good at - reasoning, vision, code, text, audio,
+          video. It keeps three things apart: a model that is only in the catalogue, one you have downloaded, and one
+          that is actually running.
         </p>
-
         <div class="doc-grid">
           <div class="doc-card">
-            <h3>DeepSeek R1 Distill Qwen 7B</h3>
-            <p><strong>MATH-500: 92.8% • GPQA Diamond: 49.1%</strong><br>Reasoning and step-by-step problem solver with reasoning traces.</p>
+            <h3>Local models</h3>
+            <p>Downloaded through Ollama and kept on your drive. They cost nothing to run and work offline.</p>
           </div>
           <div class="doc-card">
-            <h3>Qwen 2.5 Coder 7B</h3>
-            <p><strong>HumanEval: 88.4% • GSM8K: 86.7%</strong><br>Specialized coding powerhouse for Python, TypeScript, Rust, and Go.</p>
+            <h3>Cloud models</h3>
+            <p>Add a key for a provider such as Gemini, Groq or OpenRouter. The key is checked before it is saved, and the provider bills you directly, if at all.</p>
           </div>
           <div class="doc-card">
-            <h3>Llama 3.2 1B Instruct</h3>
-            <p><strong>MMLU: 32.2% • GSM8K: 44.4%</strong><br>Ultra-compact conversational model that runs on any laptop or phone.</p>
+            <h3>Pictures and video</h3>
+            <p>On this PC, through a ComfyUI you already run, or on the free cloud: FLUX (free NVIDIA key) or Pollinations for pictures, Wan 2.2 or LTX-Video on Hugging Face&#39;s free shared GPUs for short video, which has a daily allowance.</p>
           </div>
         </div>
       </section>
 
       <!-- SECTION 5: SMARAN CODE -->
       <section class="doc-section" id="code-mode">
-        <h2><span class="sec-num">05</span> SMARAN Code Studio</h2>
+        <h2><span class="sec-num">05</span> SMARAN Code</h2>
         <p>
-          SMARAN Code Mode is an isolated development environment inside the desktop app. It allows multi-file repository indexing, automated bug-fixing, terminal execution, and diff viewing.
+          SMARAN Code works on a project folder: it reads the files, edits them, runs commands and tests, and fixes
+          what fails. Approvals are Manual, Smart or Off, and a whole run can be undone.
         </p>
         <div class="callout callout-info">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
           <div class="callout-body">
-            <strong>Isolated Session Context</strong>
-            <p>Code and Design generations never pollute regular Chat sessions. Each workspace retains its own memory, terminal state, and project files.</p>
+            <strong>What the safeguards are - and are not</strong>
+            <p>Commands run with filters and time limits, and files are checkpointed before a run so they can be
+            restored. This is not an operating-system sandbox: a command you approve runs as you, with your permissions.</p>
           </div>
         </div>
       </section>
 
       <!-- SECTION 6: VOICE -->
       <section class="doc-section" id="voice">
-        <h2><span class="sec-num">06</span> Voice &amp; Speech Engine</h2>
+        <h2><span class="sec-num">06</span> Voice &amp; Speech</h2>
         <p>
-          SMARAN includes an ultra-fast offline speech pipeline:
+          The live voice call has two engines:
         </p>
         <ul>
-          <li><strong>Whisper Local STT:</strong> Transcribes voice input in real-time with zero external cloud round-trips.</li>
-          <li><strong>Kokoro Neural TTS:</strong> High-fidelity, emotional voice synthesis running locally on CPU or GPU.</li>
+          <li><strong>Local:</strong> faster-whisper hears you, a local model answers, Kokoro speaks - all on this machine, with the network off. Kokoro speaks English; other languages use an online voice.</li>
+          <li><strong>Gemini:</strong> Google&#39;s live voice, which can also see your screen or camera. It needs a Gemini key, and your audio goes to Google while the call is open.</li>
         </ul>
+        <p>
+          The wake word: on the phone "Hey SMARAN", "Hey Jarvis", "Hey Amarya" and "Hey Myra" are all heard offline; on the PC "Hey SMARAN" and "Hey Jarvis" are heard offline.
+        </p>
       </section>
 
       <!-- SECTION 7: DESIGN & SITES STUDIO -->
       <section class="doc-section" id="design-studio">
-        <h2><span class="sec-num">07</span> Design &amp; Sites Studio</h2>
+        <h2><span class="sec-num">07</span> Design Studio &amp; Sites</h2>
         <p>
-          SMARAN Design is a built-in visual generation workspace that lets you create UI components, landing pages, and complete websites using natural language — all processed locally through your AI models.
+          Describe a page and SMARAN writes it as HTML, CSS and JavaScript, with a live preview beside the prompt.
+          It runs on whichever model you have chosen - local or cloud.
         </p>
-
         <div class="doc-grid">
           <div class="doc-card">
-            <h3>🎨 AI-Powered Design</h3>
-            <p>Describe any UI in plain language and SMARAN generates production-ready HTML, CSS, and JavaScript with live preview.</p>
+            <h3>🎨 Design Studio</h3>
+            <p>Generate a page or component from a sentence and keep refining it in the same conversation.</p>
           </div>
           <div class="doc-card">
-            <h3>🌐 Sites Hub</h3>
-            <p>Browse, manage, and deploy generated websites. Each site is self-contained with its own assets, styles, and scripts.</p>
+            <h3>🌐 Sites</h3>
+            <p>Your designs are kept, so you can come back to one, keep refining it, or download it as an HTML file.</p>
           </div>
           <div class="doc-card">
-            <h3>🔒 Isolated Sessions</h3>
-            <p>Design generations never pollute your regular chat or code sessions. Each design workspace has its own session context and history.</p>
+            <h3>🔒 Separate history</h3>
+            <p>Design work is kept apart from your regular chats.</p>
           </div>
         </div>
-
         <div class="callout callout-info">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
           <div class="callout-body">
-            <strong>How to Access</strong>
-            <p>Click <strong>Design &amp; Sites Studio</strong> in the sidebar of the SMARAN desktop app. Use the prompt bar to describe what you want — "Create a dark mode pricing page" — and the design generates in-place with a live preview panel.</p>
+            <strong>How to open it</strong>
+            <p>Choose <strong>Design Studio</strong> (under Sites) in the sidebar of the desktop app, and type what you want - for example "a dark pricing page".</p>
           </div>
         </div>
       </section>
@@ -589,101 +573,100 @@
       <section class="doc-section" id="vscode-ext">
         <h2><span class="sec-num">08</span> VS Code Extension</h2>
         <p>
-          The SMARAN VS Code Extension connects your editor directly to your local SMARAN instance, enabling context-aware AI code completion and inline refactoring without sending code to any cloud service.
+          SMARAN.AI Codex works beside your code in VS Code, Cursor or Windsurf. It talks to a local model server
+          (Ollama or LM Studio) or to a cloud provider with your own key. Files it reads are sent to the model you chose.
         </p>
-
         <div class="doc-grid">
           <div class="doc-card">
-            <h3>⚡ Inline Completions</h3>
-            <p>Get real-time code suggestions from your local model as you type — powered by your own GPU, with zero latency to external servers.</p>
+            <h3>💬 Ask and edit</h3>
+            <p>Explain or refactor the open file, write tests for it, or fix the error under the cursor.</p>
           </div>
           <div class="doc-card">
-            <h3>🛠️ Refactoring &amp; Fixes</h3>
-            <p>Select code and ask SMARAN to refactor, explain, optimize, or fix bugs. Results appear as inline diffs with one-click accept.</p>
+            <h3>🛡️ You choose its reach</h3>
+            <p>Read-only, workspace or full access, and approval for every action, only commands, only risky ones, or none.</p>
           </div>
           <div class="doc-card">
-            <h3>📂 Workspace Context</h3>
-            <p>The extension indexes your open workspace and feeds relevant file context to the model, so suggestions are aware of your project structure.</p>
+            <h3>🎙️ Dictation</h3>
+            <p>Dictate a prompt instead of typing it.</p>
           </div>
         </div>
-
         <div class="callout callout-success">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
           <div class="callout-body">
             <strong>Installation</strong>
-            <p>Search <strong>"SMARAN AI"</strong> in the Visual Studio Marketplace, or run: <code>ext install smaran.smaran-ai</code> from the VS Code command palette. Make sure SMARAN desktop is running on the same machine — the extension connects to <code>localhost:3003</code> by default.</p>
+            <p>Search <strong>"SMARAN.AI Codex"</strong> in the Extensions view, or run <code>ext install ShashwatMishra.smaran-ai-codex</code> from the command palette (Ctrl+P).</p>
           </div>
         </div>
-
         <div class="code-box">
           <div class="code-header"><span>VS Code Settings (settings.json)</span><span>json</span></div>
           <pre><code>{
-  "smaran.serverUrl": "http://localhost:3003",
-  "smaran.autoComplete": true,
-  "smaran.model": "auto"
+  "smaran.provider": "",
+  "smaran.model": "",
+  "smaran.ollamaUrl": "http://localhost:11434",
+  "smaran.reach": "workspace",
+  "smaran.approval": "always"
 }</code></pre>
         </div>
       </section>
 
       <!-- SECTION 9: ANDROID -->
       <section class="doc-section" id="android">
-        <h2><span class="sec-num">09</span> Android App &amp; Device Pairing</h2>
+        <h2><span class="sec-num">09</span> Android App &amp; Linking Your PC</h2>
         <p>
-          The SMARAN Android application connects to your PC via local Wi-Fi / LAN:
+          The phone app works on its own. Linking it to your PC adds shared history, your PC&#39;s local models and
+          documents, and control of the PC from the phone:
         </p>
         <ol style="margin-left: 24px; color: var(--body-text, #d1d5db); font-size: 0.95rem; line-height: 1.8;">
-          <li>Open SMARAN on your PC and click <strong>Host Telemetry / Pair Device</strong> in Settings.</li>
-          <li>Open SMARAN on your Android phone and scan the local network or enter the 4-digit pairing PIN.</li>
-          <li>Both devices now share synchronized memories, chat history, and can drive local models cooperatively.</li>
+          <li>On the PC, open Settings and choose <strong>Link your phone</strong>. A QR code appears.</li>
+          <li>On the phone, choose <strong>Link a computer</strong> and scan it - or type the pairing code shown under it.</li>
+          <li>Both devices now use one account and one history. Unlink from either side at any time.</li>
         </ol>
+        <p>Only a fixed set of actions can be asked of the PC from the phone, and anything about money, buying or the power button still asks you first.</p>
       </section>
 
       <!-- SECTION 10: DATABASE & STORAGE -->
       <section class="doc-section" id="database">
-        <h2><span class="sec-num">10</span> Database &amp; Data Storage</h2>
+        <h2><span class="sec-num">10</span> Where Your Data Lives</h2>
         <p>
-          Understanding where user data lives and how to inspect it:
+          Everything the app keeps is in one folder. Deleting it deletes your chats, memory, keys and settings.
         </p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Documentation table"><table class="doc-table">
           <thead>
             <tr>
-              <th>Component</th>
-              <th>Location</th>
-              <th>Description</th>
+              <th>System</th>
+              <th>Folder</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td><strong>Local Chats &amp; Vectors</strong></td>
-              <td><code>backend/smaran.db</code> (SQLite)</td>
-              <td>User chat sessions, document chunks, and memory embeddings.</td>
+              <td><strong>Windows</strong></td>
+              <td><code>%LOCALAPPDATA%\SMARAN.AI\data</code></td>
             </tr>
             <tr>
-              <td><strong>Local Usage Analytics</strong></td>
-              <td><code>smaran-analytics/analytics.db</code> (SQLite)</td>
-              <td>Developer tracking of local installs, launches, and events.</td>
+              <td><strong>Linux</strong></td>
+              <td><code>~/.local/share/SMARAN.AI/data</code> (or <code>$XDG_DATA_HOME/SMARAN.AI/data</code>)</td>
             </tr>
             <tr>
-              <td><strong>Cloud Analytics</strong></td>
-              <td>Netlify Blobs (Store: <code>installs</code>, <code>events-v2</code>)</td>
-              <td>Live counts of web visits, downloads, and Google sign-ins.</td>
+              <td><strong>Android</strong></td>
+              <td>The app&#39;s own private storage; removed when the app is uninstalled.</td>
             </tr>
           </tbody>
         </table></div>
-        <p>
-          To inspect your local database, run:
-        </p>
-        <div class="code-box">
-          <div class="code-header"><span>Terminal</span><span>bash</span></div>
-          <pre><code>python tools/view_database.py</code></pre>
-        </div>
+        <p>Downloaded local models are kept by Ollama in its own folder.</p>
       </section>
 
       <!-- SECTION 11: PRIVACY -->
       <section class="doc-section" id="security">
-        <h2><span class="sec-num">11</span> Privacy &amp; Air-Gapped Security</h2>
+        <h2><span class="sec-num">11</span> Privacy &amp; What Is Sent</h2>
+        <ul>
+          <li><strong>Cloud models:</strong> when you choose one, your message and the context it needs go to that provider.</li>
+          <li><strong>Web search:</strong> only when you switch it on.</li>
+          <li><strong>Gemini voice:</strong> your microphone audio (and screen or camera, if you turn them on) goes to Google while the call is open.</li>
+          <li><strong>Anonymous usage counts:</strong> a build can carry a counter that sends a random install id, the platform, the app version and an event name (install, launch, heartbeat, sign-up, sign-in) - never chats, files, keys, names or email. It can be switched off in Settings &rarr; Usage &amp; Telemetry, and the current downloads send nothing at all.</li>
+          <li><strong>This website:</strong> counts visits and download clicks (an event name only, no personal data), plus anything you type into the feedback form.</li>
+        </ul>
         <p>
-          SMARAN.AI was built to solve the corporate AI surveillance problem. Read our <a href="terms.html">Terms of Service</a> and <a href="index.html#privacy">Privacy Policy</a> to understand our contractual guarantees.
+          See also the <a href="terms.html">Terms of Service</a> and the <a href="index.html#privacy">privacy summary</a>.
         </p>
       </section>
     </main>

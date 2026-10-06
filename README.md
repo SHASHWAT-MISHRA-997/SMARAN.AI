@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.60-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.61-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -168,7 +168,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Web mode searches live sources and enriches accessible results with page text. Failed searches remain visibly unverified.
 - Uploaded-file RAG is session/user scoped and does not silently answer from general knowledge when strict RAG evidence is missing.
 - Browser speech recognition with recorded-audio fallback to local `faster-whisper`.
-- Local eSpeak NG WAV generation plus browser speech-synthesis fallback.
+- Local speech: Kokoro (English, on the processor) and eSpeak NG, with an online voice for other languages.
 - Selected response language is persisted and sent with chat, STT, and TTS requests.
 - Host telemetry bridge for Windows, macOS, and Linux; missing readings remain unavailable.
 - Responsive performance drawer/bottom sheet tested from 320 px phones through desktop viewports.
@@ -199,6 +199,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Honest, tested media (1.0.38): a saved Replicate key works (SMARAN was refused with 403 for its client name); all 12 free Pollinations image models and Nova Reel video were made and checked; the model library offers free cloud only where a free provider really has the model, names Replicate as paid, and ComfyUI appears only when it is running. Re-use is gone from messages.
 - VS Code uses the app's free models (1.0.39): the SMARAN.AI Codex extension (2.24.0) can use the free keys saved in this app - the best free cloud model for code that is answering, with failover - through a local-only endpoint; the keys never leave the app.
 - Linux that starts every time (1.0.40): opening SMARAN.AI again after closing its window did nothing - the engine was still running and nothing was shown; it now opens a window. A failed start shows a dialog instead of writing to an unseen terminal. The "smaran" command is inside the .deb, .rpm and .tar.gz, and is built for glibc 2.28 - it failed on Ubuntu 22.04, Debian 12, Mint 21 and RHEL 9 with "GLIBC_2.38 not found".
+- Typing is checked (1.0.61): after typing, computer use reads the text back from the field (Notepad, WordPad, classic text boxes) and fails the step if the words are not there; it will not type while only the taskbar or desktop is in front; and before saying "done" it reads the file it opened, so a minimised or wrong window can no longer pass as finished. Settings -> Usage & Telemetry now has the switch for anonymous usage counts. The website was checked line by line against the app and every claim that was not true was removed.
 - Computer use keeps its place (1.0.60): it can open a given file (open_file - documents only, never programs), it will not type unless the window it opened is in front, what you tell it mid-task stays in force for the whole task, and it is told never to close or touch other apps' windows.
 - Computer-use safety (1.0.59): the agent will not click or press a key while a window that can delete, format or change disks is open (Deleting..., Disk Management, uninstall, BitLocker...); it stops and asks. It stops after doing the same thing three times without progress, and remembers the full text it typed.
 - Live agent view (1.0.58): Live Browser and computer use show a large live view of what the agent sees, its step and a timer, and you can tell it something while it works - it reads it before its next step, and does not finish until it has.
@@ -230,8 +231,8 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Static model-catalog descriptions and historical benchmark metadata are not presented as runtime measurements.
 - Saved custom connectors are not active until a real protocol/authentication handshake is implemented and succeeds.
 - Docker Desktop has its own licence terms; larger commercial organizations should review them before deployment.
-- Computer use is driven by whatever vision model is available; small local models misplace clicks more often than large ones. It does not work on Wayland, which blocks other programs from capturing the screen and sending input.
-- Cloud images and video are billed by Replicate to the key's account, and prompts go to Replicate. Very large open models (Wan 2.2 14B, HunyuanVideo, FLUX.2) need far more GPU memory than a 6 GB card; use the cloud or ComfyUI for them.
+- Computer use is driven by whatever vision model is available; small local models misplace clicks more often than large ones. Typing is read back only where Windows exposes the text (Notepad, WordPad, classic text boxes); in browsers and most modern apps the agent says it cannot check rather than claiming it did. It does not work on Wayland, which blocks other programs from capturing the screen and sending input.
+- Cloud images and video are free but not private: prompts go to NVIDIA, Pollinations or Hugging Face, and Hugging Face's free GPUs have a daily allowance per connection, with a queue at busy times. Very large open models (Wan 2.2 14B, HunyuanVideo, FLUX.2) need far more GPU memory than a 6 GB card; use the cloud or ComfyUI for them.
 
 ## SMARAN.AI Codex — the VS Code extension
 
@@ -280,14 +281,16 @@ The responsive matrix covers `320x568`, `375x667`, `390x844`, `844x390`, `768x10
 
 ## Data and privacy
 
-- Persistent app data: Docker volume `smaran_data`.
+- Desktop app data: `%LOCALAPPDATA%\SMARAN.AI\data` on Windows, `~/.local/share/SMARAN.AI/data` (or `$XDG_DATA_HOME`) on Linux. Deleting it deletes chats, memory, keys and settings.
+- Anonymous usage counts (install id, platform, version, event name - never content) are sent only by builds that carry a reporting address, and can be switched off in Settings -> Usage & Telemetry.
+- Docker: persistent app data is the volume `smaran_data`.
 - Persistent Ollama models: `smaran-ai-ollama-models` (installer) or `ollama_models` (Compose).
 - Host telemetry file is mounted read-only into the app container.
 - Provider keys are user configuration and should never be committed to source control.
 
 ## Project licensing
 
-No project-level `LICENSE` file is currently present in this repository, so the project itself should not be described as MIT/open-source until the owner adds an explicit licence. Bundled/runtime dependencies retain their own upstream licences.
+SMARAN.AI is released under the [MIT License](LICENSE). Bundled and runtime dependencies keep their own upstream licences; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Developer
 
