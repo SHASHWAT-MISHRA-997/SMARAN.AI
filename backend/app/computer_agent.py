@@ -297,6 +297,48 @@ async def act(step: Dict[str, Any], scale: float, token: str = "") -> Dict[str, 
     return {"success": False, "error": f"Unknown action: {kind}"}
 
 
+#: Windows during which no click or key is sent - one stray Enter there could
+#: delete, format or uninstall something. Seen on the owner's PC: the agent
+#: pressed Enter three times while "Deleting 2,59,074 items" (paused) and Disk
+#: Management were open, aiming for a Run box; the deletion moved from 0% to 2%.
+RISKY_WINDOW = re.compile(
+    r"\b(deleting|delete (file|folder|multiple)|permanently delete|disk management|format\b|"
+    r"formatting|diskpart|partition|uninstall|recycle bin|replace or skip|shrink|extend volume|"
+    r"bitlocker|reset this pc|system restore)", re.I)
+
+
+def _visible_window_titles() -> List[str]:
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    titles: List[str] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _lparam):
+        if user32.IsWindowVisible(hwnd):
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                titles.append(buf.value)
+        return True
+
+    user32.EnumWindows(each, 0)
+    return titles
+
+
+def risky_windows() -> List[str]:
+    """Titles of open windows where a stray click or key could do damage."""
+    try:
+        return [t for t in _visible_window_titles() if RISKY_WINDOW.search(t)]
+    except Exception:  # noqa: BLE001 - never block on the check itself failing
+        logger.info("Could not list open windows", exc_info=True)
+        return []
+
+
 def describe(step: Dict[str, Any]) -> str:
     kind = step.get("action")
     return {
@@ -334,6 +376,7 @@ async def run(goal: str, emit: Emit, token: str,
 
     from app import agent_steer
     history: List[str] = []
+    recent_actions: List[str] = []
     failures = 0
     checks = 0
     agent_steer.clear("computer")
@@ -405,6 +448,11 @@ async def run(goal: str, emit: Emit, token: str,
             return
         why = needs_owner(step, goal)
         if not why and step.get("action") in ("click", "type", "key", "open_app", "open_url"):
+            risky = await asyncio.to_thread(risky_windows)
+            if risky:
+                why = (f"A window that can delete or change your disks is open ({', '.join(risky[:3])}), "
+                       "and a stray click or key there could do real damage. Close or finish it first.")
+        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_url"):
             why = await asyncio.to_thread(second_opinion, goal, step)
         if why:
             emit({**base, "result": "Not done without you."})
@@ -419,7 +467,23 @@ async def run(goal: str, emit: Emit, token: str,
         ok = bool(result.get("success"))
         said = result.get("message") or result.get("error") or ("Done." if ok else "Failed.")
         emit({**base, "ok": ok, "result": said})
-        history.append(f"{n}. {describe(step)} -> {'ok' if ok else 'FAILED: ' + str(said)[:120]}")
+        # The whole text in the record, not the 60-character label: told
+        # 'Type "...\\smaran-ste"', the model thought half the path was typed
+        # and typed the rest again (seen on the owner's PC: "...txt-test.txt").
+        done_what = (f'Typed the full text "{str(step.get("text", ""))[:400]}"'
+                     if step.get("action") == "type" else describe(step))
+        history.append(f"{n}. {done_what} -> {'ok' if ok else 'FAILED: ' + str(said)[:120]}")
+        # The same action three times in a row and the screen unchanged by it
+        # is a loop, not progress (seen: "Click at (439, 691)" until all 25
+        # steps were spent on one dialog). Stopped and handed to the person.
+        signature = json.dumps({k: step.get(k) for k in ("action", "x", "y", "text", "key", "name", "url")},
+                               sort_keys=True, default=str)
+        recent_actions.append(signature)
+        if step.get("action") not in ("wait", "scroll") and recent_actions[-3:] == [signature] * 3:
+            emit({"type": "question", "question": f"I did the same thing three times ({describe(step)}) "
+                                                  "and it did not get me further. Tell me what to do next, "
+                                                  "or do this step yourself."})
+            return
         if result.get("stopped"):
             emit({"type": "stopped"})
             return

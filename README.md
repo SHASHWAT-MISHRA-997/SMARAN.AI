@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.58-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.59-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -199,6 +199,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Honest, tested media (1.0.38): a saved Replicate key works (SMARAN was refused with 403 for its client name); all 12 free Pollinations image models and Nova Reel video were made and checked; the model library offers free cloud only where a free provider really has the model, names Replicate as paid, and ComfyUI appears only when it is running. Re-use is gone from messages.
 - VS Code uses the app's free models (1.0.39): the SMARAN.AI Codex extension (2.24.0) can use the free keys saved in this app - the best free cloud model for code that is answering, with failover - through a local-only endpoint; the keys never leave the app.
 - Linux that starts every time (1.0.40): opening SMARAN.AI again after closing its window did nothing - the engine was still running and nothing was shown; it now opens a window. A failed start shows a dialog instead of writing to an unseen terminal. The "smaran" command is inside the .deb, .rpm and .tar.gz, and is built for glibc 2.28 - it failed on Ubuntu 22.04, Debian 12, Mint 21 and RHEL 9 with "GLIBC_2.38 not found".
+- Computer-use safety (1.0.59): the agent will not click or press a key while a window that can delete, format or change disks is open (Deleting..., Disk Management, uninstall, BitLocker...); it stops and asks. It stops after doing the same thing three times without progress, and remembers the full text it typed.
 - Live agent view (1.0.58): Live Browser and computer use show a large live view of what the agent sees, its step and a timer, and you can tell it something while it works - it reads it before its next step, and does not finish until it has.
 - Apps inside chat (1.0.57): type /notes, /tasks or /schedule (or use the apps button beside Attach) and the app opens inside the conversation - a notepad and a to-do list that keep what you put in them, and your real scheduled jobs (pause, resume, run now, add). Apps run sandboxed with no network access and can only use the actions they declare.
 - One account (1.0.56): once you have signed in on this computer, everything on it - calls, background jobs, the paired phone and what it syncs - belongs to that account; it used to split across three. The phone's "Linked to your computer" now asks the computer, and says so when it no longer recognises the phone.
