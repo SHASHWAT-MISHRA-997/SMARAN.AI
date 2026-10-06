@@ -57,6 +57,8 @@ Actions:
                     pagedown, home, end, f5, or a combination like ctrl+l, ctrl+t, alt+tab, win)
   scroll     direction ("up" or "down")
   open_app   name  (e.g. "notepad", "chrome", "spotify")
+  open_file  path  (a document that already exists, e.g. "C:\\Users\\me\\notes.txt";
+                    it opens in the app that normally opens it)
   open_url   url
   wait       seconds (1-5), when something is still loading
   ask        question - when you need the owner: a choice only they can make,
@@ -69,6 +71,11 @@ Never remove, clear or overwrite what is already there - text in a document or
 a field, an open file - unless the goal says to. An app may open with the
 owner's own work in it: to write something new, open a new blank document or
 tab first (ctrl+n or ctrl+t) and check it is empty. Do not save unless asked.
+Never close, minimise, move or click inside another app's window (chat apps,
+browsers, anything not in the goal) - if something covers what you need, use
+open_file or open_app again, or ask.
+To add to the end of a document, press ctrl+end first, then type. Before typing,
+check in the screenshot that the right window is in front.
 Say "done" only when the screenshot shows the result."""
 
 # Things this loop will not do without the owner, whatever the model says.
@@ -221,7 +228,7 @@ def parse(reply: str) -> Optional[Dict[str, Any]]:
 def needs_owner(step: Dict[str, Any], goal: str = "") -> Optional[str]:
     """Why this step is the owner's to take, or None."""
     words = " ".join(str(step.get(k, "")) for k in ("thought", "text", "url", "name", "key"))
-    if step.get("action") in ("type", "click", "open_url", "open_app", "key") and _NEEDS_OWNER.search(words):
+    if step.get("action") in ("type", "click", "open_url", "open_app", "open_file", "key") and _NEEDS_OWNER.search(words):
         return "It involves money, a purchase, a password or the power of the PC."
     if step.get("action") == "key":
         # Select-all is how existing work gets wiped: in a test, Notepad
@@ -285,6 +292,8 @@ async def act(step: Dict[str, Any], scale: float, token: str = "") -> Dict[str, 
         return await execute("mouse_scroll", {"delta": delta})
     if kind == "open_app":
         return await execute("open_application", {"name": str(step.get("name", ""))})
+    if kind == "open_file":
+        return open_file(str(step.get("path", "")))
     if kind == "open_url":
         return await execute("open_url", {"url": str(step.get("url", ""))})
     if kind == "wait":
@@ -330,6 +339,22 @@ def _visible_window_titles() -> List[str]:
     return titles
 
 
+def foreground_title() -> str:
+    """Title of the window keys would go to now ("" off Windows or if unknown)."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        length = user32.GetWindowTextLengthW(hwnd)
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        return buf.value
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def risky_windows() -> List[str]:
     """Titles of open windows where a stray click or key could do damage."""
     try:
@@ -337,6 +362,37 @@ def risky_windows() -> List[str]:
     except Exception:  # noqa: BLE001 - never block on the check itself failing
         logger.info("Could not list open windows", exc_info=True)
         return []
+
+
+#: Never "opened" by open_file: running these is running a program.
+_RUNNABLE = re.compile(r"\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|lnk|scr|pif|reg|hta|cpl|jar|sh|appimage)$", re.I)
+
+
+def open_file(path: str) -> Dict[str, Any]:
+    """Open an existing document in the app that normally opens it.
+
+    Asked to open one file, the agent could only open an app by name - so it
+    opened plain Notepad, which brought back the owner's own tabs, instead of
+    the file it was given (seen on the owner's PC). No shell is involved: the
+    path must be an existing file, and programs and scripts are refused.
+    """
+    path = os.path.expandvars(os.path.expanduser(str(path or "").strip().strip('"')))
+    if not path or not os.path.isabs(path):
+        return {"success": False, "error": "Give the full path of the file to open."}
+    if not os.path.isfile(path):
+        return {"success": False, "error": f"There is no file at {path}."}
+    if _RUNNABLE.search(path):
+        return {"success": False, "error": "That is a program or script, not a document - it is not opened."}
+    try:
+        if sys.platform == "win32":
+            os.startfile(path)  # noqa: S606 - a document path, checked above, no shell
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
+    except OSError as exc:
+        return {"success": False, "error": f"It could not be opened: {exc}"}
+    return {"success": True, "message": f"Opened {os.path.basename(path)}."}
 
 
 def describe(step: Dict[str, Any]) -> str:
@@ -347,6 +403,7 @@ def describe(step: Dict[str, Any]) -> str:
         "key": lambda: f"Press {step.get('key')}",
         "scroll": lambda: f"Scroll {step.get('direction', 'down')}",
         "open_app": lambda: f"Open {step.get('name')}",
+        "open_file": lambda: f"Open the file {step.get('path')}",
         "open_url": lambda: f"Open {step.get('url')}",
         "wait": lambda: f"Wait {step.get('seconds', 2)}s",
         "ask": lambda: "Ask you",
@@ -377,6 +434,8 @@ async def run(goal: str, emit: Emit, token: str,
     from app import agent_steer
     history: List[str] = []
     recent_actions: List[str] = []
+    expected_window = ""
+    pinned: List[str] = []      # what the person said mid-task - kept for the whole run
     failures = 0
     checks = 0
     agent_steer.clear("computer")
@@ -386,6 +445,7 @@ async def run(goal: str, emit: Emit, token: str,
             return
         said = agent_steer.take("computer")
         if said:
+            pinned.extend(said)
             history.extend(agent_steer.as_history(said))
             emit({"type": "steered", "notes": said, "step": n})
         png = await asyncio.to_thread(capture)
@@ -397,6 +457,12 @@ async def run(goal: str, emit: Emit, token: str,
         recent = "\n".join(history[-8:])
         prompt = PROMPT.format(goal=goal, w=size[0], h=size[1], grid=GRID,
                                history=("\nSteps so far:\n" + recent + "\n") if recent else "")
+        # Only the last 8 steps are shown, and a note said at step 2 had fallen
+        # out by step 10: the agent typed "hello" after being told "namaste"
+        # (seen on the owner's PC). What the person said stays for the whole run.
+        if pinned:
+            prompt += ("\n\nTHE PERSON TOLD YOU WHILE YOU WORKED - this overrides the goal where they differ:\n"
+                       + "\n".join(f"- {note}" for note in pinned))
         emit({"type": "status", "message": f"Step {n}: looking at the screen…"})
         seen = await asyncio.to_thread(see, prompt, image)
         if seen.get("error"):
@@ -435,6 +501,7 @@ async def run(goal: str, emit: Emit, token: str,
         if step.get("action") == "done":
             late = agent_steer.take("computer")
             if late:
+                pinned.extend(late)
                 history.append(f"{n}. was about to finish: {str(step.get('summary') or '')[:200]}")
                 history.extend(agent_steer.as_history(late))
                 emit({"type": "steered", "notes": late, "step": n})
@@ -447,12 +514,12 @@ async def run(goal: str, emit: Emit, token: str,
             emit({"type": "question", "question": str(step.get("question") or step.get("thought") or "What next?")})
             return
         why = needs_owner(step, goal)
-        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_url"):
+        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_file", "open_url"):
             risky = await asyncio.to_thread(risky_windows)
             if risky:
                 why = (f"A window that can delete or change your disks is open ({', '.join(risky[:3])}), "
                        "and a stray click or key there could do real damage. Close or finish it first.")
-        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_url"):
+        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_file", "open_url"):
             why = await asyncio.to_thread(second_opinion, goal, step)
         if why:
             emit({**base, "result": "Not done without you."})
@@ -462,7 +529,24 @@ async def run(goal: str, emit: Emit, token: str,
         if stopped():
             emit({"type": "stopped"})
             return
-        result = await act(step, scale, token)
+        # Typing goes to whatever is in front. After opening a file or app the
+        # agent typed straight away - and Notepad was not in front yet, Brave
+        # was (seen on the owner's PC). Until it clicks somewhere itself, keys
+        # only go to the window it opened.
+        front = await asyncio.to_thread(foreground_title)
+        if (step.get("action") in ("type", "key") and expected_window and front
+                and expected_window.lower() not in front.lower()):
+            result = {"success": False,
+                      "error": f'Not typed: "{expected_window}" is not in front - "{front[:80]}" is. '
+                               "Click it (or wait for it to open) first."}
+        else:
+            result = await act(step, scale, token)
+            if result.get("success") and step.get("action") == "open_file":
+                expected_window = os.path.basename(str(step.get("path", "")).strip().strip('"'))
+            elif result.get("success") and step.get("action") == "open_app":
+                expected_window = str(step.get("name", "")).strip()
+            elif step.get("action") in ("click", "open_url"):
+                expected_window = ""        # the agent chose where to focus
         control_session.note_step(token)
         ok = bool(result.get("success"))
         said = result.get("message") or result.get("error") or ("Done." if ok else "Failed.")

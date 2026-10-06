@@ -21,6 +21,7 @@ def fake_screen(monkeypatch):
     # The real desktop's windows are not part of these tests (Disk Management
     # open on the machine running them would block every step).
     monkeypatch.setattr(ca, "_visible_window_titles", lambda: [])
+    monkeypatch.setattr(ca, "foreground_title", lambda: "")
     done = []
 
     async def act(step, scale, token=""):
@@ -161,3 +162,78 @@ def test_the_real_window_list_works_here():
     assert isinstance(titles, list)
     if sys.platform == "win32":
         assert titles, "a Windows desktop always has visible windows"
+
+
+def test_open_file_opens_documents_and_refuses_programs(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(ca.os, "startfile", lambda p: opened.append(p), raising=False)
+    monkeypatch.setattr(ca.subprocess, "Popen", lambda args: opened.append(args[-1]))
+    note = tmp_path / "note.txt"
+    note.write_text("x")
+    assert ca.open_file(f'"{note}"')["success"] and opened == [str(note)]
+    tool = tmp_path / "evil.bat"
+    tool.write_text("x")
+    assert not ca.open_file(str(tool))["success"]
+    assert not ca.open_file(str(tmp_path / "missing.txt"))["success"]
+    assert not ca.open_file("notes.txt")["success"]          # not a full path
+    assert len(opened) == 1
+
+
+def test_open_file_is_an_action_the_agent_can_take(fake_screen, monkeypatch, tmp_path):
+    monkeypatch.setattr(ca, "second_opinion", lambda goal, step: None)
+    assert "open_file" in ca.PROMPT
+    assert ca.describe({"action": "open_file", "path": "C:/a.txt"}) == "Open the file C:/a.txt"
+
+
+def test_no_typing_into_another_window_after_opening_a_file(fake_screen, monkeypatch, tmp_path):
+    """Seen live: open_file, then typed at once - into Brave, which was in front."""
+    monkeypatch.setattr(ca, "second_opinion", lambda goal, step: None)
+    monkeypatch.setattr(ca, "needs_owner", lambda step, goal: None)
+    note = tmp_path / "steer-test.txt"
+    note.write_text("x")
+    fronts = iter(["SMARAN.AI", "Example - Brave", "*steer-test.txt - Notepad"])
+    monkeypatch.setattr(ca, "foreground_title", lambda: next(fronts))
+    real_act = ca.act
+
+    async def act(step, scale, token=""):
+        if step["action"] == "open_file":
+            return {"success": True, "message": "Opened"}
+        return await real_act(step, scale, token)
+
+    monkeypatch.setattr(ca, "act", act)
+    typed = '{"action":"type","text":"namaste"}'
+    events = _run([json_open(str(note)), typed, typed, '{"action":"done","summary":"ok"}',
+                   '{"visible": true, "evidence": "x"}'])
+    steps = [e for e in events if e["type"] == "step"]
+    assert steps[1]["ok"] is False and "is not in front" in steps[1]["result"] and "Brave" in steps[1]["result"]
+    assert fake_screen == [("type", None)]          # typed once - when Notepad was in front
+
+
+def json_open(path):
+    import json
+    return json.dumps({"action": "open_file", "path": path})
+
+
+def test_computer_note_stays_in_every_later_prompt(fake_screen, monkeypatch):
+    from app import agent_steer
+    monkeypatch.setattr(ca, "second_opinion", lambda goal, step: None)
+    prompts = []
+    replies = iter(['{"action":"wait","seconds":1}'] * 11 + ['{"action":"ask","question":"?"}'])
+
+    def see(prompt, image):
+        prompts.append(prompt)
+        if len(prompts) == 1:
+            agent_steer.add("computer", "type namaste instead of hello")
+        return {"answer": next(replies), "model": "m", "where": "local"}
+
+    real_sleep = asyncio.sleep
+
+    async def no_wait(*_a, **_k):
+        await real_sleep(0)
+    monkeypatch.setattr(asyncio, "sleep", no_wait)
+    asyncio.run(ca.run("type hello", lambda e: None, control_session.begin("t"), see=see))
+    assert "type namaste instead of hello" in prompts[-1] and len(prompts) >= 11
+
+
+def test_the_prompt_forbids_touching_other_apps():
+    assert "Never close, minimise, move or click inside another app" in ca.PROMPT

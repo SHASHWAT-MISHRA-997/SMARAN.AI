@@ -82,3 +82,21 @@ def test_a_note_sent_while_it_decides_to_finish_is_not_lost(monkeypatch):
     assert len(prompts) == 2 and "only headlines about India" in prompts[1]
     assert "was about to answer: three world headlines" in prompts[1]
     assert events[-1]["type"] == "done" and events[-1]["answer"] == "India headline"
+
+
+def test_a_note_is_still_followed_ten_steps_later(monkeypatch):
+    """Seen live: told 'namaste' at step 2, and by step 10 the note had scrolled away."""
+    monkeypatch.setattr(live_browser, "_page_for_model", lambda page: "PAGE")
+    monkeypatch.setattr(_FakeBrowser, "scroll", lambda self, d: "scrolled", raising=False)
+    prompts = []
+
+    def ask(system, user):
+        prompts.append(user)
+        if len(prompts) == 1:
+            agent_steer.add("browse", "type namaste instead of hello")
+        if len(prompts) < 12:
+            return '{"action": "scroll", "direction": "down"}', ""
+        return '{"action": "done", "answer": "ok"}', ""
+
+    live_browser.run_task("type hello", lambda e: None, lambda: False, ask=ask, browser=_FakeBrowser())
+    assert "type namaste instead of hello" in prompts[11]

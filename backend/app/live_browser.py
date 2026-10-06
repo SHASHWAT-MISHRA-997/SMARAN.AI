@@ -602,6 +602,7 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
     from . import agent_steer
     browser = browser or LiveBrowser()
     history: List[str] = []
+    pinned: List[str] = []      # notes from the person, kept for the whole task
     agent_steer.clear("browse")
     try:
         emit({"type": "status", "message": "Opening a browser window on this computer..."})
@@ -612,6 +613,7 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
                 return
             said = agent_steer.take("browse")
             if said:
+                pinned.extend(said)
                 history.extend(agent_steer.as_history(said))
                 emit({"type": "steered", "notes": said, "step": step})
             try:
@@ -621,6 +623,9 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
                 return
             user = "TASK: %s\n\nDONE SO FAR:\n%s\n\nCURRENT PAGE:\n%s" % (
                 task, "\n".join(history[-8:]) or "(nothing yet)", _page_for_model(page))
+            if pinned:
+                user += ("\n\nTHE PERSON TOLD YOU WHILE YOU WORKED - this overrides the task where they differ:\n"
+                         + "\n".join("- " + note for note in pinned))
             reply, error = ask(SYSTEM, user)
             if error and not reply:
                 emit({"type": "error", "message": "The model did not answer: %s" % error})
@@ -642,6 +647,7 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
                 # sent during the last step, and the answer ignored it).
                 late = agent_steer.take("browse")
                 if late:
+                    pinned.extend(late)
                     history.append("%d. was about to answer: %s" % (step, str(action.get("answer", ""))[:200]))
                     history.extend(agent_steer.as_history(late))
                     emit({"type": "steered", "notes": late, "step": step})
