@@ -48,6 +48,26 @@ def status(current_user=Depends(get_current_user)):
     }
 
 
+class SteerRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=500)
+    kind: str = Field("browse", pattern=r"^(browse|computer)$")
+
+
+@router.post("/steer")
+def steer(body: SteerRequest, current_user=Depends(get_current_user)):
+    """Tell the running browser or computer agent something; it reads it before its next step."""
+    from . import agent_steer, control_session
+    running = _active.locked() if body.kind == "browse" else any(
+        s["actor"] == "computer-agent" for s in control_session.active())
+    if not running:
+        raise HTTPException(status_code=409, detail="Nothing is running to tell.")
+    try:
+        waiting = agent_steer.add(body.kind, body.text)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"waiting": waiting}
+
+
 @router.post("/stop")
 def stop(current_user=Depends(get_current_user)):
     _stop.set()

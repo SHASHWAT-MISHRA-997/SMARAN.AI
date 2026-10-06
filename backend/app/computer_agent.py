@@ -332,13 +332,19 @@ async def run(goal: str, emit: Emit, token: str,
     def stopped() -> bool:
         return not control_session.is_running(token)
 
+    from app import agent_steer
     history: List[str] = []
     failures = 0
     checks = 0
+    agent_steer.clear("computer")
     for n in range(1, max_steps + 1):
         if stopped():
             emit({"type": "stopped"})
             return
+        said = agent_steer.take("computer")
+        if said:
+            history.extend(agent_steer.as_history(said))
+            emit({"type": "steered", "notes": said, "step": n})
         png = await asyncio.to_thread(capture)
         if not png:
             emit({"type": "error", "message": "Could not take a screenshot. On Linux this needs an X11 "
@@ -384,6 +390,12 @@ async def run(goal: str, emit: Emit, token: str,
                     history.append(f"{n}. said done, but a check of the screen found: {note}. Fix it.")
                     continue
         if step.get("action") == "done":
+            late = agent_steer.take("computer")
+            if late:
+                history.append(f"{n}. was about to finish: {str(step.get('summary') or '')[:200]}")
+                history.extend(agent_steer.as_history(late))
+                emit({"type": "steered", "notes": late, "step": n})
+                continue
             emit({**base, "result": "Goal reached."})
             emit({"type": "done", "summary": str(step.get("summary") or step.get("thought") or "Done."), "steps": n})
             return

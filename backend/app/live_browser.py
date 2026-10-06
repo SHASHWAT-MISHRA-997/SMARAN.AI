@@ -599,8 +599,10 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
                 last = error
             return "", last or "No model answered."
 
+    from . import agent_steer
     browser = browser or LiveBrowser()
     history: List[str] = []
+    agent_steer.clear("browse")
     try:
         emit({"type": "status", "message": "Opening a browser window on this computer..."})
         browser.start()
@@ -608,6 +610,10 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
             if stopped():
                 emit({"type": "stopped", "message": "Stopped."})
                 return
+            said = agent_steer.take("browse")
+            if said:
+                history.extend(agent_steer.as_history(said))
+                emit({"type": "steered", "notes": said, "step": step})
             try:
                 page = browser.snapshot()
             except Refused as exc:
@@ -631,6 +637,15 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
             kind = str(action.get("action", "")).lower()
             thought = str(action.get("thought", ""))[:300]
             if kind == "done":
+                # Something said while it was deciding: not finished until
+                # that is taken into account (seen: "only India headlines"
+                # sent during the last step, and the answer ignored it).
+                late = agent_steer.take("browse")
+                if late:
+                    history.append("%d. was about to answer: %s" % (step, str(action.get("answer", ""))[:200]))
+                    history.extend(agent_steer.as_history(late))
+                    emit({"type": "steered", "notes": late, "step": step})
+                    continue
                 emit({"type": "done", "step": step, "answer": str(action.get("answer", "")).strip()
                       or "Finished, but the model gave no answer.", "url": page.get("url", ""),
                       "screenshot": browser.screenshot()})

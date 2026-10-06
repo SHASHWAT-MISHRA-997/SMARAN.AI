@@ -72,11 +72,44 @@ export default function LiveBrowser() {
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [steps, answer]);
 
+  /* The live view: how long it has been working, and a way to tell it
+     something mid-task (app/agent_steer.py) instead of only stopping it. */
+  const [startedAt, setStartedAt] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [steerText, setSteerText] = useState('');
+  const [steerNote, setSteerNote] = useState('');
+  useEffect(() => {
+    if (!running || !startedAt) return undefined;
+    const tick = setInterval(() => setElapsed(Math.round((Date.now() - startedAt) / 1000)), 1000);
+    return () => clearInterval(tick);
+  }, [running, startedAt]);
+  const steer = async (event) => {
+    event?.preventDefault();
+    const text = steerText.trim();
+    if (!text || !running) return;
+    setSteerNote('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/browse/steer`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, kind: computer ? 'computer' : 'browse' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'It could not be told.');
+      setSteerText('');
+      setSteerNote('Sent - it reads this before its next step.');
+    } catch (err) {
+      setSteerNote(err.message);
+    }
+  };
+
   const start = async (event) => {
     event?.preventDefault();
     const wanted = task.trim();
     if (!wanted || running) return;
     setRunning(true);
+    setStartedAt(Date.now());
+    setElapsed(0);
+    setSteerNote('');
     setSteps([]);
     setAnswer(null);
     setError('');
@@ -120,6 +153,10 @@ export default function LiveBrowser() {
           else if (event.type === 'done' && computer) setAnswer({ answer: event.summary });
           else if (event.type === 'question') setAnswer({ answer: event.question, question: true });
           else if (event.type === 'done') setAnswer(event);
+          else if (event.type === 'steered') {
+            setSteerNote('');
+            setSteps((all) => [...all, { said: true, notes: event.notes, key: `said-${event.step}-${all.length}` }]);
+          }
           else if (event.type === 'stopped') setNote('Stopped.');
           else if (event.type === 'error') setError(event.message);
         }
@@ -128,6 +165,8 @@ export default function LiveBrowser() {
       setError(err.message || 'Live browsing stopped unexpectedly.');
     } finally {
       setRunning(false);
+      // A note still marked "sent" when the run ends was never read.
+      setSteerNote((n) => (n.startsWith('Sent') ? 'It stopped before reading your last note.' : n));
     }
   };
 
@@ -230,12 +269,58 @@ export default function LiveBrowser() {
           </form>
         )}
 
+        {(running || steps.length > 0) && (() => {
+          const done = steps.filter((st) => !st.said);
+          const latest = [...done].reverse().find((st) => st.screenshot);
+          const last = done[done.length - 1];
+          const mins = Math.floor(elapsed / 60);
+          return (
+            <section className={`${card} overflow-hidden`} aria-label="Live view">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
+                <p className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white">
+                  <span className={`h-2 w-2 rounded-full ${running ? 'animate-pulse bg-rose-500' : 'bg-zinc-400'}`} />
+                  {running ? 'Live' : 'Finished'} · step {done.length || 0}
+                  {last && <span className="font-normal text-zinc-500">- {ACTION_LABEL[last.action] || last.action}</span>}
+                </p>
+                <span className="font-mono text-[11px] text-zinc-500">{mins}:{String(elapsed % 60).padStart(2, '0')}</span>
+              </div>
+              {latest ? (
+                <button type="button" onClick={() => setEnlarged(latest.screenshot)} className="block w-full bg-black"
+                        aria-label="Enlarge what the agent sees now">
+                  <img src={latest.screenshot} alt="What the agent sees now" className="mx-auto max-h-[420px] w-full object-contain" />
+                </button>
+              ) : (
+                <p className="flex items-center gap-2 px-4 py-6 text-xs text-zinc-500">
+                  <Loader2 className="h-4 w-4 animate-spin" /> {note || 'Starting…'}
+                </p>
+              )}
+              {running && (
+                <form onSubmit={steer} className="flex gap-2 border-t border-zinc-200 p-3 dark:border-zinc-800">
+                  <input value={steerText} onChange={(e) => setSteerText(e.target.value)} maxLength={500}
+                         placeholder="Tell it something while it works - e.g. only the 2023 date, or use the English page"
+                         className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white" />
+                  <button type="submit" disabled={!steerText.trim()}
+                          className="shrink-0 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">
+                    Tell it
+                  </button>
+                </form>
+              )}
+              {steerNote && <p className="px-4 pb-2 text-[11px] text-zinc-500">{steerNote}</p>}
+            </section>
+          );
+        })()}
+
         {(steps.length > 0 || note || running) && (
           <ol className="space-y-3">
-            {steps.map((step) => (
+            {steps.map((step) => (step.said ? (
+              <li key={step.key} className="ml-9 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-900 dark:text-indigo-200">
+                <span className="font-bold">You told it:</span> {step.notes.join(' · ')}
+              </li>
+            ) : (
               <li key={step.step} className={`${card} flex gap-3 p-3`}>
                 <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 text-[11px] font-black text-indigo-600 dark:text-indigo-300">
-                  {step.step}
+                  {/* Counted on screen: a step spent reading your note has no row of its own. */}
+                  {steps.filter((x) => !x.said).indexOf(step) + 1}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className={`text-sm font-bold ${step.failed ? 'text-rose-600 dark:text-rose-300' : 'text-zinc-900 dark:text-white'}`}>
@@ -257,7 +342,7 @@ export default function LiveBrowser() {
                   </button>
                 )}
               </li>
-            ))}
+            )))}
             {running && (
               <li className="flex items-center gap-2 px-1 text-xs text-zinc-500 dark:text-zinc-400">
                 <Loader2 className="h-4 w-4 animate-spin" /> {note || 'Working on the next step…'}
