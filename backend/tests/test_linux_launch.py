@@ -29,3 +29,31 @@ def test_a_failed_start_on_linux_shows_a_dialog(monkeypatch):
     monkeypatch.setattr(subprocess, "run", lambda argv, **kw: ran.append(argv))
     desktop_app._report_fatal("The local engine could not start.")
     assert ran and ran[0][0] == "zenity" and "The local engine could not start." in ran[0]
+
+
+def test_programs_started_by_the_linux_bundle_get_the_system_libraries(monkeypatch):
+    """Fedora 44: the browser inherited the bundle's LD_LIBRARY_PATH, loaded its
+    old libstdc++ ("GLIBCXX_3.4.30 not found") and the window never opened."""
+    import os
+    monkeypatch.setattr(desktop_app.sys, "platform", "linux")
+    monkeypatch.setattr(desktop_app, "_is_frozen", lambda: True)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/opt/smaran-ai/_internal:/usr/local/lib")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/usr/local/lib")
+    desktop_app._restore_system_library_path()
+    assert os.environ["LD_LIBRARY_PATH"] == "/usr/local/lib"
+
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/opt/smaran-ai/_internal")
+    monkeypatch.delenv("LD_LIBRARY_PATH_ORIG")
+    desktop_app._restore_system_library_path()
+    assert "LD_LIBRARY_PATH" not in os.environ
+
+
+def test_the_library_path_is_left_alone_off_linux_or_unpacked(monkeypatch):
+    import os
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/keep/me")
+    monkeypatch.setattr(desktop_app.sys, "platform", "win32")
+    desktop_app._restore_system_library_path()
+    monkeypatch.setattr(desktop_app.sys, "platform", "linux")
+    monkeypatch.setattr(desktop_app, "_is_frozen", lambda: False)
+    desktop_app._restore_system_library_path()
+    assert os.environ["LD_LIBRARY_PATH"] == "/keep/me"

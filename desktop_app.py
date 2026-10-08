@@ -678,8 +678,29 @@ def _run_tts_worker(argv: list[str]) -> int:
     return 0
 
 
+def _restore_system_library_path() -> None:
+    """Give programs this app starts the system's libraries, not the bundle's.
+
+    The Linux bundle's launcher points LD_LIBRARY_PATH at its own folder, and
+    every program started from here inherited it. On Fedora 44 the browser
+    that shows the SMARAN window then loaded the bundle's older libstdc++ and
+    died ("GLIBCXX_3.4.30 not found"), so the window never opened; xdg-open
+    and the zenity/kdialog error boxes would have gone the same way. This
+    process is unaffected: the loader reads the variable once, at start, and
+    the bundle's own launcher sets it again for any copy of itself.
+    """
+    if not sys.platform.startswith("linux") or not _is_frozen():
+        return
+    original = os.environ.get("LD_LIBRARY_PATH_ORIG")
+    if original:
+        os.environ["LD_LIBRARY_PATH"] = original
+    else:
+        os.environ.pop("LD_LIBRARY_PATH", None)
+
+
 def main() -> int:
     _ensure_standard_streams()
+    _restore_system_library_path()
 
     # Before anything runs a command. This build has no console of its own, so
     # every child process was given one - a black window opening and closing
