@@ -375,11 +375,9 @@ def native_size(model_id: str, width: Optional[int], height: Optional[int]) -> t
     """The size a local model draws well at, in the shape that was asked for."""
     from app.imaging.registry import by_id
 
+    from app.imaging.engine import native_size as engine_native_size
+
     model = by_id(model_id)
-    native = getattr(model, "default_size", 0) or 0
-    width, height = int(width or native or 512), int(height or native or 512)
-    if native and max(width, height) > native:
-        scale = native / float(max(width, height))
-        width = max(256, int(round(width * scale / 64.0)) * 64)
-        height = max(256, int(round(height * scale / 64.0)) * 64)
-    return width, height
+    native = getattr(model, "default_size", 0) or 512
+    # One rule for both ways a picture is made here (engine.native_size).
+    return engine_native_size(int(width or native), int(height or native), native)

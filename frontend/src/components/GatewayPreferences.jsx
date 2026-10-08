@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Globe, Power } from 'lucide-react';
-import { API_BASE } from '../context/AuthContext';
 import { agentSettingsRequest } from '../utils/agentSettingsRequest';
 
 export default function GatewayPreferences() {
@@ -12,29 +11,7 @@ export default function GatewayPreferences() {
   const [tgChatId, setTgChatId] = useState(() => localStorage.getItem('sm_tg_chat_id') || '');
   const [tgBusy, setTgBusy] = useState(false);
 
-  // Discord inputs
-  const [dcToken, setDcToken] = useState('');
-  const [dcChannelId, setDcChannelId] = useState(() => localStorage.getItem('sm_dc_channel_id') || '');
-  const [dcBusy, setDcBusy] = useState(false);
-
   const [messageNotice, setMessageNotice] = useState('');
-  const [webhookBusy, setWebhookBusy] = useState(false);
-
-  const toggleWebhook = async () => {
-    setWebhookBusy(true);
-    setMessageNotice('');
-    try {
-      const action = status.webhook?.running ? 'stop' : 'start';
-      await agentSettingsRequest(`/gateway/webhook/${action}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-      });
-      await fetchStatus();
-    } catch (error) {
-      setMessageNotice(error.message);
-    } finally {
-      setWebhookBusy(false);
-    }
-  };
 
   const unpair = async (platform) => {
     if (!window.confirm('Remove everyone paired with this bot? They will need a new code to use it again.')) return;
@@ -127,30 +104,6 @@ export default function GatewayPreferences() {
     }
   };
 
-  const toggleDiscord = async () => {
-    setDcBusy(true);
-    setMessageNotice('');
-    try {
-      if (status.discord?.running) {
-        await agentSettingsRequest('/gateway/discord/stop', { method: 'POST' });
-      } else {
-        localStorage.setItem('sm_dc_channel_id', dcChannelId);
-        const data = await agentSettingsRequest('/gateway/discord/start', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: dcToken.trim(), default_channel_id: dcChannelId }),
-        });
-        if (!data.started) {
-          setMessageNotice(data.reason || 'Discord did not start. Check the token and channel.');
-        }
-      }
-      await fetchStatus();
-    } catch (err) {
-      setMessageNotice(err.message || String(err));
-    } finally {
-      setDcBusy(false);
-    }
-  };
 
   return (
     <div className="space-y-6 text-zinc-900 dark:text-zinc-100">
@@ -160,7 +113,7 @@ export default function GatewayPreferences() {
           Gateway & Bots
         </h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Connect SMARAN.AI to Telegram, Discord, and Webhooks to chat and trigger agent runs remotely.
+          Talk to SMARAN.AI on this computer from Telegram, through a bot you create.
         </p>
       </div>
 
@@ -230,79 +183,6 @@ export default function GatewayPreferences() {
         )}
       </div>
 
-      {/* Discord Section */}
-      <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold">Discord Gateway</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              status.discord?.running
-                ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
-            }`}>
-              {loading ? 'Checking…' : !status.discord ? 'Unavailable' : status.discord.running ? 'Connected' : 'Stopped'}
-            </span>
-          </div>
-          <button
-            onClick={toggleDiscord}
-            disabled={loading || !status.discord || dcBusy || (!status.discord?.running && !dcToken.trim())}
-            className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
-              status.discord?.running
-                ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20'
-                : 'bg-indigo-600 text-white hover:bg-indigo-700'
-            } disabled:opacity-50`}
-          >
-            <Power className="w-3 h-3" />
-            {dcBusy ? 'Please wait…' : status.discord?.running ? 'Disconnect' : 'Connect'}
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-          <div>
-            <label className="text-[11px] font-semibold text-zinc-500">Bot Token</label>
-            <input
-              type="password"
-              placeholder="Discord Bot Token"
-              value={dcToken}
-              onChange={(e) => setDcToken(e.target.value)}
-              disabled={status.discord?.running}
-              className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono"
-            />
-          </div>
-          <div>
-            <label className="text-[11px] font-semibold text-zinc-500">Channel ID</label>
-            <input
-              type="text"
-              placeholder="e.g. 112233445566778899"
-              value={dcChannelId}
-              onChange={(e) => setDcChannelId(e.target.value)}
-              disabled={status.discord?.running}
-              className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono"
-            />
-          </div>
-        </div>
-        <Pairing platform="discord" info={status.discord} command="!smaran pair" />
-      </div>
-
-      {/* Webhook Endpoint */}
-      <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-2">
-        <span className="text-xs font-bold">Webhook Trigger Ingress</span>
-        <button onClick={toggleWebhook} disabled={loading || webhookBusy || !status.webhook}
-          className="ml-3 px-3 py-1 rounded-xl bg-indigo-600 text-white text-xs disabled:opacity-50">
-          {webhookBusy ? 'Please wait…' : status.webhook?.running ? 'Disable webhook' : 'Enable webhook'}
-        </button>
-        <p className="text-[11px] text-zinc-500">
-          Send HTTP POST payloads with <code>{`{"prompt": "..."}`}</code> while enabled to trigger agent runs from scripts or CI/CD pipelines. Every request must carry the secret below in the X-Webhook-Secret header:
-        </p>
-        <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-950 font-mono text-[11px] text-indigo-500 select-all border border-zinc-200 dark:border-zinc-800">
-          {API_BASE || window.location.origin}/api/agent/gateway/webhook/generic
-        </div>
-        {status.webhook?.running && status.webhook.secret && (
-          <div className="p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-950 font-mono text-[11px] text-emerald-600 dark:text-emerald-300 select-all border border-zinc-200 dark:border-zinc-800">
-            X-Webhook-Secret: {status.webhook.secret}
-          </div>
-        )}
-      </div>
     </div>
   );
 }

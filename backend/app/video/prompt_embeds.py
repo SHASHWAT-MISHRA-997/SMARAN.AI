@@ -156,6 +156,61 @@ class StreamedT5Encoder:
         self.model = None
 
 
+def _download_encoder(repo: str, progress: Optional[Callable[[str], None]]) -> None:
+    """Fetch the text encoder first, saying so, if it is not on disk yet.
+
+    It is about 19 GB. It used to download under the words "Reading the
+    prompt ... about a minute", with nothing else on screen for half an hour:
+    on the owner's PC that looked like a video that never came.
+    """
+    import threading
+    import time
+
+    from huggingface_hub import snapshot_download
+
+    try:
+        snapshot_download(repo, allow_patterns=["text_encoder/*"], local_files_only=True)
+        return                                   # already here
+    except Exception:  # noqa: BLE001 - not cached (or incomplete): download below
+        pass
+    total = 0
+    try:
+        from huggingface_hub import HfApi
+        info = HfApi().model_info(repo, files_metadata=True)
+        total = sum((f.size or 0) for f in info.siblings if f.rfilename.startswith("text_encoder/"))
+    except Exception:  # noqa: BLE001 - the size is for the message only
+        pass
+    hub = os.environ.get("HUGGINGFACE_HUB_CACHE") or os.path.join(os.environ.get("HF_HOME", ""), "hub")
+    folder = os.path.join(hub, "models--" + repo.replace("/", "--"), "blobs")
+    if progress:
+        progress("First local video: downloading the text encoder from Hugging Face - %s, once, into %s. "
+                 "It can take a long time on a slow connection."
+                 % ("%.1f GB" % (total / 1e9) if total else "about 19 GB", hub))
+    done = threading.Event()
+    failure = []
+
+    def fetch():
+        try:
+            snapshot_download(repo, allow_patterns=["text_encoder/*"])
+        except Exception as exc:  # noqa: BLE001
+            failure.append(exc)
+        finally:
+            done.set()
+
+    threading.Thread(target=fetch, name="t5-download", daemon=True).start()
+    while not done.wait(15):
+        if progress:
+            got = 0
+            try:
+                got = sum(os.path.getsize(os.path.join(folder, n)) for n in os.listdir(folder))
+            except OSError:
+                pass
+            progress("Downloading the text encoder: %.1f GB%s so far."
+                     % (got / 1e9, " of %.1f GB" % (total / 1e9) if total else ""))
+    if failure:
+        raise RuntimeError("The text encoder could not be downloaded: %s" % failure[0])
+
+
 def encode(
     prompt: str,
     negative_prompt: str = "",
@@ -186,6 +241,7 @@ def encode(
 
     repo = by_id(MODEL_ID).hf_repo
 
+    _download_encoder(repo, progress)
     if progress:
         progress("Reading the prompt. The text encoder streams from disk, "
                  "which takes about a minute and keeps memory in bounds.")

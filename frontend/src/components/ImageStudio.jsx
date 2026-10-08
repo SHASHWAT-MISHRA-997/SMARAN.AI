@@ -189,22 +189,11 @@ const ImageStudio = () => {
       if (!res.ok) throw new Error('The engine did not answer.');
       const data = await res.json();
       setCatalogue(data);
-      // Default to the first model this machine can actually run, rather than
-      // the first in the list - otherwise the form opens pre-set to something
-      // that refuses.
-      // Automatic when anything can make a picture - the hosted model or this
-      // machine, as Settings allow; otherwise the first local model, so the
-      // screen says what it would need.
-      const anySource = (data.sources || []).some((src) => src.usable);
+      // This tab is this computer only: the first model it can actually run.
+      // (It also offered "Automatic", which sent the picture to NVIDIA - the
+      // Cloud tab beside it does that, and two places for one thing confused.)
       const usable = (data.models || []).find((m) => m.runnable) || (data.models || [])[0];
-      if (anySource) {
-        setModel('auto');
-      } else if (usable) {
-        setModel(usable.id);
-        if (usable.default_size) {
-          setSize({ label: 'Square', width: usable.default_size, height: usable.default_size, hint: '1:1' });
-        }
-      }
+      if (usable) setModel(usable.id);
     } catch {
       setLoadError((API_BASE || !isNativeApp())
         ? 'Could not reach the image engine. Is SMARAN.AI running on this machine?'
@@ -215,34 +204,8 @@ const ImageStudio = () => {
   useEffect(() => { loadModels(); }, [loadModels]);
   useEffect(() => () => window.clearTimeout(polling.current), []);
 
-  const sources = catalogue?.sources || [];
-  const firstSource = sources.find((src) => src.usable);
-  const chosen = model === 'auto'
-    ? { id: 'auto', runnable: Boolean(firstSource),
-        reason: sources.map((src) => `${src.label}: ${src.why}`).join('; ') || 'No source is allowed.' }
-    : (catalogue?.models || []).find((m) => m.id === model);
-  const imageSource = catalogue?.prefs?.image_source || 'auto';
+  const chosen = (catalogue?.models || []).find((m) => m.id === model);
 
-  const changeSource = async (value) => {
-    setError('');
-    try {
-      const res = await fetchWithAuth(`${API_BASE}/api/image/prefs`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image_source: value }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || 'The setting was not saved.');
-      setCatalogue((current) => ({ ...current, prefs: data.prefs, sources: data.sources, automatic: data.automatic }));
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-  // "Hosted models only" lived here and in the Cloud tab; the Cloud tab is
-  // the one place for it now. A saved choice of it becomes Automatic.
-  useEffect(() => {
-    if (imageSource === 'cloud') changeSource('auto');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imageSource]);
 
   // Already on screen when the next request is spoken.
   useEffect(() => {
@@ -342,7 +305,7 @@ const ImageStudio = () => {
               ? 'Made by the ComfyUI on this computer - its checkpoints, or any workflow you export from it.'
               : engine === 'cloud'
               ? 'Made free in the cloud in seconds - FLUX.1-dev on your free NVIDIA key, or Pollinations with no key. The picture is saved here.'
-              : 'Automatic picks the best source that can answer: a hosted model when you allow it (your prompt is sent to that service), otherwise this computer, where nothing leaves the machine. Every picture says which one made it.'}
+              : 'Made on this computer - the prompt and the picture never leave it. The first use of a model downloads it once.'}
           </p>
         </div>
 
@@ -393,9 +356,6 @@ const ImageStudio = () => {
               <label className="block">
                 <span className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-zinc-500">Model</span>
                 <select value={model} onChange={(e) => setModel(e.target.value)} className={field}>
-                  <option value="auto" disabled={!firstSource}>
-                    Automatic — best available{firstSource ? ` (now: ${firstSource.label})` : ' — nothing can run'}
-                  </option>
                   {(catalogue.models || []).map((m) => (
                     <option key={m.id} value={m.id} disabled={!m.runnable}>
                       {m.display_name}{m.runnable ? '' : ' — cannot run here'}
@@ -418,30 +378,6 @@ const ImageStudio = () => {
               </label>
             </div>
 
-            {/* Where Automatic may make a picture, and what each source is
-                doing right now - usable, or why not. */}
-            <div className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-              <label className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">Where pictures are made</span>
-                <select value={imageSource} onChange={(e) => changeSource(e.target.value)} className={`${field} w-auto`}
-                        aria-label="Where pictures are made">
-                  <option value="auto">Automatic — fastest place for this computer</option>
-                  <option value="local">This computer only — nothing is sent anywhere</option>
-                </select>
-              </label>
-              {imageSource === 'auto' && catalogue?.automatic && (
-                <p className="mt-2 text-[11px] text-zinc-500 dark:text-zinc-400">{catalogue.automatic}</p>
-              )}
-              <ul className="mt-2 space-y-1 text-[11px]">
-                {sources.map((src) => (
-                  <li key={`${src.kind}-${src.model}`} className="flex items-center gap-2">
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${src.usable ? 'bg-emerald-500' : 'bg-zinc-400'}`} />
-                    <span className="font-bold text-zinc-700 dark:text-zinc-200">{src.label}</span>
-                    <span className="text-zinc-500">{src.usable ? (src.kind === 'cloud' ? 'ready — prompt goes to NVIDIA' : 'ready — stays on this computer') : src.why}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
 
 
             {/* The reason a model will not run, from the engine rather than
@@ -451,7 +387,7 @@ const ImageStudio = () => {
                 {chosen.reason}
               </p>
             )}
-            {chosen?.runnable && model !== 'auto' && (
+            {chosen?.runnable && (
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {chosen.download_gb ? `About ${chosen.download_gb} GB downloads the first time it is used. ` : ''}
                 {chosen.notes || ''}

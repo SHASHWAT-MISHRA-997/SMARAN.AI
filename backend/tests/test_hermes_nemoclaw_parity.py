@@ -18,7 +18,6 @@ from app.agent import sandbox as sandbox_module
 from app.agent import scheduler as scheduler_module
 from app.agent import subagent as subagent_module
 from app.agent import tools as toolbox
-from app.gateway.webhook_adapter import WebhookGateway
 
 
 def test_agent_memory_fts_and_user_model(tmp_path):
@@ -141,12 +140,3 @@ def test_subagent_delegation():
 
     assert mgr.cancel_task(task.id) is True
 
-
-def test_webhook_adapter():
-    async def _run():
-        gateway = WebhookGateway.get_instance()
-        await gateway.start({"callback_url": ""})
-        res = await gateway.handle_incoming("generic", {"prompt": "Run tests"})
-        assert res["status"] == "accepted"
-
-    asyncio.run(_run())

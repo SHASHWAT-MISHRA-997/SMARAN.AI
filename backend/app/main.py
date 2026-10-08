@@ -472,7 +472,7 @@ async def _restore_saved_provider_keys() -> None:
 
     asyncio.get_running_loop().create_task(_warm_model_lists())
 
-    # Telegram and Discord bots connected before are connected again
+    # A Telegram bot connected before is connected again
     # (app/gateway/saved.py), so a restart does not leave them answering nobody.
     async def _reconnect_bots() -> None:
         try:
@@ -2691,7 +2691,7 @@ async def get_desktop_settings(current_user: User = Depends(get_current_user)):
 async def update_desktop_settings(payload: dict, current_user: User = Depends(get_current_user)):
     """Apply each switch for real (see app/desktop_prefs) and report anything that could not be."""
     from app import desktop_prefs
-    allowed = {k: v for k, v in (payload or {}).items() if k in desktop_prefs.DEFAULTS}
+    allowed = {k: v for k, v in (payload or {}).items() if k in desktop_prefs.DEFAULTS or k == "move_existing"}
     return await asyncio.to_thread(desktop_prefs.save, allowed)
 
 
@@ -8152,6 +8152,10 @@ async def compare_models_endpoint(
         provider = str(cfg.get("provider", "")).lower().strip()
         model = str(cfg.get("model", "")).strip()
         api_key = "".join(str(cfg.get("api_key", "")).split())
+        # The key saved in Provider keys, when the page sends none. Compare
+        # said "No groq key is set" while the same saved key answered chat.
+        if not api_key:
+            api_key = _clean_key(os.getenv(_CLOUD_PROVIDER_ENV_VARS.get(provider) or "", ""))
         start_t = time.time()
 
         # No key means no request.
@@ -8270,12 +8274,17 @@ async def compare_models_endpoint(
                 }
             else:
                 endpoint = endpoints.get(provider)
+                if provider in ("ollama", "local"):
+                    # Ollama answers the same API on this computer, no key.
+                    endpoint = (settings.OLLAMA_URL or "http://127.0.0.1:11434").rstrip("/") + "/v1"
                 if not endpoint:
                     return {"provider": provider, "model": model, "content": "Unsupported provider", "status": "error"}
-                headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+                headers = {"Content-Type": "application/json"}
+                if api_key:
+                    headers["Authorization"] = f"Bearer {api_key}"
                 if provider == "openrouter":
                     headers.update({"HTTP-Referer": "http://localhost:3003", "X-Title": "SMARAN.AI"})
-                async with httpx.AsyncClient(timeout=25.0) as client:
+                async with httpx.AsyncClient(timeout=120.0 if provider in ("ollama", "local") else 25.0) as client:
                     resp = await client.post(
                         f"{endpoint}/chat/completions",
                         headers=headers,
@@ -9580,7 +9589,6 @@ plugin_manager.set_app_context({
 from app.plugins.google_agents_cli import GoogleAgentsCLIPlugin, metadata as google_agents_cli_metadata
 from app.plugins.paperclip import PaperclipPlugin, metadata as paperclip_metadata
 from app.plugins.ui_ux_pro_max_skill import UIUXProMaxSkill, metadata as ui_ux_pro_max_skill_metadata
-from app.plugins.reverse_skill import ReverseSkill, metadata as reverse_skill_metadata
 from app.plugins.omni_route import OmniRoutePlugin, metadata as omni_route_metadata
 from app.plugins.headroom import HeadroomPlugin, metadata as headroom_metadata
 from app.plugins.claude_mem import ClaudeMemPlugin, metadata as claude_mem_metadata
@@ -9594,7 +9602,6 @@ from app.plugins.meetily import MeetilyPlugin, metadata as meetily_metadata
 plugin_manager.register_plugin(GoogleAgentsCLIPlugin, google_agents_cli_metadata, PluginConfig())
 plugin_manager.register_plugin(PaperclipPlugin, paperclip_metadata, PluginConfig())
 plugin_manager.register_plugin(UIUXProMaxSkill, ui_ux_pro_max_skill_metadata, PluginConfig())
-plugin_manager.register_plugin(ReverseSkill, reverse_skill_metadata, PluginConfig())
 plugin_manager.register_plugin(OmniRoutePlugin, omni_route_metadata, PluginConfig())
 plugin_manager.register_plugin(HeadroomPlugin, headroom_metadata, PluginConfig())
 plugin_manager.register_plugin(ClaudeMemPlugin, claude_mem_metadata, PluginConfig())

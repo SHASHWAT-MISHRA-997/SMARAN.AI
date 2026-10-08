@@ -236,6 +236,21 @@ def edit(
             "guidance_scale": guidance_scale, "seed": seed, "model": model_id}
 
 
+def native_size(width: int, height: int, native: int) -> tuple:
+    """The requested shape at the model's own scale: the shorter side brought
+    down to `native` (never up), the longer side held to 1.5x of it."""
+    shortest = min(width, height)
+    if shortest <= native:
+        return _round_to(width), _round_to(height)
+    factor = native / shortest
+    w, h = width * factor, height * factor
+    longest = max(w, h)
+    if longest > native * 1.5:
+        cap = native * 1.5 / longest
+        w, h = w * cap, h * cap
+    return _round_to(int(w)), _round_to(int(h))
+
+
 def _round_to(value: int, base: int = 8) -> int:
     return max(base, int(round(value / base)) * base)
 
@@ -265,8 +280,15 @@ def generate(
     # multiples of 8, and going far below the size a model was trained at
     # degrades it badly, which is why the default comes from the model.
     size = model.default_size
-    width = _round_to(width or size)
-    height = _round_to(height or size)
+    asked = (_round_to(width or size), _round_to(height or size))
+    # A picture far larger than the model was trained at repeats its subject:
+    # Stable Diffusion 1.5 asked for 1024x1024 drew two kites for one, and
+    # took almost 7 minutes on a 6 GB card (seen in the Images tab). The
+    # shape is kept; the size comes down to the model's own scale.
+    width, height = native_size(asked[0], asked[1], size)
+    if progress and (width, height) != asked:
+        progress("Made at %dx%d, the size %s is trained at - asked for %dx%d, it would repeat the subject."
+                 % (width, height, model.display_name, asked[0], asked[1]))
 
     generator = None
     if seed is not None:

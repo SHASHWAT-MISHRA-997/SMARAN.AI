@@ -84,9 +84,3 @@ def test_start_reports_why(monkeypatch):
     assert asyncio.run(g.start({"token": "not-a-token"})) is False
     assert "BotFather" in g.last_error
 
-
-def test_webhook_needs_a_secret():
-    from app.gateway.webhook_adapter import WebhookGateway
-    w = WebhookGateway()
-    asyncio.run(w.start({}))
-    assert len(w.secret_token) >= 20

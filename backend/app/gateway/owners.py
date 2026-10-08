@@ -1,6 +1,6 @@
 """Who may command SMARAN through a chat bot.
 
-A Telegram or Discord bot can be messaged by anyone who finds it, and each
+A Telegram bot can be messaged by anyone who finds it, and each
 message runs the agent on this computer. So a bot answers only its owners.
 Owners are added by pairing: SMARAN shows a six-digit code in Settings ->
 Gateway & Bots, and whoever sends "/pair <code>" to the bot becomes an owner.

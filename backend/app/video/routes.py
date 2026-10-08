@@ -7,6 +7,7 @@ nothing to look at while it worked.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -161,7 +162,43 @@ async def sequence_plan(seconds: float = 5.0, aspect: str = "16:9"):
     """
     from .continuity import plan_sequence
 
-    return plan_sequence(seconds, aspect=aspect)
+    plan = plan_sequence(seconds, aspect=aspect)
+    if isinstance(plan, dict):
+        missing = await asyncio.to_thread(first_download_gb)
+        if missing:
+            # "About 3 minutes" was shown for a first video that had to
+            # download about 28 GB before anything rendered.
+            plan["first_download_gb"] = missing
+            plan["first_download_text"] = (
+                "The first video here also downloads about %.0f GB of model files, once - "
+                "that can take a long time on a slow connection." % missing)
+    return plan
+
+
+#: What LTX-Video fetches the first time, by part (sizes from the repository,
+#: 2026-10-09): the text encoder, the video transformer and the VAE.
+LTX_PARTS_GB = {"text_encoder": 19.05, "transformer": 7.69, "vae": 1.68}
+
+
+def first_download_gb() -> float:
+    """How much of LTX-Video is still to download, in GB (0 when all here)."""
+    from huggingface_hub import snapshot_download
+
+    from .ltx_engine import MODEL_ID
+    from .registry import by_id
+
+    repo = by_id(MODEL_ID).hf_repo
+    missing = 0.0
+    for part, size in LTX_PARTS_GB.items():
+        try:
+            root = snapshot_download(repo, allow_patterns=["%s/*" % part], local_files_only=True)
+            folder = os.path.join(root, part)
+            weights = [n for n in os.listdir(folder) if n.endswith((".safetensors", ".bin"))]
+            if not weights:
+                missing += size
+        except Exception:  # noqa: BLE001 - not cached
+            missing += size
+    return round(missing, 1)
 
 
 @router.get("/soundtrack")

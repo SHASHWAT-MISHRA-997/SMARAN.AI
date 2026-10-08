@@ -28,7 +28,12 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "keep_awake": False}
+DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "keep_awake": False,
+            # Where downloaded models are kept (Hugging Face cache). "" = inside
+            # the data folder. Read by desktop_app at start, so a change takes
+            # effect after a restart. Models are many GB: local video alone
+            # downloads about 19 GB, and the owner wants that off C:.
+            "models_dir": ""}
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "SMARAN.AI"
 _lock = threading.Lock()
@@ -217,12 +222,67 @@ hotkey = _Hotkey()
 
 # --- the whole tab -------------------------------------------------------------
 
+def default_models_dir() -> str:
+    return os.path.join(settings.DATA_DIR, "models")
+
+
+def active_models_dir() -> str:
+    """The folder downloads go to in this run (set at start)."""
+    return os.path.abspath(os.environ.get("HF_HOME") or default_models_dir())
+
+
+#: Moving the models already downloaded to a newly chosen folder.
+move_state: Dict = {"state": "idle", "moved": 0, "total": 0, "current": "", "error": ""}
+
+
+def _move_models(source_hub: str, target_hub: str) -> None:
+    import shutil
+
+    try:
+        names = [n for n in os.listdir(source_hub) if n.startswith(("models--", "datasets--"))]
+    except OSError:
+        names = []
+    move_state.update(state="moving", moved=0, total=len(names), current="", error="")
+    os.makedirs(target_hub, exist_ok=True)
+    problems = []
+    for name in names:
+        move_state["current"] = name.replace("models--", "").replace("--", "/")
+        target = os.path.join(target_hub, name)
+        try:
+            if os.path.exists(target):
+                problems.append("%s is already there - left as it was" % move_state["current"])
+            else:
+                shutil.move(os.path.join(source_hub, name), target)
+        except OSError as exc:
+            problems.append("%s could not be moved (%s)" % (move_state["current"], exc.strerror or exc))
+        move_state["moved"] += 1
+    move_state.update(state="done", current="", error="; ".join(problems))
+
+
+def _check_models_dir(path: str) -> str:
+    """The folder as it will be used, or raise with a reason a person can act on."""
+    path = os.path.abspath(os.path.expandvars(os.path.expanduser(path.strip().strip('"'))))
+    if not os.path.isabs(path):
+        raise ValueError("Give the full path of a folder, for example D:\\smaran-models.")
+    os.makedirs(path, exist_ok=True)
+    probe = os.path.join(path, ".smaran-write-test")
+    with open(probe, "w", encoding="utf-8") as fh:
+        fh.write("ok")
+    os.remove(probe)
+    return path
+
+
 def status() -> Dict:
     from app.updates import APP_VERSION
 
     prefs = load()
+    saved_dir = prefs.get("models_dir") or default_models_dir()
     return {
         **prefs,
+        "models_dir_active": active_models_dir(),
+        "models_dir_default": default_models_dir(),
+        "models_dir_restart_needed": os.path.abspath(saved_dir) != active_models_dir(),
+        "models_move": dict(move_state),
         "version": APP_VERSION,           # read live, never from the saved file
         "installed": installed(),
         "platform": sys.platform,
@@ -265,6 +325,20 @@ def save(update: Dict) -> Dict:
             prefs["quick_entry_shortcut"] = text
         except Exception as exc:  # noqa: BLE001
             errors.append(str(exc))
+    if "models_dir" in update:
+        wanted = str(update["models_dir"] or "").strip()
+        try:
+            new_dir = _check_models_dir(wanted) if wanted else ""
+            old_hub = os.path.join(active_models_dir(), "hub")
+            new_hub = os.path.join(new_dir or default_models_dir(), "hub")
+            prefs["models_dir"] = new_dir
+            # Moved now, used from the next start: models left behind would be
+            # downloaded again the first time they are needed.
+            if update.get("move_existing") and os.path.abspath(old_hub) != os.path.abspath(new_hub)                     and move_state["state"] != "moving":
+                threading.Thread(target=_move_models, args=(old_hub, new_hub),
+                                 name="models-move", daemon=True).start()
+        except (OSError, ValueError) as exc:
+            errors.append("That folder cannot be used: %s" % exc)
     with _lock:
         os.makedirs(os.path.dirname(_path()), exist_ok=True)
         tmp = _path() + ".tmp"

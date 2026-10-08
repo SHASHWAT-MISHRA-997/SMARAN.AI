@@ -17,8 +17,6 @@ const CHANNELS = [
   ['ui', 'In the app (history below)'],
   ['phone', 'Notify my paired phone'],
   ['telegram', 'Telegram bot'],
-  ['discord', 'Discord bot'],
-  ['webhook', 'Webhook URL'],
 ];
 const card = 'rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/60';
 const field = 'w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white';
@@ -107,9 +105,9 @@ function Editor({ draft, onClose, onSaved }) {
         <select value={form.channel} onChange={set('channel')} className={field} aria-label="Delivery">
           {CHANNELS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
-        {['telegram', 'discord', 'webhook'].includes(form.channel) && (
+        {form.channel === 'telegram' && (
           <input value={form.recipient || ''} onChange={set('recipient')} className={field}
-                 placeholder={form.channel === 'webhook' ? 'https://…' : 'Chat or channel id (blank for the default)'} />
+                 placeholder="Telegram chat id (blank for the default)" />
         )}
       </div>
       <label className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">

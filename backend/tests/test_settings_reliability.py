@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.agent import scheduler
 from app.agent.sandbox import Sandbox
 from app.gateway.telegram_bot import TelegramGateway
-from app.gateway.discord_bot import DiscordGateway
 
 
 @pytest.mark.parametrize('expression', ['nonsense', 'every 0 minutes', 'every 0 hours',
@@ -80,7 +79,7 @@ def test_snapshot_prunes_dependencies_and_its_own_storage(tmp_path, monkeypatch)
         sandbox.create_snapshot('')
 
 
-@pytest.mark.parametrize('gateway_type', [TelegramGateway, DiscordGateway])
+@pytest.mark.parametrize('gateway_type', [TelegramGateway])
 def test_gateway_failed_auth_closes_client(gateway_type, monkeypatch):
     clients = []
     real_client = httpx.AsyncClient
@@ -102,7 +101,7 @@ def test_gateway_failed_auth_closes_client(gateway_type, monkeypatch):
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize('gateway_type', [TelegramGateway, DiscordGateway])
+@pytest.mark.parametrize('gateway_type', [TelegramGateway])
 def test_gateway_delivery_failure_is_reported(gateway_type):
     async def scenario():
         gateway = gateway_type()

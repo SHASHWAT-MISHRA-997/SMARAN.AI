@@ -17,7 +17,7 @@ const PROVIDERS = [
   ['anthropic', 'Anthropic'],
 ];
 
-const providerLabel = (provider) => PROVIDERS.find(([id]) => id === provider)?.[1] || provider;
+const providerLabel = (provider) => (provider === 'ollama' ? 'This computer' : PROVIDERS.find(([id]) => id === provider)?.[1] || provider);
 
 const authHeaders = (token, includeJson = false) => ({
   ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
@@ -109,6 +109,13 @@ export default function ModelCompareModal({ isOpen, onClose, initialPrompt = '',
       
       const merged = { ...Object.fromEntries(configured.map((name) => [name, ''])), ...savedKeys };
       if (cancelled) return;
+      // The models that answer on this computer (Ollama) - compared with no
+      // key at all. Only cloud providers were offered before.
+      try {
+        const catalogue = await fetch(`${apiBase || ''}/api/models/catalog`, { credentials: 'include', headers: authHeaders(token) });
+        const local = catalogue.ok ? ((await catalogue.json()).installed_models || []) : [];
+        if (!cancelled && local.length) setProviderModels((previous) => ({ ...previous, ollama: local }));
+      } catch { /* no local engine */ }
       setApiKeys(merged);
       const entries = Object.entries(merged);
       if (!entries.length) {

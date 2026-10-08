@@ -32,6 +32,43 @@ function Row({ title, children, note, control }) {
   );
 }
 
+/* Where downloaded models go. They are many GB - local video alone downloads
+   about 19 GB - and on a small system drive that matters. */
+function ModelsFolder({ s, update, refresh }) {
+  const [draft, setDraft] = useState(s.models_dir || s.models_dir_active || '');
+  const [move, setMove] = useState(true);
+  const moving = s.models_move?.state === 'moving';
+  // While models move, ask how far it has got.
+  useEffect(() => {
+    if (!moving) return undefined;
+    const timer = setInterval(refresh, 2000);
+    return () => clearInterval(timer);
+  }, [moving]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Row title="Where downloaded models are kept"
+         note={moving
+           ? `Moving ${s.models_move.current || ''} (${s.models_move.moved}/${s.models_move.total})…`
+           : s.models_dir_restart_needed
+             ? 'Saved. Restart SMARAN to start using this folder.'
+             : (s.models_move?.error || '')}
+         control={(
+           <button type="button" disabled={moving || !draft.trim()}
+                   onClick={() => update({ models_dir: draft.trim(), move_existing: move })}
+                   className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
+             Save
+           </button>
+         )}>
+      Image, video and voice models are downloaded here - several GB each. In use now: <code className="font-mono">{s.models_dir_active}</code>
+      <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="D:\smaran-models"
+             className="mt-2 block w-full rounded-xl border border-zinc-300 bg-zinc-100 px-3 py-1.5 font-mono text-xs dark:border-zinc-700 dark:bg-zinc-900" />
+      <label className="mt-1.5 flex items-center gap-2">
+        <input type="checkbox" checked={move} onChange={(e) => setMove(e.target.checked)} />
+        Move the models already downloaded there too (otherwise they are downloaded again when needed)
+      </label>
+    </Row>
+  );
+}
+
 const DesktopGeneralPreferences = () => {
   const [s, setS] = useState(null);
   const [error, setError] = useState('');
@@ -116,6 +153,9 @@ const DesktopGeneralPreferences = () => {
         Stop this computer idle-sleeping while SMARAN is open, so scheduled jobs run on time. The screen can still turn off,
         and closing a laptop lid still puts it to sleep.
       </Row>
+
+      <ModelsFolder s={s} update={update} refresh={() => fetchWithAuth(`${API_BASE}/api/desktop/settings`)
+        .then((r) => (r.ok ? r.json() : null)).then((d) => d && setS(d)).catch(() => {})} />
 
       {error && <p className="text-xs text-rose-500">{error}</p>}
     </div>

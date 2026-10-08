@@ -807,7 +807,7 @@ const CreateStudio = ({ onClose, onCreated }) => {
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={extType === 'skill' ? 'e.g. PDF Summary Expert' : extType === 'mcp' ? 'e.g. Postgres DB MCP' : 'e.g. Discord Connector'}
+              placeholder={extType === 'skill' ? 'e.g. PDF Summary Expert' : extType === 'mcp' ? 'e.g. Postgres DB MCP' : 'e.g. Notion Connector'}
               className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-indigo-500"
             />
           </div>

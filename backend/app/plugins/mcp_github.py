@@ -82,12 +82,17 @@ class MCPGitHubPlugin(ConnectorPlugin):
         limit = parameters.get("limit", 5)
 
         if operation_name == "github_get_repo_info":
+            # "owner/name" in one field is how people write it.
+            if "/" in str(repo) and not parameters.get("owner"):
+                owner, repo = str(repo).split("/", 1)
+            status_code = None
             try:
                 async with httpx.AsyncClient(timeout=10.0) as client:
                     resp = await client.get(
                         f"https://api.github.com/repos/{owner}/{repo}",
                         headers={"User-Agent": "SMARAN-GitHub-MCP/1.0"}
                     )
+                    status_code = resp.status_code
                     if resp.status_code == 200:
                         data = resp.json()
                         return {
@@ -103,14 +108,17 @@ class MCPGitHubPlugin(ConnectorPlugin):
                         }
             except Exception as e:
                 logger.warning(f"GitHub API fetch error: {e}")
+                return {"mcp_server": "github", "status": "error",
+                        "error": "GitHub could not be reached: %s" % type(e).__name__}
 
-            return {
-                "mcp_server": "github",
-                "status": "connected",
-                "name": f"{owner}/{repo}",
-                "default_branch": "main",
-                "description": "SMARAN.AI Autonomous Software & Coding Agent System"
-            }
+            # It used to answer a failed lookup with "connected", the asked-for
+            # name and SMARAN.AI's own description - invented data presented as
+            # GitHub's (seen: python/cpython came back as "SMARAN.AI Autonomous
+            # Software & Coding Agent System"). A failure now says what failed.
+            reason = {404: "no public repository %s/%s" % (owner, repo),
+                      403: "GitHub's limit of 60 unauthenticated requests an hour was reached"}.get(
+                          status_code, "GitHub answered HTTP %s" % status_code)
+            return {"mcp_server": "github", "status": "error", "error": reason}
 
         elif operation_name == "github_list_commits":
             owner = parameters.get("owner", "").strip()

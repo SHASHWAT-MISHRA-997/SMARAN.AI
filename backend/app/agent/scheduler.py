@@ -5,7 +5,7 @@ defined in cron format or natural language (e.g. 'every 10 minutes',
 'daily at 09:00', 'every Monday at 10:00').
 
 Jobs run the SMARAN agent loop autonomously in the background, logging execution
-records and routing results back to UI or connected gateways (Telegram, Discord, Webhooks).
+records and routing results back to the app, the paired phone or the Telegram bot.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ class ScheduledJob:
     model: str = ""
     provider: str = ""
     workspace_root: str = ""
-    target_channel: str = "ui"  # "ui", "telegram", "discord", "webhook"
+    target_channel: str = "ui"  # "ui", "phone", "telegram"
     target_recipient: str = ""  # chat_id or webhook_url
     enabled: bool = True
     next_run_ts: float = 0.0
@@ -345,7 +345,7 @@ class SchedulerStore:
         now = time.time()
         if not name.strip() or not task_prompt.strip():
             raise ValueError("Name and task instruction are required")
-        if target_channel not in {"ui", "phone", "telegram", "discord", "webhook"}:
+        if target_channel not in {"ui", "phone", "telegram"}:
             raise ValueError("Unsupported delivery channel")
         job_id = f"job_{uuid.uuid4().hex[:10]}"
         next_run = _parse_schedule_to_next_ts(schedule_expr, now)
@@ -611,7 +611,7 @@ class AutomationScheduler:
         job.last_status = status
 
         # Route result to gateway or webhook if configured
-        if job.target_channel in ("telegram", "discord", "webhook"):
+        if job.target_channel == "telegram":
             await self._dispatch_to_channel(job, final_output)
         elif job.target_channel == "phone":
             try:
@@ -639,23 +639,5 @@ class AutomationScheduler:
                     chat_id = job.target_recipient or tg.default_chat_id
                     if chat_id:
                         await tg.send_message(chat_id, msg)
-            elif job.target_channel == "discord":
-                from app.gateway.discord_bot import DiscordGateway
-                dc = DiscordGateway.get_instance()
-                if dc and dc.is_running():
-                    channel_id = job.target_recipient or dc.default_channel_id
-                    if channel_id:
-                        await dc.send_message(channel_id, msg)
-            elif job.target_channel == "webhook":
-                import httpx
-                if job.target_recipient:
-                    async with httpx.AsyncClient(timeout=10.0) as client:
-                        await client.post(job.target_recipient, json={
-                            "job_id": job.id,
-                            "job_name": job.name,
-                            "status": job.last_status,
-                            "output": text,
-                            "timestamp": time.time(),
-                        })
         except Exception as exc:
             logger.warning(f"Failed to dispatch scheduled job output to {job.target_channel}: {exc}")

@@ -102,7 +102,9 @@ def test_a_bad_setting_is_refused():
 
 def test_a_local_model_draws_at_its_own_size_in_the_shape_asked_for():
     assert media_router.native_size("sd15", 1024, 1024) == (512, 512)
-    assert media_router.native_size("sd15", 1344, 768) == (512, 320)
+    # Shorter side at the native 512, longer side held to 1.5x: sharper than
+    # the 512x320 this used to give, and short of where SD 1.5 repeats itself.
+    assert media_router.native_size("sd15", 1344, 768) == (768, 440)
     assert media_router.native_size("sd15", 512, 512) == (512, 512)
 
 

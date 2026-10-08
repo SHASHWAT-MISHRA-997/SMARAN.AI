@@ -1,8 +1,7 @@
 """Multi-Platform Gateway for SMARAN.AI (Hermes Parity).
 
-Enables SMARAN.AI to act as a headless assistant accessible via Telegram,
-Discord, and generic Webhooks, processing queries through the agent loop
-and streaming results back.
+Lets SMARAN.AI be reached from a Telegram bot: messages are processed
+through the agent loop and the results sent back.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """Bots stay connected across restarts.
 
-Connecting Telegram or Discord used to last only until SMARAN closed: the
+Connecting the Telegram bot used to last only until SMARAN closed: the
 token lived in memory, and after any restart the bot answered nobody until it
 was connected again by hand. A connected bot is now kept in
 DATA_DIR/gateway_saved.json - the token sealed by app.secret_store (DPAPI on
@@ -15,7 +15,7 @@ from typing import Dict
 
 logger = logging.getLogger(__name__)
 
-PLATFORMS = ("telegram", "discord")
+PLATFORMS = ("telegram",)
 _FIELDS = ("default_chat_id", "default_channel_id")
 
 
@@ -82,9 +82,8 @@ def load() -> Dict[str, Dict]:
 
 async def reconnect() -> Dict[str, bool]:
     """Start every saved bot; what each did."""
-    from app.gateway.discord_bot import DiscordGateway
     from app.gateway.telegram_bot import TelegramGateway
-    gateways = {"telegram": TelegramGateway, "discord": DiscordGateway}
+    gateways = {"telegram": TelegramGateway}
     started = {}
     for platform, config in load().items():
         gateway = gateways[platform].get_instance()

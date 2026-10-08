@@ -45,7 +45,6 @@ const VideoStudio = () => {
   };
   const [install, setInstall] = useState(null);
   const [capability, setCapability] = useState(null);
-  const [suggested, setSuggested] = useState(null);
   const [loadError, setLoadError] = useState('');
 
   // Asked for by voice: the words become the prompt, and the clip starts once
@@ -69,15 +68,13 @@ const VideoStudio = () => {
   const readState = useCallback(async () => {
     setLoadError('');
     try {
-      const [installRes, capRes, sugRes] = await Promise.all([
+      const [installRes, capRes] = await Promise.all([
         fetchWithAuth(`${API_BASE}/api/video/install`),
         fetchWithAuth(`${API_BASE}/api/video/capabilities`),
-        fetchWithAuth(`${API_BASE}/api/video/suggested`),
       ]);
       if (!installRes.ok) throw new Error('no engine');
       setInstall(await installRes.json());
       if (capRes.ok) setCapability(await capRes.json());
-      if (sugRes.ok) setSuggested(await sugRes.json());
     } catch {
       setLoadError((API_BASE || !isNativeApp())
         ? 'Could not reach the video engine. Is SMARAN.AI running on this machine?'
@@ -229,12 +226,8 @@ const VideoStudio = () => {
                 ? `${hw.gpu_name} · ${hw.vram_total_gb} GB video memory`
                 : (hw.reason || 'No usable graphics card was found.')}
             </p>
-            {suggested?.width && (
-              <p className="mt-1 text-zinc-500 dark:text-zinc-400">
-                Renders here are {suggested.width}×{suggested.height}
-                {suggested.fps ? ` at ${suggested.fps} frames a second` : ''}, chosen from this card's memory.
-              </p>
-            )}
+            {/* The size is said once, in the plan below. This line gave a
+                second one (704×448 against the plan's 736×416). */}
           </div>
         )}
 
@@ -274,7 +267,10 @@ const VideoStudio = () => {
                   {plan.possible ? (
                     <>
                       <p className="font-bold">{plan.chunks > 1 ? `${plan.chunks} clips of about ${plan.chunk_seconds} s, joined` : 'One clip'} · {plan.width}×{plan.height} at {plan.fps} fps</p>
-                      <p className="mt-1">On this machine: {plan.estimate_text}</p>
+                      {plan.first_download_text && (
+                        <p className="mt-1 font-bold text-amber-600 dark:text-amber-300">{plan.first_download_text}</p>
+                      )}
+                      <p className="mt-1">On this machine: {plan.estimate_text}{plan.first_download_gb ? ' once the download is done' : ''}</p>
                       {plan.caveat && <p className="mt-1 text-zinc-500">{plan.caveat}</p>}
                       {plan.chunks > 1 && <p className="mt-1 text-zinc-500">Finished clips are kept: if you stop it or the app closes, ask for the same video again and it carries on.</p>}
                     </>
