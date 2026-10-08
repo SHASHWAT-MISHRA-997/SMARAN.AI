@@ -48,6 +48,25 @@ const SEARCH_FOCUSES = [
    HTML page. Module scope, because the message rows are their own components
    and need to know too. */
 const noBackend = () => isNativeApp() && !loadLink()?.url;
+
+/* Text to be read aloud, cut at sentence ends: a short first piece so the
+   voice starts at once, then pieces of up to ~300 characters. */
+const speechChunks = (text) => {
+  const sentences = String(text || '').split(/(?<=[.!?।])\s+/).map((x) => x.trim()).filter(Boolean);
+  const pieces = [];
+  let current = '';
+  for (const sentence of sentences) {
+    const limit = pieces.length === 0 ? 160 : 300;
+    if (current && (current + ' ' + sentence).length > limit) {
+      pieces.push(current);
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+  }
+  if (current) pieces.push(current);
+  return pieces.length ? pieces : [String(text || '')];
+};
 const PROVIDER_LABEL = Object.fromEntries(standalone.PROVIDERS.map((p) => [p.id, p.label]));
 import ArtifactRenderer from './ArtifactRenderer';
 import ChatAppCard, { APP_MARKER, appMarker } from './ChatAppCard';
@@ -2193,62 +2212,73 @@ const ChatArea = ({
     // The browser voice remains the fallback when the backend cannot synthesize.
     const epoch = speechEpochRef.current;
     try {
-      const response = await fetch(`${API_BASE}/api/tts/local`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        // The character on screen decides the voice. Without this every
-        // character read aloud in the same woman's voice, which is what a
-        // male character speaking as a woman was.
-        body: JSON.stringify({
-          text: clean,
-          language: langCode,
-          speed: 0.95,
-          gender: assistantGender(),
-        }),
+      /* In pieces, the first one small. The whole reply was synthesised
+         before a sound was made: a long answer read aloud on the phone took
+         about 20 s to start (Kokoro on the computer). Now the first sentence
+         is asked for alone and plays while the next piece is being made. */
+      const pieces = speechChunks(clean);
+      const fetchPiece = async (text) => {
+        const response = await fetch(`${API_BASE}/api/tts/local`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          // The character on screen decides the voice. Without this every
+          // character read aloud in the same woman's voice, which is what a
+          // male character speaking as a woman was.
+          body: JSON.stringify({
+            text,
+            language: langCode,
+            speed: 0.95,
+            gender: assistantGender(),
+          }),
+        });
+        if (!response.ok) throw new Error(`Local TTS returned ${response.status}`);
+        const blob = await response.blob();
+        if (!blob.size) throw new Error('Local TTS returned empty audio');
+        return blob;
+      };
+      // One piece played to its end; rejects if the audio element refuses it.
+      const playPiece = (blob) => new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(blob);
+        generatedAudioUrlRef.current = url;
+        const audio = new Audio(url);
+        audio.volume = 1.0;
+        audio.muted = false;
+        generatedAudioRef.current = audio;
+        const release = () => {
+          URL.revokeObjectURL(url);
+          if (generatedAudioUrlRef.current === url) generatedAudioUrlRef.current = '';
+          if (generatedAudioRef.current === audio) generatedAudioRef.current = null;
+        };
+        audio.onplay = () => {
+          setIsSpeakingAudio(true);
+          if (isVoiceModeOpenRef.current) setVoiceState('speaking');
+        };
+        audio.onended = () => { release(); resolve(); };
+        audio.onerror = () => { release(); reject(new Error('the audio element rejected the file')); };
+        audio.play().then(() => {
+          noteForLog(`play() resolved: ${blob.size} bytes, duration=${audio.duration}, `
+            + `muted=${audio.muted}, volume=${audio.volume}, paused=${audio.paused}`);
+        }, (playErr) => {
+          // Superseded or paused on purpose: the next piece is not wanted either.
+          if (playErr?.name === 'AbortError') { release(); resolve(); return; }
+          release();
+          reject(new Error(`audio.play() error: ${playErr?.message || playErr}`));
+        });
       });
-      if (!response.ok) throw new Error(`Local TTS returned ${response.status}`);
-      const blob = await response.blob();
-      if (epoch !== speechEpochRef.current) return;
-      if (!blob.size) throw new Error('Local TTS returned empty audio');
-      const url = URL.createObjectURL(blob);
-      generatedAudioUrlRef.current = url;
-      const audio = new Audio(url);
-      audio.volume = 1.0;
-      audio.muted = false;
-      generatedAudioRef.current = audio;
-      audio.onplay = () => {
-        setIsSpeakingAudio(true);
-        if (isVoiceModeOpenRef.current) setVoiceState('speaking');
-      };
-      audio.onended = () => {
-        setIsSpeakingAudio(false);
-        URL.revokeObjectURL(url);
-        if (generatedAudioUrlRef.current === url) generatedAudioUrlRef.current = '';
-        if (generatedAudioRef.current === audio) generatedAudioRef.current = null;
-      };
-      audio.onerror = () => {
+
+      let next = fetchPiece(pieces[0]);
+      for (let i = 0; i < pieces.length; i += 1) {
+        const blob = await next;
         if (epoch !== speechEpochRef.current) return;
-        setIsSpeakingAudio(false);
-        URL.revokeObjectURL(url);
-        if (generatedAudioUrlRef.current === url) generatedAudioUrlRef.current = '';
-        if (generatedAudioRef.current === audio) generatedAudioRef.current = null;
-        reportSpeechFailure('the audio element rejected the file', clean, langCode);
-      };
-      try {
-        await audio.play();
-        noteForLog(`play() resolved: ${blob.size} bytes, duration=${audio.duration}, `
-          + `muted=${audio.muted}, volume=${audio.volume}, paused=${audio.paused}`);
-      } catch (playErr) {
+        next = i + 1 < pieces.length ? fetchPiece(pieces[i + 1]) : null;
+        if (next) next.catch(() => {});   // its failure is reported when it is reached
+        await playPiece(blob);
         if (epoch !== speechEpochRef.current) return;
-        if (playErr?.name === 'AbortError') {
-          // Play was intentionally superseded or paused
-          return;
-        }
-        reportSpeechFailure(`audio.play() error: ${playErr?.message || playErr}`, clean, langCode);
       }
+      setIsSpeakingAudio(false);
     } catch (error) {
       if (epoch !== speechEpochRef.current) return;
       reportSpeechFailure(`${error?.name || 'Error'}: ${error?.message || error}`,

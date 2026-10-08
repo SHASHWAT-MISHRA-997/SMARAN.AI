@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.71-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.72-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -199,6 +199,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Honest, tested media (1.0.38): a saved Replicate key works (SMARAN was refused with 403 for its client name); all 12 free Pollinations image models and Nova Reel video were made and checked; the model library offers free cloud only where a free provider really has the model, names Replicate as paid, and ComfyUI appears only when it is running. Re-use is gone from messages.
 - VS Code uses the app's free models (1.0.39): the SMARAN.AI Codex extension (2.24.0) can use the free keys saved in this app - the best free cloud model for code that is answering, with failover - through a local-only endpoint; the keys never leave the app.
 - Linux that starts every time (1.0.40): opening SMARAN.AI again after closing its window did nothing - the engine was still running and nothing was shown; it now opens a window. A failed start shows a dialog instead of writing to an unseen terminal. The "smaran" command is inside the .deb, .rpm and .tar.gz, and is built for glibc 2.28 - it failed on Ubuntu 22.04, Debian 12, Mint 21 and RHEL 9 with "GLIBC_2.38 not found".
+- Speak starts at once (1.0.72): a reply read aloud was synthesised whole before any sound - a long answer took about 20 s to start on the phone. It is now spoken in pieces, the first a short one, each next piece made while the one before plays.
 - Message buttons on the phone (1.0.71): Copy, Speak, Edit and Delete under each message appeared only on mouse hover, so on a touch screen they were never visible (Speak could not be found). They are now shown wherever the screen cannot hover.
 - Speak stays on this computer (1.0.70): English read aloud is now spoken by Kokoro on this machine first - it used to go to Microsoft's online voice whenever there was a connection. Other languages (and English text Kokoro cannot read) still use the online voice. Kokoro is loaded shortly after start, so the first reply read aloud takes about 1.8 s instead of 8.6 s.
 - Replies answered on the phone (1.0.69): a reply the phone answered alone, then synced to the computer as text, drew a Response stats card of dashes; a saved reply with nothing measured now shows one line - the model, and that no measurements were recorded.
