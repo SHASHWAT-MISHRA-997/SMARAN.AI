@@ -37,8 +37,10 @@ def _transcript(video_id):
 def _audio(video_path):
     try:
         from faster_whisper import WhisperModel
+
+        from app.utils import decode_for_whisper
         model_name = os.getenv("YOUTUBE_WHISPER_MODEL", "tiny")
-        segments, _ = WhisperModel(model_name, device="cpu", compute_type="int8").transcribe(video_path, beam_size=2, vad_filter=True)
+        segments, _ = WhisperModel(model_name, device="cpu", compute_type="int8").transcribe(decode_for_whisper(video_path), beam_size=2, vad_filter=True)
         return " ".join(x.text for x in segments)[:50000]
     except Exception:
         return ""

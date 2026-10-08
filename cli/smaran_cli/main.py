@@ -136,23 +136,33 @@ def cmd_models(_args) -> int:
     engine = payload.get("active_engine") if isinstance(payload, dict) else None
     active = payload.get("active_model_id") if isinstance(payload, dict) else None
 
-    print(f"{len(models)} in the catalogue, {len(downloaded)} downloaded")
-    if engine:
-        print(f"engine: {engine}" + (f" | active: {active}" if active else ""))
-    print()
+    installed = payload.get("installed_models") if isinstance(payload, dict) else None
 
-    # Downloaded models are the ones that can answer right now, so they lead.
-    # With none downloaded the catalogue is still worth showing, clearly
-    # labelled as things to fetch rather than things that are ready.
-    shown = downloaded or models[:20]
-    for model in shown:
+    def row(model):
         name = model.get("name") or model.get("id") or "?"
-        params = model.get("parameters") or ""
-        company = model.get("company") or ""
-        print(f"  {name:<38} {params:<8} {company}")
+        print(f"  {name:<38} {model.get('parameters') or '':<8} {model.get('company') or ''}")
 
-    if not downloaded:
-        print(f"\nNone downloaded yet - the first {len(shown)} of {len(models)} available.")
+    print(f"{len(models)} in the catalogue")
+    # What answers here leads. Listing only Hugging Face downloads showed two
+    # vLLM-format models this Windows PC could not run, and not the Ollama
+    # model that was answering every local chat.
+    if installed:
+        print("\nReady to answer on this computer:")
+        for name in installed:
+            print(f"  {name}")
+    if downloaded:
+        runs = bool(engine) and engine != "unavailable"
+        print("\nDownloaded model files" + ("" if runs else " (need the vLLM engine, not running here)") + ":")
+        for model in downloaded:
+            row(model)
+    if active:
+        print(f"\nactive: {active}")
+
+    if not installed and not downloaded:
+        shown = models[:20]
+        for model in shown:
+            row(model)
+        print(f"\nNothing installed yet - the first {len(shown)} of {len(models)} available.")
         print("Download one from the app's model hub, or with `ollama pull`.")
     return 0
 

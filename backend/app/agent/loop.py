@@ -240,6 +240,10 @@ def _attribute_call(text: str) -> Optional[Dict]:
 _ANSWERED_BY: "contextvars.ContextVar[str]" = contextvars.ContextVar("smaran_agent_model", default="")
 
 
+#: How long one cloud model may take before the next is asked instead.
+BEST_CLOUD_WAIT = 60
+
+
 async def _ask_best_cloud(messages: List[Dict], task: str = "code") -> Optional[str]:
     """One turn from the best cloud model for code that answers, or None when
     no cloud model is set up or none answers (the caller then goes local)."""
@@ -257,8 +261,16 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code") -> Optional[
     for route in ranked[:4]:
         began = _time.time()
         try:
-            reply = await backends.complete(messages, route["model"], route["provider"], route["api_key"],
-                                            attempts=1)
+            # Each one may take 300 s on its own (models.TIMEOUT), and the
+            # next is only tried after: a scheduled "Reply READY" took 233 s
+            # waiting on one slow provider. Past this, the next one is asked.
+            reply = await asyncio.wait_for(
+                backends.complete(messages, route["model"], route["provider"], route["api_key"], attempts=1),
+                timeout=BEST_CLOUD_WAIT)
+        except asyncio.TimeoutError:
+            model_router.record_failure(route["provider"], route["model"], None,
+                                        "no answer within %d s" % BEST_CLOUD_WAIT)
+            continue
         except Exception as exc:  # noqa: BLE001 - the next one may answer
             model_router.record_failure(route["provider"], route["model"], getattr(exc, "status", None), str(exc))
             continue

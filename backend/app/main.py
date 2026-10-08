@@ -6944,6 +6944,7 @@ def get_available_models(current_user: User = Depends(get_current_user)):
         "models_status": models_status,
         "auto_model": "auto",
         "auto_ready": bool(runtime_models),
+        "runtime_models": list(runtime_models),
         "display_name": display_name
     }
     _available_models_cache["data"] = res
@@ -8338,6 +8339,11 @@ def get_models_catalog_endpoint(current_user: User = Depends(get_current_user)):
         "active_model_id": inventory.get("active_model") or None,
         "configured_model_id": inventory.get("configured_model") or None,
         "active_engine": inventory.get("engine", "unavailable"),
+        # What can answer on this computer right now (Ollama, or a served
+        # vLLM model). is_downloaded above counts Hugging Face snapshots only,
+        # so `smaran models` listed two vLLM-format downloads this PC cannot
+        # run and left out the Ollama model that answers every local chat.
+        "installed_models": list(inventory.get("runtime_models") or []),
         # "unavailable" alone sent people looking for an API key. This says
         # which of the three situations it is and what to do about it.
         "local_engine": local_engine_status(),

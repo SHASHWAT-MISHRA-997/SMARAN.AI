@@ -275,9 +275,10 @@ def _transcribe_local_media(file_path: str, language: str = "auto",
         model = _get_whisper_model(wanted)
         selected_language = (language or "auto").lower().split("-")[0]
         whisper_language = None if selected_language in {"", "auto"} else selected_language
+        audio = decode_for_whisper(file_path)
         with _whisper_inference_lock:
             segments, _ = model.transcribe(
-                file_path,
+                audio,
                 language=whisper_language,
                 task="transcribe",
                 beam_size=1 if live else 5,
@@ -295,6 +296,32 @@ def _transcribe_local_media(file_path: str, language: str = "auto",
         logger.warning("Local faster-whisper transcription failed: %s", whisper_err,
                        exc_info=True)
     return ""
+
+def decode_for_whisper(file_path: str):
+    """The recording as 16 kHz mono float32 samples, decoded here.
+
+    Given a path, faster-whisper 1.2.1 decodes it with
+    av.open(..., metadata_errors="ignore"), and PyAV 18 removed that
+    argument: every local transcription failed with "open() got an
+    unexpected keyword argument 'metadata_errors'" (seen in the installed
+    app). The same decode without it, so a newer PyAV cannot break it again.
+    """
+    import av
+    import numpy as np
+
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+    chunks = []
+    with av.open(file_path, mode="r") as container:
+        stream = container.streams.audio[0]
+        for frame in container.decode(stream):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray().reshape(-1))
+        for out in resampler.resample(None):
+            chunks.append(out.to_ndarray().reshape(-1))
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks).astype(np.float32) / 32768.0
+
 
 # --- Ingestion File Parsers ---
 def parse_file_content(file_path: str, file_type: str) -> str:
