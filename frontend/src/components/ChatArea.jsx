@@ -1630,6 +1630,21 @@ const ChatArea = ({
     const check = () => probeHost(link.url).then((ok) => {
       hostProbedAt.current = Date.now();
       if (!cancelled) setHostAlive(ok);
+      /* The computer's address can change (router), and the search for it
+         only ran when a message was sent - so the phone opened, found the
+         old address dead, showed "No conversations yet" and stayed that way
+         (seen: two days unsynced, the PC moved from .10 to .5 on the same
+         Wi-Fi). Search here too, at most every two minutes; only a computer
+         that proves it holds this phone's pairing key is accepted. */
+      if (ok || cancelled || Date.now() - rediscoveredAt.current < 120000) return;
+      rediscoveredAt.current = Date.now();
+      rediscoverHost().then((found) => {
+        if (!found || cancelled) return;
+        window.dispatchEvent(new CustomEvent('smaran:dictation-error', {
+          detail: { message: 'Found your computer at its new address - reconnecting.' },
+        }));
+        setTimeout(() => window.location.reload(), 2500);
+      });
     });
     check();
     // Asked again every 20 s. It used to be asked once: a phone that had just
