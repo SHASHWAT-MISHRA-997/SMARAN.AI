@@ -185,7 +185,7 @@ const VideoStudio = () => {
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             {engine === 'cloud'
               ? 'Made free in the cloud - Wan 2.2 and LTX-Video on Hugging Face, no key needed. About a minute; the video is saved here.'
-              : 'Videos rendered on this machine, from a few seconds up to an hour. Nothing is uploaded, and the weights stay on your disk once fetched. Hosted services charge per video, so they are only used when you choose one.'}
+              : 'Videos rendered on this machine, from a few seconds up to an hour. Nothing is uploaded, and the weights stay on your disk once fetched. The Cloud tab is free too, but sends the prompt to Hugging Face.'}
           </p>
           {/* The list of video sources that sat here ("Replicate ... paid",
               "Google Veo ... paid") repeated the Cloud tab and fell behind

@@ -72,7 +72,8 @@ TASKS = _HEAD + """
 <script>
 let tasks = [];
 const l = document.getElementById('l'), s = document.getElementById('s');
-const save = () => app.setState({ tasks }).then(() => { s.textContent = `${tasks.filter(x => !x.done).length} to do, ${tasks.filter(x => x.done).length} done - saved`; })
+const count = () => `${tasks.filter(x => !x.done).length} to do, ${tasks.filter(x => x.done).length} done`;
+const save = () => app.setState({ tasks }).then(() => { s.textContent = `${count()} - saved`; })
   .catch((e) => { s.textContent = e.message; });
 const draw = () => {
   l.innerHTML = '';
@@ -88,7 +89,7 @@ const draw = () => {
   });
   if (!tasks.length) l.innerHTML = '<p class="muted">Nothing yet.</p>';
 };
-app.getState().then((st) => { tasks = (st && st.tasks) || []; draw(); s.textContent = tasks.length ? '' : ''; })
+app.getState().then((st) => { tasks = (st && st.tasks) || []; draw(); s.textContent = tasks.length ? count() : ''; })
   .catch((e) => { s.textContent = e.message; });
 document.getElementById('f').onsubmit = (e) => {
   e.preventDefault(); const n = document.getElementById('n'); const v = n.value.trim(); if (!v) return;

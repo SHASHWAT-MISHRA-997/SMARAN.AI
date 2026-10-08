@@ -62,3 +62,35 @@ def test_wan_busy_falls_to_ltx(monkeypatch, tmp_path):
 def test_a_missing_video_is_said_plainly(tmp_path):
     with pytest.raises(cloud_media.CloudMediaError, match="no longer on this computer"):
         cloud_media.extend_video(str(tmp_path / "gone.mp4"), "go on", 4, str(tmp_path / "o.mp4"), lambda _m: None)
+
+
+def _ends_within(target, seconds=5):
+    import threading
+    worker = threading.Thread(target=target, daemon=True)
+    worker.start()
+    worker.join(seconds)
+    return not worker.is_alive()
+
+
+def test_a_failed_cloud_video_ends_as_failed_instead_of_freezing(monkeypatch, tmp_path):
+    """Seen with py-spy: a failed continuation took the job lock, then asked
+    stopping(), which takes it again - every video job froze until restart."""
+    from app.video import routes
+
+    def refuse(*_a, **_k):
+        raise cloud_media.CloudMediaError("today's free GPU time is used up")
+
+    monkeypatch.setattr(cloud_media, "extend_video", refuse)
+    monkeypatch.setattr(cloud_media, "generate_video", refuse, raising=False)
+    for job_id, run in (("aaaaaaaaaaaa", lambda: routes._run_extend(
+                             "aaaaaaaaaaaa", routes.ExtendRequest(source="bbbbbbbbbbbb", prompt="carry on"),
+                             str(tmp_path / "s.mp4"), str(tmp_path / "o.mp4"))),
+                        ("cccccccccccc", lambda: routes._run_cloud(
+                             "cccccccccccc", routes.CloudRequest(prompt="a paper boat"), str(tmp_path / "c.mp4")))):
+        with routes._jobs_lock:
+            routes._jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None,
+                                    "error": None, "started": 0, "updated": 0}
+        assert _ends_within(run), f"{job_id} froze"
+        assert routes._jobs[job_id]["status"] == "failed"
+        assert routes._jobs_lock.acquire(timeout=1)
+        routes._jobs_lock.release()

@@ -136,8 +136,7 @@ export default function CloudVideo({ kind = 'video' }) {
     } catch (err) { setJob(null); setError(err.message); }
   };
 
-  /* Grok Imagine's "extend from frame" (its button is held back until a real
-     run has been watched end to end): the finished clip's last frame is
+  /* Grok Imagine's "extend from frame": the finished clip's last frame is
      carried on with the prompt as it now reads, and the two are joined. */
   const extend = async () => {
     if (!job?.id || !prompt.trim()) return;
@@ -332,7 +331,16 @@ export default function CloudVideo({ kind = 'video' }) {
                       <a href={`${API_BASE}${K.file}/${job.id}`} download={`smaran-${job.id}.${K.ext}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-500">
                         <Download className="h-3.5 w-3.5" /> Download
                       </a>
+                      {/* Shown since a real run was watched end to end: a 1.9 s
+                          LTX clip continued by Wan 2.2 into a 3.9 s video, the
+                          join seamless and the new part doing what was asked. */}
+                      <button type="button" onClick={extend} disabled={!prompt.trim()}
+                              title="Carries on from the last frame, doing what the prompt box now says, and joins the two"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 px-2.5 py-1 text-xs font-bold text-indigo-500 disabled:opacity-40">
+                        <Play className="h-3.5 w-3.5" /> Continue this video
+                      </button>
                     </div>
+                    <p className="text-[11px] text-zinc-500">To continue it, change the prompt above to what should happen next, then press Continue this video.</p>
                   </>
                 )
                 : (

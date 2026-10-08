@@ -5544,9 +5544,14 @@ const ChatArea = ({
 
       {/* Floating Scroll Bottom Button */}
       {showScrollBtn && (
+        // Centred, not at the right: there it sat on the avatar of the
+        // latest (right-aligned) message, which on a phone held sideways
+        // hid it completely.
         <button
+          type="button"
+          aria-label="Scroll to the latest message"
           onClick={scrollToBottom}
-          className="absolute right-4 sm:right-8 bottom-24 sm:bottom-28 p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-650 dark:text-zinc-300 rounded-full shadow-2xl transition-all cursor-pointer animate-bounce z-20"
+          className="absolute left-1/2 -translate-x-1/2 bottom-24 sm:bottom-28 p-2.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 text-zinc-650 dark:text-zinc-300 rounded-full shadow-2xl transition-all cursor-pointer animate-bounce z-20"
         >
           <ArrowDown className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
         </button>

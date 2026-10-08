@@ -519,8 +519,13 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
             _jobs[job_id].update(status="completed", result={"path": out_path, "model": req.model,
                                                             "where": req.provider})
     except Exception as exc:  # noqa: BLE001 - the words are the point
+        # Asked before taking the lock: stopping() takes it too, and the lock
+        # is not re-entrant. Asked inside, every failed cloud video (a spent
+        # free GPU allowance, most often) froze here, and with it every video
+        # job, until SMARAN was restarted (found with py-spy on the PC).
+        state = "stopped" if stopping() else "failed"
         with _jobs_lock:
-            _jobs[job_id].update(status="stopped" if stopping() else "failed", error=str(exc)[:500])
+            _jobs[job_id].update(status=state, error=str(exc)[:500])
     finally:
         with _jobs_lock:
             _jobs[job_id]["updated"] = time.time()
@@ -549,8 +554,13 @@ def _run_extend(job_id: str, req: ExtendRequest, source_path: str, out_path: str
         with _jobs_lock:
             _jobs[job_id].update(status="completed", result={"path": out_path, "extended_from": req.source})
     except Exception as exc:  # noqa: BLE001
+        # Asked before taking the lock: stopping() takes it too, and the lock
+        # is not re-entrant. Asked inside, every failed cloud video (a spent
+        # free GPU allowance, most often) froze here, and with it every video
+        # job, until SMARAN was restarted (found with py-spy on the PC).
+        state = "stopped" if stopping() else "failed"
         with _jobs_lock:
-            _jobs[job_id].update(status="stopped" if stopping() else "failed", error=str(exc)[:500])
+            _jobs[job_id].update(status=state, error=str(exc)[:500])
     finally:
         with _jobs_lock:
             _jobs[job_id]["updated"] = time.time()
