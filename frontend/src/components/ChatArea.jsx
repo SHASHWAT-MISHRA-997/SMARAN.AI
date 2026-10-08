@@ -1170,6 +1170,17 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                 }
                 // The paired computer was not asked, so there is nothing it measured.
                 if (noBackend()) return null;
+                /* A saved reply with nothing measured - answered on the phone
+                   while the computer was out of reach, then synced as text -
+                   drew a full card of dashes. One line says what is known. */
+                if (msg.saved && tokensPerSecond === null && firstTokenMs === null
+                    && executionSeconds === null && responseMilliseconds === null && tokenCount === null) {
+                  return (
+                    <p className="mt-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                      {modelName ? `${modelName.split('/').pop()} · ` : ''}no measurements were recorded for this reply
+                    </p>
+                  );
+                }
 
                 return (
                   <div className="mt-4 overflow-hidden rounded-2xl border border-indigo-500/20 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-50/80 via-white/80 to-purple-50/80 dark:from-zinc-950/90 dark:via-zinc-900/90 dark:to-indigo-950/40 shadow-[0_8px_30px_-12px_rgba(99,102,241,0.3)] ring-1 ring-white/50 dark:ring-white/5 transition-all duration-300 w-full p-3.5 space-y-2.5">
@@ -3417,7 +3428,9 @@ const ChatArea = ({
            nothing else happened: a new user's first ever message, silently
            swallowed. */
         if (streamingRef.current) return;
-        setMessages(asList(data));
+        // Marked as finished records: only these may show "no measurements
+        // were recorded" - a reply still arriving has none yet either.
+        setMessages(asList(data).map((m) => ({ ...m, saved: true })));
         setTimeout(scrollToBottom, 50);
         attachRunningJobs(activeSessionId);
       }
