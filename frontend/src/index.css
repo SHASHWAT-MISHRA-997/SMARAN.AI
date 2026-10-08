@@ -2888,3 +2888,13 @@ html.is-handheld .animate-ping {
 .sm-inset-scroll::-webkit-scrollbar { width: 6px; }
 .sm-inset-scroll::-webkit-scrollbar-track { background: transparent; margin: 10px 0; }
 .sm-inset-scroll::-webkit-scrollbar-thumb { border-radius: 9999px; }
+
+/* Copy / Speak / Edit / Delete under each message appear on mouse hover.
+   A touch screen has no hover, so on the phone they were never visible at
+   all - Speak could not be found (and an invisible Delete could still be
+   tapped). Shown, quietly, wherever the main pointer cannot hover. */
+@media (hover: none) {
+  .msg-actions {
+    opacity: 0.85 !important;
+  }
+}

@@ -1254,7 +1254,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
 
         {/*  Gemini-style action bar  visible on row hover  */}
         {!msg.isLoading && msg.content && !isEditing && (
-          <div className={`flex items-center gap-0.5 mt-1.5 px-1 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150 ${
+          <div className={`msg-actions flex items-center gap-0.5 mt-1.5 px-1 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150 ${
             msg.role === 'user' ? 'flex-row-reverse' : 'flex-row'
           }`}>
             {/* Copy */}
