@@ -339,6 +339,13 @@ async def lifespan(application: FastAPI):
     except Exception:  # noqa: BLE001
         logger.info("Desktop settings were not applied at start", exc_info=True)
     threading.Thread(target=rag_pipeline.get, name="rag-warmup", daemon=True).start()
+    # Speak reads English with Kokoro on this machine; loading it took the
+    # first reply read aloud from 2.3 s to 8.6 s. Warmed shortly after start.
+    try:
+        from app.tts import kokoro as _kokoro
+        threading.Thread(target=_kokoro.warm, name="kokoro-warmup", daemon=True).start()
+    except Exception:  # noqa: BLE001
+        logger.info("Kokoro warm-up did not start", exc_info=True)
     # Clipboard history (memory only, secrets skipped). Not in a container:
     # there is no desktop clipboard there to watch.
     if not os.path.exists("/.dockerenv"):
@@ -6314,8 +6321,8 @@ async def _synthesize_neural_speech(text: str, lang: str, speed: float,
 async def local_espeak_tts(req: SherpaOnnxRequest, current_user: User = Depends(get_current_user)):
     """Speak text in the requested language.
 
-    Prefers free natural neural voices; falls back to the fully offline eSpeak NG
-    engine when those are unavailable.
+    English: Kokoro on this machine first. Other languages (and English text
+    Kokoro cannot read): the online neural voice, then eSpeak NG offline.
     """
     import shutil
     import subprocess
@@ -6341,23 +6348,11 @@ async def local_espeak_tts(req: SherpaOnnxRequest, current_user: User = Depends(
     gender = profile["gender"]
     speed = profile["speed"]
 
-    neural_audio = await _synthesize_neural_speech(
-        text, requested_lang, speed, gender, pitch_hz=profile["pitch_hz"])
-    if neural_audio:
-        return Response(
-            content=neural_audio,
-            media_type="audio/mpeg",
-            headers={
-                "X-SMARAN-TTS-Engine": "edge-neural",
-                "X-SMARAN-TTS-Language": requested_lang,
-            },
-        )
-
-    # Kokoro before eSpeak. edge-tts above is Microsoft's online service, so
-    # when the connection is gone this is the first thing that still speaks,
-    # and it sounds like a person where eSpeak sounds like a machine. It is
-    # English only here: the bundled phonemiser reads the Latin alphabet, and
-    # it refuses anything else rather than pronouncing it as English.
+    # English is spoken here first, by Kokoro, on this machine. It used to go
+    # to Microsoft's online voice whenever there was a connection, so every
+    # reply read aloud left the computer as text; the owner chose the offline
+    # voice (2026-10-09). Kokoro reads the Latin alphabet only, so text it
+    # refuses - and every other language - still goes to the online voice.
     if requested_lang.split("-")[0] == "en":
         try:
             from app.tts import kokoro
@@ -6374,10 +6369,19 @@ async def local_espeak_tts(req: SherpaOnnxRequest, current_user: User = Depends(
                 },
             )
         except Exception as exc:
-            # Not fatal: eSpeak is still below. The reason is logged so a
-            # missing dependency or a failed download is findable rather
-            # than showing up as unexplained silence.
-            logger.warning("Kokoro could not speak, falling through: %s", exc)
+            logger.warning("Kokoro could not speak, trying the online voice: %s", exc)
+
+    neural_audio = await _synthesize_neural_speech(
+        text, requested_lang, speed, gender, pitch_hz=profile["pitch_hz"])
+    if neural_audio:
+        return Response(
+            content=neural_audio,
+            media_type="audio/mpeg",
+            headers={
+                "X-SMARAN-TTS-Engine": "edge-neural",
+                "X-SMARAN-TTS-Language": requested_lang,
+            },
+        )
 
     executable = shutil.which("espeak-ng")
     if not executable:

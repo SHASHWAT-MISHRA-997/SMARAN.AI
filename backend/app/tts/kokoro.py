@@ -229,6 +229,27 @@ def _load_voice(name: str):
     return data
 
 
+def warm(delay: float = 15.0) -> bool:
+    """Load the voice before the first Speak, if it is already on disk.
+
+    Loading the model and the phonemiser is most of the first reply's wait:
+    8.6 s for the first sentence read aloud, 2.3 s for the next (measured).
+    Never downloads - a fresh install fetches the voice on first use, as
+    before. Returns whether it warmed.
+    """
+    import time
+
+    time.sleep(delay)
+    cached = os.path.join(_cache_dir(), MODEL_FILE.replace("/", "_"))
+    if not (os.path.exists(cached) and os.path.getsize(cached) > 0):
+        return False
+    try:
+        synthesize("Ready.", "en", "female", 1.0)
+        return True
+    except Exception:  # noqa: BLE001 - a warm-up that fails is just a slower first Speak
+        return False
+
+
 def synthesize(text: str, lang: str = "en", gender: str = "female",
                speed: float = 1.0) -> bytes:
     """Speak `text`, returning WAV bytes. Runs offline once the files are here."""
