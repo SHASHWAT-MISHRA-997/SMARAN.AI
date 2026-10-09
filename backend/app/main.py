@@ -375,13 +375,9 @@ app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# Usage reporting. This replaced a push to a public ntfy.sh topic whose name
-# was compiled into the shipped binary: anyone who extracted it could read
-# every notification and post fake ones. Counters now go to the developer's
-# own endpoint, and only when the user has not switched reporting off.
-from app import usage_reporting
-
-usage_reporting.start()
+# No usage reporting. "Anonymous usage counts" was removed on the owner's
+# order (2026-10-09): shipped builds carried no reporting address, so the
+# switch in Settings turned nothing on or off.
 
 
 async def _settle_the_database() -> None:
@@ -690,20 +686,6 @@ def install_update(req: UpdateInstallRequest):
         result["detail"] = ("SMARAN.AI is closing. If Setup asks you to close "
                             "it first, click OK once the window has gone.")
     return result
-
-
-@app.get("/api/usage-reporting")
-def usage_reporting_status():
-    """What is reported, and whether it is currently on."""
-    return usage_reporting.status()
-
-
-@app.post("/api/usage-reporting", dependencies=[Depends(_signed_in)])
-async def set_usage_reporting(request: Request):
-    """Turn anonymous usage reporting on or off. The choice is honoured."""
-    body = await request.json()
-    usage_reporting.set_enabled(bool(body.get("enabled")))
-    return usage_reporting.status()
 
 
 # Screen lock: a PIN asked at launch, the way a phone asks.
@@ -4512,10 +4494,13 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
         # citations, suggest follow-ups. Done at the start of the stream so
         # every step shows while it happens; the evidence replaces this mark.
         from app import answer_engine
-        research_plan = {
-            "mode": (getattr(chat_req, "search_mode", None) or "quick").lower(),
-            "focus": (getattr(chat_req, "search_focus", None) or "web").lower(),
-        }
+        # Chosen from the question; a caller that names a mode or focus
+        # (the API, older apps) still gets what it named.
+        research_plan = answer_engine.choose(chat_req.prompt)
+        if getattr(chat_req, "search_mode", None):
+            research_plan["mode"] = chat_req.search_mode.lower()
+        if getattr(chat_req, "search_focus", None):
+            research_plan["focus"] = chat_req.search_focus.lower()
         user_content += ("\n\n" + (answer_engine.INSTRUCTIONS % datetime.now().strftime("%d %B %Y"))
                          + "\n\nSOURCES:\n" + _RESEARCH_MARK + "\n")
     elif getattr(chat_req, "web_search", False) or has_url_in_prompt:

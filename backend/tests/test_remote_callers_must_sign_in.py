@@ -75,7 +75,6 @@ def test_this_computer_is_still_the_owner(app):
     ("post", "/api/updates/download"),
     ("post", "/api/speech/gpu/install"),
     ("post", "/api/auth/google/config"),
-    ("post", "/api/usage-reporting"),
     ("post", "/api/control/session"),
     ("get", "/api/telemetry"),
 ])

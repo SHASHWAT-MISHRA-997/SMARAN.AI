@@ -47,9 +47,6 @@ def declared_versions():
         "backend/app/updates.py": _search(
             "backend/app/updates.py", r'SMARAN_APP_VERSION",\s*"' + SEMVER + '"'
         ),
-        "backend/app/usage_reporting.py": _search(
-            "backend/app/usage_reporting.py", r'SMARAN_APP_VERSION",\s*"' + SEMVER + '"'
-        ),
         "frontend/android build.gradle": _search(
             "frontend/android/app/build.gradle", r'versionName\s+"' + SEMVER + '"'
         ),

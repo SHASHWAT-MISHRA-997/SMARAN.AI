@@ -47,7 +47,7 @@ export function withCompanionToken(baseFetch, getLink = loadLink) {
       if (url.origin !== host.origin) return baseFetch(input, init);
       const headers = new Headers(init?.headers || (typeof input !== 'string' && input?.headers) || undefined);
       if (!headers.has('X-Companion-Token')) headers.set('X-Companion-Token', link.token);
-      return baseFetch(input, { ...(init || {}), headers });
+      return baseFetch(input, { ...init, headers });
     } catch {
       return baseFetch(input, init);
     }

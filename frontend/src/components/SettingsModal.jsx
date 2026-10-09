@@ -24,7 +24,6 @@ import * as standalone from '../utils/standalone';
 import * as localChat from '../utils/localChat';
 import { usagePercent } from '../utils/usageBar';
 import { avatarFor, clearAvatar, loadAvatar, setAvatarFromFile } from '../utils/profileAvatar';
-import UsageReportingSwitch from './UsageReportingSwitch';
 
 /* Written in at build time, from package.json. It used to be the string
    "2.8.6" typed into the markup, so a phone that could not check for
@@ -674,7 +673,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     ...(!isMobile ? [{ id: "desktop_general", label: "General (Desktop)", category: "Desktop app", icon: Laptop }] : []),
     ...(!isMobile ? [{ id: "shortcuts", label: "Shortcuts", category: "Desktop app", icon: Keyboard }] : []),
     ...(isMobile ? [] : [{ id: "models", label: "Model Matrix", category: "Desktop app", icon: Boxes }]),
-    ...(!isMobile ? [{ id: "analytics", label: "Usage & Telemetry", category: "Desktop app", icon: ChartNoAxesCombined }] : []),
+    ...(!isMobile ? [{ id: "analytics", label: "System Performance", category: "Desktop app", icon: ChartNoAxesCombined }] : []),
     ...(isMobile ? [] : [{ id: "updates", label: "Software Updates", category: "Desktop app", icon: ArrowDownToLine }]),
     { id: "developer", label: "Developer", category: "Desktop app", icon: UserCheck },
 
@@ -1615,8 +1614,6 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     </button>
                   )}
                 </div>
-
-                <UsageReportingSwitch />
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">

@@ -14,7 +14,7 @@ running on your own machine.
 [![Download APK](https://img.shields.io/badge/Android-Download%20APK-ef4444?style=for-the-badge&logo=android&logoColor=white)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI.apk)
 [![VS Code extension](https://img.shields.io/badge/VS_Code-SMARAN.AI_Codex-00E5FF?style=for-the-badge&logo=visualstudiocode&logoColor=white&labelColor=04060f)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex)
 
-![Version](https://img.shields.io/badge/version-1.0.81-b91c1c)
+![Version](https://img.shields.io/badge/version-1.0.82-b91c1c)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-b91c1c)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-b91c1c)
 ![Models](https://img.shields.io/badge/catalogue-63%20models-b91c1c)
@@ -199,6 +199,7 @@ A raw `docker pull`/`docker run` can see only container/VM telemetry. Real host 
 - Honest, tested media (1.0.38): a saved Replicate key works (SMARAN was refused with 403 for its client name); all 12 free Pollinations image models and Nova Reel video were made and checked; the model library offers free cloud only where a free provider really has the model, names Replicate as paid, and ComfyUI appears only when it is running. Re-use is gone from messages.
 - VS Code uses the app's free models (1.0.39): the SMARAN.AI Codex extension (2.24.0) can use the free keys saved in this app - the best free cloud model for code that is answering, with failover - through a local-only endpoint; the keys never leave the app.
 - Linux that starts every time (1.0.40): opening SMARAN.AI again after closing its window did nothing - the engine was still running and nothing was shown; it now opens a window. A failed start shows a dialog instead of writing to an unseen terminal. The "smaran" command is inside the .deb, .rpm and .tar.gz, and is built for glibc 2.28 - it failed on Ubuntu 22.04, Debian 12, Mint 21 and RHEL 9 with "GLIBC_2.38 not found".
+- One web switch, no usage counts (1.0.82): the chat had Web ON, Quick/Pro/Deep and All web/Papers/News/Forums for one job; now there is only Web on/off, and how deep to search and where (news, papers, forums) is chosen from the question. "Anonymous usage counts" is removed - shipped builds had no reporting address, so its switch did nothing; the app sends no usage data. The Settings tab is now "System Performance".
 - Speak never goes silent (1.0.81): the offline voice returned silence for some ordinary sentences (2 to 3 in 40, measured) because its fp16 model produced NaN; such a sentence is now spoken in halves, and if even that fails the online voice takes over. The headroom plugin is removed (its library was not installed, nothing used it, and it saved 0 words in a test). A tooltip read "SMARANCode" for "SMARAN\Code".
 - Plugins that tell the truth (1.0.80): code-risk-scan catches os.system/os.popen, shell=True split over lines, yaml.load, mktemp, new Function, innerHTML and child_process, and says so when given no code instead of passing it; the Paperclip and Google agents-cli plugins strip terminal colour codes and Paperclip only runs plain command names. Speech-to-text and the offline voice now follow the models folder setting and move with it.
 - Local video as promised (1.0.79): the Video page said "One clip - 736x416" and the clip came out 704x448; it now renders the size it shows. Loading LTX-Video says "from this computer" once it is downloaded. Measured on an RTX 2060 (6 GB): a 1.7 s clip in about 4.5 minutes.
@@ -302,7 +303,7 @@ The responsive matrix covers `320x568`, `375x667`, `390x844`, `844x390`, `768x10
 ## Data and privacy
 
 - Desktop app data: `%LOCALAPPDATA%\SMARAN.AI\data` on Windows, `~/.local/share/SMARAN.AI/data` (or `$XDG_DATA_HOME`) on Linux. Deleting it deletes chats, memory, keys and settings.
-- Anonymous usage counts (install id, platform, version, event name - never content) are sent only by builds that carry a reporting address, and can be switched off in Settings -> Usage & Telemetry.
+- The app sends no usage data: no install id, no launch or usage counts.
 - Docker: persistent app data is the volume `smaran_data`.
 - Persistent Ollama models: `smaran-ai-ollama-models` (installer) or `ollama_models` (Compose).
 - Host telemetry file is mounted read-only into the app container.

@@ -384,6 +384,47 @@ def is_timely(question: str) -> bool:
     return bool(_TIMELY.search(question or ""))
 
 
+# Chosen from the question, not by the person. The chat had three controls
+# for one job - Web on, Quick/Pro/Deep and All web/Papers/News/Forums - and
+# the owner found them confusing; the defaults were rarely changed to fit the
+# question anyway. Words in Hinglish count too ("aaj ki khabar").
+_ACADEMIC = re.compile(
+    r"\b(research papers?|papers? on|scientific|study|studies|journal|arxiv|peer[- ]reviewed|"
+    r"meta[- ]analysis|clinical trials?|citations?)\b", re.I)
+_FORUMS = re.compile(
+    r"\b(reddit|forums?|stack ?overflow|hacker news|what do people (say|think)|people'?s (opinions?|experiences?)|"
+    r"user reviews?|real experiences?|community)\b", re.I)
+_NEWS = re.compile(
+    r"\b(news|headlines?|breaking|announced|launch(ed)? today|this week|yesterday|today|tonight|"
+    r"election results?|match score|live score|khabar|samachar|aaj)\b", re.I)
+_DEEP = re.compile(
+    r"\b(in[- ]depth|deep ?dive|thorough(ly)?|comprehensive|detailed (report|analysis|overview)|"
+    r"everything about|full report|research (on|about))\b", re.I)
+_PRO = re.compile(
+    r"\b(compare|comparison|vs\.?|versus|difference between|pros and cons|which is better|"
+    r"best \w+ (for|to|under)|how does|why (does|do|is|are)|explain|analy[sz]e|recommend)\b", re.I)
+
+
+def choose(question: str) -> Dict[str, str]:
+    """How deep to search and where to look, from the question itself."""
+    text = question or ""
+    if _ACADEMIC.search(text):
+        focus = "academic"
+    elif _FORUMS.search(text):
+        focus = "discussions"
+    elif _NEWS.search(text) or re.search(_HEADLINES, text, re.I):
+        focus = "news"
+    else:
+        focus = "web"
+    if _DEEP.search(text):
+        mode = "deep"
+    elif _PRO.search(text) or len(text.split()) > 18:
+        mode = "pro"
+    else:
+        mode = "quick"
+    return {"mode": mode, "focus": focus}
+
+
 def plan_queries(question: str, history: List[Dict], mode: str, llm: Optional[LLM]) -> List[str]:
     """Search queries for the question: the question itself, or a model's short plan."""
     wanted = PLAN[mode]["queries"] if llm is not None else 3
