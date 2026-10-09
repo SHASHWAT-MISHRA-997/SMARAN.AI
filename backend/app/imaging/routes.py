@@ -67,7 +67,8 @@ async def models():
     rows = []
     for model in MODELS:
         verdict = evaluate(model, hw)
-        rows.append({**model.as_dict(), **verdict})
+        from .engine import is_downloaded
+        rows.append({**model.as_dict(), **verdict, "downloaded": is_downloaded(model.hf_repo)})
     from app import media_router
     prefs = media_router.load_prefs()
     return {

@@ -374,7 +374,7 @@ const ImageStudio = () => {
             )}
             {chosen?.runnable && (
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                {chosen.download_gb ? `About ${chosen.download_gb} GB downloads the first time it is used. ` : ''}
+                {chosen.downloaded ? 'Already on this computer - nothing to download. ' : chosen.download_gb ? `About ${chosen.download_gb} GB downloads the first time it is used. ` : ''}
                 {chosen.notes || ''}
               </p>
             )}

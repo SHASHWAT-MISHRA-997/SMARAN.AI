@@ -133,11 +133,7 @@ def load(model_id: str = DEFAULT_MODEL,
         dtype = _dtype(hw)
         if progress:
             # Only mention the download when there is one to make.
-            try:
-                from huggingface_hub import scan_cache_dir
-                cached = any(r.repo_id == model.hf_repo for r in scan_cache_dir().repos)
-            except Exception:  # noqa: BLE001 - no cache yet, or unreadable
-                cached = False
+            cached = is_downloaded(model.hf_repo)
             progress(
                 "Loading %s from this computer." % model.display_name if cached else
                 "Loading %s. This first use downloads about %.1f GB, once."
@@ -241,6 +237,17 @@ def edit(
     result.images[0].save(output_path)
     return {"path": output_path, "width": width, "height": height, "steps": steps, "strength": strength,
             "guidance_scale": guidance_scale, "seed": seed, "model": model_id}
+
+
+def is_downloaded(repo: str) -> bool:
+    """Whether a model's files are already in the download folder (Settings ->
+    General decides where). Read from the folder, not remembered."""
+    try:
+        from huggingface_hub import constants
+        snapshots = os.path.join(constants.HF_HUB_CACHE, "models--" + repo.replace("/", "--"), "snapshots")
+        return any(os.scandir(snapshots))
+    except (OSError, ImportError, AttributeError):
+        return False
 
 
 def native_size(width: int, height: int, native: int) -> tuple:
