@@ -396,6 +396,13 @@ const App = () => {
       }
       return created;
     }
+    /* Six seconds, then a conversation on this device. A phone linked to a
+       computer it cannot reach (Wi-Fi off, the PC asleep or on another
+       network) waited on this request with no limit - and the first message
+       waits on it, so Send did nothing at all: no reply, no error, and every
+       later message was ignored as "still answering". */
+    const giveUp = new AbortController();
+    const giveUpTimer = setTimeout(() => giveUp.abort(), 6000);
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/chat/sessions`, {
         method: 'POST',
@@ -404,6 +411,7 @@ const App = () => {
           section: sessionSection,
           title: sessionSection === 'code' ? 'New Coding Task' : (sessionSection === 'design' ? 'Design Session' : 'New Conversation'),
         }),
+        signal: giveUp.signal,
       });
       if (res.ok) {
         const data = await res.json();
@@ -416,6 +424,8 @@ const App = () => {
       }
     } catch (err) {
       console.error(err);
+    } finally {
+      clearTimeout(giveUpTimer);
     }
     const localSession = {
       id: `local-${Date.now()}`,

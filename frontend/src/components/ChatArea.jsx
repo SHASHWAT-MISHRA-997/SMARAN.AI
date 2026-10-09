@@ -4393,6 +4393,12 @@ const ChatArea = ({
         emitVoiceReply(selectedLanguage === 'hi'
           ? (assistantGender() === 'female' ? 'मैं अभी पिछला जवाब दे रही हूँ। एक पल रुकिए और फिर कहिए।' : 'मैं अभी पिछला जवाब दे रहा हूँ। एक पल रुकिए और फिर कहिए।')
           : 'I am still answering the last one. Give me a moment, then say it again.');
+      } else if (userPrompt) {
+        // Typed: the words stay in the box, and now it says why they were
+        // not sent - pressing Send used to do nothing visible at all.
+        window.dispatchEvent(new CustomEvent('smaran:dictation-error', {
+          detail: { message: 'Still answering the last message - send this once it has finished.' },
+        }));
       }
       return;
     }
