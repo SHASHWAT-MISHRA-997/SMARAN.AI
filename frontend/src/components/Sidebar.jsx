@@ -771,23 +771,15 @@ const Sidebar = ({
                   <span className="block text-xs font-extrabold text-zinc-900 dark:text-white tracking-wide truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
                     {profileName}
                   </span>
+                  {/* There is no paid tier, so no "Pro" label: this said
+                      "Pro Workspace" with a PRO badge beside it. */}
                   <span className="block text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
-                    Pro Workspace
+                    {isLoggedIn ? 'Signed in' : 'Not signed in'}
                   </span>
                 </div>
               </button>
 
-              {isLoggedIn ? (
-                <button
-                  type="button"
-                  onClick={() => onNavigate('account')}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition cursor-pointer"
-                  title="Pro Workspace Active"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>PRO</span>
-                </button>
-              ) : (
+              {!isLoggedIn && (
                 <button
                   type="button"
                   onClick={() => onOpenAuth ? onOpenAuth() : onNavigate('account')}

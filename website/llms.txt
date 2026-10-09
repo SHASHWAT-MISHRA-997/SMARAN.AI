@@ -1,31 +1,32 @@
 # SMARAN.AI
 
-> The private, offline-first AI desktop assistant running on your own machine. 
-> Free and open for Windows, Android, and Command Line.
+> A personal AI assistant that runs on your own computer and phone.
+> Free for Windows, Linux and Android, with a command-line client and a VS Code extension.
 
 ## Overview
-SMARAN.AI is an offline-capable, local-first artificial intelligence assistant. It executes local large language models (LLMs) directly on your personal computer hardware without requiring mandatory internet access, subscription fees, or account creation.
+SMARAN.AI is a local-first AI assistant by Shashwat Mishra. Local models run on your own hardware through Ollama, so a conversation with a local model stays on your machine. Cloud models are optional and use your own API keys. The app is free; there is no paid tier. Signing in uses a local account or Google.
 
 ## Key Capabilities
-- **Local-First Architecture**: Run 63+ open models (Llama 3, DeepSeek, Mistral, Gemma, Phi) entirely offline on your GPU/CPU via llama.cpp or Ollama.
-- **Voice & Live Conversation**: Real-time voice interaction with both fully offline local speech-to-text / text-to-speech models and low-latency cloud engines (Google Gemini Multimodal Live).
-- **Vision & Multimodal Screen Analysis**: Analyze documents, screenshots, webcam feeds, and on-screen code without uploading private data to remote servers.
-- **Computer Use & Autonomous Agents**: Integrated with Google Agents CLI and operating system automation to manage files, terminal tasks, and workspaces safely.
-- **Phone Pairing**: Synchronized Android companion app that works standalone or paired with your PC over local WiFi for shared memory and remote control.
-- **100% Privacy by Default**: Chat history, memory embeddings, personal documents, and audio recordings remain strictly on your local disk (`%LOCALAPPDATA%\SMARAN.AI`).
+- **Model Hub**: 63 models, each showing its memory requirement (4 GB to 512 GB) before you download it. Local models run offline through Ollama; cloud models use your own keys.
+- **Voice**: offline speech-to-text and an offline English voice on the computer; optional Gemini Live voice calls (audio goes to Google during a call). "Hey SMARAN" wake word on the phone and the PC.
+- **Web answers**: with Web on, it searches, reads the best pages and cites every sentence; how deep to search and where is chosen from the question.
+- **Documents**: answers from the files you add, and says so when the answer is not in them.
+- **Pictures and video**: made on this computer, or free in the cloud (FLUX, Pollinations, Wan 2.2 / LTX-Video on Hugging Face).
+- **Computer use and SMARAN Code**: works in a real browser and on your desktop with every step shown; a coding agent with approvals and one-click undo. It never types passwords and asks before paying, buying, restarting or shutting down.
+- **Phone pairing**: an Android app that works on its own or paired with your PC.
+- **Telegram bot**: on your own bot token, answered by your computer.
+- **Privacy**: chats, memory and documents are stored on your own disk. The app sends no usage data. Data leaves the machine only for features you turn on: cloud models, web search, Gemini voice, cloud pictures and video, and reading aloud in languages other than English.
 
 ## Installation & System Requirements
-- **Platforms Supported**:
-  - Windows 10/11 (64-bit x86_64) via `SMARAN.AI-Setup.exe`
-  - Android (APK)
-  - Linux / WSL (Headless & CLI via curl)
-- **Minimum Requirements**:
-  - RAM: 4 GB (Small models: Qwen 0.5B, Phi-3 Mini) to 16 GB+ (Llama 3 8B, DeepSeek 7B)
-  - Storage: ~1 GB for base application, 2–10 GB for model weights
-  - GPU: Optional (NVIDIA CUDA, AMD ROCm, or CPU execution supported)
+- **Platforms**:
+  - Windows 10/11 (64-bit) via `SMARAN.AI-Setup.exe`
+  - Linux x86-64 (glibc 2.28+): AppImage, .deb, .rpm or tar.gz
+  - Android 7.0+ (APK)
+  - Command line (`smaran`) for Windows and Linux
+- **Memory**: the smallest models in the hub ask for 4 GB; each model shows its own requirement.
+- **GPU**: optional. An NVIDIA card speeds up local pictures, video and speech; without one they run on the processor where supported.
 
 ## Links & Official Resources
 - Website: https://smaran-ai.netlify.app/
 - Downloads: https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest
 - Latest Windows Installer: https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-Setup.exe
-- Source Repository: https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI
