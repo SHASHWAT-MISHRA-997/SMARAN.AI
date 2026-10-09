@@ -51,7 +51,12 @@ and numbered along the top and left edges - use them to read coordinates.
 Decide the ONE next step. Reply with a single JSON object and nothing else:
   {{"thought": "what you see and why this step", "action": "click", "x": 640, "y": 360}}
 Actions:
-  click      x, y  (optional "button": "right" or "double")
+  press      element  (a number from the CONTROLS list below - presses, selects
+                       or ticks that control by name; it cannot miss. Use this
+                       whenever the control you need is in the list.)
+  fill       element, text  (puts text into a text box from the CONTROLS list)
+  click      x, y  (only for something that is not in the CONTROLS list;
+                    optional "button": "right" or "double")
   type       text  (types into whatever has focus - click the field first)
   key        key   (enter, tab, esc, backspace, up, down, left, right, pageup,
                     pagedown, home, end, f5, or a combination like ctrl+l, ctrl+t, alt+tab, win)
@@ -229,8 +234,11 @@ def parse(reply: str) -> Optional[Dict[str, Any]]:
 
 def needs_owner(step: Dict[str, Any], goal: str = "") -> Optional[str]:
     """Why this step is the owner's to take, or None."""
-    words = " ".join(str(step.get(k, "")) for k in ("thought", "text", "url", "name", "key"))
-    if step.get("action") in ("type", "click", "open_url", "open_app", "open_file", "key") and _NEEDS_OWNER.search(words):
+    # element_name: the control a press or fill goes to, by Windows' own name
+    # for it - so "press [5]" on "Buy now" is caught like a click on it.
+    words = " ".join(str(step.get(k, "")) for k in ("thought", "text", "url", "name", "key", "element_name"))
+    if step.get("action") in ("type", "click", "open_url", "open_app", "open_file", "key", "press", "fill") \
+            and _NEEDS_OWNER.search(words):
         return "It involves money, a purchase, a password or the power of the PC."
     if step.get("action") == "key":
         # Select-all is how existing work gets wiped: in a test, Notepad
@@ -242,7 +250,7 @@ def needs_owner(step: Dict[str, Any], goal: str = "") -> Optional[str]:
             return "Selecting everything could replace or delete what is already there."
         if combo in ("ctrl+s", "cmd+s", "ctrl+shift+s") and not re.search(r"\bsave\b", goal, re.I):
             return "Saving could overwrite a file, and the goal did not ask to save."
-    if step.get("action") == "type":
+    if step.get("action") in ("type", "fill"):
         from app.everyday import looks_secret
         if looks_secret(str(step.get("text", ""))):
             return "That looks like a password or key."
@@ -272,6 +280,22 @@ async def act(step: Dict[str, Any], scale: float, token: str = "") -> Dict[str, 
         return await DesktopAgent.execute(action, {**params, "control_session": token}, confirmed=True)
 
     kind = step.get("action")
+    if kind in ("press", "fill"):
+        # By name, through UI Automation (app/ui_tree.py): no coordinate.
+        import asyncio
+        from app import control_prefs, control_session, ui_tree
+        if not control_prefs.load()["computer_use_enabled"]:
+            return {"success": False, "blocked": True, "error": "Computer use is switched off in Settings."}
+        if not control_session.is_running(token):
+            return {"success": False, "stopped": True, "error": "Control was stopped."}
+        try:
+            index = int(step["element"])
+        except (KeyError, TypeError, ValueError):
+            return {"success": False, "error": "press and fill need the element number from the CONTROLS list."}
+        if not step.get("element_name"):
+            return {"success": False, "error": f"There is no control [{index}] in the list - use a number from it."}
+        text = str(step.get("text", "")) if kind == "fill" else None
+        return await asyncio.to_thread(ui_tree.operate, index, str(step["element_name"]), text)
     if kind == "click":
         try:
             x = round(float(step["x"]) * scale)
@@ -551,6 +575,8 @@ def open_file(path: str) -> Dict[str, Any]:
 def describe(step: Dict[str, Any]) -> str:
     kind = step.get("action")
     return {
+        "press": lambda: f"Press \"{str(step.get('element_name') or step.get('element'))[:60]}\"",
+        "fill": lambda: f"Fill \"{str(step.get('element_name') or step.get('element'))[:40]}\" with \"{str(step.get('text', ''))[:40]}\"",
         "click": lambda: f"Click at ({step.get('x')}, {step.get('y')})" + (f" [{step.get('button')}]" if step.get("button") not in (None, "left") else ""),
         "type": lambda: f"Type \"{str(step.get('text', ''))[:60]}\"",
         "key": lambda: f"Press {step.get('key')}",
@@ -594,6 +620,7 @@ async def run(goal: str, emit: Emit, token: str,
     pinned: List[str] = []      # what the person said mid-task - kept for the whole run
     failures = 0
     checks = 0
+    confirmed = False           # a fresh look at the screen agreed the goal is done
     agent_steer.clear("computer")
 
     # A task with an exact answer gets it directly (app/pc_direct.py): the
@@ -620,6 +647,16 @@ async def run(goal: str, emit: Emit, token: str,
             pinned.extend(said)
             history.extend(agent_steer.as_history(said))
             emit({"type": "steered", "notes": said, "step": n})
+        # Windows' own list of the controls in the window being worked on, so
+        # the model can press one by name instead of guessing a pixel. Read
+        # first: reading it brings that window to the front, so the
+        # screenshot below shows the same window as the list.
+        tree = None
+        listed = ""
+        if sys.platform == "win32" and see is _see:
+            from app import ui_tree
+            tree = await asyncio.to_thread(ui_tree.elements)
+            listed = ui_tree.listing(tree)
         png = await asyncio.to_thread(capture)
         if not png:
             emit({"type": "error", "message": "Could not take a screenshot. On Linux this needs an X11 "
@@ -629,6 +666,10 @@ async def run(goal: str, emit: Emit, token: str,
         recent = "\n".join(history[-8:])
         prompt = PROMPT.format(goal=goal, w=size[0], h=size[1], grid=GRID,
                                history=("\nSteps so far:\n" + recent + "\n") if recent else "")
+        if listed:
+            prompt += (f'\n\nCONTROLS in the window "{(tree.get("window") or "")[:80]}" - it is open and in '
+                       "front. This is Windows' own list of its controls, exact. Use press/fill with these "
+                       "numbers; click by x,y only for something not listed:\n" + listed)
         # Only the last 8 steps are shown, and a note said at step 2 had fallen
         # out by step 10: the agent typed "hello" after being told "namaste"
         # (seen on the owner's PC). What the person said stays for the whole run.
@@ -641,6 +682,15 @@ async def run(goal: str, emit: Emit, token: str,
             emit({"type": "error", "message": seen["error"]})
             return
         step = parse(seen.get("answer", ""))
+        if step is not None and step.get("action") in ("press", "fill"):
+            # The name Windows gives that control: shown to the person, read by
+            # the safety checks, and compared again before anything is pressed.
+            try:
+                chosen = int(step.get("element"))
+            except (TypeError, ValueError):
+                chosen = -1
+            match = next((e for e in (tree or {}).get("elements", []) if e.get("i") == chosen), None)
+            step["element_name"] = (match or {}).get("name") or ""
         if step is None:
             failures += 1
             history.append(f"{n}. (reply was not a JSON action - reply with JSON only)")
@@ -670,6 +720,8 @@ async def run(goal: str, emit: Emit, token: str,
                           "result": "Not done yet: " + note})
                     history.append(f"{n}. said done, but a check of the screen found: {note}. Fix it.")
                     continue
+                if verdict and verdict.group(1).lower() == "true":
+                    confirmed = True
         if step.get("action") == "done" and opened_doc and typed:
             # The screen check above said yes to a document that did not have
             # the text (it was minimised; the "namaste" it saw was SMARAN's own
@@ -698,20 +750,30 @@ async def run(goal: str, emit: Emit, token: str,
                 history.extend(agent_steer.as_history(late))
                 emit({"type": "steered", "notes": late, "step": n})
                 continue
-            emit({**base, "result": "Goal reached."})
-            emit({"type": "done", "summary": str(step.get("summary") or step.get("thought") or "Done."), "steps": n})
+            said_done = str(step.get("summary") or step.get("thought") or "Done.")
+            if confirmed or n == 1:
+                emit({**base, "result": "Goal reached."})
+                emit({"type": "done", "summary": said_done, "steps": n})
+            else:
+                # After two checks that said "not yet", a third "done" used to
+                # be taken on the model's word and reported as "Goal reached"
+                # (seen on the owner's PC). It is reported as what it is.
+                emit({**base, "ok": False, "result": "Said done - not confirmed on the screen."})
+                emit({"type": "done", "steps": n,
+                      "summary": "Not confirmed: " + said_done + " A check of the screen could not confirm "
+                                 "it, so look at the window before relying on it."})
             return
         if step.get("action") == "ask":
             emit({**base, "result": "Waiting for you."})
             emit({"type": "question", "question": str(step.get("question") or step.get("thought") or "What next?")})
             return
         why = needs_owner(step, goal)
-        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_file", "open_url"):
+        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_file", "open_url", "press", "fill"):
             risky = await asyncio.to_thread(risky_windows)
             if risky:
                 why = (f"A window that can delete or change your disks is open ({', '.join(risky[:3])}), "
                        "and a stray click or key there could do real damage. Close or finish it first.")
-        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_file", "open_url"):
+        if not why and step.get("action") in ("click", "type", "key", "open_app", "open_file", "open_url", "press", "fill"):
             why = await asyncio.to_thread(second_opinion, goal, step)
         if why:
             emit({**base, "result": "Not done without you."})
@@ -753,14 +815,14 @@ async def run(goal: str, emit: Emit, token: str,
                 else:
                     result = {**result, "message": (result.get("message") or "Typed")
                               + " (this app does not let SMARAN read it back - check the screen)."}
-            if step.get("action") == "type" and result.get("success"):
+            if step.get("action") in ("type", "fill") and result.get("success"):
                 typed.append(str(step.get("text", "")))
             if result.get("success") and step.get("action") == "open_file":
                 expected_window = os.path.basename(str(step.get("path", "")).strip().strip('"'))
                 opened_doc = expected_window
             elif result.get("success") and step.get("action") == "open_app":
                 expected_window = str(step.get("name", "")).strip()
-            elif step.get("action") in ("click", "open_url"):
+            elif step.get("action") in ("click", "open_url", "press", "fill"):
                 expected_window = ""        # the agent chose where to focus
         control_session.note_step(token)
         ok = bool(result.get("success"))
@@ -775,9 +837,17 @@ async def run(goal: str, emit: Emit, token: str,
         # The same action three times in a row and the screen unchanged by it
         # is a loop, not progress (seen: "Click at (439, 691)" until all 25
         # steps were spent on one dialog). Stopped and handed to the person.
-        signature = json.dumps({k: step.get(k) for k in ("action", "x", "y", "text", "key", "name", "url")},
+        signature = json.dumps({k: step.get(k) for k in ("action", "x", "y", "text", "key", "name", "url", "element")},
                                sort_keys=True, default=str)
         recent_actions.append(signature)
+        # Two actions taking turns is a loop too: "Press win", "Click at
+        # (458, 270)", over and over for ten steps (seen on the owner's PC).
+        cycling = (len(recent_actions) >= 6 and recent_actions[-6:-4] == recent_actions[-4:-2] == recent_actions[-2:]
+                   and recent_actions[-1] != recent_actions[-2])
+        if cycling:
+            emit({"type": "question", "question": "I kept repeating the same two steps and it did not get me further. "
+                                                  "Tell me what to do next, or do this step yourself."})
+            return
         if step.get("action") not in ("wait", "scroll") and recent_actions[-3:] == [signature] * 3:
             emit({"type": "question", "question": f"I did the same thing three times ({describe(step)}) "
                                                   "and it did not get me further. Tell me what to do next, "

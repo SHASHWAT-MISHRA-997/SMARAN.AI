@@ -62,3 +62,14 @@ def test_anything_else_goes_to_the_screen_loop(monkeypatch):
     events = []
     assert d.handle("open youtube and play some lofi music", events.append) is None
     assert events == []
+
+
+@pytest.mark.parametrize("goal", [
+    "In the Settings window, go to Personalization and then open Colors",
+    "open bluetooth settings and turn bluetooth on",
+    "settings kholo phir display mein jao",
+])
+def test_a_goal_with_more_steps_is_not_called_done_after_the_first(goal, monkeypatch):
+    monkeypatch.setattr(d.sys, "platform", "win32")
+    monkeypatch.setattr(d, "open_uri", lambda uri: (_ for _ in ()).throw(AssertionError("opened " + uri)))
+    assert d.handle(goal, [].append) is None

@@ -31,7 +31,7 @@ from typing import Optional
 
 logger = logging.getLogger("updates")
 
-APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.0.87")
+APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.0.88")
 
 # The repository that holds the released builds. Separate from the source
 # repository - which is public, MIT, and carries no binaries - because a

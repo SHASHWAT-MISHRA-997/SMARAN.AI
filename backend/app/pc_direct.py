@@ -54,6 +54,11 @@ SETTINGS_PAGES = [
     (r"\b(accounts?|sign-?in options)\b", "ms-settings:accounts", "Accounts"),
 ]
 
+#: A goal with a further step after opening a page: not a direct one.
+_MORE_STEPS = re.compile(
+    r"\b(then|after that|afterwards|and (open|go|click|select|turn|switch|change|set|choose|enable|disable)|"
+    r"phir|uske baad|aur phir|fir)\b", re.I)
+
 _OPEN_SETTINGS = re.compile(r"\b(open|show|go to|launch|kholo|khol)\b.*\bsettings?\b|\bsettings?\b.*\b(open|kholo|khol)\b", re.I)
 
 
@@ -451,7 +456,10 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
             say(f"Opened Settings > {page[1]}", "It shows the same details.")
         return answer
 
-    if page and _OPEN_SETTINGS.search(goal or ""):
+    # Only a goal that is just "open this page". "Go to Personalization and
+    # then open Colors" was opened at Personalization and called done - half
+    # of it; a goal with more steps goes to the loop, which does all of them.
+    if page and _OPEN_SETTINGS.search(goal or "") and not _MORE_STEPS.search(goal or ""):
         if not open_uri(page[0]):
             return None
         say(f"Opened Settings > {page[1]}", f"Opened directly at {page[0]}.")
