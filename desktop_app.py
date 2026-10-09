@@ -113,8 +113,19 @@ def _prepare_environment() -> None:
     data_dir = _user_data_dir()
     os.makedirs(data_dir, exist_ok=True)
     os.environ.setdefault("DATA_DIR", data_dir)
-    os.environ.setdefault("HF_HOME", os.path.join(data_dir, "models"))
-    os.environ.setdefault("HUGGINGFACE_HUB_CACHE", os.path.join(data_dir, "models", "hub"))
+    # Settings -> General: where downloaded models are kept. Read here, before
+    # anything downloads, so a change takes effect at the next start.
+    models_dir = os.path.join(data_dir, "models")
+    try:
+        import json as _json
+        with open(os.path.join(data_dir, "desktop_prefs.json"), encoding="utf-8") as fh:
+            chosen = str(_json.load(fh).get("models_dir") or "").strip()
+        if chosen and os.path.isdir(chosen):
+            models_dir = chosen
+    except (OSError, ValueError, AttributeError):
+        pass
+    os.environ.setdefault("HF_HOME", models_dir)
+    os.environ.setdefault("HUGGINGFACE_HUB_CACHE", os.path.join(models_dir, "hub"))
 
     bundle = _bundle_dir()
 
