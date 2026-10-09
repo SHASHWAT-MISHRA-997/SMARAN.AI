@@ -19,17 +19,13 @@ const POLL_MS = 2500;
 const KINDS = {
   video: { base: '/api/video', file: '/api/video/file', ext: 'mp4', noun: 'video', names: 'Wan 2.2, LTX-Video',
            placeholder: 'Describe the clip: subject, action, camera, light. For example: a red kite over Jaipur at sunrise, slow drone shot.' },
-  comfy: { base: '/api/image/comfy', jobs: '/api/image', file: '/api/image/file', ext: 'png', noun: 'image', names: 'your ComfyUI checkpoints',
-           placeholder: 'Describe the picture. ComfyUI on this computer makes it with the checkpoint you choose - or with your own workflow below.' },
   image: { base: '/api/image', file: '/api/image/file', ext: 'png', noun: 'image', names: 'Flux, Stable Diffusion 3.5, Qwen-Image, Seedream, Ideogram',
            placeholder: 'Describe the picture: subject, style, light, framing. For example: a watercolour of a Varanasi ghat at dawn.' },
 };
 
 export default function CloudVideo({ kind = 'video' }) {
   const K = KINDS[kind] || KINDS.video;
-  const comfy = kind === 'comfy';
-  const jobsBase = K.jobs || K.base;
-  const [workflow, setWorkflow] = useState('');
+  const jobsBase = K.base;
   const [info, setInfo] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [model, setModel] = useState('');
@@ -47,14 +43,9 @@ export default function CloudVideo({ kind = 'video' }) {
   const [error, setError] = useState('');
   const timer = useRef(null);
 
-  const load = useCallback(() => fetchWithAuth(`${API_BASE}${K.base}${comfy ? '' : '/cloud'}`)
+  const load = useCallback(() => fetchWithAuth(`${API_BASE}${K.base}/cloud`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((data) => {
-      if (comfy) {
-        setInfo({ ...data, configured: data.running });
-        setModel((m) => m || data.models?.[0]?.id || data.model || '');
-        return;
-      }
       setInfo(data);
       const ready = (data.providers || []).filter((p) => p.ready && p.models?.length);
       const firstFree = ready.find((p) => !/paid/i.test(p.cost || '')) || ready[0];
@@ -76,7 +67,7 @@ export default function CloudVideo({ kind = 'video' }) {
   const paidUsable = usable.filter(isPaid);
   const chosen = usable.find((p) => p.id === provider);
   useEffect(() => {
-    if (!comfy && chosen && !chosen.models.some((m) => m.id === model)) setModel(chosen.models[0]?.id || '');
+    if (chosen && !chosen.models.some((m) => m.id === model)) setModel(chosen.models[0]?.id || '');
   }, [provider, info]);
 
   /* A key pasted here is checked with the provider before it is kept - the
@@ -121,14 +112,14 @@ export default function CloudVideo({ kind = 'video' }) {
     event?.preventDefault();
     if (!prompt.trim() || job?.status === 'running') return;
     setError('');
-    setJob({ status: 'running', messages: [comfy ? 'Sending to ComfyUI…' : `Sending to ${chosen?.label || 'the cloud'}…`] });
+    setJob({ status: 'running', messages: [`Sending to ${chosen?.label || 'the cloud'}…`] });
     try {
-      const res = await fetchWithAuth(`${API_BASE}${K.base}${comfy ? '' : '/cloud'}/generate`, {
+      const res = await fetchWithAuth(`${API_BASE}${K.base}/cloud/generate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(kind === 'video'
           ? { prompt: prompt.trim(), provider, model, duration: Number(duration), aspect_ratio: aspect }
           : { prompt: prompt.trim(), model, aspect_ratio: aspect,
-              ...(comfy ? { workflow } : { provider, count: Number(count), quality }) }),
+              provider, count: Number(count), quality }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `The ${K.noun} could not be started.`);
@@ -159,19 +150,10 @@ export default function CloudVideo({ kind = 'video' }) {
   if (loadError) return <p className={`${card} p-4 text-sm text-amber-600`}>{loadError}</p>;
   if (!info) return <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Checking what can make it…</p>;
 
-  if (comfy && !info.configured) {
-    return (
-      <div className={`${card} space-y-2 p-4 text-sm`}>
-        <p className="font-bold text-zinc-900 dark:text-white">ComfyUI is not running on this computer</p>
-        <p className="text-zinc-500">{info.error} SMARAN uses the ComfyUI you already have - its checkpoints (Flux, SD 3.5, SDXL...) and any workflow you export from it. Nothing leaves this computer.</p>
-        <a href="https://github.com/comfyanonymous/ComfyUI" target="_blank" rel="noopener noreferrer" className="inline-block rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white">Get ComfyUI</a>
-      </div>
-    );
-  }
 
   /* Providers that need a key, each with a box to paste it in. Shown on its
      own when nothing can answer yet, and folded under the form otherwise. */
-  const missing = comfy ? [] : (info.providers || []).filter((p) => !p.ready || !p.models?.length);
+  const missing = (info.providers || []).filter((p) => !p.ready || !p.models?.length);
   const keyPanel = missing.length > 0 && (
     <div className="space-y-2">
       {missing.map((p) => (
@@ -194,7 +176,7 @@ export default function CloudVideo({ kind = 'video' }) {
     </div>
   );
 
-  if (!comfy && !usable.length) {
+  if (!usable.length) {
     return (
       <div className={`${card} space-y-3 p-4 text-sm`}>
         <p className="font-bold text-zinc-900 dark:text-white">Add a key to make {K.noun}s in the cloud</p>
@@ -217,7 +199,7 @@ export default function CloudVideo({ kind = 'video' }) {
                   placeholder={K.placeholder}
                   className={`${field} resize-y`} />
         <div className="grid gap-3 sm:grid-cols-3">
-          {!comfy && (
+          {(
             <div className="sm:col-span-3 flex flex-wrap gap-2">
               {(freeUsable.length ? freeUsable : usable).map(pill)}
               {freeUsable.length > 0 && paidUsable.length > 0 && (
@@ -232,7 +214,7 @@ export default function CloudVideo({ kind = 'video' }) {
           )}
           <label className="text-xs font-bold text-zinc-500 sm:col-span-3">Model
             <select value={model} onChange={(e) => setModel(e.target.value)} disabled={running} className={`${field} mt-1 text-xs`}>
-              {(comfy ? (info.models?.length ? info.models : [{ id: info.model }]) : (chosen?.models || [])).map((m) => (
+              {(chosen?.models || []).map((m) => (
                 <option key={m.id} value={m.id}>{m.label || m.id}{m.note ? ` - ${m.note}` : ''}{m.description ? ` - ${m.description.slice(0, 70)}` : ''}</option>
               ))}
             </select>
@@ -274,21 +256,12 @@ export default function CloudVideo({ kind = 'video' }) {
                 <Square className="h-4 w-4" /> Stop
               </button>
             ) : (
-              <button type="submit" disabled={!prompt.trim() || (!model && !workflow.trim())} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">
-                <Play className="h-4 w-4" /> {comfy ? 'Make it in ComfyUI' : 'Make it in the cloud'}
+              <button type="submit" disabled={!prompt.trim() || !model} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">
+                <Play className="h-4 w-4" /> Make it in the cloud
               </button>
             )}
           </div>
         </div>
-        {comfy && (
-          <details className="text-xs">
-            <summary className="cursor-pointer font-bold text-zinc-500">Use my own ComfyUI workflow (optional)</summary>
-            <p className="my-1 text-[11px] text-zinc-500">In ComfyUI: Workflow -&gt; Export (API). Paste it here and write {'{{prompt}}'} where the prompt goes. Any nodes - ControlNet, IP-Adapter, LoRA, upscalers.</p>
-            <textarea value={workflow} onChange={(e) => setWorkflow(e.target.value)} rows={4} disabled={running}
-                      placeholder='{"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{prompt}}", ...}}, ...}'
-                      className={`${field} font-mono text-[11px]`} />
-          </details>
-        )}
         {chosen?.key_optional && !chosen.has_key && (
           <details className="text-xs">
             <summary className="cursor-pointer font-bold text-zinc-500">More free {K.noun}s each day - add a free {chosen.label} token</summary>
@@ -306,9 +279,7 @@ export default function CloudVideo({ kind = 'video' }) {
             {keyNote && <p className="mt-1 text-[11px] text-zinc-500">{keyNote}</p>}
           </details>
         )}
-        <p className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Cloud className="h-3.5 w-3.5" /> {comfy
-          ? `ComfyUI at ${info.url}${info.device ? ` on ${info.device}` : ''} - nothing leaves this computer.`
-          : `The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</p>
+        <p className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Cloud className="h-3.5 w-3.5" /> {`The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</p>
         {keyPanel && (
           <details className="text-xs">
             <summary className="cursor-pointer font-bold text-zinc-500">Other providers (optional, your own key)</summary>

@@ -3966,6 +3966,10 @@ async def transcribe_audio_endpoint(
         with open(temp_path, "wb") as f:
             f.write(content)
             
+        # Recordings left behind are removed here: one whose removal failed
+        # (Windows refuses while the decoder still holds it) or whose request
+        # was cancelled mid-way. Fifteen of them had piled up in the data folder.
+        _sweep_voice_recordings()
         transcript = ""
         duration_ms = 0.0
         # Why it produced nothing, when it produced nothing. This used to be
@@ -3984,13 +3988,12 @@ async def transcribe_audio_endpoint(
         except Exception as e:
             reason = "%s: %s" % (type(e).__name__, e)
             logger.warning("Voice transcribe failed: %s", e, exc_info=True)
-
-        if os.path.exists(temp_path):
+        finally:
             try:
                 os.remove(temp_path)
-            except Exception:
-                pass
-                
+            except OSError:
+                pass   # swept by the next transcription
+
         clean_transcript = (transcript or "").strip()
         return {
             "ok": bool(clean_transcript),
@@ -4007,6 +4010,21 @@ async def transcribe_audio_endpoint(
     except Exception as e:
         logger.error(f"Voice transcribe error: {e}")
         raise HTTPException(status_code=503, detail="Local speech transcription failed") from e
+
+def _sweep_voice_recordings(older_than_s: float = 600) -> int:
+    """Remove microphone recordings this endpoint left in the data folder."""
+    import glob
+    removed = 0
+    cutoff = time.time() - older_than_s
+    for path in glob.glob(os.path.join(settings.DATA_DIR, "voice_*.webm")):
+        try:
+            if os.path.getmtime(path) < cutoff:
+                os.remove(path)
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
 
 @app.post("/api/chat")
 async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -9407,78 +9425,6 @@ async def desktop_voice_command_endpoint(
         "message": _localize_spoken(base_msg, req.language),
         "raw": result,
     }
-
-
-# ---------------------------------------------------------------------------
-# AI Connectors: ComfyUI, HeyGem.ai, OmniVoice (k2-fsa), Handy
-# ---------------------------------------------------------------------------
-from app.connectors import (
-    ComfyUIConnector,
-    HeyGemConnector,
-    OmniVoiceConnector,
-    HandyVoiceConnector,
-    get_all_connectors_status,
-)
-
-class ComfyUIGenerateRequest(PydanticBaseModel):
-    prompt: str
-    negative_prompt: str = "ugly, blurry, distorted, low quality"
-    width: int = 512
-    height: int = 512
-    steps: int = 20
-    cfg_scale: float = 7.0
-
-class HeyGemAvatarRequest(PydanticBaseModel):
-    text: str
-    avatar_id: str = "default_avatar"
-    voice_id: str = "default_voice"
-
-class OmniVoiceTTSRequest(PydanticBaseModel):
-    text: str
-    language: str = "en"
-    speaker_id: int = 0
-    speed: float = 1.0
-
-@app.get("/api/connectors/status")
-async def get_connectors_status_endpoint(current_user: User = Depends(get_current_user)):
-    """Return health & connectivity status of ComfyUI, HeyGem, OmniVoice, and Handy."""
-    return await get_all_connectors_status()
-
-@app.post("/api/connectors/comfyui/generate")
-async def comfyui_generate_endpoint(req: ComfyUIGenerateRequest, current_user: User = Depends(get_current_user)):
-    """Queue image generation workflow on local/remote ComfyUI."""
-    return await ComfyUIConnector.generate_image(
-        prompt=req.prompt,
-        negative_prompt=req.negative_prompt,
-        width=req.width,
-        height=req.height,
-        steps=req.steps,
-        cfg_scale=req.cfg_scale,
-    )
-
-@app.post("/api/connectors/heygem/avatar")
-async def heygem_avatar_endpoint(req: HeyGemAvatarRequest, current_user: User = Depends(get_current_user)):
-    """Generate talking digital human avatar video using HeyGem."""
-    return await HeyGemConnector.generate_talking_avatar(
-        text=req.text,
-        avatar_id=req.avatar_id,
-        voice_id=req.voice_id,
-    )
-
-@app.post("/api/connectors/omnivoice/tts")
-async def omnivoice_tts_endpoint(req: OmniVoiceTTSRequest, current_user: User = Depends(get_current_user)):
-    """Synthesize high-quality multilingual speech using OmniVoice (k2-fsa)."""
-    return await OmniVoiceConnector.synthesize(
-        text=req.text,
-        language=req.language,
-        speaker_id=req.speaker_id,
-        speed=req.speed,
-    )
-
-@app.get("/api/connectors/handy/hotkeys")
-def get_handy_hotkeys_endpoint(current_user: User = Depends(get_current_user)):
-    """Return Handy global hotkeys for voice typing and push-to-talk."""
-    return {"hotkeys": HandyVoiceConnector.get_supported_hotkeys()}
 
 
 # Serve the pre-built React SPA and its hashed assets.  API routes are declared

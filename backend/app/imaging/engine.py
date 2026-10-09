@@ -132,8 +132,15 @@ def load(model_id: str = DEFAULT_MODEL,
 
         dtype = _dtype(hw)
         if progress:
+            # Only mention the download when there is one to make.
+            try:
+                from huggingface_hub import scan_cache_dir
+                cached = any(r.repo_id == model.hf_repo for r in scan_cache_dir().repos)
+            except Exception:  # noqa: BLE001 - no cache yet, or unreadable
+                cached = False
             progress(
-                "Loading %s. The first run downloads about %.1f GB."
+                "Loading %s from this computer." % model.display_name if cached else
+                "Loading %s. This first use downloads about %.1f GB, once."
                 % (model.display_name, model.download_gb or 0)
             )
 
