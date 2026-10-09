@@ -437,7 +437,7 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
         nonlocal step
         step += 1
         emit({"type": "step", "n": step, "action": "direct", "label": label, "ok": ok,
-              "result": result, "thought": "", "model": "read from Windows", "where": "this computer"})
+              "result": result, "thought": "", "model": "done directly", "where": "no screenshot"})
 
     wanted = asked_facts(goal)
     page = settings_page(goal) if (_OPEN_SETTINGS.search(goal or "") or wanted) else None
