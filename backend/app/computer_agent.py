@@ -595,6 +595,22 @@ async def run(goal: str, emit: Emit, token: str,
     failures = 0
     checks = 0
     agent_steer.clear("computer")
+
+    # A task with an exact answer gets it directly (app/pc_direct.py): the
+    # Windows version read from Windows, a Settings page opened by its own
+    # address, a sum worked out and checked in Calculator. Only what is left
+    # goes to the screenshot-and-click loop below.
+    if see is _see:
+        from app import pc_direct
+        collected: List[Dict[str, Any]] = []
+        emit({"type": "status", "message": "Checking whether this can be done directly…"})
+        summary = await asyncio.to_thread(pc_direct.handle, goal, collected.append)
+        for event in collected:
+            emit(event)
+        if summary:
+            emit({"type": "done", "summary": summary, "steps": len(collected)})
+            return
+
     for n in range(1, max_steps + 1):
         if stopped():
             emit({"type": "stopped"})
