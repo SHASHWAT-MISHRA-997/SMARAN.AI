@@ -168,6 +168,6 @@ def test_a_named_resolution_wins_over_an_aspect():
     import inspect
 
     source = inspect.getsource(routes._run)
-    assert "chose_size and req.aspect" in source, (
+    assert "if chose_size:" in source, (
         "the aspect is applied without checking whether the caller named a size"
     )

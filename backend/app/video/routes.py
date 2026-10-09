@@ -322,14 +322,16 @@ def _run(job_id: str, req: GenerateRequest, out_path: str) -> None:
     # it still decodes. Only when the size was ours to choose: naming both a
     # resolution and an aspect is a contradiction, and the resolution is the
     # more specific of the two.
-    if chose_size and req.aspect:
-        from .planner import ASPECTS, _fit_aspect
+    # No shape named means the same 16:9 the plan shows: the page said "One
+    # clip - 736x416" and the clip came out 704x448, the tier's own size.
+    if chose_size:
+        from .planner import ASPECTS, DEFAULT_ASPECT, _fit_aspect
 
-        if req.aspect in ASPECTS:
-            tuned = dict(tuned)
-            tuned["width"], tuned["height"] = _fit_aspect(
-                tuned["width"], tuned["height"], ASPECTS[req.aspect],
-            )
+        aspect = req.aspect if req.aspect in ASPECTS else DEFAULT_ASPECT
+        tuned = dict(tuned)
+        tuned["width"], tuned["height"] = _fit_aspect(
+            tuned["width"], tuned["height"], ASPECTS[aspect],
+        )
     if req.width is None:
         req.width = tuned["width"]
     if req.height is None:

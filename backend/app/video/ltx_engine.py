@@ -139,9 +139,11 @@ def load(for_image: bool = False, progress: Optional[Callable[[str], None]] = No
 
         dtype = _resolve_dtype(hw, model)
         if progress:
+            from app.imaging.engine import is_downloaded
             progress(
-                "Loading %s at %s. The first run downloads several gigabytes of "
-                "weights." % (model.display_name, str(dtype).replace("torch.", ""))
+                ("Loading %s at %s from this computer." if is_downloaded(model.hf_repo) else
+                 "Loading %s at %s. The first run downloads several gigabytes of weights.")
+                % (model.display_name, str(dtype).replace("torch.", ""))
             )
 
         try:
