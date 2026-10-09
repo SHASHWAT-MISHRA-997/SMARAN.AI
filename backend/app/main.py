@@ -9558,6 +9558,39 @@ plugin_manager.register_plugin(MCPGitHubPlugin, mcp_github_metadata, PluginConfi
 plugin_manager.register_plugin(HyperFramesPlugin, hyperframes_metadata, PluginConfig())
 plugin_manager.register_plugin(MeetilyPlugin, meetily_metadata, PluginConfig())
 
+def _validation_sentence(errors) -> str:
+    """FastAPI's list of field errors, as one sentence a person can act on.
+    The list itself reached the screen as "[object Object]" - every page
+    shows `detail` as text."""
+    parts = []
+    for error in errors[:3]:
+        field = str((error.get("loc") or ["", "value"])[-1]).replace("_", " ")
+        ctx = error.get("ctx") or {}
+        given = error.get("input")
+        if error.get("type") == "string_too_long" and isinstance(given, str):
+            parts.append("The %s is too long: %d characters, and the most is %s." % (
+                field, len(given), ctx.get("max_length", "?")))
+        elif error.get("type") == "missing":
+            parts.append("The %s is missing." % field)
+        else:
+            parts.append("%s: %s." % (field[:1].upper() + field[1:], str(error.get("msg", "invalid")).rstrip(".")))
+    return " ".join(parts) or "The request was not valid."
+
+
+from fastapi.exceptions import RequestValidationError  # noqa: E402
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    errors = exc.errors()
+    # The field list stays under "errors"; it holds what was sent, so the
+    # (possibly very long) input values are left out.
+    return JSONResponse(status_code=422, content={
+        "detail": _validation_sentence(errors),
+        "errors": [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in errors],
+    })
+
+
 # Global Exception Handler (Zero information leakage)
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):

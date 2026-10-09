@@ -195,7 +195,7 @@ export default function CloudVideo({ kind = 'video' }) {
   return (
     <div className="space-y-4">
       <form onSubmit={start} className={`${card} space-y-3 p-4 sm:p-5`}>
-        <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} maxLength={2000} disabled={running}
+        <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} disabled={running}
                   placeholder={K.placeholder}
                   className={`${field} resize-y`} />
         <div className="grid gap-3 sm:grid-cols-3">

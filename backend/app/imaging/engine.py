@@ -302,6 +302,10 @@ def generate(
         generator = torch.Generator(device="cpu").manual_seed(int(seed))
 
     if progress:
+        from app.prompt_fit import clip_note
+        cut = clip_note(prompt, getattr(pipe, "tokenizer", None), model.display_name)
+        if cut:
+            progress(cut)
         progress("Generating %dx%d, %d steps." % (width, height, steps))
 
     try:

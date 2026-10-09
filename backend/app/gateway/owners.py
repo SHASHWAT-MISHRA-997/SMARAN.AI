@@ -89,5 +89,22 @@ class Pairing:
         return "wrong"
 
 
+# No "/pair" in this text: Telegram makes a command in a message tappable, and
+# tapping it sends "/pair" alone - the owner then sent the code by itself,
+# which was not understood, and could not pair at all.
 PRIVATE = ("This SMARAN bot is private. If it is yours, open SMARAN on your computer -> "
-           "Settings -> Gateway & Bots, and send me: /pair <the 6-digit code shown there>")
+           "Settings -> Gateway & Bots, and send me the 6-digit code shown there.")
+
+
+def pairing_attempt(text: str):
+    """The code in a message meant to pair, "" for "/pair" with no code, or
+    None when the message is not about pairing. Accepts "/pair 123456",
+    "/pair@SomeBot 123456" and the six digits on their own."""
+    import re
+    text = (text or "").strip()
+    match = re.fullmatch(r"/pair(?:@\w+)?(?:\s+(.*))?", text, re.S | re.I)
+    if match:
+        return re.sub(r"\s+", "", match.group(1) or "")
+    if re.fullmatch(r"\d{3}\s?\d{3}", text):
+        return text.replace(" ", "")
+    return None

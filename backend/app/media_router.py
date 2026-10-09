@@ -119,7 +119,11 @@ def _nvidia_image(entry: Dict, prompt: str, width: int, height: int, seed: Optio
     if not key:
         raise _SourceFailed(None, "No NVIDIA key is saved.", kind="auth")
     w, h = _flux_size(width, height)
-    body = {"prompt": prompt[:1900], "width": w, "height": h, "steps": entry["steps"],
+    from app.prompt_fit import fit
+    prompt, cut = fit(prompt, 1900, "FLUX on NVIDIA")
+    if cut:
+        note(cut)
+    body = {"prompt": prompt, "width": w, "height": h, "steps": entry["steps"],
             # No seed asked for means a new picture each time, not seed 0 forever.
             "seed": int(seed) if seed is not None else random.randint(1, 2 ** 31 - 1), **entry["extra"]}
     headers = {"Authorization": "Bearer " + key, "Accept": "application/json",

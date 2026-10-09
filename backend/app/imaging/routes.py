@@ -32,7 +32,7 @@ _jobs_lock = threading.Lock()
 
 
 class GenerateRequest(BaseModel):
-    prompt: str = Field(..., min_length=1, max_length=2000)
+    prompt: str = Field(..., min_length=1, max_length=20000)
     #: "auto" lets app.media_router pick - NVIDIA-hosted FLUX or this machine,
     #: as Settings allow. A local model id makes it here, with that model.
     model: str = Field("auto")
@@ -91,6 +91,14 @@ def _run(job_id: str, req: GenerateRequest, out_path: str) -> None:
         logger.info("image job %s: %s", job_id, message)
 
     try:
+        # A prompt written for a chat model: its "Negative prompt:" section
+        # is what to keep out, not part of the picture.
+        from app.prompt_fit import split_negative
+        prompt, negative = split_negative(req.prompt)
+        if negative and not req.negative_prompt:
+            req.negative_prompt = negative
+            note("Kept the \"Negative prompt\" part out of the picture, as you meant it.")
+        req.prompt = prompt or req.prompt
         kwargs = dict(
             prompt=req.prompt,
             output_path=out_path,
@@ -184,7 +192,7 @@ async def start(req: GenerateRequest):
 
 
 class EditRequest(BaseModel):
-    prompt: str = Field(..., min_length=1, max_length=2000)
+    prompt: str = Field(..., min_length=1, max_length=20000)
     #: A picture this app made (its job id), or one sent as base64.
     source_job: Optional[str] = Field(None, pattern=r"^[a-f0-9]{12}$")
     image_base64: Optional[str] = Field(None, max_length=16_000_000)
@@ -331,7 +339,7 @@ async def file(job_id: str):
 # ---------------------------------------------------------------------------
 
 class CloudImageRequest(BaseModel):
-    prompt: str = Field(..., min_length=2, max_length=2000)
+    prompt: str = Field(..., min_length=2, max_length=20000)
     provider: str = Field("nvidia", pattern=r"^(nvidia|pollinations)$")
     model: str = Field("", max_length=160)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")

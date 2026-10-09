@@ -178,6 +178,13 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                    note: Callable[[str], None], quality: str = "standard") -> Dict:
     width, height = SIZES.get(aspect or "1:1", SIZES["1:1"])
     seed = random.randint(1, 2 ** 31 - 1)
+    # FLUX and Pollinations take no negative prompt; a "Negative prompt:"
+    # section left in would be drawn.
+    from app.prompt_fit import split_negative
+    prompt, theirs = split_negative(prompt)
+    if theirs:
+        note("Left the \"Negative prompt\" part out - this model has no way to keep things out, "
+             "and it would have drawn them.")
     if provider == "nvidia":
         from app import media_router
         entry = next((e for e in media_router.CLOUD_IMAGE_MODELS if e["model"] == model), None) \
@@ -210,16 +217,17 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                 raise CloudMediaError("Could not reach NVIDIA - check the internet connection and try again.") from exc
     if provider == "pollinations":
         key = pollinations_key()
+        prompt = _fitted(prompt, 1800, "Pollinations", note)
         if key and model != "keyless":
             note(f"Making it on Pollinations ({model})…")
-            url = f"{POLLINATIONS}/image/{parse.quote(prompt[:1800])}"
+            url = f"{POLLINATIONS}/image/{parse.quote(prompt)}"
             params = {"model": model, "width": width, "height": height, "seed": seed}
             if quality == "quality":
                 params["enhance"] = "true"
             headers = {"Authorization": f"Bearer {key}"}
         else:
             note("Making it on Pollinations (basic, no key)…")
-            url = POLLINATIONS_KEYLESS + parse.quote(prompt[:1800])
+            url = POLLINATIONS_KEYLESS + parse.quote(prompt)
             params = {"width": width, "height": height, "seed": seed, "nologo": "true", "model": "flux"}
             if quality == "quality":
                 params["enhance"] = "true"
@@ -324,6 +332,16 @@ def _gradio(space: str, endpoint: str, data: list, should_stop: Callable[[], boo
     raise CloudMediaError(f"{label} stopped answering before the video was ready - try again.")
 
 
+def _fitted(prompt: str, limit: int, where: str, note: Callable[[str], None]) -> str:
+    """The prompt within a provider's length - with a note when it was cut,
+    which used to happen without a word."""
+    from app.prompt_fit import fit
+    text, cut = fit(prompt, limit, where)
+    if cut:
+        note(cut)
+    return text
+
+
 def _space_error(label: str, payload: str) -> str:
     """Gradio's error, in words. The usual one is the shared daily GPU allowance."""
     try:
@@ -338,10 +356,12 @@ def _space_error(label: str, payload: str) -> str:
     if not text:
         # Gradio hides the reason. Measured: it is what a used-up daily
         # allowance looks like to a caller without a token.
-        hint = ("" if huggingface_key() else
-                " Without a token the free GPU time is shared and small; a free Hugging Face token gives you your own.")
-        return (f"{label} on Hugging Face did not make it - usually today's free GPU time is used up, "
-                f"or the Space is busy. Try again later.{hint}")
+        hint = (" Your token's daily GPU time may be used up; it refills within a day." if huggingface_key() else
+                " Without a token, everyone on your internet connection shares a few minutes of free GPU a day."
+                " A free Hugging Face token (read access is enough) gives you your own - paste it under"
+                " \"More free videos each day\" in this tab.")
+        return (f"{label} on Hugging Face refused it without giving a reason - almost always today's free "
+                f"GPU time being used up, sometimes the Space being busy.{hint}")
     return f"{label} on Hugging Face: {text[:300]}"
 
 
@@ -440,6 +460,12 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
     if seconds != asked:
         note(f"{entry['label']} makes up to {entry['max_seconds']} s; making {seconds} s.")
     negative = "worst quality, inconsistent motion, blurry, jittery, distorted, watermark, text"
+    from app.prompt_fit import split_negative
+    prompt, theirs = split_negative(prompt)
+    if theirs:
+        negative = theirs[:600] + ", " + negative
+        note("Kept the \"Negative prompt\" part out of the video, as you meant it.")
+    prompt = _fitted(prompt, 1500, entry["label"], note)
     if entry["id"] == "ltx-video":
         width, height = LTX_SIZES.get(aspect or "16:9", LTX_SIZES["16:9"])
         note(f"Making it with {entry['label']} on Hugging Face (free)…")
@@ -486,11 +512,12 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
         key = pollinations_key()
         if not key:
             raise CloudMediaError("Paste a free Pollinations key first (enter.pollinations.ai).")
+        prompt = _fitted(prompt, 1800, "Pollinations", note)
         note(f"Making it on Pollinations ({model}) - video takes a minute or two…")
         params = {"model": model, "aspectRatio": aspect or "16:9"}
         if duration:
             params["duration"] = int(duration)
-        with httpx.stream("GET", f"{POLLINATIONS}/video/{parse.quote(prompt[:1800])}", params=params,
+        with httpx.stream("GET", f"{POLLINATIONS}/video/{parse.quote(prompt)}", params=params,
                           headers={"Authorization": f"Bearer {key}"}, timeout=httpx.Timeout(900, connect=30),
                           follow_redirects=True) as response:
             if response.status_code != 200:

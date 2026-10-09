@@ -32,7 +32,7 @@ _jobs_lock = threading.Lock()
 
 
 class GenerateRequest(BaseModel):
-    prompt: str = Field(..., min_length=1, max_length=2000)
+    prompt: str = Field(..., min_length=1, max_length=20000)
     image_path: Optional[str] = None
     # Up to an hour. Past a couple of seconds this is a chain of continuing
     # clips, and on a small card an hour is weeks of rendering - the plan says
@@ -371,6 +371,13 @@ def _run(job_id: str, req: GenerateRequest, out_path: str) -> None:
     except Exception:  # noqa: BLE001 - freeing memory is a help, not a requirement
         pass
 
+    # A "Negative prompt:" section pasted in with the prompt would be drawn.
+    from app.prompt_fit import split_negative
+    cleaned, theirs = split_negative(req.prompt)
+    if theirs:
+        note("Left the \"Negative prompt\" part out of the description, so it is not drawn.")
+    req.prompt = cleaned or req.prompt
+
     try:
         from .continuity import plan_sequence
 
@@ -520,7 +527,7 @@ async def job(job_id: str):
 # ---------------------------------------------------------------------------
 
 class CloudRequest(BaseModel):
-    prompt: str = Field(..., min_length=3, max_length=2000)
+    prompt: str = Field(..., min_length=3, max_length=20000)
     provider: str = Field("huggingface", pattern=r"^(huggingface|pollinations)$")
     model: str = Field("", max_length=160)
     duration: Optional[int] = Field(None, ge=1, le=60)
@@ -570,7 +577,7 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
 
 class ExtendRequest(BaseModel):
     source: str = Field(..., pattern=r"^[a-f0-9]{12}$")
-    prompt: str = Field(..., min_length=3, max_length=2000)
+    prompt: str = Field(..., min_length=3, max_length=20000)
     duration: Optional[int] = Field(4, ge=1, le=8)
 
 

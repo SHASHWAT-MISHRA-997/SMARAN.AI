@@ -42,9 +42,9 @@ export default function GatewayPreferences() {
         </p>
       )}
       <p className="text-zinc-600 dark:text-zinc-300">
-        Only paired people can give it tasks. To pair, send the bot:{' '}
-        <code className="select-all rounded bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[12px] font-bold">{command} {info.pair_code}</code>
-        {' '}— the code works once and changes after use.
+        Only paired people can give it tasks. To pair, send the bot this code:{' '}
+        <code className="select-all rounded bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[12px] font-bold">{info.pair_code}</code>
+        {' '}(or <span className="font-mono">{command} {info.pair_code}</span>) — it works once and changes after use.
       </p>
       <p className="text-zinc-500 dark:text-zinc-400">
         It stays connected: SMARAN reconnects it when it starts. It answers only while SMARAN is running on this computer.

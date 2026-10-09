@@ -173,8 +173,14 @@ class TelegramGateway(BaseGateway):
 
         # Only owners command this computer. Anyone else can only pair.
         if not self.pairing.is_owner(user_id):
-            if text.startswith("/pair"):
-                outcome = self.pairing.try_pair(user_id, text[5:].strip())
+            from app.gateway.owners import pairing_attempt
+            attempt = pairing_attempt(text)
+            if attempt == "":
+                # "/pair" alone - what tapping the command in a message sends.
+                await self.send_message(chat_id, "Now send me the 6-digit code shown in SMARAN -> Settings -> Gateway & Bots.")
+                return
+            if attempt is not None:
+                outcome = self.pairing.try_pair(user_id, attempt)
                 if outcome == "paired":
                     if not self.default_chat_id:
                         self.default_chat_id = chat_id
@@ -189,48 +195,68 @@ class TelegramGateway(BaseGateway):
             return
 
         if text.startswith("/start") or text.startswith("/help"):
-            welcome = (
-                "🤖 **SMARAN.AI Agent Gateway**\n\n"
-                "I am your local AI agent. You can send me coding tasks, questions, or instructions.\n\n"
-                "Commands:\n"
-                "• `/status` - Check agent & model status\n"
-                "• `/model <name>` - Switch active model\n"
-                "• Just type any query or task to run the agent!"
-            )
-            await self.send_message(chat_id, welcome)
+            # Plain text: messages are sent without a parse mode, so markdown
+            # showed as stray asterisks and backticks.
+            await self.send_message(chat_id, (
+                "SMARAN on your computer.\n\n"
+                "Ask anything and I answer - I search the web when the question needs today's facts.\n"
+                "/task <what to do> - the agent works on this computer (reads and edits files, runs safe commands) "
+                "and sends the result.\n"
+                "/status - is SMARAN running."))
             return
 
         if text.startswith("/status"):
-            await self.send_message(chat_id, "⚡ SMARAN.AI Agent is online and ready for tasks.")
+            await self.send_message(chat_id, "SMARAN is running on your computer and ready.")
             return
 
-        # Regular task prompt -> Dispatch to agent loop
-        await self.send_message(chat_id, f"⚙️ *Working on task:* `{text[:100]}...`")
+        if text.lower().startswith("/task"):
+            task = text[5:].strip()
+            if not task:
+                await self.send_message(chat_id, "Say what to do after /task, for example: /task list the files in Downloads")
+                return
+            await self.send_message(chat_id, "Working on it on your computer...")
+            asyncio.create_task(self._run_agent_task(chat_id, task))
+            return
 
-        asyncio.create_task(self._run_agent_task(chat_id, text))
+        # A question gets an answer. It used to start the coding agent, which
+        # for "what is 17 times 23?" read files, wrote multiply.py on the
+        # computer and sent every step of its thinking.
+        asyncio.create_task(self._answer(chat_id, text))
+
+    async def _answer(self, chat_id: str, question: str):
+        try:
+            from app.agent.scheduler import research_answer
+            reply = await research_answer(question)
+            await self.send_message(chat_id, reply or "I could not find an answer to that.")
+        except Exception as exc:  # noqa: BLE001 - the person must hear back
+            logger.warning("Telegram answer failed: %s", exc)
+            await self.send_message(chat_id, "I could not answer that just now: %s" % str(exc)[:300])
 
     async def _run_agent_task(self, chat_id: str, prompt: str):
         try:
             from app.agent import loop as agent_loop
-            output_parts = []
-            tools_used = []
+            last_message = ""
+            errors = []
+            changed = set()
 
             # Smart approval with nobody to approve: edits inside the project run,
             # anything else that would ask is declined.
-            async for event in agent_loop.run(task=prompt, mode="smart"):
+            async for event in agent_loop.run(task=prompt, mode="smart", max_steps=15):
                 etype = event.get("type")
-                if etype == "message":
-                    output_parts.append(event.get("text", ""))
-                elif etype == "tool_call":
-                    tool_name = event.get("name")
-                    tools_used.append(tool_name)
+                if etype == "message" and event.get("text"):
+                    # Only the last one is the result; the earlier ones are
+                    # the agent thinking aloud.
+                    last_message = event["text"]
+                elif etype == "tool_call" and event.get("name") in ("write_file", "edit_file", "delete_file"):
+                    target = (event.get("arguments") or event.get("args") or {}).get("path")
+                    if target:
+                        changed.add(str(target))
                 elif etype == "error":
-                    output_parts.append(f"❌ Error: {event.get('message')}")
+                    errors.append(str(event.get("message")))
 
-            final_reply = "\n\n".join(filter(None, output_parts)) or "Task completed."
-            if tools_used:
-                final_reply = f"🔧 *Used tools:* {', '.join(set(tools_used))}\n\n" + final_reply
-
-            await self.send_message(chat_id, final_reply)
+            reply = last_message or ("It stopped: " + "; ".join(errors) if errors else "Done, with nothing to report.")
+            if changed:
+                reply += "\n\nFiles changed: " +", ".join(sorted(changed)[:10])
+            await self.send_message(chat_id, reply)
         except Exception as exc:
-            await self.send_message(chat_id, f"⚠️ Agent execution error: {exc}")
+            await self.send_message(chat_id, f"The task failed: {exc}")

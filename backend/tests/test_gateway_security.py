@@ -21,6 +21,7 @@ def gw(tmp_path, monkeypatch):
         ran.append(prompt)
     g.send_message = send
     g._run_agent_task = run
+    g._answer = run          # a question is answered rather than given to the agent
     return g, sent, ran
 
 
