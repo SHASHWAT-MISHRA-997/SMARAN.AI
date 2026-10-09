@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.25.0
+
+- **No usage counts.** The extension no longer counts installs and launches,
+  and the `smaran.usageReporting` setting is gone. The published 2.24.0 had
+  no address to send them to, so it never sent any - the code and the
+  setting were removed so nothing can.
+
 ## 2.24.0
 
 Tested the way it was reported - "Create a snake game", then "CONTINUE" - in

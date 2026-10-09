@@ -14,13 +14,9 @@ import { APPROVALS, REACHES } from './agent/modes';
 import { AgentPanel } from './agentPanel';
 import { SessionStore } from './sessions';
 import { Keys } from './settings';
-import { reportStartup } from './usage';
 import { setPreviewOpener, stopPreview } from './agent/preview';
 
 export function activate(context: vscode.ExtensionContext): void {
-    // One install, then one launch per session. Nothing is waited for.
-    void reportStartup(context);
-
     // Live preview: VS Code's Simple Browser, beside the editor, without
     // taking focus from the code. Older VS Code only has simpleBrowser.show.
     //

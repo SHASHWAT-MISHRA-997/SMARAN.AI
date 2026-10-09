@@ -4648,10 +4648,10 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
         # Only a question about who made SMARAN. A bare "developer" matched
         # "what do developers say?" and the facts ended up pasted into a web
         # answer about Rust and Go.
-        asks_about_maker = re.search(
-            r"\bshashwat\b|\bwho (made|created|built|developed|designed) (you|smaran)\b|"
-            r"\b(your|smaran'?s?) (developer|creator|maker|founder|author)\b|\babout (the |your )?developer\b",
-            prompt_lower)
+        # The same test the Telegram bot uses (app/maker.py), which also
+        # knows "owner", "made by" and Hinglish ("kisne banaya").
+        from app import maker as _maker
+        asks_about_maker = _maker.asks_about_maker(prompt_lower)
         if not chat_req.rag_enabled and asks_about_maker:
             user_content += (
                 "\n\n[VERIFIED AUTHORITATIVE DEVELOPER FACTS]:\n"

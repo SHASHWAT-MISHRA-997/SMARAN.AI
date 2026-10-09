@@ -171,6 +171,13 @@ class TelegramGateway(BaseGateway):
         if not text:
             return
 
+        # Who made SMARAN is answered for anyone who asks - the name and two
+        # public links, nothing from this computer (owner's instruction).
+        from app import maker
+        if maker.asks_about_maker(text):
+            await self.send_message(chat_id, maker.reply(text))
+            return
+
         # Only owners command this computer. Anyone else can only pair.
         if not self.pairing.is_owner(user_id):
             from app.gateway.owners import pairing_attempt

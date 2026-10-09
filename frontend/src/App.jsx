@@ -34,10 +34,6 @@ import { useBackClose } from './utils/backStack';
 import ReminderAlerts from './components/ReminderAlerts';
 import * as standalone from './utils/standalone';
 import * as localChat from './utils/localChat';
-import * as usage from './utils/usage';
-
-/** Written in at build time, so the count says which version it came from. */
-const APP_VERSION = import.meta.env.VITE_APP_VERSION || 'unknown';
 
 /** No computer linked, in the packaged phone app: nothing behind /api. */
 const noBackendHere = () => isNativeApp() && !loadLink()?.url;
@@ -347,14 +343,6 @@ const App = () => {
       sessionsMountedRef.current = false;
       clearTimeout(sessionRetryRef.current);
     };
-  }, []);
-
-  /* Counted once per start, and only from the packaged phone app - the
-     desktop build has the backend's own reporter and would otherwise be
-     counted twice. */
-  useEffect(() => {
-    if (!isNativeApp()) return;
-    usage.reportStartup({ platform: 'android', appVersion: APP_VERSION });
   }, []);
 
   /* `switchView` exists because Design Studio needs a session without being

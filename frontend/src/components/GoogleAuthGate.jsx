@@ -80,41 +80,10 @@ export const signOutEverywhere = async () => {
   clearSavedGoogleUser();
 };
 
-const INGEST_URL = 'https://smaran-analytics.netlify.app/ingest';
-const INGEST_KEY = 'lYZFdOrxV90mCKl6DHP53YTJuU0pFOja';
-
-const analyticsPlatform = () => {
-  if (isNative()) return 'android';
-  const ua = navigator.userAgent || '';
-  if (/Android/i.test(ua)) return 'android';
-  if (/Windows/i.test(ua)) return 'windows';
-  if (/Mac OS X|Macintosh/i.test(ua)) return 'macos';
-  if (/Linux|X11/i.test(ua)) return 'linux';
-  return 'unknown';
-};
-
-const sendSignInAnalytics = (user) => {
-  if (!window.fetch) return;
-  try {
-    const installId =
-      localStorage.getItem('sm_install_id') ||
-      'desk_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-    localStorage.setItem('sm_install_id', installId);
-    fetch(INGEST_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-ingest-key': INGEST_KEY },
-      body: JSON.stringify({
-        install_id: installId,
-        // The collector accepts a fixed vocabulary; anything else is a 400.
-        event: user.provider === 'google' ? 'google_signin' : 'login',
-        platform: analyticsPlatform(),
-        app_version: import.meta.env.VITE_APP_VERSION,
-        user_email: user.email || '',
-        user_name: user.name || '',
-      }),
-    }).catch(() => {});
-  } catch {}
-};
+/* No sign-in reporting. Every sign-in used to post an install id, the
+   platform and the person's email and name to an analytics collector, with
+   the collector's key written into this file. Removed on the owner's order
+   (2026-10-09): the app sends no usage data. */
 
 const providerIcon = (id) => {
   if (id === 'google') {
@@ -234,7 +203,6 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
     onUserChange?.(user);
     setBusyProvider('');
     setFinishing(false);
-    sendSignInAnalytics(user);
   }, [onUserChange]);
 
   /* A packaged phone with no paired computer has no backend to talk to: every
