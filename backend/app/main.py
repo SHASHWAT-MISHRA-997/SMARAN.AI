@@ -9536,7 +9536,6 @@ from app.plugins.google_agents_cli import GoogleAgentsCLIPlugin, metadata as goo
 from app.plugins.paperclip import PaperclipPlugin, metadata as paperclip_metadata
 from app.plugins.ui_ux_pro_max_skill import UIUXProMaxSkill, metadata as ui_ux_pro_max_skill_metadata
 from app.plugins.omni_route import OmniRoutePlugin, metadata as omni_route_metadata
-from app.plugins.headroom import HeadroomPlugin, metadata as headroom_metadata
 from app.plugins.claude_mem import ClaudeMemPlugin, metadata as claude_mem_metadata
 from app.plugins.task_observer import TaskObserverPlugin, metadata as task_observer_metadata
 from app.plugins.strix_security import StrixSecurityPlugin, metadata as strix_security_metadata
@@ -9549,7 +9548,6 @@ plugin_manager.register_plugin(GoogleAgentsCLIPlugin, google_agents_cli_metadata
 plugin_manager.register_plugin(PaperclipPlugin, paperclip_metadata, PluginConfig())
 plugin_manager.register_plugin(UIUXProMaxSkill, ui_ux_pro_max_skill_metadata, PluginConfig())
 plugin_manager.register_plugin(OmniRoutePlugin, omni_route_metadata, PluginConfig())
-plugin_manager.register_plugin(HeadroomPlugin, headroom_metadata, PluginConfig())
 plugin_manager.register_plugin(ClaudeMemPlugin, claude_mem_metadata, PluginConfig())
 plugin_manager.register_plugin(TaskObserverPlugin, task_observer_metadata, PluginConfig())
 plugin_manager.register_plugin(StrixSecurityPlugin, strix_security_metadata, PluginConfig())

@@ -4,7 +4,7 @@ import {
   MessageSquare, Plus, Trash2, X,
   Settings, Pencil, Check, Brain,
   ChevronDown, PanelLeftOpen, PanelLeftClose, Menu, Database,
-  LogIn, Blocks, FolderOpen, Globe2, Compass, ArrowDownToLine, Terminal, Users,
+  LogIn, Blocks, FolderOpen, Compass, ArrowDownToLine, Terminal, Users,
   Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film
 } from 'lucide-react';
 import { isNativeApp } from '../utils/hostLink';

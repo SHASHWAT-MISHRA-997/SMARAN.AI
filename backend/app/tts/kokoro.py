@@ -252,24 +252,13 @@ def warm(delay: float = 15.0) -> bool:
         return False
 
 
-def synthesize(text: str, lang: str = "en", gender: str = "female",
-               speed: float = 1.0) -> bytes:
-    """Speak `text`, returning WAV bytes. Runs offline once the files are here."""
+def _samples(text: str, voice_name: str, speed: float):
+    """The model's audio for one piece of text, or None when it came out
+    as NaN. The fp16 weights do that on some ordinary sentences - 3 of 40
+    on onnxruntime 1.28, a different 2 of 40 on 1.31 ("Please remind me
+    to call my mother at seven thirty tomorrow evening.") - and NaN written
+    to a WAV is silence: Speak simply said nothing."""
     import numpy as np
-
-    voice_name = VOICES.get((lang, gender)) or VOICES.get((lang, "female"))
-    if not voice_name:
-        raise KokoroError(
-            "Kokoro has no voice for %r. Offline speech here is English only."
-            % lang
-        )
-    if lang not in PHONEMISED_LANGUAGES:
-        raise KokoroError(
-            "Kokoro ships a %s voice, but the phonemiser here reads English "
-            "only, so %s text would be pronounced as if it were English. Use "
-            "the online voice for %s until a %s phonemiser is added."
-            % (lang, lang, lang, lang)
-        )
 
     ipa = phonemise(text)
     if not ipa:
@@ -299,6 +288,46 @@ def synthesize(text: str, lang: str = "en", gender: str = "female",
         })[0]
 
     samples = np.asarray(audio, dtype=np.float32).flatten()
+    return samples if np.isfinite(samples).all() else None
+
+
+def _speak_words(words: list, voice_name: str, speed: float, depth: int):
+    """Speak the words; where the model gives NaN, speak the two halves -
+    which it reads fine - with a short pause between. Raises rather than
+    return silence, so the caller can use the online voice instead."""
+    import numpy as np
+
+    samples = _samples(" ".join(words), voice_name, speed)
+    if samples is not None:
+        return samples
+    if len(words) < 2 or depth >= 4:
+        raise KokoroError("The offline voice could not read that part aloud.")
+    middle = len(words) // 2
+    pause = np.zeros(int(SAMPLE_RATE * 0.12), dtype=np.float32)
+    return np.concatenate([_speak_words(words[:middle], voice_name, speed, depth + 1), pause,
+                           _speak_words(words[middle:], voice_name, speed, depth + 1)])
+
+
+def synthesize(text: str, lang: str = "en", gender: str = "female",
+               speed: float = 1.0) -> bytes:
+    """Speak `text`, returning WAV bytes. Runs offline once the files are here."""
+    import numpy as np
+
+    voice_name = VOICES.get((lang, gender)) or VOICES.get((lang, "female"))
+    if not voice_name:
+        raise KokoroError(
+            "Kokoro has no voice for %r. Offline speech here is English only."
+            % lang
+        )
+    if lang not in PHONEMISED_LANGUAGES:
+        raise KokoroError(
+            "Kokoro ships a %s voice, but the phonemiser here reads English "
+            "only, so %s text would be pronounced as if it were English. Use "
+            "the online voice for %s until a %s phonemiser is added."
+            % (lang, lang, lang, lang)
+        )
+
+    samples = _speak_words(text.split(), voice_name, speed, depth=0)
 
     import io
     import wave

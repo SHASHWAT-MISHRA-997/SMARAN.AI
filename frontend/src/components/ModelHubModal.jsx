@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { isChatProvider } from '../utils/providerKinds';
 import { X, Search, Cpu, Download, Trash2, CheckCircle2, BarChart2, Filter, Check, Layers, RefreshCw, Key, ExternalLink, Zap, Cloud, Video, Info } from 'lucide-react';
 import ModelInfoPanel from './ModelInfoPanel';
@@ -307,13 +307,11 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
   const [gpuTierFilter, setGpuTierFilter] = useState('all');
 
   // Installing a model Ollama has but this catalogue does not.
-  const [pullName, setPullName] = useState('');
   const [pullNote, setPullNote] = useState('');
   // Which model's details are open (catalogue entry or cloud model), if any.
   const [infoTarget, setInfoTarget] = useState(null);
   // Local tab: what is on this PC, the whole Ollama library, or the curated catalogue.
   const [localView, setLocalView] = useState('pc');
-  const pullByName = () => startPull(pullName.trim());
   const startPull = async (name) => {
     if (!name) return;
     setPullNote(`Starting ${name}…`);
@@ -343,7 +341,6 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
           } else if (state.status === 'complete') {
             clearInterval(poll);
             setPullNote(`${name} is installed.`);
-            setPullName('');
             fetchCatalog();
           } else {
             setPullNote(`${name}: ${state.percent || 0}%${state.total_gb ? ` of ${state.total_gb} GB` : ''}`);

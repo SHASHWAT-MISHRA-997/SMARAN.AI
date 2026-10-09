@@ -79,7 +79,7 @@ import { startPcWake } from '../utils/pcWake';
 import { detectClientDevice, isDesktopApp } from './RightPanel';
 import { Maya3DCanvas } from './CodePreviewVisualizer';
 import AgentSteps from './AgentSteps';
-import { applyAgentEvent, summarize } from '../utils/agentEvents.js';
+import { applyAgentEvent } from '../utils/agentEvents.js';
 import { chosenVoice, continuousDictation, openMicrophone } from '../utils/voiceSettings.js';
 import { haptic } from '../utils/haptics';
 import { applyResearchEvent, isResearchEvent } from '../utils/researchEvents';
@@ -5677,7 +5677,7 @@ const ChatArea = ({
               actually found. */}
           <button type="button" onClick={onOpenWorkspace}
             className="inline-flex h-8 max-w-[280px] items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 text-[11px] font-semibold text-zinc-200 transition hover:border-indigo-500/60 hover:bg-zinc-800"
-            title={workspaceStatus?.open ? workspaceStatus.root : 'No folder is open, so SMARAN Code works in SMARAN\Code in your home folder. Click to choose another folder.'}>
+            title={workspaceStatus?.open ? workspaceStatus.root : 'No folder is open, so SMARAN Code works in SMARAN\\Code in your home folder. Click to choose another folder.'}>
             <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-400" />
             <span className="truncate">
               {workspaceStatus?.open
