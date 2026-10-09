@@ -216,6 +216,15 @@ RESEARCH_SYSTEM = (
     "request, say so plainly. Reply with the briefing itself, no preamble."
 )
 
+# When nothing was searched. Told to use "ONLY the search results" with none
+# given, a model answered "what is 17 times 23?" (asked on Telegram) with
+# "There are no search results provided to answer this request."
+ANSWER_SYSTEM = (
+    "You are SMARAN, a personal assistant. Answer the request directly and briefly from your own "
+    "knowledge, in the language it was asked in. If it needs today's facts that you cannot know, say so "
+    "in one line. Reply with the answer itself, no preamble."
+)
+
 
 async def research_answer(prompt: str, model: str = "", provider: str = "") -> str:
     """A job that needs no project: search the web if it asks for anything current, then answer once.
@@ -243,7 +252,7 @@ async def research_answer(prompt: str, model: str = "", provider: str = "") -> s
         context = ("\n\nWhat the web says, fetched %s (numbered sources; several may report the same "
                    "story - count it once):\n%s" % (datetime.now().strftime("%d %B %Y, %H:%M"),
                                                     block or "(the search returned nothing)"))
-    messages = [{"role": "system", "content": RESEARCH_SYSTEM},
+    messages = [{"role": "system", "content": RESEARCH_SYSTEM if context else ANSWER_SYSTEM},
                 {"role": "user", "content": "Today is %s.\n\n%s%s" % (datetime.now().strftime("%A %d %B %Y"),
                                                                     prompt, context)}]
     if model or provider:

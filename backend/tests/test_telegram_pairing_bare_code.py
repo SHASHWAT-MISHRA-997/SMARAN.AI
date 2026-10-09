@@ -77,3 +77,17 @@ def test_a_task_sends_only_the_final_message(monkeypatch):
     assert sent[0].startswith("Working on it")
     assert "think aloud" not in sent[-1]
     assert sent[-1].startswith("Wrote notes.txt.") and "notes.txt" in sent[-1].split("Files changed:")[1]
+
+
+def test_a_question_without_a_search_is_not_told_to_use_only_search_results(monkeypatch):
+    import asyncio
+    from app.agent import scheduler, loop
+    seen = []
+
+    async def best(messages, task=""):
+        seen.append(messages[0]["content"])
+        return "391"
+
+    monkeypatch.setattr(loop, "_ask_best_cloud", best)
+    assert asyncio.run(scheduler.research_answer("What is 17 times 23?")) == "391"
+    assert "ONLY the search results" not in seen[0]
