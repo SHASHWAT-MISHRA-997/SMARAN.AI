@@ -53,8 +53,6 @@ docker run --rm \
     -v "$ROOT:/src" \
     -w /src \
     -e SMARAN_BUILD_SUBDIR="${BUILD_ROOT#"$ROOT"}" \
-    -e SMARAN_ANALYTICS_URL="${SMARAN_ANALYTICS_URL:-}" \
-    -e SMARAN_ANALYTICS_KEY="${SMARAN_ANALYTICS_KEY:-}" \
     -e SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET="${SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET:-}" \
     "$IMAGE" bash packaging/linux/container_build.sh
 
