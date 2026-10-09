@@ -15,6 +15,14 @@ from typing import List, Dict, Any, Optional
 
 logger = logging.getLogger("google_agents_cli_plugin")
 
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def _plain(text):
+    """Terminal colour codes out."""
+    return ANSI.sub("", text or "")
+
 class GoogleAgentsCLIPlugin(ToolPlugin):
     """Plugin for google/agents-cli"""
     
@@ -325,8 +333,8 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
             if result.returncode:
                 raise RuntimeError((result.stderr or result.stdout or 'CLI failed')[-1500:])
             return {
-                "stdout": result.stdout,
-                "stderr": result.stderr,
+                "stdout": _plain(result.stdout),
+                "stderr": _plain(result.stderr),
                 "returncode": result.returncode,
                 "command": " ".join(full_command)
             }

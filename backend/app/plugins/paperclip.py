@@ -15,6 +15,14 @@ from typing import List, Dict, Any
 
 logger = logging.getLogger("paperclip_plugin")
 
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def _plain(text):
+    """Terminal colour codes out."""
+    return ANSI.sub("", text or "")
+
 class PaperclipPlugin(ToolPlugin):
     """Plugin for paperclip"""
     
@@ -169,17 +177,27 @@ class PaperclipPlugin(ToolPlugin):
         else:
             raise ValueError(f"Unknown tool: {tool_name}")
         
+        # The command becomes argv[1] of a real process. Not through a shell,
+        # but an unchecked value could still smuggle in an option
+        # ("--config=...") - only plain command names, as agents-cli has.
+        if not re.fullmatch(r"[A-Za-z][\w:-]*", command or ""):
+            raise ValueError(f"'{command}' is not a valid paperclip command name.")
+        if not all(isinstance(a, str) for a in (args or [])):
+            raise ValueError("args must be a list of strings.")
+
         # Build the full command
-        full_command = [self.paperclip_path, command] + args
+        full_command = [self.paperclip_path, command] + (args or [])
         
         try:
             result = await asyncio.to_thread(subprocess.run, full_command,
                                             capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
             if result.returncode:
                 raise RuntimeError((result.stderr or result.stdout or 'CLI failed')[-1500:])
+            # Its output is coloured for a terminal; the escape codes showed
+            # as junk ("ESC[1m") wherever SMARAN printed it.
             return {
-                "stdout": result.stdout,
-                "stderr": result.stderr,
+                "stdout": _plain(result.stdout),
+                "stderr": _plain(result.stderr),
                 "returncode": result.returncode,
                 "command": " ".join(full_command)
             }

@@ -52,3 +52,37 @@ def test_desktop_app_reads_the_folder_at_start(tmp_path, monkeypatch):
         pass
     assert os.environ["HF_HOME"] == str(target)
     assert os.environ["HUGGINGFACE_HUB_CACHE"] == os.path.join(str(target), "hub")
+
+
+def test_speech_and_voice_models_follow_the_models_folder(tmp_path, monkeypatch):
+    from app import desktop_prefs
+    chosen = tmp_path / "D-models"
+    legacy = tmp_path / "data" / "kokoro"
+    monkeypatch.setenv("HF_HOME", str(chosen))
+    # Nothing downloaded yet: it goes to the chosen folder.
+    assert desktop_prefs.model_folder("kokoro", str(legacy)) == str(chosen / "kokoro")
+    # Already downloaded in the old place: used from there, not fetched again.
+    legacy.mkdir(parents=True)
+    (legacy / "model.onnx").write_bytes(b"x")
+    assert desktop_prefs.model_folder("kokoro", str(legacy)) == str(legacy)
+    # Once moved, the chosen folder wins.
+    (chosen / "kokoro").mkdir(parents=True)
+    (chosen / "kokoro" / "model.onnx").write_bytes(b"x")
+    assert desktop_prefs.model_folder("kokoro", str(legacy)) == str(chosen / "kokoro")
+
+
+def test_moving_models_carries_speech_and_voice_too(tmp_path, monkeypatch):
+    from app import desktop_prefs
+    old_root = tmp_path / "old"
+    (old_root / "hub" / "models--a--b").mkdir(parents=True)
+    (old_root / "faster-whisper" / "x").mkdir(parents=True)
+    data = tmp_path / "data"
+    (data / "kokoro").mkdir(parents=True)
+    (data / "kokoro" / "voice.bin").write_bytes(b"v")
+    monkeypatch.setattr(desktop_prefs.settings, "DATA_DIR", str(data))
+    new_root = tmp_path / "new"
+    desktop_prefs._move_models(str(old_root / "hub"), str(new_root / "hub"))
+    assert desktop_prefs.move_state["state"] == "done", desktop_prefs.move_state
+    assert (new_root / "hub" / "models--a--b").is_dir()
+    assert (new_root / "faster-whisper" / "x").is_dir()
+    assert (new_root / "kokoro" / "voice.bin").is_file()

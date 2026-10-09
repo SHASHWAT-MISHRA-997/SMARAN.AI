@@ -187,12 +187,14 @@ def usable(force: bool = False) -> Tuple[bool, str]:
         from faster_whisper import WhisperModel
 
         from app.config import settings
+        from app.desktop_prefs import model_folder
 
         probe = WhisperModel(
             "tiny.en",
             device="cuda",
             compute_type="float16",
-            download_root=os.path.join(settings.DATA_DIR, "models", "faster-whisper"),
+            download_root=model_folder("faster-whisper",
+                                       os.path.join(settings.DATA_DIR, "models", "faster-whisper")),
         )
         segments, _info = probe.transcribe(
             numpy.zeros(16000, dtype=numpy.float32), language="en", beam_size=1)

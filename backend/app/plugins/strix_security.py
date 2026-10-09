@@ -47,10 +47,35 @@ PATTERNS = [
      "A credential in source is in every copy of the repository and every "
      "backup. Read it from the environment."),
 
-    (r"subprocess\.(?:run|call|Popen|check_output)\([^)]*shell\s*=\s*True",
+    # Across lines too: a call split over several lines with shell=True on
+    # the last one was missed by a pattern that stopped at the first ")".
+    (r"subprocess\.(?:run|call|Popen|check_output|check_call)\((?:[^()]|\([^()]*\)){0,600}?shell\s*=\s*True",
      "shell-injection", "critical",
      "shell=True passes the string to a shell, so anything interpolated into "
      "it can add its own commands. Pass a list of arguments instead."),
+
+    # os.system(input()) - running what a person typed as a command - passed
+    # with nothing found, because no pattern named os.system at all.
+    (r"\bos\.(?:system|popen|exec[lv]p?e?)\s*\(",
+     "shell-command", "critical",
+     "os.system and os.popen hand the whole string to a shell. If any part "
+     "comes from input, a file or the network, it can run its own commands. "
+     "Use subprocess with a list of arguments."),
+
+    (r"\byaml\.load\s*\((?![^)]*(?:SafeLoader|CSafeLoader|BaseLoader))",
+     "unsafe-deserialisation", "high",
+     "yaml.load without a safe loader can build arbitrary Python objects from "
+     "the file. Use yaml.safe_load."),
+
+    (r"tempfile\.mktemp\s*\(",
+     "insecure-temp-file", "medium",
+     "mktemp returns a name that another process can create first. Use "
+     "tempfile.mkstemp or NamedTemporaryFile."),
+
+    (r"hashlib\.(?:md5|sha1)\s*\(",
+     "weak-hash", "low",
+     "MD5 and SHA-1 are broken for anything security-related (passwords, "
+     "signatures). Fine for checksums; for passwords use bcrypt, scrypt or argon2."),
 
     (r"""(?:execute|executemany)\s*\(\s*f['"]""",
      "sql-injection", "critical",
@@ -61,6 +86,22 @@ PATTERNS = [
      "arbitrary-execution", "critical",
      "eval and exec run whatever they are given. If any part comes from "
      "input, that is remote code execution."),
+
+    (r"\bnew\s+Function\s*\(",
+     "arbitrary-execution", "critical",
+     "new Function compiles a string into code, like eval. If any part comes "
+     "from input, it runs."),
+
+    (r"""(?:require\(\s*['"]child_process['"]\s*\)|from\s+['"]child_process['"])""",
+     "shell-command", "high",
+     "child_process runs programs and shell commands. Check that nothing "
+     "user-supplied reaches exec or a shell string; prefer execFile with an "
+     "argument list."),
+
+    (r"\.(?:innerHTML|outerHTML)\s*\+?=(?!=)",
+     "xss", "medium",
+     "Assigning to innerHTML parses the string as HTML. Anything user-supplied "
+     "in it can carry script; use textContent for text."),
 
     (r"dangerouslySetInnerHTML",
      "xss", "medium",
@@ -148,7 +189,7 @@ class StrixSecurityPlugin(ToolPlugin):
                     "type": "object",
                     "properties": {
                         "code_snippet": {"type": "string",
-                                         "description": "Source text to scan."},
+                                         "description": "Source text to scan (Python or JavaScript)."},
                     },
                     "required": ["code_snippet"],
                 },
@@ -212,7 +253,12 @@ class StrixSecurityPlugin(ToolPlugin):
             return self._real_strix()
 
         if tool_name == "strix_scan_code":
-            findings = _scan_text(arguments.get("code_snippet", "") or "")
+            # "code" too: called with it, the scan used to read an empty
+            # string and report "Nothing matched" - a pass for code it never saw.
+            code = arguments.get("code_snippet") or arguments.get("code") or ""
+            if not str(code).strip():
+                return {"error": "No code was given to scan (pass it as code_snippet)."}
+            findings = _scan_text(str(code))
             return {"findings": findings, **_summary(findings)}
 
         if tool_name == "strix_scan_folder":

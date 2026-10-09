@@ -231,6 +231,32 @@ def active_models_dir() -> str:
     return os.path.abspath(os.environ.get("HF_HOME") or default_models_dir())
 
 
+def model_folder(name: str, legacy: str = "") -> str:
+    """A model folder that is not part of the Hugging Face cache (speech to
+    text, the offline voice) inside the chosen models folder. They used to be
+    fixed to the data folder on C: whatever was chosen. The old place is kept
+    while it still holds the files and the new one does not, so nothing is
+    downloaded twice before they are moved."""
+    chosen = os.path.join(active_models_dir(), name)
+
+    def has_files(path: str) -> bool:
+        try:
+            return os.path.isdir(path) and any(os.scandir(path))
+        except OSError:
+            return False
+
+    moved_on = os.path.abspath(legacy or chosen) != os.path.abspath(chosen)
+    if moved_on and has_files(legacy) and not has_files(chosen):
+        return legacy
+    return chosen
+
+
+def _extra_model_folders(source_hub: str) -> list:
+    """(where it is now, its name) for the folders outside the hub."""
+    return [(os.path.join(os.path.dirname(source_hub), "faster-whisper"), "faster-whisper"),
+            (os.path.join(settings.DATA_DIR, "kokoro"), "kokoro")]
+
+
 #: Moving the models already downloaded to a newly chosen folder.
 move_state: Dict = {"state": "idle", "moved": 0, "total": 0, "current": "", "error": ""}
 
@@ -242,9 +268,25 @@ def _move_models(source_hub: str, target_hub: str) -> None:
         names = [n for n in os.listdir(source_hub) if n.startswith(("models--", "datasets--"))]
     except OSError:
         names = []
-    move_state.update(state="moving", moved=0, total=len(names), current="", error="")
+    extras = [(path, name) for path, name in _extra_model_folders(source_hub)
+              if os.path.isdir(path) and os.path.abspath(path) != os.path.abspath(
+                  os.path.join(os.path.dirname(target_hub), name))]
+    move_state.update(state="moving", moved=0, total=len(names) + len(extras), current="", error="")
     os.makedirs(target_hub, exist_ok=True)
     problems = []
+    # Speech to text and the offline voice live beside the hub, not in it.
+    for path, name in extras:
+        move_state["current"] = name
+        target = os.path.join(os.path.dirname(target_hub), name)
+        try:
+            if os.path.exists(target):
+                problems.append("%s is already there - left as it was" % name)
+            else:
+                shutil.move(path, target)
+        except OSError as exc:
+            problems.append("%s could not be moved (%s) - it is still used from where it was"
+                            % (name, exc.strerror or exc))
+        move_state["moved"] += 1
     for name in names:
         move_state["current"] = name.replace("models--", "").replace("--", "/")
         target = os.path.join(target_hub, name)

@@ -112,7 +112,8 @@ def _get_whisper_model(model_name: str):
         cached = _whisper_models.get(model_name)
         if cached is not None:
             return cached
-        download_root = os.path.join(settings.DATA_DIR, "models", "faster-whisper")
+        from app.desktop_prefs import model_folder
+        download_root = model_folder("faster-whisper", os.path.join(settings.DATA_DIR, "models", "faster-whisper"))
         os.makedirs(download_root, exist_ok=True)
         # cpu_threads matters far more than it looks. Left unset, loading the
         # base model on a sixteen-thread machine took 15.9 seconds; told how

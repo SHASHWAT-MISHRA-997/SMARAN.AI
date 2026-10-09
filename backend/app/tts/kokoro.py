@@ -77,7 +77,9 @@ class KokoroError(RuntimeError):
 def _cache_dir() -> str:
     from app.config import settings
 
-    path = os.path.join(settings.DATA_DIR, "kokoro")
+    from app.desktop_prefs import model_folder
+    # Settings -> General decides where models are kept; it was fixed to C:.
+    path = model_folder("kokoro", os.path.join(settings.DATA_DIR, "kokoro"))
     os.makedirs(path, exist_ok=True)
     return path
 
