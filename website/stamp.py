@@ -56,7 +56,7 @@ def main() -> None:
     print(f"styles.css?v={css}\nmain.js?v={js}")
     # About, Join and Refunds use the home page's stylesheet and script, so they need
     # the same stamp or they serve last deploy's layout for an hour.
-    for page in ("about.html", "join.html", "refund.html"):
+    for page in ("about.html", "join.html"):
         path = ROOT / page
         text = io.open(path, "r", encoding="utf-8", newline="").read()
         text, a = re.subn(r'href="styles\.css(?:\?v=[^"]*)?"', f'href="styles.css?v={css}"', text)
