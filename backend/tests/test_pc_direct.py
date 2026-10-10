@@ -73,3 +73,50 @@ def test_a_goal_with_more_steps_is_not_called_done_after_the_first(goal, monkeyp
     monkeypatch.setattr(d.sys, "platform", "win32")
     monkeypatch.setattr(d, "open_uri", lambda uri: (_ for _ in ()).throw(AssertionError("opened " + uri)))
     assert d.handle(goal, [].append) is None
+
+
+def test_folder_questions_are_read_from_the_disk(tmp_path, monkeypatch):
+    import os
+    import time as _t
+    (tmp_path / "Downloads").mkdir()
+    (tmp_path / "Downloads" / "old.pdf").write_bytes(b"x" * 10)
+    (tmp_path / "Downloads" / "~$lock.docx").write_bytes(b"x")
+    (tmp_path / "Downloads" / "desktop.ini").write_bytes(b"x")
+    _t.sleep(0.05)
+    (tmp_path / "Downloads" / "new.exe").write_bytes(b"x" * 2048)
+    monkeypatch.setattr(os.path, "expanduser", lambda p: str(tmp_path))
+    path = d.known_folder("downloads mein kya kya hai")
+    items = d.folder_contents(path, limit=0)
+    assert [i["name"] for i in items] == ["new.exe", "old.pdf"]       # newest first, junk left out
+    assert d.describe_folder(path, items, len(items)).startswith("Downloads has 2 items, newest first: new.exe")
+    assert d.known_folder("open downloads") is None                     # not a question about its contents
+
+
+def test_explorer_handing_off_is_not_a_failure():
+    from app.desktop_agent import DesktopAgent
+
+    class Done:
+        def poll(self):
+            return 1
+    assert DesktopAgent._confirm_launch(Done(), "File Explorer", settle=0)["success"] is True
+    assert DesktopAgent._confirm_launch(Done(), "notepad", settle=0)["success"] is False
+
+
+@pytest.mark.parametrize("goal, site, query", [
+    ("Open YouTube in the browser and search for lofi music", "YouTube", "lofi music"),
+    ("search YouTube for arijit singh songs", "YouTube", "arijit singh songs"),
+    ("search best laptop under 60000 on Amazon", "Amazon", "best laptop under 60000"),
+    ("youtube par lofi music search karo", "YouTube", "lofi music"),
+])
+def test_a_plain_search_opens_the_results_by_address(goal, site, query):
+    found = d.web_search(goal)
+    assert found["site"] == site and found["query"] == query
+
+
+@pytest.mark.parametrize("goal", [
+    "open youtube and search lofi music and play the first one",   # more than a search
+    "search for a file named report",                              # not a website
+    "what is the weather",
+])
+def test_anything_more_than_a_search_is_left_to_the_loop(goal):
+    assert d.web_search(goal) is None

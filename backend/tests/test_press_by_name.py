@@ -40,3 +40,12 @@ def test_describe_names_the_control():
     assert ca.describe({"action": "press", "element": 7, "element_name": "System"}) == 'Press "System"'
     assert ca.describe({"action": "fill", "element": 3, "element_name": "Search", "text": "wifi"}) == \
         'Fill "Search" with "wifi"'
+
+
+def test_an_incomplete_step_from_the_fast_path_is_not_carried_out():
+    tree = {"elements": [{"i": 3, "name": "Apps"}]}
+    assert ca._complete({"action": "press", "element": 3}, tree)
+    assert not ca._complete({"action": "press", "element": 9}, tree)        # not in the list
+    assert not ca._complete({"action": "key"}, tree)                        # "Press None"
+    assert not ca._complete({"action": "fill", "element": 3}, tree)         # no text
+    assert ca._complete({"action": "done", "summary": "ok"}, tree)

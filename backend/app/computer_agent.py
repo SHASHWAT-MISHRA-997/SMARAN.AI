@@ -325,7 +325,8 @@ async def act(step: Dict[str, Any], scale: float, token: str = "") -> Dict[str, 
         if not step.get("element_name"):
             return {"success": False, "error": f"There is no control [{index}] in the list - use a number from it."}
         text = str(step.get("text", "")) if kind == "fill" else None
-        return await asyncio.to_thread(ui_tree.operate, index, str(step["element_name"]), text)
+        near = step.get("element_at") if isinstance(step.get("element_at"), (list, tuple)) else None
+        return await asyncio.to_thread(ui_tree.operate, index, str(step["element_name"]), text, near)
     if kind == "click":
         try:
             x = round(float(step["x"]) * scale)
@@ -624,6 +625,27 @@ def describe(step: Dict[str, Any]) -> str:
 # The loop
 # ---------------------------------------------------------------------------
 
+def _complete(step: Dict[str, Any], tree: Optional[Dict[str, Any]]) -> bool:
+    """Whether a step from the fast path has what it needs to be carried out."""
+    action = step.get("action")
+    numbers = {e.get("i") for e in (tree or {}).get("elements", [])}
+    try:
+        element = int(step.get("element")) if step.get("element") is not None else None
+    except (TypeError, ValueError):
+        element = None
+    if action == "press":
+        return element in numbers
+    if action == "fill":
+        return element in numbers and bool(str(step.get("text", "")).strip())
+    if action == "key":
+        return bool(str(step.get("key") or "").strip())
+    if action == "open_app":
+        return bool(str(step.get("name") or "").strip())
+    if action == "open_url":
+        return bool(str(step.get("url") or "").strip())
+    return action in ("look", "ask", "done")
+
+
 async def _think(prompt: str) -> Dict[str, Any]:
     """The fastest working text model's answer (no screenshot), or {} when
     none answers - the step then looks at the screen instead."""
@@ -728,6 +750,10 @@ async def run(goal: str, emit: Emit, token: str,
             quick = await think(FAST.format(goal=goal, window=(tree.get("window") or "")[:80], controls=listed,
                                             history=("\nSteps so far:\n" + recent + "\n") if recent else ""))
             step = parse((quick or {}).get("answer", ""))
+            if step is not None and not _complete(step, tree):
+                # "Press None" - a key with no key - was carried out and failed
+                # (owner's PC). An incomplete step is not done; this one looks.
+                step = None
             if step is not None and step.get("action") != "look":
                 seen = {"model": (quick or {}).get("model"), "where": "controls list, no screenshot"}
                 fast_step = True
@@ -750,6 +776,8 @@ async def run(goal: str, emit: Emit, token: str,
                 chosen = -1
             match = next((e for e in (tree or {}).get("elements", []) if e.get("i") == chosen), None)
             step["element_name"] = (match or {}).get("name") or ""
+            if match:
+                step["element_at"] = (match.get("x"), match.get("y"))
         if step is None:
             failures += 1
             history.append(f"{n}. (reply was not a JSON action - reply with JSON only)")

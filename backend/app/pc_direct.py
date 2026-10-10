@@ -422,6 +422,107 @@ def write_in_notepad(goal: str, say) -> Optional[str]:
     return "I typed the note, but reading Notepad back did not find it - check the window."
 
 
+# --- a web search, opened by its own address ---------------------------------
+
+_SITES = {
+    "youtube": ("YouTube", "https://www.youtube.com/results?search_query="),
+    "google": ("Google", "https://www.google.com/search?q="),
+    "amazon": ("Amazon", "https://www.amazon.in/s?k="),
+    "flipkart": ("Flipkart", "https://www.flipkart.com/search?q="),
+    "wikipedia": ("Wikipedia", "https://en.wikipedia.org/w/index.php?search="),
+}
+# "search YouTube for lofi music", "search lofi music on YouTube",
+# "open YouTube and search for lofi music", "youtube par lofi music search karo"
+_SEARCH_PATTERNS = [
+    re.compile(r"\bsearch\s+(?P<site>\w+)\s+for\s+(?P<q>.+)$", re.I),
+    re.compile(r"\bsearch\s+(?:for\s+)?(?P<q>.+?)\s+(?:on|in)\s+(?P<site>\w+)\b.*$", re.I),
+    re.compile(r"\b(?:open\s+)?(?P<site>\w+)(?:\s+in the browser)?\s+and\s+search\s+(?:for\s+)?(?P<q>.+)$", re.I),
+    re.compile(r"\b(?P<site>\w+)\s+(?:pe|par|mein|me)\s+(?P<q>.+?)\s+(?:search|dhundo|dhoondo|khojo)(?:\s+karo)?\b", re.I),
+]
+
+
+def web_search(goal: str) -> Optional[Dict[str, str]]:
+    """{"site", "query", "url"} for a goal that is only a search on a known
+    site - nothing after it ("and play the first one" is not just a search)."""
+    from urllib.parse import quote_plus
+    text = (goal or "").strip().rstrip(".!?")
+    if re.search(r"\b(and|then|phir)\s+(play|open|click|buy|add|watch|download|chalao|bajao)\b", text, re.I):
+        return None
+    for pattern in _SEARCH_PATTERNS:
+        found = pattern.search(text)
+        if found and found.group("site").lower() in _SITES:
+            query = found.group("q").strip().strip("\"'")
+            if not query or len(query) > 200:
+                return None
+            name, base = _SITES[found.group("site").lower()]
+            return {"site": name, "query": query, "url": base + quote_plus(query)}
+    return None
+
+
+# --- what is in a folder, read from the disk ---------------------------------
+
+_FOLDERS = {
+    "downloads": "Downloads", "download": "Downloads", "desktop": "Desktop", "documents": "Documents",
+    "document": "Documents", "pictures": "Pictures", "photos": "Pictures", "music": "Music",
+    "videos": "Videos", "video": "Videos",
+}
+_LIST_FILES = re.compile(r"\b(files?|what('?s| is) in|whats in|list|contents?|kya hai|kya kya hai|kaun ?si|"
+                         r"newest|latest|recent|largest|biggest)\b", re.I)
+
+
+def known_folder(goal: str) -> Optional[str]:
+    """The user folder a goal names (Downloads, Desktop ...), when it asks
+    what is in it."""
+    if not _LIST_FILES.search(goal or ""):
+        return None
+    for word, name in _FOLDERS.items():
+        if re.search(r"\b" + word + r"\b", goal or "", re.I):
+            import os
+            path = os.path.join(os.path.expanduser("~"), name)
+            return path if os.path.isdir(path) else None
+    return None
+
+
+def folder_contents(path: str, limit: int = 30) -> List[Dict[str, Any]]:
+    """Visible files and folders, newest first. desktop.ini, hidden and
+    system files and Office's "~$" lock files are left out - Explorer does
+    not show them either."""
+    import os
+    import stat
+    items = []
+    for entry in os.scandir(path):
+        try:
+            info = entry.stat()
+            attrs = getattr(info, "st_file_attributes", 0)
+            if attrs & (stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM) or entry.name.startswith("~$") \
+                    or entry.name.lower() == "desktop.ini":
+                continue
+            items.append({"name": entry.name, "folder": entry.is_dir(), "size": 0 if entry.is_dir() else info.st_size,
+                          "modified": info.st_mtime})
+        except OSError:
+            continue
+    items.sort(key=lambda item: item["modified"], reverse=True)
+    return items[:limit] if limit else items
+
+
+def _size(n: int) -> str:
+    for unit in ("bytes", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
+        n /= 1024
+    return str(n)
+
+
+def describe_folder(path: str, items: List[Dict[str, Any]], total: int) -> str:
+    import os
+    name = os.path.basename(path)
+    if not items:
+        return f"{name} is empty."
+    shown = ", ".join(f"{i['name']}" + ("" if i["folder"] else f" ({_size(i['size'])})") for i in items)
+    more = f" - the {len(items)} newest of {total}" if total > len(items) else ""
+    return f"{name} has {total} item{'s' if total != 1 else ''}{more}, newest first: {shown}."
+
+
 def _foreground_title() -> str:
     from app.computer_agent import foreground_title
     return foreground_title() or ""
@@ -464,6 +565,23 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
             return None
         say(f"Opened Settings > {page[1]}", f"Opened directly at {page[0]}.")
         return f"Opened Settings at {page[1]}."
+
+    search = web_search(goal)
+    if search:
+        if not open_uri(search["url"]):
+            return None
+        say(f'Searched {search["site"]} for "{search["query"]}"',
+            "Opened the results page in your browser by its address.")
+        return f'Opened {search["site"]} results for "{search["query"]}".'
+
+    folder = known_folder(goal) if not _MORE_STEPS.search(goal or "") else None
+    if folder:
+        everything = folder_contents(folder, limit=0)
+        answer = describe_folder(folder, everything[:30], len(everything))
+        say("Read the folder from the disk", answer)
+        if open_uri(folder):
+            say("Opened it in File Explorer", "Explorer shows the same files.")
+        return answer
 
     if re.search(r"\bnotepad\b", goal or "", re.I) and _WRITE.search(goal or ""):
         done = write_in_notepad(goal, say)

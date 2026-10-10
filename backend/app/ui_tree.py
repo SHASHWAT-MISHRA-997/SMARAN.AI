@@ -133,11 +133,31 @@ function Handle($req) {
     }
     return (Reply ([pscustomobject]@{ window = $title; elements = $out }))
   }
-  if ($Index -lt 0 -or $Index -ge $found.Count) { return (Reply @{ ok = $false; error = "There is no control [$Index] in the window now." }) }
-  $el = $found[$Index]; $c = $el.Current
-  if ($Expect -and $c.Name -ne $Expect) {
-    return (Reply @{ ok = $false; error = "The window changed: [$Index] is now '$($c.Name)', not '$Expect'. Nothing was pressed." })
+  $el = $null
+  if ($Index -ge 0 -and $Index -lt $found.Count -and (-not $Expect -or $found[$Index].Current.Name -eq $Expect)) {
+    $el = $found[$Index]
+  } elseif ($Expect) {
+    # A page that is still loading renumbers its controls between the list
+    # and the press: on YouTube "[15] Search" became "YouTube Home" three
+    # times in one run. The control with the same name is pressed instead -
+    # the nearest to where it was when there are several. Never another name.
+    $same = @($found | Where-Object { $_.Current.Name -eq $Expect })
+    if ($same.Count -eq 1) { $el = $same[0] }
+    elseif ($same.Count -gt 1 -and $req.x -ne $null -and $req.y -ne $null) {
+      $best = $null; $bestD = [double]::MaxValue
+      foreach ($s in $same) {
+        $r = $s.Current.BoundingRectangle
+        $d = [math]::Pow(($r.X + $r.Width / 2) - [double]$req.x, 2) + [math]::Pow(($r.Y + $r.Height / 2) - [double]$req.y, 2)
+        if ($d -lt $bestD) { $bestD = $d; $best = $s }
+      }
+      $el = $best
+    }
   }
+  if ($el -eq $null) {
+    $now = if ($Index -ge 0 -and $Index -lt $found.Count) { "'$($found[$Index].Current.Name)'" } else { 'nothing' }
+    return (Reply @{ ok = $false; error = "The window changed: [$Index] is now $now, and no control called '$Expect' is there. Nothing was pressed." })
+  }
+  $c = $el.Current
   # Brought to the front first: pressed behind SMARAN's window it still works,
   # but the next screenshot - and the check of the result - would show SMARAN.
   [Fg]::Front($h) | Out-Null
@@ -253,11 +273,15 @@ def elements() -> Optional[Dict[str, Any]]:
     return got
 
 
-def operate(index: int, expect_name: str, text: Optional[str] = None) -> Dict[str, Any]:
+def operate(index: int, expect_name: str, text: Optional[str] = None,
+            near: Optional[tuple] = None) -> Dict[str, Any]:
     """Press (or, with text, fill) control `index` - if it is still the one
-    called `expect_name`."""
+    called `expect_name`; if the window renumbered, the control with that
+    name (nearest `near`, the x, y it was listed at, when there are several)."""
     inputs = {"mode": "set_text" if text is not None else "press", "index": int(index),
               "expect": expect_name or ""}
+    if near:
+        inputs["x"], inputs["y"] = int(near[0]), int(near[1])
     if text is not None:
         inputs["text"] = text
     got = _run(inputs)

@@ -1044,7 +1044,11 @@ class DesktopAgent:
         if code is None:
             return {"success": True, "confirmed": True, "app": app,
                     "message": f"{app} is running."}
-        if code == 0:
+        # explorer.exe hands the window to the Explorer already running and
+        # exits with 1 - every time, with the window open. Reported as a
+        # failure, the agent tried other ways to open it (owner's PC).
+        handed_off = code == 1 and "explorer" in str(app).lower()   # "File Explorer", "explorer.exe"
+        if code == 0 or handed_off:
             return {"success": True, "confirmed": False, "app": app,
                     "message": f"{app} was launched and the starter exited; "
                                "it may have handed off to an existing window."}

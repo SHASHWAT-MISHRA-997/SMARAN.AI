@@ -37,7 +37,13 @@ def _run(monkeypatch, think_replies, check_answer):
     events = []
     control_session.reset_for_tests()
     token = control_session.begin("test")
-    asyncio.run(ca.run("go to Apps", events.append, token, see=see, max_steps=4, think=think))
+    try:
+        asyncio.run(ca.run("go to Apps", events.append, token, see=see, max_steps=4, think=think))
+    finally:
+        # A session left running made later safety tests fail when this file
+        # ran first.
+        control_session.stop(token)
+        control_session.reset_for_tests()
     return events, looks
 
 
