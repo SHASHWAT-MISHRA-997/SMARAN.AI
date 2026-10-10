@@ -1075,7 +1075,9 @@ class DesktopAgent:
         Resolving the executable first turns "not installed" into something we
         can actually say, and spawning it directly leaves a process to observe.
         """
-        path = shutil.which(executable)
+        from app import cowork_prefs
+        choice = {"msedge": "edge"}.get(executable, executable)
+        path = shutil.which(executable) or cowork_prefs.browser_path(choice)
         if not path:
             return {"success": False, "app": app,
                     "error": f"{app} does not appear to be installed on this machine."}

@@ -658,6 +658,151 @@ def describe_folder(path: str, items: List[Dict[str, Any]], total: int) -> str:
     return f"{name} has {total} item{'s' if total != 1 else ''}{more}, newest first: {shown}."
 
 
+# --- a site in a named browser -------------------------------------------------
+#
+# "Chrome kholo aur Gmail open karo" took the screen loop 104 s and six
+# steps, said Chrome was not installed (it was), and opened Gmail in Brave,
+# the default browser - not what was asked (owner's PC, 2026-10-11). The
+# browser is started with the address, and the window title says whether
+# the page is there.
+
+_BROWSER_NAMES = [("google chrome", "chrome"), ("chrome", "chrome"), ("microsoft edge", "edge"),
+                  ("edge", "edge"), ("brave", "brave"), ("firefox", "firefox")]
+_BROWSER_LABEL = {"chrome": "Chrome", "edge": "Edge", "brave": "Brave", "firefox": "Firefox"}
+_BROWSER_EXE = {"chrome": "chrome.exe", "edge": "msedge.exe", "brave": "brave.exe", "firefox": "firefox.exe"}
+#: name -> (address, a word its window title carries). Longer names first.
+SITES = [
+    ("google drive", "https://drive.google.com/", "Drive"), ("google calendar", "https://calendar.google.com/", "Calendar"),
+    ("google maps", "https://www.google.com/maps", "Maps"), ("google docs", "https://docs.google.com/document/", "Docs"),
+    ("google sheets", "https://docs.google.com/spreadsheets/", "Sheets"), ("gmail", "https://mail.google.com/", "Gmail"),
+    ("youtube", "https://www.youtube.com/", "YouTube"), ("whatsapp", "https://web.whatsapp.com/", "WhatsApp"),
+    ("linkedin", "https://www.linkedin.com/", "LinkedIn"), ("github", "https://github.com/", "GitHub"),
+    ("chatgpt", "https://chatgpt.com/", "ChatGPT"), ("instagram", "https://www.instagram.com/", "Instagram"),
+    ("facebook", "https://www.facebook.com/", "Facebook"), ("outlook", "https://outlook.live.com/mail/", "Outlook"),
+    ("netflix", "https://www.netflix.com/", "Netflix"), ("amazon", "https://www.amazon.in/", "Amazon"),
+    ("flipkart", "https://www.flipkart.com/", "Flipkart"), ("notion", "https://www.notion.so/", "Notion"),
+    ("drive", "https://drive.google.com/", "Drive"), ("calendar", "https://calendar.google.com/", "Calendar"),
+    ("google", "https://www.google.com/", "Google"),
+]
+_OPEN_WORDS = re.compile(r"\b(open|kholo|khol|khol do|start|launch|chalu|chalao|go to|jao|le chalo|par jao|pe jao)\b", re.I)
+#: Anything more than opening goes to the screen loop, which can do it.
+_MORE_THAN_OPENING = re.compile(
+    r"\b(search|dhundo|dhoondo|khojo|type|write|likho|send|bhejo|compose|reply|play|bajao|delete|hatao|post|"
+    r"login|log in|sign in|sign-in|download|upload|click|scroll|read|padho|message|mail karo|subscribe|buy|"
+    r"order|pay|new tab|incognito|private)\b", re.I)
+
+
+def browser_site(goal: str):
+    """(browser or None, (name, address, title word) or None) for a goal that
+    only opens a browser and/or a known site; None for anything else."""
+    text = (goal or "").lower()
+    if not _OPEN_WORDS.search(text) or _MORE_THAN_OPENING.search(text):
+        return None
+    browser = next((b for word, b in _BROWSER_NAMES if re.search(r"\b%s\b" % re.escape(word), text)), None)
+    site = next(((n, url, title) for n, url, title in SITES if re.search(r"\b%s\b" % re.escape(n), text)), None)
+    if site and site[0] == "google" and browser == "chrome" and "google chrome" in text and \
+            not re.search(r"\bgoogle\b(?!\s+chrome)", text):
+        site = None                                # "Google Chrome kholo" is the browser, not google.com
+    if not browser and not site:
+        return None
+    # Words left over that are neither the browser, the site nor glue: a
+    # different request (e.g. "open my gmail draft about x") - not this.
+    rest = text
+    for word in [w for w, _ in _BROWSER_NAMES] + [n for n, _, _ in SITES]:
+        rest = re.sub(r"\b%s\b" % re.escape(word), " ", rest)
+    rest = _OPEN_WORDS.sub(" ", rest)
+    rest = re.sub(r"\b(and|aur|then|phir|fir|in|me|mein|par|pe|on|the|my|mera|meri|please|plz|karo|kar do|"
+                  r"do|app|browser|website|site|tab|account|ko|ka|ki|se|now|abhi|jaldi|use|using|with)\b", " ", rest)
+    if re.sub(r"[^a-z0-9]+", "", rest):
+        return None
+    return browser, site
+
+
+#: Window titles of a site's page for people who are not signed in.
+_SIGNED_OUT = re.compile(r"sign in|sign-in|log in|login|create (an )?account|secure, ai-powered email|"
+                         r"choose an account|welcome to", re.I)
+
+
+def _windows_of(exe: str) -> List[str]:
+    """Titles of the visible top-level windows of a program."""
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes
+    import psutil
+    user32 = ctypes.windll.user32
+    titles: List[str] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            try:
+                if psutil.Process(pid.value).name().lower() == exe:
+                    buf = ctypes.create_unicode_buffer(512)
+                    user32.GetWindowTextW(hwnd, buf, 512)
+                    if buf.value:
+                        titles.append(buf.value)
+            except (psutil.Error, OSError):
+                pass
+        return True
+    user32.EnumWindows(each, 0)
+    return titles
+
+
+def open_in_browser(browser: Optional[str], site, say) -> Optional[str]:
+    from app import cowork_prefs
+    if browser:
+        path = cowork_prefs.browser_path(browser)
+        label = _BROWSER_LABEL[browser]
+        if not path:
+            say("Looked for %s" % label, "%s is not installed on this computer." % label, ok=False)
+            return "%s is not installed on this computer, so nothing was opened." % label
+        exe = _BROWSER_EXE[browser]
+        try:
+            subprocess.Popen([path] + ([site[1]] if site else []))
+        except OSError as exc:
+            say("Started %s" % label, "It did not start: %s" % exc, ok=False)
+            return None
+    else:
+        from app.desktop_agent import _browser_open
+        if not _browser_open(site[1]):
+            return None
+        label, exe = "your browser", None
+    want = site[2] if site else None
+    seen: List[str] = []
+    for _ in range(40):                     # up to 20 s for a cold start and the page
+        time.sleep(0.5)
+        if exe:
+            seen = _windows_of(exe)
+        else:
+            seen = [t for e in _BROWSER_EXE.values() for t in _windows_of(e)]
+        if seen and (not want or any(want.lower() in t.lower() for t in seen)):
+            break
+    if not seen:
+        say("Started %s" % label, "No %s window appeared." % label, ok=False)
+        return "%s did not show a window, so I cannot confirm it opened." % label.capitalize()
+    if want and not any(want.lower() in t.lower() for t in seen):
+        say("Opened %s in %s" % (site[0].title(), label),
+            "The %s window does not show %s - it may be asking you to sign in." % (label, want), ok=False)
+        return ("Opened %s in %s, but its window does not show %s yet - check it (it may need you to sign in)."
+                % (site[1], label, want))
+    if site:
+        title = next((t for t in seen if want.lower() in t.lower()), "")
+        # Gmail's own page for people who are not signed in also says "Gmail"
+        # (seen on the owner's PC: Chrome was not signed in; Brave was). Say so.
+        if _SIGNED_OUT.search(title):
+            say("Opened %s in %s" % (want, label),
+                "%s shows %s's sign-in page - you are not signed in to %s in %s." % (label.capitalize(), want, want, label))
+            return ("Opened %s in %s, but you are not signed in to %s there - %s shows its sign-in page. "
+                    "Sign in once in %s and it will stay signed in." % (want, label, want, label, label))
+        say("Opened %s in %s" % (want, label), "%s's window shows %s." % (label.capitalize(), want))
+        return "Opened %s in %s - its window shows %s." % (want, label, want)
+    say("Opened %s" % label, "%s is open." % label)
+    return "Opened %s." % label
+
+
 def _foreground_title() -> str:
     from app.computer_agent import foreground_title
     return foreground_title() or ""
@@ -721,6 +866,14 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
         if rest:
             return None
         return f"Opened Settings at {name}." + ("" if shown else " I could not read the page title to confirm it.")
+
+    # Before the "more steps" rule: "Chrome kholo phir Gmail kholo" is still
+    # only opening, and browser_site refuses anything more than that.
+    target = browser_site(goal)
+    if target:
+        done = open_in_browser(target[0], target[1], say)
+        if done:
+            return done
 
     search = web_search(goal) if not more else None
     if search:

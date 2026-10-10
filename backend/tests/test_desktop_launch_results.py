@@ -168,6 +168,10 @@ def test_a_missing_browser_is_reported_missing_rather_than_launched(monkeypatch)
     # `Popen("start chrome", shell=True)` returned 0 on a machine with no
     # Chrome, because `start` is a cmd builtin that succeeds regardless.
     monkeypatch.setattr(desktop.shutil, "which", lambda name: None)
+    # Not on PATH is not "not installed" (Windows never puts Chrome there);
+    # missing means the install folders and App Paths have it neither.
+    from app import cowork_prefs
+    monkeypatch.setattr(cowork_prefs, "browser_path", lambda choice: None)
     result = desktop.DesktopAgent._launch_windows_browser("chrome", "Chrome")
     assert result["success"] is False
     assert "not appear to be installed" in result["error"]

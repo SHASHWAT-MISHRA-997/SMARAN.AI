@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import threading
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -150,14 +151,38 @@ _BROWSER_BINARIES = {
 }
 
 
-def browser_command() -> Optional[str]:
-    """The executable for the preferred browser, or None for the system default."""
-    choice = load()["preferred_browser"]
+_APP_PATHS = {"chrome": "chrome.exe", "edge": "msedge.exe", "firefox": "firefox.exe", "brave": "brave.exe"}
+
+
+def browser_path(choice: str) -> Optional[str]:
+    """Where a browser is installed, or None. Windows does not put browsers
+    on PATH: "chrome" alone was not found, and Whole computer told the owner
+    Chrome was not installed while it was (2026-10-11). The known folders and
+    Windows' own App Paths register are asked as well."""
     for candidate in _BROWSER_BINARIES.get(choice, []):
         found = shutil.which(candidate) or (candidate if os.path.isfile(candidate) else None)
         if found:
             return found
+    exe = _APP_PATHS.get(choice)
+    if exe and sys.platform == "win32":
+        import winreg
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(hive, "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + exe) as key:
+                    path = winreg.QueryValue(key, None)
+                    if path and os.path.isfile(path.strip('"')):
+                        return path.strip('"')
+            except OSError:
+                continue
+        local = os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe")
+        if choice == "chrome" and os.path.isfile(local):
+            return local
     return None
+
+
+def browser_command() -> Optional[str]:
+    """The executable for the preferred browser, or None for the system default."""
+    return browser_path(load()["preferred_browser"])
 
 
 def keep_artifact(source: str, kind: str, title: str) -> Optional[str]:
@@ -183,5 +208,5 @@ def keep_artifact(source: str, kind: str, title: str) -> Optional[str]:
 def browser_available(choice: str) -> bool:
     if choice == "default":
         return True
-    return any(shutil.which(c) or os.path.isfile(c) for c in _BROWSER_BINARIES.get(choice, []))
+    return browser_path(choice) is not None
 
