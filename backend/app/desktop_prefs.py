@@ -168,7 +168,10 @@ def parse_hotkey(text: str):
 
 
 #: Offered, in order, when the chosen shortcut is taken.
-_ALTERNATIVES = ["Ctrl+Alt+S", "Alt+Shift+S", "Ctrl+Alt+J", "Ctrl+Shift+Alt+Space"]
+#: None of them may be one of SMARAN's own in-app shortcuts
+#: (frontend/src/utils/shortcuts.js): a system-wide hotkey swallows the key,
+#: so suggesting Ctrl+Alt+S - Open Settings - broke that shortcut.
+_ALTERNATIVES = ["Ctrl+Shift+Alt+Space", "Ctrl+Alt+J", "Alt+Shift+S", "Ctrl+Alt+K"]
 
 
 def _is_free(text: str) -> bool:

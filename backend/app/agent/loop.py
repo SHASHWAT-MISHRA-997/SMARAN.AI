@@ -193,6 +193,8 @@ def parse_tool_call(text: str) -> Optional[Dict]:
 #: Arguments that are code, where whitespace must survive.
 _EXACT_ARGUMENTS = {"content", "find", "replace"}
 
+#: <integrations/> or <integrations></integrations> - a tool with no arguments.
+_BARE_TAG = re.compile(r"<([a-z_]+)\s*(?:/>|>\s*</\1\s*>)", re.IGNORECASE)
 _ATTR_TAG = re.compile(r"<([a-z_]+)((?:\s+[a-z_]+\s*=\s*(?:\"[^\"]*\"|'[^']*'))+)\s*/?>", re.IGNORECASE)
 _ATTR = re.compile(r"([a-z_]+)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.IGNORECASE)
 
@@ -243,6 +245,14 @@ def _attribute_call(text: str) -> Optional[Dict]:
         arguments = {key.lower(): double or single
                      for key, double, single in _ATTR.findall(match.group(2))}
         return {"name": name, "arguments": arguments, "raw": match.group(0)}
+    # <integrations/> or <integrations></integrations>: a tool that needs no
+    # arguments, written as a bare tag. The free default model does this, and
+    # the run ended with "did not use its tools" (seen in real runs).
+    for match in _BARE_TAG.finditer(text):
+        name = match.group(1).lower()
+        entry = toolbox.TOOLS.get(name)
+        if entry and all(a in ("path", "arguments") for a in entry[1]):
+            return {"name": name, "arguments": {}, "raw": match.group(0)}
     return None
 
 

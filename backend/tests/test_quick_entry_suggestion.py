@@ -29,3 +29,16 @@ def test_taken_shortcut_suggests_a_free_one(monkeypatch):
 
 def test_snipping_tool_shortcut_is_never_suggested():
     assert all("win" not in c.lower() for c in desktop_prefs._ALTERNATIVES)
+
+
+def test_suggestions_never_take_one_of_smarans_own_shortcuts():
+    """Ctrl+Alt+S was suggested - it is Open Settings, and a system-wide
+    hotkey would have swallowed it."""
+    import re
+    from pathlib import Path
+    from app import desktop_prefs
+    js = (Path(__file__).resolve().parents[2] / "frontend/src/utils/shortcuts.js").read_text(encoding="utf-8")
+    own = {k.replace(" ", "").lower() for k in re.findall(r"keys: '([^']*)'", js)}
+    assert own, "could not read the in-app shortcuts"
+    for alt in desktop_prefs._ALTERNATIVES:
+        assert alt.replace(" ", "").lower() not in own, alt
