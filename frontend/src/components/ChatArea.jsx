@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { isChatProvider } from '../utils/providerKinds';
 import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -1371,6 +1372,7 @@ const ChatArea = ({
 }) => {
   const [messages, setMessages] = useState([]);
   const [appsMenuOpen, setAppsMenuOpen] = useState(false);
+  const [appsMenuAt, setAppsMenuAt] = useState(null);   // where the Apps button is on screen
   useEffect(() => {
     const onCompose = (e) => { setInput(String(e.detail || '')); };
     window.addEventListener('smaran:compose', onCompose);
@@ -5748,13 +5750,24 @@ const ChatArea = ({
           {/* Desktop Left Tools (sm+) */}
           <div className="composer-desktop-left hidden sm:flex items-center gap-1 shrink-0">
             <div className="relative">
-              <button type="button" onClick={() => setAppsMenuOpen((v) => !v)} aria-expanded={appsMenuOpen}
+              <button type="button" aria-expanded={appsMenuOpen}
+                      onClick={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setAppsMenuAt({ left: r.left, bottom: window.innerHeight - r.top + 8 });
+                        setAppsMenuOpen((v) => !v);
+                      }}
                       className="p-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl transition-colors cursor-pointer"
                       title="Apps in this chat - Notes, Tasks, Schedule (or type /notes, /tasks, /schedule)">
                 <LayoutDashboard className="w-4 h-4" />
               </button>
-              {appsMenuOpen && (
-                <div className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+              {/* Drawn on document.body, not inside the box: the composer
+                  clips what overflows it, so opening upward showed only the
+                  bottom of "Schedule", cut off (seen on the owner's PC). */}
+              {appsMenuOpen && appsMenuAt && createPortal(<>
+                <button type="button" aria-label="Close menu" onClick={() => setAppsMenuOpen(false)}
+                        className="fixed inset-0 z-[70] cursor-default bg-transparent" />
+                <div className="fixed z-[71] w-64 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
+                     style={{ left: appsMenuAt.left, bottom: appsMenuAt.bottom }}>
                   {[['notes', '📝 Notes', 'A notepad that keeps what you write'],
                     ['tasks', '✅ Tasks', 'A to-do list, kept between visits'],
                     ['schedule', '⏰ Schedule', 'Your real scheduled jobs']].map(([id, label, hint]) => (
@@ -5765,7 +5778,7 @@ const ChatArea = ({
                     </button>
                   ))}
                 </div>
-              )}
+              </>, document.body)}
             </div>
             <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!activeSessionId || directUploading} className="p-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl transition-colors cursor-pointer disabled:opacity-35" title="Attach Files">
               <Upload className="w-4 h-4" />
