@@ -1651,7 +1651,9 @@ const ChatArea = ({
          (seen: two days unsynced, the PC moved from .10 to .5 on the same
          Wi-Fi). Search here too, at most every two minutes; only a computer
          that proves it holds this phone's pairing key is accepted. */
-      if (ok || cancelled || Date.now() - rediscoveredAt.current < 120000) return;
+      // On mobile data there is no home Wi-Fi to search.
+      if (ok || cancelled || Date.now() - rediscoveredAt.current < 120000
+          || (navigator.connection && navigator.connection.type === 'cellular')) return;
       rediscoveredAt.current = Date.now();
       rediscoverHost().then((found) => {
         if (!found || cancelled) return;
@@ -4554,8 +4556,15 @@ const ChatArea = ({
         onDevice = true;
         // Its address may simply have changed: look for it (at most every two
         // minutes) and, when it proves who it is, reconnect after this reply.
+        // With Wi-Fi off the notice still said "looking for it on this Wi-Fi"
+        // (seen on the owner's phone, on mobile data). Say what is true:
+        // on mobile data the computer at home cannot be reached at all, and
+        // searching for it is pointless; when the phone does not say which
+        // network it is on, say "the network".
+        const via = (navigator.connection && navigator.connection.type) || '';
+        const onMobileData = via === 'cellular';
         const searched = Date.now() - rediscoveredAt.current < 120000;
-        if (!searched) {
+        if (!searched && !onMobileData) {
           rediscoveredAt.current = Date.now();
           rediscoverHost().then((found) => {
             if (!found) return;
@@ -4567,10 +4576,15 @@ const ChatArea = ({
         }
         window.dispatchEvent(new CustomEvent('smaran:dictation-error', {
           detail: {
-            message: 'The computer this phone is linked to is not answering, so '
-              + 'this was answered on the phone. Looking for it on this Wi-Fi in case '
-              + 'its address changed. Documents and local models need that computer; '
-              + 'ordinary questions do not.',
+            message: onMobileData
+              ? 'This phone is on mobile data, so it cannot reach the computer it is linked to '
+                + '(that needs the same Wi-Fi). This was answered on the phone. Documents and '
+                + 'local models need that computer; ordinary questions do not.'
+              : 'The computer this phone is linked to is not answering, so this was answered '
+                + 'on the phone. Looking for it on '
+                + (via === 'wifi' ? 'this Wi-Fi' : 'the network')
+                + ' in case its address changed. Documents and local models need that '
+                + 'computer; ordinary questions do not.',
           },
         }));
       }
