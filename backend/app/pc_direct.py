@@ -31,33 +31,83 @@ Emit = Callable[[Dict[str, Any]], None]
 
 # --- Settings pages, by their own addresses --------------------------------
 
+#: Every address here was opened on Windows 11 (2026-10-10) and the name is
+#: the breadcrumb Settings showed for it, so a page can be checked by name
+#: after opening. More specific pages come first: "night light" before
+#: "display", "colour filters" before "colours", "startup apps" before "apps".
 SETTINGS_PAGES = [
+    (r"\bnight ?light\b", "ms-settings:nightlight", "System > Display > Night light"),
+    (r"\b(graphics|gpu preference)\b", "ms-settings:display-advancedgraphics", "System > Display > Graphics"),
+    (r"\b(text size|font size|bigger text|larger text)\b", "ms-settings:easeofaccess-display", "Accessibility > Text size"),
+    (r"\bnarrator\b", "ms-settings:easeofaccess-narrator", "Accessibility > Narrator"),
+    (r"\b(colou?r filters?|colou?r ?blind\w*)\b", "ms-settings:easeofaccess-colorfilter", "Accessibility > Color filters"),
+    (r"\b(contrast themes?|high contrast)\b", "ms-settings:easeofaccess-highcontrast", "Accessibility > Contrast themes"),
+    (r"\b(on-?screen keyboard|sticky keys|filter keys)\b", "ms-settings:easeofaccess-keyboard", "Accessibility > Keyboard"),
+    (r"\b(accessibility|ease of access)\b", "ms-settings:easeofaccess", "Accessibility"),
+    (r"\b(colou?rs?|accent colou?r|dark mode|light mode|dark theme|light theme)\b", "ms-settings:colors", "Personalization > Colors"),
+    (r"\block ?screen\b", "ms-settings:lockscreen", "Personalization > Lock screen"),
+    (r"\bthemes?\b", "ms-settings:themes", "Personalization > Themes"),
+    (r"\btaskbar\b", "ms-settings:taskbar", "Personalization > Taskbar"),
+    (r"\bstart menu\b", "ms-settings:personalization-start", "Personalization > Start"),
+    (r"\b(startup apps|startup programs|startup)\b", "ms-settings:startupapps", "Apps > Startup"),
+    (r"\bclipboard\b", "ms-settings:clipboard", "System > Clipboard"),
+    (r"\b(multitasking|snap windows?|snap layouts?)\b", "ms-settings:multitasking", "System > Multitasking"),
+    (r"\bvpn\b", "ms-settings:network-vpn", "Network & internet > VPN"),
+    (r"\b(airplane mode|aeroplane mode|flight mode)\b", "ms-settings:network-airplanemode", "Network & internet > Airplane mode"),
+    (r"\b(mobile hotspot|hotspot)\b", "ms-settings:network-mobilehotspot", "Network & internet > Mobile hotspot"),
+    (r"\b(sign-?in options|windows hello|fingerprint|facial recognition|face recognition)\b",
+     "ms-settings:signinoptions", "Accounts > Sign-in options"),
+    (r"\b(your info|account picture|profile picture)\b", "ms-settings:yourinfo", "Accounts > Your info"),
+    (r"\b(windows backup|backup)\b", "ms-settings:backup", "Accounts > Windows backup"),
+    (r"\b(windows security|defender|antivirus)\b", "ms-settings:windowsdefender", "Privacy & security > Windows Security"),
+    (r"\b(device encryption|bitlocker)\b", "ms-settings:deviceencryption", "Privacy & security > Device encryption"),
+    (r"\b(camera|webcam) (access|permissions?|privacy)\b|\bwebcam\b", "ms-settings:privacy-webcam", "Privacy & security > Camera"),
+    (r"\b(microphone|mic) (access|permissions?|privacy)\b", "ms-settings:privacy-microphone", "Privacy & security > Microphone"),
+    (r"\blocation\b", "ms-settings:privacy-location", "Privacy & security > Location"),
+    (r"\b(recovery|reset this pc)\b", "ms-settings:recovery", "System > Recovery"),
+    (r"\btroubleshoot\w*\b", "ms-settings:troubleshoot", "System > Troubleshoot"),
+    (r"\b(activation|product key)\b", "ms-settings:activation", "System > Activation"),
+    (r"\boptional features\b", "ms-settings:optionalfeatures", "System > Optional features"),
+    (r"\bgame ?mode\b", "ms-settings:gaming-gamemode", "Gaming > Game Mode"),
+    (r"\b(typing|autocorrect|spell ?check\w*)\b", "ms-settings:typing", "Time & language > Typing"),
+    (r"\bspeech\b", "ms-settings:speech", "Time & language > Speech"),
+    (r"\b(sound devices|audio devices)\b", "ms-settings:sound-devices", "System > Sound > All sound devices"),
+    (r"\busb\b", "ms-settings:usb", "Bluetooth & devices > USB"),
     (r"\b(about|windows version|version of windows|which windows|os version|build number|system info|specifications?|specs)\b",
      "ms-settings:about", "System > About"),
     (r"\b(windows update|updates?)\b", "ms-settings:windowsupdate", "Windows Update"),
     (r"\b(wi-?fi|wifi|wireless)\b", "ms-settings:network-wifi", "Network & internet > Wi-Fi"),
     (r"\b(network|internet|ethernet)\b", "ms-settings:network", "Network & internet"),
-    (r"\bbluetooth\b", "ms-settings:bluetooth", "Bluetooth & devices"),
+    (r"\bbluetooth\b", "ms-settings:bluetooth", "Bluetooth & devices > Devices"),
     (r"\b(display|screen resolution|brightness|resolution)\b", "ms-settings:display", "System > Display"),
     (r"\b(sound|volume|audio|speaker|microphone)\b", "ms-settings:sound", "System > Sound"),
-    (r"\b(battery|power)\b", "ms-settings:batterysaver", "System > Power & battery"),
+    (r"\b(battery|power|sleep|screen timeout)\b", "ms-settings:batterysaver", "System > Power & battery"),
     (r"\b(storage|disk space|free space)\b", "ms-settings:storagesense", "System > Storage"),
-    (r"\b(apps|installed apps|programs)\b", "ms-settings:appsfeatures", "Apps > Installed apps"),
     (r"\b(default apps)\b", "ms-settings:defaultapps", "Apps > Default apps"),
-    (r"\b(wallpaper|background|personali[sz]ation|theme|dark mode|light mode)\b", "ms-settings:personalization", "Personalisation"),
+    (r"\b(apps|installed apps|programs)\b", "ms-settings:appsfeatures", "Apps > Installed apps"),
+    (r"\b(wallpaper|background|personali[sz]ation)\b", "ms-settings:personalization", "Personalization"),
     (r"\b(date|time|time ?zone|clock)\b", "ms-settings:dateandtime", "Time & language > Date & time"),
-    (r"\b(language|keyboard layout)\b", "ms-settings:regionlanguage", "Time & language > Language"),
+    (r"\b(language|region|keyboard layout)\b", "ms-settings:regionlanguage", "Time & language > Language & region"),
     (r"\b(privacy|permissions?)\b", "ms-settings:privacy", "Privacy & security"),
     (r"\b(notifications?)\b", "ms-settings:notifications", "System > Notifications"),
     (r"\b(mouse)\b", "ms-settings:mousetouchpad", "Bluetooth & devices > Mouse"),
-    (r"\b(printers?)\b", "ms-settings:printers", "Bluetooth & devices > Printers"),
-    (r"\b(accounts?|sign-?in options)\b", "ms-settings:accounts", "Accounts"),
+    (r"\b(printers?|scanners?)\b", "ms-settings:printers", "Bluetooth & devices > Printers & scanners"),
+    (r"\b(accounts?)\b", "ms-settings:accounts", "Accounts"),
 ]
 
 #: A goal with a further step after opening a page: not a direct one.
 _MORE_STEPS = re.compile(
-    r"\b(then|after that|afterwards|and (open|go|click|select|turn|switch|change|set|choose|enable|disable)|"
-    r"phir|uske baad|aur phir|fir)\b", re.I)
+    r"\b(then|after that|afterwards|phir|uske baad|fir|"
+    r"(and|aur|&) (then )?(open|go|click|select|turn|switch|change|set|choose|enable|disable|delete|remove|"
+    r"move|copy|send|share|play|close|install|uninstall|download|upload|save|rename|print|"
+    r"on|off|band|chalu|kholo|khol|hatao|bhejo|chalao|karo|kar do))\b", re.I)
+
+#: Doing something to files, not asking what is there. "Move my latest
+#: download to Desktop" was answered with a list of Downloads and called done.
+_FILE_ACTION = re.compile(
+    r"\b(delete|remove|move|copy|rename|clean|clear|empty|zip|unzip|compress|extract|upload|send|share|attach|"
+    r"print|play|run|install|edit|sort|organi[sz]e|open the|open my|hatao|hata do|mitao|mita do|bhejo|chalao|"
+    r"delete karo|copy karo|move karo)\b", re.I)
 
 _OPEN_SETTINGS = re.compile(r"\b(open|show|go to|launch|kholo|khol)\b.*\bsettings?\b|\bsettings?\b.*\b(open|kholo|khol)\b", re.I)
 
@@ -68,6 +118,83 @@ def settings_page(goal: str):
         if re.search(pattern, goal or "", re.I):
             return uri, name
     return None
+
+
+# "Open display settings and then open Night light" took the screen loop 50
+# seconds and twelve steps (it searched the web for night light on the way)
+# on the owner's PC. Every page in it has its own address: going through
+# Display to reach Night light ends on the same page as opening Night light.
+_STEP_SPLIT = re.compile(r"\s*(?:,|&|\b(?:and then|then|after that|afterwards|aur phir|uske baad|phir|fir|and|aur)\b)\s*",
+                         re.I)
+_SETTINGS_ACTION = re.compile(
+    r"\b(turn|switch|toggle|enable|disable|change|set|increase|decrease|raise|lower|reduce|click|press|select|"
+    r"choose|pick|on|off|band|chalu|badha\w*|ghata\w*|kam|zyada|remove|delete|add|connect|disconnect|pair|"
+    r"forget|install|uninstall|update|check|scan|apply|reset|type|write|search|tell|read|copy|close|karo|kar do)\b",
+    re.I)
+
+
+def settings_route(goal: str):
+    """For a goal that is only about Settings pages: ([pages opened in turn],
+    whether something is left to do on the last one). "Go to Personalization
+    and then open Colors" -> ([Personalization, Colors], False); "open
+    Bluetooth settings and turn it on" -> ([Bluetooth], True). None when the
+    goal does not start with a Settings page."""
+    if not re.search(r"\bsett?ings?\b", goal or "", re.I):
+        return None                       # "open camera" is the Camera app, not its privacy page
+    pages = []
+    for part in [p for p in _STEP_SPLIT.split(goal or "") if p and p.strip()]:
+        page = settings_page(part)
+        acts = {a.lower() for a in _SETTINGS_ACTION.findall(part)}
+        if page and acts and acts <= {"click", "press", "select", "choose", "pick"}:
+            pages.append(page)            # "click Colors" is going to the Colors page
+            continue
+        if acts:
+            # "turn on night light in settings": open Night light, the loop
+            # presses the switch.
+            pages += [page] if page else []
+            return (pages, True) if pages else None
+        if page:
+            pages.append(page)
+        elif not re.search(r"\bsett?ings?\b", part, re.I):
+            return (pages, True) if pages else None   # a step that is not a page: the loop does it
+    return (pages, False) if pages else None
+
+
+_SETTINGS_CRUMBS_PS = r"""
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$A = [System.Windows.Automation.AutomationElement]
+$want = $env:UIA_EXPECT
+for ($i = 0; $i -lt 16; $i++) {
+  $win = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children,
+    (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, 'Settings')))
+  if ($win) {
+    $texts = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+      (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)))
+    $crumbs = @($texts | Where-Object { -not $_.Current.AutomationId } | Select-Object -First 4 | ForEach-Object { $_.Current.Name })
+    if ($crumbs -contains $want) { 'yes'; exit 0 }
+  }
+  Start-Sleep -Milliseconds 250
+}
+'no'
+"""
+
+
+def settings_shows(name: str) -> Optional[bool]:
+    """Whether the Settings window's breadcrumb ends in this page's name
+    ("System > Display > Night light" -> "Night light"), read through UI
+    Automation for up to 4 seconds. None when it could not be read."""
+    if sys.platform != "win32":
+        return None
+    import os
+    leaf = name.split(" > ")[-1]
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SETTINGS_CRUMBS_PS],
+                             capture_output=True, text=True, timeout=20, env={**os.environ, "UIA_EXPECT": leaf},
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    said = out.stdout.strip()
+    return True if said == "yes" else False if said == "no" else None
 
 
 def open_uri(uri: str) -> bool:
@@ -473,7 +600,7 @@ _LIST_FILES = re.compile(r"\b(files?|what('?s| is) in|whats in|list|contents?|ky
 def known_folder(goal: str) -> Optional[str]:
     """The user folder a goal names (Downloads, Desktop ...), when it asks
     what is in it."""
-    if not _LIST_FILES.search(goal or ""):
+    if not _LIST_FILES.search(goal or "") or _FILE_ACTION.search(goal or ""):
         return None
     for word, name in _FOLDERS.items():
         if re.search(r"\b" + word + r"\b", goal or "", re.I):
@@ -545,7 +672,11 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
         emit({"type": "step", "n": step, "action": "direct", "label": label, "ok": ok,
               "result": result, "thought": "", "model": "done directly", "where": "no screenshot"})
 
-    wanted = asked_facts(goal)
+    # A goal with a step after this one ("check the battery and turn on
+    # battery saver", "work out 5*5 then write it in Notepad") is only half
+    # done by any handler here, so all of it goes to the loop.
+    more = bool(_MORE_STEPS.search(goal or ""))
+    wanted = asked_facts(goal) if not more else []
     page = settings_page(goal) if (_OPEN_SETTINGS.search(goal or "") or wanted) else None
     if wanted:
         facts = system_facts()
@@ -557,16 +688,30 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
             say(f"Opened Settings > {page[1]}", "It shows the same details.")
         return answer
 
-    # Only a goal that is just "open this page". "Go to Personalization and
-    # then open Colors" was opened at Personalization and called done - half
-    # of it; a goal with more steps goes to the loop, which does all of them.
-    if page and _OPEN_SETTINGS.search(goal or "") and not _MORE_STEPS.search(goal or ""):
-        if not open_uri(page[0]):
+    # Settings pages are opened by their own address - the last one named,
+    # since going through the ones before it ends on the same page - and
+    # checked by the name Settings shows. "Go to Personalization and then
+    # open Colors" was once opened at Personalization and called done; now
+    # it opens Colors. Anything left to do there ("...and turn it on") goes
+    # to the loop, which starts on the right page instead of the Start menu.
+    route = settings_route(goal)
+    if route:
+        pages, rest = route
+        uri, name = pages[-1]
+        leaf = name.split(" > ")[-1]
+        if not open_uri(uri):
             return None
-        say(f"Opened Settings > {page[1]}", f"Opened directly at {page[0]}.")
-        return f"Opened Settings at {page[1]}."
+        shown = settings_shows(name)
+        if shown is False:
+            say(f"Opened Settings > {name}", f"Opened {uri}, but Settings does not show {leaf}.", ok=False)
+            return None
+        say(f"Opened Settings > {name}",
+            f"Settings shows {leaf}." if shown else f"Opened {uri}; the page title could not be read to confirm it.")
+        if rest:
+            return None
+        return f"Opened Settings at {name}." + ("" if shown else " I could not read the page title to confirm it.")
 
-    search = web_search(goal)
+    search = web_search(goal) if not more else None
     if search:
         if not open_uri(search["url"]):
             return None
@@ -574,7 +719,7 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
             "Opened the results page in your browser by its address.")
         return f'Opened {search["site"]} results for "{search["query"]}".'
 
-    folder = known_folder(goal) if not _MORE_STEPS.search(goal or "") else None
+    folder = known_folder(goal) if not more else None
     if folder:
         everything = folder_contents(folder, limit=0)
         answer = describe_folder(folder, everything[:30], len(everything))
@@ -583,12 +728,12 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
             say("Opened it in File Explorer", "Explorer shows the same files.")
         return answer
 
-    if re.search(r"\bnotepad\b", goal or "", re.I) and _WRITE.search(goal or ""):
+    if not more and re.search(r"\bnotepad\b", goal or "", re.I) and _WRITE.search(goal or ""):
         done = write_in_notepad(goal, say)
         if done:
             return done
 
-    sum_ = arithmetic(goal)
+    sum_ = arithmetic(goal) if not more else None
     if sum_:
         exact = sum_["value"]
         say("Worked it out", f"{sum_['text']} = {exact}")

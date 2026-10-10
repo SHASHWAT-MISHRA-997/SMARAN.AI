@@ -704,8 +704,17 @@ async def run(goal: str, emit: Emit, token: str,
         if summary:
             emit({"type": "done", "summary": summary, "steps": len(collected)})
             return
+        # A head start ("open Bluetooth settings and turn it on": the page is
+        # already open) is told to the loop, so it carries on from there
+        # rather than starting again from the Start menu.
+        for event in collected:
+            history.append(f"{event.get('n')}. {event.get('label')} (done directly) -> "
+                           f"{'ok' if event.get('ok', True) else 'FAILED'}: {str(event.get('result') or '')[:160]}")
+        first = len(collected) + 1
+    else:
+        first = 1
 
-    for n in range(1, max_steps + 1):
+    for n in range(first, max_steps + first):
         if stopped():
             emit({"type": "stopped"})
             return

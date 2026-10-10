@@ -64,14 +64,74 @@ def test_anything_else_goes_to_the_screen_loop(monkeypatch):
     assert events == []
 
 
+@pytest.mark.parametrize("goal, uri, rest", [
+    ("In the Settings window, go to Personalization and then open Colors", "ms-settings:colors", False),
+    ("open display settings and then open Night light settings", "ms-settings:nightlight", False),
+    ("settings kholo phir display mein jao", "ms-settings:display", False),
+    ("open default apps settings", "ms-settings:defaultapps", False),
+    ("open personalization settings and click Colors", "ms-settings:colors", False),
+    ("open personalization settings and click Colors and turn on dark mode", "ms-settings:colors", True),
+    ("open bluetooth settings and turn bluetooth on", "ms-settings:bluetooth", True),
+    ("bluetooth settings kholo aur on karo", "ms-settings:bluetooth", True),
+    ("turn on night light in settings", "ms-settings:nightlight", True),
+    ("display settings kholo aur brightness kam karo", "ms-settings:display", True),
+])
+def test_settings_pages_are_opened_by_address_and_checked(goal, uri, rest, monkeypatch):
+    """The last page named is opened by its address and checked by name; a
+    goal with something left to do there hands the rest to the loop, which
+    starts on that page."""
+    monkeypatch.setattr(d.sys, "platform", "win32")
+    opened, events = [], []
+    monkeypatch.setattr(d, "open_uri", lambda u: opened.append(u) or True)
+    monkeypatch.setattr(d, "settings_shows", lambda name: True)
+    summary = d.handle(goal, events.append)
+    assert opened == [uri]
+    assert events[-1]["ok"] and events[-1]["result"].startswith("Settings shows ")
+    assert (summary is None) == rest
+
+
+def test_a_settings_page_that_does_not_show_is_not_called_done(monkeypatch):
+    monkeypatch.setattr(d.sys, "platform", "win32")
+    monkeypatch.setattr(d, "open_uri", lambda u: True)
+    monkeypatch.setattr(d, "settings_shows", lambda name: False)
+    events = []
+    assert d.handle("open night light settings", events.append) is None
+    assert events[-1]["ok"] is False
+
+
+def test_open_camera_is_the_camera_app_not_a_settings_page():
+    assert d.settings_route("open camera and take a photo") is None
+
+
 @pytest.mark.parametrize("goal", [
-    "In the Settings window, go to Personalization and then open Colors",
-    "open bluetooth settings and turn bluetooth on",
-    "settings kholo phir display mein jao",
+    "check my battery and turn on battery saver",
+    "what is my RAM then open task manager",
+    "calculate 5*5 then write it in notepad",
+    "write buy milk in notepad and save it",
+    "search google for weather in delhi then open the first result",
+    "downloads mein kya hai aur sabse badi file delete karo",
 ])
 def test_a_goal_with_more_steps_is_not_called_done_after_the_first(goal, monkeypatch):
     monkeypatch.setattr(d.sys, "platform", "win32")
     monkeypatch.setattr(d, "open_uri", lambda uri: (_ for _ in ()).throw(AssertionError("opened " + uri)))
+    monkeypatch.setattr(d, "system_facts", lambda: (_ for _ in ()).throw(AssertionError("read facts")))
+    monkeypatch.setattr(d, "write_in_notepad", lambda *a: (_ for _ in ()).throw(AssertionError("wrote")))
+    assert d.handle(goal, [].append) is None
+
+
+@pytest.mark.parametrize("goal", [
+    "delete all files in downloads",
+    "move my latest download to desktop",
+    "downloads folder ki sabse badi file delete karo",
+    "open the newest file in downloads",
+    "copy the latest files from desktop to documents",
+])
+def test_doing_something_to_files_is_not_answered_with_a_list(goal, monkeypatch):
+    """"Move my latest download to Desktop" was answered with a list of
+    Downloads and called done; nothing had moved."""
+    monkeypatch.setattr(d.sys, "platform", "win32")
+    monkeypatch.setattr(d, "open_uri", lambda uri: (_ for _ in ()).throw(AssertionError("opened " + uri)))
+    assert d.known_folder(goal) is None
     assert d.handle(goal, [].append) is None
 
 

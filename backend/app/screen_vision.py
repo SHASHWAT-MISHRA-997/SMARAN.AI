@@ -51,7 +51,10 @@ SYSTEM = ("You are looking at a screenshot of the user's computer screen, taken 
           "unless they ask for detail - in the language they asked in. Say what you can "
           "actually see; if something is too small or unclear to read, say so rather than guess.")
 
-_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
+# 45 s, not 120: NVIDIA's vision models hung to the full limit twice in a row
+# on the owner's PC (2026-10-10) - one Whole-computer step waiting four
+# minutes - while the slowest Gemini answer measured that day was 18 s.
+_TIMEOUT = httpx.Timeout(45.0, connect=10.0)
 
 
 def shrink(png_b64: str, max_width: int = 1600) -> tuple[str, str]:
@@ -83,6 +86,26 @@ def pick_cloud_models(provider: str, model_ids: list[str], limit: int = 2) -> li
             if hint.lower() in model.lower() and model not in picked:
                 picked.append(model)
     return picked[:limit]
+
+
+_MODEL_LISTS: dict = {}
+_MODEL_LIST_TTL = 600.0
+
+
+def _models_of(provider: str, key: str) -> tuple[list[str], str]:
+    """The provider's model list, kept for ten minutes. Asked afresh on every
+    look, it cost almost a second per Whole-computer step. Only a list that
+    came back is kept; a failure is asked again next time."""
+    import hashlib
+    import time
+    slot = (provider, hashlib.sha256(key.encode()).hexdigest())
+    kept = _MODEL_LISTS.get(slot)
+    if kept and time.monotonic() - kept[0] < _MODEL_LIST_TTL:
+        return kept[1], ""
+    model_ids, problem = site_builder._list_models(provider, key)
+    if model_ids:
+        _MODEL_LISTS[slot] = (time.monotonic(), model_ids)
+    return model_ids, problem
 
 
 def _local_model() -> Optional[str]:
@@ -182,7 +205,7 @@ def ask(question: str, png_b64: str) -> dict:
         key = site_builder._key_for(env_name)
         if not key:
             continue
-        model_ids, problem = site_builder._list_models(provider, key)
+        model_ids, problem = _models_of(provider, key)
         for model in pick_cloud_models(provider, model_ids):
             answer, problem = _ask_cloud(provider, model, key, question, image_b64, mime)
             if answer:

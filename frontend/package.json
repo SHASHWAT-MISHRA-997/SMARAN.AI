@@ -6,7 +6,7 @@
       "uuid": "^11.1.1"
     }
   },
-  "version": "1.0.92",
+  "version": "1.0.93",
   "type": "module",
   "scripts": {
     "dev": "vite",
