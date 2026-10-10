@@ -49,6 +49,11 @@ _SENSITIVE_PATH = re.compile(
     r"|(^|[\\/])(\.env(\.[\w.-]+)?|id_rsa|id_ed25519|.*\.pem|.*\.key|"
     r"credentials(\.json)?|secrets?\.(json|ya?ml|toml)|\.npmrc|\.pypirc)$", re.I)
 
+#: The ports SMARAN's own server answers on: the app (PORT, 3003 by default)
+#: and the development servers. A project's own dev server (5173, 8000 ...)
+#: is the agent's business; SMARAN's is not.
+_SMARAN_PORTS = "|".join(sorted({os.getenv("PORT", "3003"), "3003", "8765", "8766"}))
+
 #: Never, in any mode.
 _REFUSE = [
     (re.compile(r"\brm\s+(-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r)[a-z]*\s+(/|~|\$HOME|/\*|[a-z]:[\\/]?)(\s|$)", re.I),
@@ -65,6 +70,12 @@ _REFUSE = [
     (re.compile(r"\b(rm|del|rd|rmdir|remove-item)\b[^|&;]*(c:\\windows|c:\\program files|/etc/|/usr/|/bin/|/boot/)",
                 re.I), "deletes system files"),
     (re.compile(r"\bvssadmin\b[^|&;]*\bdelete\b|\bbcdedit\b", re.I), "changes system recovery or boot"),
+    # SMARAN's own server trusts calls from this machine. A command that calls
+    # it - curl, Invoke-WebRequest, a one-line python - could do anything the
+    # owner can, /api/privacy/clear-all included, on the word of whatever text
+    # the model last read. The agent has its own tools; it never needs this.
+    (re.compile(r"(127\.0\.0\.\d+|localhost|\[::1\]|0\.0\.0\.0|::1):(" + _SMARAN_PORTS + r")\b", re.I),
+     "calls SMARAN's own server, which could change or delete your data"),
 ]
 
 #: A command whose every part starts like one of these runs without asking in smart mode.

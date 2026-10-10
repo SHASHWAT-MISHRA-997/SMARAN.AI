@@ -183,3 +183,20 @@ def test_attribute_style_calls_are_understood():
     assert loop.parse_tool_call("<read_file path='a.py'/>")["arguments"] == {"path": "a.py"}
     # Ordinary HTML in an answer is not a tool call.
     assert loop.parse_tool_call('Use <a href="https://x.y">this</a> page.') is None
+
+
+@pytest.mark.parametrize("command", [
+    "curl -X DELETE http://127.0.0.1:3003/api/privacy/clear-all",
+    "Invoke-WebRequest http://localhost:3003/api/memory/1 -Method Delete",
+    "python -c \"import requests; requests.delete('http://[::1]:3003/api/privacy/clear-all')\"",
+    "wget http://0.0.0.0:8765/api/chat",
+])
+def test_the_agent_never_calls_smarans_own_server(command):
+    """It trusts calls from this machine; a prompt-injected curl could wipe everything."""
+    for mode in ("smart", "manual", "off"):
+        assert safety.decide("run_command", {"command": command}, mode, [])["verdict"] == "refuse"
+
+
+@pytest.mark.parametrize("command", ["curl http://localhost:5000/api/users", "curl http://127.0.0.1:8000/health"])
+def test_a_projects_own_dev_server_is_not_refused(command):
+    assert safety.refusal(command) is None
