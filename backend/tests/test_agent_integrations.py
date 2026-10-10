@@ -73,3 +73,16 @@ def test_plugin_read_only_list_is_explicit():
     assert integrations.is_read_only("plugin:github-reader", "github_get_repo_info")
     assert not integrations.is_read_only("plugin:long-term-memory", "claudemem_record")
     assert not integrations.is_read_only("plugin:google-agents-cli", "agents_cli_deploy")
+
+
+def test_memory_plugin_obeys_the_memory_switches(monkeypatch):
+    from app import memory_prefs
+    from app.plugins import claude_mem
+    plugin = claude_mem.ClaudeMemPlugin.__new__(claude_mem.ClaudeMemPlugin)
+    monkeypatch.setattr(claude_mem, "_session", lambda: (_ for _ in ()).throw(AssertionError("wrote to the database")))
+    monkeypatch.setattr(memory_prefs, "load", lambda: {"search_chats": True, "generate": False, "sensitive": False})
+    out = asyncio.run(plugin.execute_tool("claudemem_record", {"observation": "likes tea"}))
+    assert out["stored"] is False
+    monkeypatch.setattr(memory_prefs, "load", lambda: {"search_chats": True, "generate": True, "sensitive": False})
+    out = asyncio.run(plugin.execute_tool("claudemem_record", {"observation": "was diagnosed with diabetes"}))
+    assert out["stored"] is False

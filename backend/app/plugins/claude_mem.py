@@ -146,6 +146,14 @@ class ClaudeMemPlugin(ToolPlugin):
             fact = (arguments.get("observation") or "").strip()
             if not fact:
                 return {"error": "Nothing to remember - the observation was empty."}
+            # Settings > Memory applies here too: "Generate memory" off means
+            # nothing new is kept, and sensitive facts only when allowed. The
+            # agent can call this plugin now, so it must not be a way round them.
+            from app import memory_prefs
+            if not memory_prefs.may_save(fact):
+                return {"stored": False,
+                        "note": "Not kept: Settings > Memory does not allow saving this (memory generation is "
+                                "off, or it looks like sensitive information)."}
 
             db = _session()
             try:

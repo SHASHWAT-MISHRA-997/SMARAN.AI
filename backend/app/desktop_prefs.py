@@ -167,6 +167,26 @@ def parse_hotkey(text: str):
     return mods, key
 
 
+#: Offered, in order, when the chosen shortcut is taken.
+_ALTERNATIVES = ["Ctrl+Alt+S", "Alt+Shift+S", "Ctrl+Alt+J", "Ctrl+Shift+Alt+Space"]
+
+
+def _is_free(text: str) -> bool:
+    """Whether Windows would give this shortcut to SMARAN now (tried and released at once)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        mods, key = parse_hotkey(text)
+        user32 = ctypes.windll.user32
+        if user32.RegisterHotKey(None, 0x5A5A, mods | 0x4000, key):
+            user32.UnregisterHotKey(None, 0x5A5A)
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
 class _Hotkey:
     def __init__(self):
         self._thread_id: Optional[int] = None
@@ -185,7 +205,12 @@ class _Hotkey:
             user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
             self._thread_id = kernel32.GetCurrentThreadId()
             if not user32.RegisterHotKey(None, 1, mods | 0x4000, key):   # 0x4000: no auto-repeat
-                self.error = "Another app is already using %s." % text
+                # Windows does not say which app holds it. On the owner's PC it
+                # was taken while the Claude desktop app (same default) ran. A
+                # bare "taken" left nothing to do, so offer one that is free now.
+                free = next((c for c in _ALTERNATIVES if c.lower() != text.lower() and _is_free(c)), "")
+                self.error = "Another app is already using %s." % text + (
+                    " %s is free right now - click the box and press it." % free if free else "")
                 self._thread_id = None
                 ready.set()
                 return

@@ -30,7 +30,13 @@ function AgentRuns() {
     setMessage('');
     try {
       const out = await agentSettingsRequest(`/runs/${run.run_id}/undo`, { method: 'POST' });
-      setMessage(`Undone: ${out.restored.length} restored, ${out.removed.length} removed${out.errors.length ? `, ${out.errors.length} failed` : ''}.`);
+      const parts = [];
+      if (out.restored.length) parts.push(`${out.restored.length} put back`);
+      if (out.removed.length) parts.push(`${out.removed.length} it had created removed`);
+      if ((out.already || []).length) parts.push(`${out.already.length} already as before`);
+      if (out.errors.length) parts.push(`${out.errors.length} failed`);
+      setMessage(`Undone: ${parts.join(', ') || 'nothing needed changing'}.`
+        + ((out.kept || []).length ? ` The versions it replaced are kept in ${out.kept_in}.` : ''));
       await load();
     } catch (e) {
       setMessage(e.message);
@@ -46,12 +52,20 @@ function AgentRuns() {
         <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
           Approval mode: <b className="text-zinc-800 dark:text-zinc-200">{{ manual: 'Manual', smart: 'Smart', off: 'Off' }[safety.approval_mode]}</b> (switch it with the Approval button in Code).
           Secrets hidden from the model: <b className="text-zinc-800 dark:text-zinc-200">{safety.redact_secrets ? 'yes' : 'no'}</b>.
-          Wiping a drive, formatting, deleting system folders and shutting down are refused in every mode.
+          Refused in every mode: wiping a drive, formatting, deleting system folders, shutting down, and commands
+          that call SMARAN's own server. Plugins and connectors that change or send something always ask.
+        </p>
+      )}
+      {safety?.approval_mode === 'off' && (
+        <p className="text-[11px] font-semibold text-amber-500">
+          Off: SMARAN Code edits files and runs commands without asking you first. Each run can still be undone below,
+          and the refusals above still apply. Switch to Smart to be asked before anything not known to be safe.
         </p>
       )}
       <h4 className="pt-1 text-xs font-bold">Recent runs that changed files</h4>
       {runs === null && <p className="text-[11px] text-zinc-500">Loading…</p>}
       {runs?.length === 0 && <p className="text-[11px] text-zinc-500">None yet. Each SMARAN Code run keeps the originals of the files it edits, so it can be undone here.</p>}
+      {runs?.length > 0 && <p className="text-[11px] text-zinc-500">Undo puts the files back as they were before that run. If you changed them since, your later version is kept, not lost.</p>}
       {runs?.map((run) => (
         <div key={run.run_id} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 px-3 py-2 text-[11px]">
           <span className="min-w-0 truncate">
@@ -156,10 +170,11 @@ export default function SandboxPreferences() {
           </p>
         </div>
         <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-          <span className="text-[11px] font-semibold text-zinc-500">Snapshots Available</span>
+          <span className="text-[11px] font-semibold text-zinc-500">Extra snapshots</span>
           <p className="text-sm font-bold mt-1">
-            {snapshots.length} checkpoints
+            {snapshots.length} saved
           </p>
+          <p className="mt-1 text-[10px] leading-snug text-zinc-500">Separate from the runs above, which are always undoable.</p>
         </div>
       </div>
 
@@ -168,7 +183,7 @@ export default function SandboxPreferences() {
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold flex items-center gap-1.5">
             <Camera className="w-3.5 h-3.5 text-zinc-400" />
-            Workspace Rollback Snapshots
+            Extra snapshots saved by SMARAN Code
           </span>
           <button
             onClick={fetchSandboxData}
@@ -182,7 +197,7 @@ export default function SandboxPreferences() {
 
         {snapshots.length === 0 ? (
           <div className="p-4 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-400">
-            {loading ? 'Loading checkpoints…' : !sandboxInfo ? 'Checkpoint data is unavailable.' : 'No saved checkpoints. Snapshots preserve captured files; restoring does not remove newly created files.'}
+            {loading ? 'Loading checkpoints…' : !sandboxInfo ? 'Checkpoint data is unavailable.' : 'None. SMARAN Code saves one only when it chooses to before something risky; every run above can already be undone on its own. Restoring a snapshot does not remove files created after it.'}
           </div>
         ) : (
           <div className="space-y-2 max-h-60 overflow-y-auto">

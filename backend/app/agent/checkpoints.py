@@ -108,7 +108,18 @@ def undo(run_id: str) -> Dict:
         if manifest.get("undone"):
             raise ValueError("That run has already been undone.")
         root = os.path.abspath(manifest["root"])
-        restored, removed, errors = [], [], []
+        restored, removed, already, kept, errors = [], [], [], [], []
+        # Undoing an old run puts back what was there before it - over anything
+        # changed in those files since. The version being replaced is kept in
+        # this run's folder first, so an Undo can never lose work.
+        keep_dir = os.path.join(_dir(run_id), "replaced-by-undo")
+
+        def keep(rel: str, target: str) -> None:
+            copy = os.path.join(keep_dir, rel)
+            os.makedirs(os.path.dirname(copy), exist_ok=True)
+            shutil.copy2(target, copy)
+            kept.append(rel)
+
         for rel, entry in manifest["files"].items():
             target = os.path.abspath(os.path.join(root, rel))
             if os.path.commonpath([root, target]) != root:
@@ -116,17 +127,37 @@ def undo(run_id: str) -> Dict:
                 continue
             try:
                 if entry["existed"]:
+                    original = os.path.join(_dir(run_id), entry["backup"])
+                    if os.path.isfile(target) and _same(target, original):
+                        already.append(rel)
+                        continue
+                    if os.path.isfile(target):
+                        keep(rel, target)
                     os.makedirs(os.path.dirname(target), exist_ok=True)
-                    shutil.copy2(os.path.join(_dir(run_id), entry["backup"]), target)
+                    shutil.copy2(original, target)
                     restored.append(rel)
                 elif os.path.isfile(target):
+                    keep(rel, target)
                     os.remove(target)
                     removed.append(rel)
+                else:
+                    already.append(rel)
             except OSError as exc:
                 errors.append("%s: %s" % (rel, exc))
         manifest["undone"] = not errors
         _write(run_id, manifest)
-    return {"restored": restored, "removed": removed, "errors": errors}
+    return {"restored": restored, "removed": removed, "already": already, "errors": errors,
+            "kept": kept, "kept_in": keep_dir if kept else ""}
+
+
+def _same(a: str, b: str) -> bool:
+    try:
+        if os.path.getsize(a) != os.path.getsize(b):
+            return False
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            return fa.read() == fb.read()
+    except OSError:
+        return False
 
 
 def list_runs(limit: int = 20) -> List[Dict]:

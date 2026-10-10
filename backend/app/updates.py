@@ -31,7 +31,7 @@ from typing import Optional
 
 logger = logging.getLogger("updates")
 
-APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.0.98")
+APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.0.99")
 
 # The repository that holds the released builds. Separate from the source
 # repository - which is public, MIT, and carries no binaries - because a
@@ -149,6 +149,11 @@ def check(force: bool = False) -> dict:
         entry = assets.get(name)
         return entry.get("size") if entry else None
 
+    def asset_sha256(name: str) -> Optional[str]:
+        entry = assets.get(name) or {}
+        digest = str(entry.get("digest") or "")
+        return digest.split(":", 1)[1].lower() if digest.lower().startswith("sha256:") else None
+
     def apk_url() -> Optional[str]:
         """The Android build, whatever the release happened to call it.
 
@@ -181,6 +186,8 @@ def check(force: bool = False) -> dict:
         # What the release says the installer weighs, so a part-finished file
         # on disk can be told apart from a complete one.
         "windows_size": asset_size("SMARAN.AI-Setup.exe"),
+        # GitHub's own sha256 of the file, checked before it is ever opened.
+        "windows_sha256": asset_sha256("SMARAN.AI-Setup.exe"),
         "android_url": apk_url(),
         # Sizes as the release states them, for the download list in
         # Settings - it showed fixed numbers (an APK of "33.7 MB" that weighs 77).
@@ -568,6 +575,35 @@ def _start_once_this_process_is_gone(installer: str) -> bool:
     return True
 
 
+def _sha256(path: str) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _not_genuine(path: str) -> Optional[str]:
+    """Why this installer may not be opened, or None when it matches the
+    sha256 GitHub publishes for the latest release's installer."""
+    expected = (check().get("windows_sha256") or "").lower()
+    if not expected:
+        return ("Could not verify the installer: GitHub's checksum for it was not available. "
+                "Nothing was opened. Check your connection and try again.")
+    if os.path.basename(path) != "SMARAN.AI-Setup.exe":
+        return "That is not the SMARAN.AI installer. Nothing was opened."
+    actual = _sha256(path)
+    if actual != expected:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        return ("The downloaded installer does not match the one published on GitHub (checksum differs), "
+                "so it was deleted and not opened. Download it again.")
+    return None
+
+
 def install(path: str, after_this_closes: bool = False) -> dict:
     """Hand the downloaded installer to Windows and let it take over.
 
@@ -597,6 +633,15 @@ def install(path: str, after_this_closes: bool = False) -> dict:
     if not resolved.lower().endswith(".exe"):
         return {"started": False,
                 "error": "That is not an installer."}
+
+    # Genuine, not just present: the file must have exactly the sha256 GitHub
+    # publishes for this release's installer. A file that was swapped,
+    # corrupted or half-written is never handed to Windows - and the install
+    # below strips the "downloaded from the internet" mark, so this check is
+    # what stands in for it.
+    problem = _not_genuine(resolved)
+    if problem:
+        return {"started": False, "error": problem}
 
     if after_this_closes and _start_once_this_process_is_gone(resolved):
         return {"started": True, "path": path, "deferred": True,
