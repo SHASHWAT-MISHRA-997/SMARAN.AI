@@ -9,6 +9,9 @@
 # This cannot be undone.
 
 $ErrorActionPreference = 'Stop'
+# The Netlify site is linked in this folder (.netlify\state.json); started from
+# anywhere else, the CLI finds no site, lists nothing and deletes nothing.
+Set-Location -LiteralPath $PSScriptRoot
 $stores = @('installs', 'events-v2')
 
 $found = @{}
@@ -39,4 +42,15 @@ foreach ($store in $stores) {
     Write-Host "Deleted $ok of $($found[$store].Count) entries from $store."
 }
 if ($failed) { Write-Host "$failed entries were not deleted. Run this again to retry them."; exit 1 }
+
+# Proof, not a promise: list the stores again.
+$left = 0
+foreach ($store in $stores) {
+    $text = (cmd /c "npx --yes netlify-cli blobs:list $store --json 2>nul" | Out-String)
+    $start = $text.IndexOf('{')
+    $n = if ($start -ge 0) { @(($text.Substring($start) | ConvertFrom-Json).blobs).Count } else { -1 }
+    Write-Host ("Now in {0,-10} {1} entries" -f $store, $n)
+    if ($n -ne 0) { $left++ }
+}
+if ($left) { Write-Host 'Something is still there - run this again.'; exit 1 }
 Write-Host 'Done. The app usage data is gone; the website visit counts are unchanged.'
