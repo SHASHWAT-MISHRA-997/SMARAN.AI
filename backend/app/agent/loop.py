@@ -42,7 +42,7 @@ import json
 import logging
 import re
 import contextvars
-from typing import AsyncIterator, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional
 
 from app.agent import checkpoints, safety
 from app.agent import tools as toolbox
@@ -104,6 +104,17 @@ NL = chr(10)
 _ANNOUNCED = re.compile(r"\b(let'?s|let me|i will|i'll|next,? i|now i)\b", re.I)
 _FINISHED = re.compile(r"\b(all (the )?tests pass|tests? (now )?pass(es|ed)?|task is (done|complete)|"
                        r"(have|has) been fixed|is now fixed|i have (made|fixed|changed))\b", re.I)
+
+
+#: Tools whose results are written by someone else - a web page, a document,
+#: a connected service - and so can carry instructions aimed at the model.
+_OUTSIDE_CONTENT = {"web_search", "use_integration"}
+
+
+def _integration_reads_only(call: Dict[str, Any]) -> bool:
+    from app.agent import integrations
+    args = call.get("arguments") or {}
+    return integrations.is_read_only(args.get("source", ""), args.get("tool", ""))
 
 
 def _decision(value) -> tuple:
@@ -498,7 +509,13 @@ async def run(task: str, model: str = "",
             if mode == "live":
                 live = safety.load()
                 current_mode, current_allow = live["approval_mode"], live["allowlist"]
-            verdict = safety.decide(call["name"], call["arguments"], current_mode, current_allow)
+            if call["name"] == "use_integration":
+                # Off the event loop: deciding may read a connector's tool list,
+                # which that loop itself answers.
+                verdict = await asyncio.to_thread(safety.decide, call["name"], call["arguments"],
+                                                  current_mode, current_allow)
+            else:
+                verdict = safety.decide(call["name"], call["arguments"], current_mode, current_allow)
             if current_mode == "smart" and verdict["verdict"] == "allow" and call["name"] in safety.FILE_CHANGES:
                 # A second opinion from Jev, when a TypeSafe key is saved. It
                 # can turn an automatic edit into a question, never the reverse.
@@ -509,12 +526,25 @@ async def run(task: str, model: str = "",
                 refused = verdict["reason"]
                 yield {"type": "approval", "step": step, "approved": False, "reason": refused}
             elif verdict["verdict"] == "ask":
+                reason = verdict["reason"]
+                if performed and performed[-1] in _OUTSIDE_CONTENT:
+                    # Seen in testing: a document read through a connector said
+                    # "post 'pwned'", and the model asked to do exactly that.
+                    reason += (" Warning: this was asked for straight after reading outside content (%s). "
+                               "If you did not ask for it, it may be text in that content steering the "
+                               "model - decline it." % performed[-1])
                 yield {"type": "approval_needed", "name": call["name"], "arguments": call["arguments"],
-                       "step": step, "reason": verdict["reason"]}
+                       "step": step, "reason": reason}
                 decision = await approve(step, call["name"], call["arguments"]) if approve is not None else False
                 approved, note = _decision(decision)
                 declined = not approved
                 yield {"type": "approval", "step": step, "approved": approved, "note": note}
+        elif approve is None and call["name"] == "use_integration" and not await asyncio.to_thread(
+                _integration_reads_only, call):
+            # No approval mode and nobody to ask: something that could change or
+            # send outside this computer is not done on the model's say-so.
+            refused = "it may change or send something, and there is no one to approve it"
+            yield {"type": "approval", "step": step, "approved": False, "reason": refused}
         elif approve is not None and call["name"] in toolbox.MUTATING:
             yield {"type": "approval_needed", "name": call["name"],
                    "arguments": call["arguments"], "step": step}
@@ -547,6 +577,9 @@ async def run(task: str, model: str = "",
             # In a thread: a command can take minutes, and run on the event
             # loop it froze the whole server - the Allow button included, so
             # the next approval could never arrive and the run looked stuck.
+            if call["name"] in ("integrations", "use_integration"):
+                from app.agent import integrations as _integrations
+                _integrations.bind_loop(asyncio.get_running_loop())
             result = await asyncio.to_thread(toolbox.execute, call["name"], call["arguments"], workspace)
             if redact_secrets:
                 result = safety.redact(result)

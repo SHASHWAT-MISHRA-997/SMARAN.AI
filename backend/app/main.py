@@ -4314,10 +4314,15 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     if custom_inst and isinstance(custom_inst, str) and custom_inst.strip():
         system_prompt += f"\n\nUSER CUSTOM INSTRUCTIONS:\n{custom_inst.strip()[:2000]}\n"
 
-    # Inject Active Plugins, Skills & Connectors into AI System Context
-    plugin_prompt_context = plugin_manager.get_active_plugins_prompt_context()
-    if plugin_prompt_context:
-        system_prompt += plugin_prompt_context
+    # Plugins and connectors are used by SMARAN Code, scheduled jobs and
+    # Telegram /task (app/agent/integrations.py) - this chat cannot call them.
+    # It used to be handed a list of them anyway, which invited answers that
+    # claimed to have used one.
+    system_prompt += (
+        "\n\nPlugins and connectors (Notion, GitHub, Slack ... in Plugins & Skills) are not available in this "
+        "chat: you cannot call them here. If asked to use one, say so plainly and suggest asking SMARAN Code, "
+        "which can use them (and asks before anything that changes or sends something). Never claim to have "
+        "used a plugin or connector.")
 
     # Fetch active user memory vault facts (gated by memory_enabled setting)
     # A temporary chat neither reads memory nor adds to it (app.temporary_chats).

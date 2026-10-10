@@ -180,6 +180,19 @@ def decide(name: str, arguments: Dict, mode: Optional[str] = None,
         return {"verdict": "refuse", "reason": "Refused in every mode: this %s." % why}
     if name in READ_ONLY:
         return {"verdict": "allow", "reason": "Reading changes nothing."}
+    if name == "integrations":
+        return {"verdict": "allow", "reason": "Listing what is switched on changes nothing."}
+    if name == "use_integration":
+        from app.agent import integrations
+        src, tool = arguments.get("source", ""), arguments.get("tool", "")
+        if integrations.is_read_only(src, tool):
+            return {"verdict": "allow", "reason": "This integration tool only reads."}
+        if not integrations.tool_exists(src, tool):
+            return {"verdict": "allow", "reason": "No such tool - it only answers with the real names."}
+        # Outside this computer there is no checkpoint to undo: a Notion page
+        # written or a Slack message sent stays done. So it asks in every mode.
+        return {"verdict": "ask", "reason": "%s / %s can change or send something, so it asks first."
+                % (arguments.get("source", "?"), arguments.get("tool", "?"))}
     if mode == "off":
         return {"verdict": "allow", "reason": "Approval is off."}
     if mode == "manual":

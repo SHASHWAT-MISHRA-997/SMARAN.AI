@@ -444,6 +444,13 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                 <div>
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">{title}</h2>
                   <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{subtitle}</p>
+                  {section !== 'skill' && (
+                    <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 max-w-2xl">
+                      Where these work: <b>SMARAN Code</b>, scheduled jobs and Telegram <code>/task</code> can use what is
+                      switched on here. Anything that can change or send something (a Notion page, a message) asks you
+                      first, every time. Plain chat cannot use them.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -540,6 +547,11 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                             <span className="mt-0.5 line-clamp-2 block text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                               {row.description || row.target || '—'}
                             </span>
+                            {row.runtime_status === 'disabled' && (
+                              <span className="mt-1 block text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                Off: SMARAN Code, scheduled jobs and /task cannot use it - a request for it is refused.
+                              </span>
+                            )}
                             {row.runtime_status === 'setup_required' && row.status_detail && (
                               <span className="mt-1.5 block text-[11px] leading-relaxed text-amber-600 dark:text-amber-400/90">
                                 {row.status_detail}
