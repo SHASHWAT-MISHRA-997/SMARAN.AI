@@ -96,6 +96,36 @@ _NEEDS_OWNER = re.compile(
 _GOAL_REPLACES = re.compile(r"\b(select all|clear|erase|delete|remove|replace|overwrite|empty|wipe|copy all|cut)\b",
                             re.I)
 
+# The fast path: a text model chooses from Windows' list of controls, without
+# a screenshot. A vision model took about 6 s a step; a text model answers in
+# about one. It says "look" whenever it needs to see, and a "done" is always
+# checked by looking at the screen.
+FAST = """You are SMARAN, operating this computer for its owner. Goal:
+{goal}
+{history}
+You cannot see the screen. Instead you have Windows' own list of the controls in
+the window "{window}", which is open and in front:
+{controls}
+
+Decide the ONE next step. Reply with a single JSON object and nothing else, e.g.
+  {{"thought": "why", "action": "press", "element": 12}}
+Actions:
+  press     element        (press, select or tick that control)
+  fill      element, text  (put text into a text box from the list)
+  key       key            (enter, tab, esc, ctrl+l, alt+tab, win ...)
+  open_app  name           (e.g. "notepad", "chrome")
+  open_url  url
+  look                     (you need to see the screen: a picture, the layout,
+                            text that is not in the list, or the control you need
+                            is not listed)
+  ask       question       (a choice only the owner can make, a login, a payment,
+                            a purchase, sending anything to anyone)
+  done      summary        (only when the steps so far have achieved the goal)
+Never fill in passwords, card numbers or OTPs, and never press Buy, Pay, Send money,
+Place order or Checkout - use "ask". If the last step did not work, try something
+different or "look"."""
+
+
 CHECK = """You are checking another assistant's claim about this computer screen.
 Goal: {goal}
 It says the goal is done: {summary}
@@ -594,6 +624,17 @@ def describe(step: Dict[str, Any]) -> str:
 # The loop
 # ---------------------------------------------------------------------------
 
+async def _think(prompt: str) -> Dict[str, Any]:
+    """The fastest working text model's answer (no screenshot), or {} when
+    none answers - the step then looks at the screen instead."""
+    try:
+        from app.agent.loop import _ask_best_cloud
+        reply = await _ask_best_cloud([{"role": "user", "content": prompt}], task="writing")
+    except Exception:  # noqa: BLE001 - no text model: the vision path does the step
+        return {}
+    return {"answer": reply or "", "model": "fast text model"} if reply else {}
+
+
 def _see(question: str, image_b64: str) -> Dict[str, Any]:
     from app import screen_vision
     return screen_vision.ask(question, image_b64)
@@ -601,7 +642,8 @@ def _see(question: str, image_b64: str) -> Dict[str, Any]:
 
 async def run(goal: str, emit: Emit, token: str,
               see: Callable[[str, str], Dict[str, Any]] = _see,
-              max_steps: int = MAX_STEPS) -> None:
+              max_steps: int = MAX_STEPS,
+              think: Optional[Callable[[str], Any]] = None) -> None:
     """Work towards `goal` under control session `token`, emitting status,
     step, question, done, stopped and error events."""
     import asyncio
@@ -621,6 +663,9 @@ async def run(goal: str, emit: Emit, token: str,
     failures = 0
     checks = 0
     confirmed = False           # a fresh look at the screen agreed the goal is done
+    must_look = False           # the next step is decided by looking, not from the list
+    if think is None and see is _see:
+        think = _think
     agent_steer.clear("computer")
 
     # A task with an exact answer gets it directly (app/pc_direct.py): the
@@ -676,12 +721,26 @@ async def run(goal: str, emit: Emit, token: str,
         if pinned:
             prompt += ("\n\nTHE PERSON TOLD YOU WHILE YOU WORKED - this overrides the goal where they differ:\n"
                        + "\n".join(f"- {note}" for note in pinned))
-        emit({"type": "status", "message": f"Step {n}: looking at the screen…"})
-        seen = await asyncio.to_thread(see, prompt, image)
-        if seen.get("error"):
-            emit({"type": "error", "message": seen["error"]})
-            return
-        step = parse(seen.get("answer", ""))
+        step = None
+        fast_step = False
+        if listed and think is not None and not must_look:
+            emit({"type": "status", "message": f"Step {n}: reading the window's controls…"})
+            quick = await think(FAST.format(goal=goal, window=(tree.get("window") or "")[:80], controls=listed,
+                                            history=("\nSteps so far:\n" + recent + "\n") if recent else ""))
+            step = parse((quick or {}).get("answer", ""))
+            if step is not None and step.get("action") != "look":
+                seen = {"model": (quick or {}).get("model"), "where": "controls list, no screenshot"}
+                fast_step = True
+            else:
+                step = None             # it asked to look, or answered nothing usable
+        must_look = False
+        if step is None:
+            emit({"type": "status", "message": f"Step {n}: looking at the screen…"})
+            seen = await asyncio.to_thread(see, prompt, image)
+            if seen.get("error"):
+                emit({"type": "error", "message": seen["error"]})
+                return
+            step = parse(seen.get("answer", ""))
         if step is not None and step.get("action") in ("press", "fill"):
             # The name Windows gives that control: shown to the person, read by
             # the safety checks, and compared again before anything is pressed.
@@ -702,7 +761,7 @@ async def run(goal: str, emit: Emit, token: str,
         base = {"type": "step", "n": n, "thought": str(step.get("thought", ""))[:400],
                 "action": step.get("action"), "label": describe(step), "screenshot": preview,
                 "model": seen.get("model"), "where": seen.get("where")}
-        if step.get("action") == "done" and n > 1 and checks < 2:
+        if step.get("action") == "done" and (n > 1 or fast_step) and checks < 2:
             # Taken on the model's word, "done" was said with the text typed
             # nowhere to be seen. A fresh look decides; a "no" goes back into
             # the steps so the next one can put it right.
@@ -751,7 +810,7 @@ async def run(goal: str, emit: Emit, token: str,
                 emit({"type": "steered", "notes": late, "step": n})
                 continue
             said_done = str(step.get("summary") or step.get("thought") or "Done.")
-            if confirmed or n == 1:
+            if confirmed or (n == 1 and not fast_step):
                 emit({**base, "result": "Goal reached."})
                 emit({"type": "done", "summary": said_done, "steps": n})
             else:
@@ -826,6 +885,8 @@ async def run(goal: str, emit: Emit, token: str,
                 expected_window = ""        # the agent chose where to focus
         control_session.note_step(token)
         ok = bool(result.get("success"))
+        if not ok:
+            must_look = True        # a step chosen from the list failed: look before the next
         said = result.get("message") or result.get("error") or ("Done." if ok else "Failed.")
         emit({**base, "ok": ok, "result": said})
         # The whole text in the record, not the 60-character label: told
@@ -859,6 +920,8 @@ async def run(goal: str, emit: Emit, token: str,
         if result.get("blocked"):
             emit({"type": "error", "message": said})
             return
-        await asyncio.sleep(0.8)   # let the screen catch up before looking again
+        # Let the screen catch up before looking again; a press through UI
+        # Automation has already happened when it returns.
+        await asyncio.sleep(0.4 if step.get("action") in ("press", "fill") else 0.8)
     emit({"type": "error", "message": f"Stopped after {max_steps} steps without finishing. "
                                       "What was done so far stays done; ask again to carry on."})

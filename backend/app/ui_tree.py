@@ -14,26 +14,29 @@ clicked, at its exact centre.
 Before acting, the control is found again and its name compared with the
 one the model chose, so a window that changed in between is not pressed
 blindly.
+
+One PowerShell process serves every request, one JSON line in and one out.
+Started per request it cost 1.3 s to read a window and 1.8 s to press -
+more than half of every step - nearly all of it starting PowerShell and
+compiling the helper type. If it stops answering it is replaced.
 """
 from __future__ import annotations
 
 import json
+import os
+import queue
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional
+import threading
+from typing import Any, Dict, Optional
 
 MAX_ELEMENTS = 90
 
-# One script for both jobs. The control list is walked in the same order both
-# times, so an index from "list" names the same control in "act" - and the
-# name is checked as well, in case the window changed in between.
+# Requests arrive as JSON lines on stdin: {"mode", "index", "expect", "text",
+# "skip"}; each gets one JSON line back. The control list is walked in the
+# same order every time, so an index from "list" names the same control in
+# "press" - and the name is checked as well, in case the window changed.
 _SCRIPT = r"""
-# Inputs come in the environment: arguments after -Command are re-split at
-# spaces, so "Rename this PC" arrived as "Rename".
-$Mode = if ($env:UIA_MODE) { $env:UIA_MODE } else { 'list' }
-$Index = if ($env:UIA_INDEX) { [int]$env:UIA_INDEX } else { -1 }
-$Expect = [string]$env:UIA_EXPECT
-$Text = [string]$env:UIA_TEXT
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @'
@@ -45,7 +48,11 @@ public static class Fg {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
+  public static string Title(IntPtr h) { var s = new System.Text.StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
   // Windows refuses SetForegroundWindow from a process in the background
   // (focus-stealing protection) - the window stayed behind and the model was
   // shown a browser while the list said Settings. A key event first is the
@@ -56,131 +63,188 @@ public static class Fg {
     bool ok = SetForegroundWindow(h);
     return ok && GetForegroundWindow() == h;
   }
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
-  public static string Title(IntPtr h) { var s = new System.Text.StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
-  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
 }
 '@
 $A = [System.Windows.Automation.AutomationElement]
 $CT = [System.Windows.Automation.ControlType]
 $wanted = @($CT::Button, $CT::MenuItem, $CT::ListItem, $CT::TabItem, $CT::Hyperlink, $CT::Edit,
             $CT::ComboBox, $CT::CheckBox, $CT::RadioButton, $CT::TreeItem, $CT::SplitButton, $CT::Document)
-# The window being worked on: the one in front - unless that is SMARAN's own
-# window (where Start was just pressed), in which case the next one down. The
-# list used to be SMARAN's own buttons, and the model pressed "Dismiss".
-$skip = @(([string]$env:UIA_SKIP).Split(',') | Where-Object { $_ })
-function Own($h) { $t = [Fg]::Title($h); foreach ($s in $skip) { if ($t -eq $s -or $t.StartsWith($s + ' ')) { return $true } }; return $false }
-$h = [Fg]::GetForegroundWindow()
-$guard = 0
-while ($h -ne [IntPtr]::Zero -and $guard -lt 400 -and ((Own $h) -or -not [Fg]::IsWindowVisible($h) -or [Fg]::IsIconic($h) -or -not [Fg]::Title($h))) {
-  $h = [Fg]::GetWindow($h, 2); $guard++   # GW_HWNDNEXT: the next window down
-}
-if ($h -eq [IntPtr]::Zero) { $h = [Fg]::GetForegroundWindow() }
-# Listing: the window worked on comes to the front, so the screenshot taken
-# next shows the same window as this list. With SMARAN's window in front and
-# the list from Settings behind it, the model believed neither and pressed
-# the Start key ten times.
-if ($Mode -eq 'list' -and $h -ne [Fg]::GetForegroundWindow()) {
-  [Fg]::Front($h) | Out-Null
-  Start-Sleep -Milliseconds 250
-}
-$win = $A::FromHandle($h)
-$title = $win.Current.Name
 $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-$found = New-Object System.Collections.ArrayList
-function Walk($el, $depth) {
-  if ($found.Count -ge __MAX__ -or $depth -gt 25) { return }
-  $child = $walker.GetFirstChild($el)
-  while ($child -ne $null -and $found.Count -lt __MAX__) {
-    try {
-      $c = $child.Current
-      $r = $c.BoundingRectangle
-      # Settings has controls placed nowhere (an empty or NaN rectangle):
-      # not visible, and turning NaN into a coordinate stopped the whole list.
-      $placed = (-not $r.IsEmpty) -and (-not [double]::IsNaN($r.X)) -and (-not [double]::IsInfinity($r.X)) -and $r.Width -gt 0 -and $r.Height -gt 0
-      if ($placed -and -not $c.IsOffscreen -and $c.IsEnabled -and ($wanted -contains $c.ControlType) -and
-          ($c.Name -or $c.ControlType -eq $CT::Edit -or $c.ControlType -eq $CT::Document)) {
-        [void]$found.Add($child)
+
+function Reply($obj) { return ($obj | ConvertTo-Json -Compress -Depth 4) }
+
+function Handle($req) {
+  $Mode = if ($req.mode) { [string]$req.mode } else { 'list' }
+  $Index = if ($req.index -ne $null -and "$($req.index)" -ne '') { [int]$req.index } else { -1 }
+  $Expect = [string]$req.expect
+  $Text = [string]$req.text
+  # The window being worked on: the one in front - unless that is SMARAN's
+  # own window (where Start was just pressed), in which case the next one
+  # down. The list used to be SMARAN's own buttons, and "Dismiss" was pressed.
+  $skip = @(([string]$req.skip).Split(',') | Where-Object { $_ })
+  $h = [Fg]::GetForegroundWindow()
+  $guard = 0
+  while ($h -ne [IntPtr]::Zero -and $guard -lt 400) {
+    $t = [Fg]::Title($h)
+    $own = $false
+    foreach ($s in $skip) { if ($t -eq $s -or $t.StartsWith($s + ' ')) { $own = $true } }
+    if (-not $own -and [Fg]::IsWindowVisible($h) -and -not [Fg]::IsIconic($h) -and $t) { break }
+    $h = [Fg]::GetWindow($h, 2); $guard++   # GW_HWNDNEXT: the next window down
+  }
+  if ($h -eq [IntPtr]::Zero) { $h = [Fg]::GetForegroundWindow() }
+  # Listing brings that window to the front, so the screenshot taken next
+  # shows the same window as the list. With SMARAN's window in front and the
+  # list from Settings behind it, the model believed neither and pressed the
+  # Start key ten times.
+  if ($Mode -eq 'list' -and $h -ne [Fg]::GetForegroundWindow()) {
+    [Fg]::Front($h) | Out-Null
+    Start-Sleep -Milliseconds 250
+  }
+  $win = $A::FromHandle($h)
+  $title = $win.Current.Name
+  $found = New-Object System.Collections.ArrayList
+  # Depth first, children in order - the same order every time.
+  function Walk($el, $depth) {
+    if ($found.Count -ge __MAX__ -or $depth -gt 25) { return }
+    $child = $walker.GetFirstChild($el)
+    while ($child -ne $null -and $found.Count -lt __MAX__) {
+      try {
+        $c = $child.Current
+        $r = $c.BoundingRectangle
+        # Settings has controls placed nowhere (an empty or NaN rectangle):
+        # not visible, and turning NaN into a coordinate stopped the list.
+        $placed = (-not $r.IsEmpty) -and (-not [double]::IsNaN($r.X)) -and (-not [double]::IsInfinity($r.X)) -and $r.Width -gt 0 -and $r.Height -gt 0
+        if ($placed -and -not $c.IsOffscreen -and $c.IsEnabled -and ($wanted -contains $c.ControlType) -and
+            ($c.Name -or $c.ControlType -eq $CT::Edit -or $c.ControlType -eq $CT::Document)) {
+          [void]$found.Add($child)
+        }
+      } catch {}
+      Walk $child ($depth + 1)
+      $child = $walker.GetNextSibling($child)
+    }
+  }
+  Walk $win 0
+  if ($Mode -eq 'list') {
+    $out = @()
+    for ($i = 0; $i -lt $found.Count; $i++) {
+      $c = $found[$i].Current; $r = $c.BoundingRectangle
+      $out += [pscustomobject]@{ i = $i; name = $c.Name; type = $c.ControlType.ProgrammaticName.Replace('ControlType.', '');
+        x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
+    }
+    return (Reply ([pscustomobject]@{ window = $title; elements = $out }))
+  }
+  if ($Index -lt 0 -or $Index -ge $found.Count) { return (Reply @{ ok = $false; error = "There is no control [$Index] in the window now." }) }
+  $el = $found[$Index]; $c = $el.Current
+  if ($Expect -and $c.Name -ne $Expect) {
+    return (Reply @{ ok = $false; error = "The window changed: [$Index] is now '$($c.Name)', not '$Expect'. Nothing was pressed." })
+  }
+  # Brought to the front first: pressed behind SMARAN's window it still works,
+  # but the next screenshot - and the check of the result - would show SMARAN.
+  [Fg]::Front($h) | Out-Null
+  Start-Sleep -Milliseconds 120
+  $o = $null
+  try {
+    if ($Mode -eq 'set_text') {
+      if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o) -and -not $o.Current.IsReadOnly) {
+        $o.SetValue($Text); $how = 'set its text'
+      } else {
+        return (Reply @{ ok = $false; error = "'$($c.Name)' does not take text that way - click it and type instead." })
       }
-    } catch {}
-    Walk $child ($depth + 1)
-    $child = $walker.GetNextSibling($child)
-  }
-}
-Walk $win 0
-if ($Mode -eq 'list') {
-  $out = @()
-  for ($i = 0; $i -lt $found.Count; $i++) {
-    $c = $found[$i].Current; $r = $c.BoundingRectangle
-    $out += [pscustomobject]@{ i = $i; name = $c.Name; type = $c.ControlType.ProgrammaticName.Replace('ControlType.', '');
-      x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2) }
-  }
-  [pscustomobject]@{ window = $title; elements = $out } | ConvertTo-Json -Compress -Depth 4
-  exit 0
-}
-if ($Index -lt 0 -or $Index -ge $found.Count) { [pscustomobject]@{ ok = $false; error = "There is no control [$Index] in the window now." } | ConvertTo-Json -Compress; exit 0 }
-$el = $found[$Index]; $c = $el.Current
-if ($Expect -and $c.Name -ne $Expect) {
-  [pscustomobject]@{ ok = $false; error = "The window changed: [$Index] is now '$($c.Name)', not '$Expect'. Nothing was pressed." } | ConvertTo-Json -Compress; exit 0
-}
-# Brought to the front first: pressed behind SMARAN's window it still works,
-# but the next screenshot - and the check of the result - would show SMARAN.
-[Fg]::Front($h) | Out-Null
-Start-Sleep -Milliseconds 150
-function Try-Pattern($p) { $o = $null; if ($el.TryGetCurrentPattern($p, [ref]$o)) { return $o } return $null }
-try {
-  if ($Mode -eq 'set_text') {
-    $v = Try-Pattern ([System.Windows.Automation.ValuePattern]::Pattern)
-    if ($v -and -not $v.Current.IsReadOnly) { $v.SetValue($Text); $how = 'set its text' }
-    else { [pscustomobject]@{ ok = $false; error = "'$($c.Name)' does not take text that way - click it and type instead." } | ConvertTo-Json -Compress; exit 0 }
-  } else {
-    $inv = Try-Pattern ([System.Windows.Automation.InvokePattern]::Pattern)
-    $sel = Try-Pattern ([System.Windows.Automation.SelectionItemPattern]::Pattern)
-    $tog = Try-Pattern ([System.Windows.Automation.TogglePattern]::Pattern)
-    $exp = Try-Pattern ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-    if ($inv) { $inv.Invoke(); $how = 'pressed' }
-    elseif ($sel) { $sel.Select(); $how = 'selected' }
-    elseif ($tog) { $tog.Toggle(); $how = 'toggled' }
-    elseif ($exp) { if ($exp.Current.ExpandCollapseState -eq 'Expanded') { $exp.Collapse() } else { $exp.Expand() }; $how = 'expanded' }
-    else {
+    } elseif ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$o)) { $o.Invoke(); $how = 'pressed' }
+    elseif ($el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$o)) { $o.Select(); $how = 'selected' }
+    elseif ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$o)) { $o.Toggle(); $how = 'toggled' }
+    elseif ($el.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$o)) {
+      if ($o.Current.ExpandCollapseState -eq 'Expanded') { $o.Collapse() } else { $o.Expand() }; $how = 'expanded'
+    } else {
       $r = $c.BoundingRectangle
       [Fg]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null
       [Fg]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [Fg]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
       $how = 'clicked its centre'
     }
+    return (Reply @{ ok = $true; how = $how; name = $c.Name; type = $c.ControlType.ProgrammaticName.Replace('ControlType.', '') })
+  } catch {
+    return (Reply @{ ok = $false; error = "Windows would not do it: $($_.Exception.Message)" })
   }
-  [pscustomobject]@{ ok = $true; how = $how; name = $c.Name; type = $c.ControlType.ProgrammaticName.Replace('ControlType.', '') } | ConvertTo-Json -Compress
-} catch {
-  [pscustomobject]@{ ok = $false; error = "Windows would not do it: $($_.Exception.Message)" } | ConvertTo-Json -Compress
+}
+
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$stdin = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), [System.Text.Encoding]::UTF8)
+while ($true) {
+  $line = $stdin.ReadLine()
+  if ($line -eq $null) { break }
+  if (-not $line.Trim()) { continue }
+  try { $answer = Handle ($line | ConvertFrom-Json) }
+  catch { $answer = Reply @{ ok = $false; error = "Could not read the window: $($_.Exception.Message)" } }
+  [Console]::Out.WriteLine($answer)
+  [Console]::Out.Flush()
 }
 """.replace("__MAX__", str(MAX_ELEMENTS))
 
 
-def _run(inputs: Dict[str, str], timeout: int = 20) -> Optional[Dict[str, Any]]:
-    if sys.platform != "win32":
-        return None
-    import os
-    env = {**os.environ, **{"UIA_" + k.upper(): str(v) for k, v in inputs.items()}}
-    # SMARAN's own windows are never the one being worked on.
-    env.setdefault("UIA_SKIP", os.environ.get("SMARAN_UIA_SKIP", "SMARAN.AI"))
-    try:
-        out = subprocess.run(
+class _Host:
+    """The PowerShell process that answers, kept between requests."""
+
+    def __init__(self) -> None:
+        self.proc: Optional[subprocess.Popen] = None
+        self.lines: "queue.Queue[str]" = queue.Queue()
+        self.lock = threading.Lock()
+
+    def _start(self) -> None:
+        self.proc = subprocess.Popen(
             ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
              "-Command", "& {" + _SCRIPT + "}"],
-            capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace",
-            env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        line = (out.stdout or "").strip().splitlines()
-        return json.loads(line[-1]) if line else None
-    except (OSError, subprocess.SubprocessError, ValueError):
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.lines = queue.Queue()
+        out = self.proc.stdout
+
+        def read(stream=out, sink=self.lines):
+            for raw in iter(stream.readline, b""):
+                sink.put(raw.decode("utf-8", "replace"))
+
+        threading.Thread(target=read, daemon=True, name="ui-tree-reader").start()
+
+    def stop(self) -> None:
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.proc.kill()
+            except OSError:
+                pass
+        self.proc = None
+
+    def ask(self, request: Dict[str, Any], timeout: float) -> Optional[Dict[str, Any]]:
+        with self.lock:
+            for _attempt in range(2):
+                if self.proc is None or self.proc.poll() is not None:
+                    self._start()
+                try:
+                    self.proc.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
+                    self.proc.stdin.flush()
+                    line = self.lines.get(timeout=timeout)
+                    return json.loads(line.strip().lstrip("﻿"))
+                except (OSError, ValueError, queue.Empty):
+                    # It stopped answering or said something unreadable: a
+                    # fresh one for the second try, and for whoever asks next.
+                    self.stop()
+            return None
+
+
+_host = _Host()
+
+
+def _run(inputs: Dict[str, str], timeout: float = 25) -> Optional[Dict[str, Any]]:
+    if sys.platform != "win32":
         return None
+    # SMARAN's own windows are never the one being worked on.
+    request = {**inputs, "skip": os.environ.get("SMARAN_UIA_SKIP", "SMARAN.AI")}
+    return _host.ask(request, timeout)
 
 
 def elements() -> Optional[Dict[str, Any]]:
     """{"window": title, "elements": [{"i", "name", "type", "x", "y"}, ...]}
     for the window in front, or None when it cannot be read."""
     got = _run({"mode": "list"})
-    if not got:
+    if not got or "elements" not in got:
         return None
     items = got.get("elements") or []
     if isinstance(items, dict):           # one element comes back as an object
@@ -192,7 +256,7 @@ def elements() -> Optional[Dict[str, Any]]:
 def operate(index: int, expect_name: str, text: Optional[str] = None) -> Dict[str, Any]:
     """Press (or, with text, fill) control `index` - if it is still the one
     called `expect_name`."""
-    inputs = {"mode": "set_text" if text is not None else "press", "index": str(int(index)),
+    inputs = {"mode": "set_text" if text is not None else "press", "index": int(index),
               "expect": expect_name or ""}
     if text is not None:
         inputs["text"] = text
