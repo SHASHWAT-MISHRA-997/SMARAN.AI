@@ -161,6 +161,10 @@ class MCPManager:
         except MCPError as exc:
             self._errors[name] = str(exc)
             await self.disconnect(name)
+            from app.mcp.client import MCPAuthRequired
+            if isinstance(exc, MCPAuthRequired):
+                # Reachable, and asking for a sign-in: a step to take, not a fault.
+                return {**base, "state": "sign_in", "detail": "Reachable - sign in to use it."}
             return {**base, "state": "failed", "detail": str(exc)}
 
         report = {

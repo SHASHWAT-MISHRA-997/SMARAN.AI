@@ -263,15 +263,48 @@ FACT_QUESTIONS = [
     ("battery", r"\b(battery|charge|charging)\b"),
     ("name", r"\b(computer name|pc name|device name|hostname)\b"),
     ("ip", r"\b(ip address|my ip|local ip|\bip\b)\b"),
+    # From the clock and Windows' own network report - "aaj ki date aur time
+    # batao" took 14 s through Settings, "Wi-Fi kis network se connected hai"
+    # 20 s (owner's PC, 2026-10-11). Both have an exact answer here.
+    ("datetime", r"\b(date|time|tarikh|taarikh|tareekh|samay|kitne baje|kya din|which day|what day|day is it|day today)\b"),
+    ("wifi", r"\b(wi-?fi|wifi|wireless|ssid)\b|\b(network|internet)\b.*\b(connected|kis|which|konsa|kaun ?sa|name)\b"),
 ]
 
-_ASKING = re.compile(r"\b(tell|what|which|how much|how many|show|check|batao|bata|kitna|kitni|kya|kaun)\b|\?", re.I)
+#: Facts that need no PowerShell, and whose Settings page adds nothing.
+_QUICK_FACTS = {"datetime", "wifi"}
+
+
+def wifi_status() -> Dict[str, Any]:
+    """The connected Wi-Fi network, as Windows reports it (netsh)."""
+    if sys.platform != "win32":
+        return {}
+    try:
+        out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=10,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    info: Dict[str, Any] = {}
+    for line in out.splitlines():
+        key, sep, value = line.partition(" : ")
+        key = key.strip().lower()
+        if sep and key in ("state", "ssid", "signal", "radio type", "band"):
+            info[key] = value.strip()
+    return info
+
+_ASKING = re.compile(r"\b(tell|what|which|how much|how many|show|check|batao|bata|kitna|kitni|kitne|kya|kaun|"
+                     r"kaunsa|konsa|kis)\b|\?", re.I)
+#: "How much time will this take" asks for a duration, not the clock.
+_DURATION = re.compile(r"\b(how (much|long)|kitna time|kitni der|lagega|lagegi|take|takes|took|taking|remaining|"
+                       r"left|baaki)\b", re.I)
 
 
 def asked_facts(goal: str) -> List[str]:
     if not _ASKING.search(goal or ""):
         return []
-    return [name for name, pattern in FACT_QUESTIONS if re.search(pattern, goal or "", re.I)]
+    found = [name for name, pattern in FACT_QUESTIONS if re.search(pattern, goal or "", re.I)]
+    if "datetime" in found and _DURATION.search(goal or ""):
+        found.remove("datetime")
+    return found
 
 
 def describe_facts(facts: Dict[str, Any], wanted: List[str]) -> str:
@@ -296,6 +329,20 @@ def describe_facts(facts: Dict[str, Any], wanted: List[str]) -> str:
             lines.append(f"Computer name: {facts['computer_name']}.")
         elif name == "ip":
             lines.append(f"Local IP address: {facts['ip']}." if facts.get("ip") else "No local IP address - not connected.")
+        elif name == "datetime":
+            now = time.localtime()
+            lines.append("Today is %s, and the time is %s." % (time.strftime("%A, %d %B %Y", now),
+                                                               time.strftime("%I:%M %p", now).lstrip("0")))
+        elif name == "wifi":
+            wifi = facts.get("wifi") or {}
+            if wifi.get("state", "").lower() == "connected" and wifi.get("ssid"):
+                extra = ", ".join(x for x in (("signal " + wifi["signal"]) if wifi.get("signal") else "",
+                                              wifi.get("band", "")) if x)
+                lines.append("Wi-Fi is connected to %s%s." % (wifi["ssid"], (" (%s)" % extra) if extra else ""))
+            elif wifi:
+                lines.append("Wi-Fi is not connected to any network (state: %s)." % (wifi.get("state") or "unknown"))
+            else:
+                lines.append("This computer has no Wi-Fi adapter that Windows reports.")
     return " ".join(lines)
 
 
@@ -751,6 +798,135 @@ def _windows_of(exe: str) -> List[str]:
     return titles
 
 
+# --- opening a folder or a common app, checked by its window --------------------
+#
+# "Downloads folder kholo" took the screen loop 29 s and six steps, "Task
+# Manager kholo" 11 s (owner's PC, 2026-10-11). Both are one call to Windows.
+
+#: name said -> (name for open_application, a word its window title carries)
+APPS = [("task manager", "task manager", "Task Manager"), ("calculator", "calculator", "Calculator"),
+        ("calc", "calculator", "Calculator"), ("notepad", "notepad", "Notepad"), ("paint", "paint", "Paint"),
+        ("vs code", "vs code", "Visual Studio Code"), ("vscode", "vs code", "Visual Studio Code"),
+        ("visual studio code", "vs code", "Visual Studio Code"), ("spotify", "spotify", "Spotify"),
+        ("command prompt", "cmd", "Command Prompt"), ("cmd", "cmd", "Command Prompt"),
+        ("powershell", "powershell", "PowerShell")]
+_GLUE = re.compile(r"\b(and|aur|then|phir|fir|the|my|mera|meri|please|plz|karo|kar do|do|app|application|folder|"
+                   r"window|ko|ka|ki|now|abhi|jaldi)\b", re.I)
+
+
+def open_target(goal: str):
+    """("folder", path, name) or ("app", app name, title word) for a goal that
+    only opens one of them; None for anything else."""
+    text = (goal or "").lower()
+    if not _OPEN_WORDS.search(text) or _MORE_THAN_OPENING.search(text) or _LIST_FILES.search(text) \
+            or _WRITE.search(text):
+        return None
+    found = None
+    for word, name in _FOLDERS.items():
+        if re.search(r"\b%s\b" % re.escape(word), text):
+            import os
+            path = os.path.join(os.path.expanduser("~"), name)
+            found, used = ("folder", path, name), word
+            break
+    if not found:
+        for word, app, title in APPS:
+            if re.search(r"\b%s\b" % re.escape(word), text):
+                found, used = ("app", app, title), word
+                break
+    if not found:
+        return None
+    rest = _GLUE.sub(" ", _OPEN_WORDS.sub(" ", re.sub(r"\b%s\b" % re.escape(used), " ", text)))
+    return found if not re.sub(r"[^a-z0-9]+", "", rest) else None
+
+
+def _all_window_titles() -> List[str]:
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    titles: List[str] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(512)
+            user32.GetWindowTextW(hwnd, buf, 512)
+            if buf.value:
+                titles.append(buf.value)
+        return True
+    user32.EnumWindows(each, 0)
+    return titles
+
+
+def open_and_check(target, say) -> Optional[str]:
+    kind, what, word = target
+    if kind == "folder":
+        import os
+        if not os.path.isdir(what):
+            say("Opened %s" % word, "There is no %s folder at %s." % (word, what), ok=False)
+            return "There is no %s folder on this computer." % word
+        if not open_uri(what):
+            return None
+    else:
+        from app.desktop_agent import DesktopAgent
+        result = DesktopAgent._action_open_application({"name": what})
+        if not result.get("success"):
+            # Task Manager, already open, hands over to its own window and the
+            # new one exits with an error code - that is "open", not "failed"
+            # (seen on the owner's PC).
+            if any(word.lower() in t.lower() for t in _all_window_titles()):
+                say("Opened %s" % word, "%s was already open." % word)
+                return "%s is open (it was already running)." % word
+            say("Opened %s" % word, result.get("error", "It did not start."), ok=False)
+            return "%s did not open: %s" % (word, result.get("error", "it did not start"))
+    for _ in range(30):                          # up to 15 s
+        time.sleep(0.5)
+        if any(word.lower() in t.lower() for t in _all_window_titles()):
+            say("Opened %s" % word, "A %s window is open." % word)
+            return "Opened %s." % word
+    say("Opened %s" % word, "Started, but no window titled %s appeared." % word, ok=False)
+    return "%s was started, but no %s window appeared - check it." % (word, word)
+
+
+_SCREENSHOT = re.compile(r"\b(screenshot|screen ?shot|screen capture|capture (the )?screen|ss lo|ss le|"
+                         r"screen ki (photo|pic|tasveer))\b", re.I)
+
+
+def wants_screenshot(goal: str) -> bool:
+    """'screenshot lo' and nothing more: the screen loop spent 58 s and 12 steps
+    on it, trying a key it did not know, and gave up (owner's PC)."""
+    text = (goal or "").lower()
+    if not _SCREENSHOT.search(text) or _MORE_STEPS.search(text):
+        return False
+    rest = _SCREENSHOT.sub(" ", text)
+    rest = re.sub(r"\b(take|lo|le|lelo|le lo|kar|karo|kar do|do|a|the|my|of|screen|full|please|plz|now|abhi|"
+                  r"capture|save|ek|ka|ki|ko)\b", " ", rest)
+    return not re.sub(r"[^a-z0-9]+", "", rest)
+
+
+def take_screenshot(say) -> Optional[str]:
+    import base64
+    import os
+    from app.desktop_agent import DesktopAgent
+    shot = DesktopAgent._action_take_screenshot({})
+    if not shot.get("success"):
+        say("Took a screenshot", shot.get("error", "It failed."), ok=False)
+        return None
+    folder = os.path.join(os.path.expanduser("~"), "Pictures", "Screenshots")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "SMARAN-%s.png" % time.strftime("%Y%m%d-%H%M%S"))
+    with open(path, "wb") as fh:
+        fh.write(base64.b64decode(shot["screenshot_base64"]))
+    if not os.path.isfile(path) or os.path.getsize(path) < 1000:
+        say("Saved the screenshot", "The file was not written.", ok=False)
+        return None
+    size = "%dx%d" % (shot.get("width", 0), shot.get("height", 0))
+    say("Took a screenshot", "Saved %s (%s) - the whole screen as it was, SMARAN included if it was in front."
+        % (path, size))
+    return "Screenshot saved to %s (%s)." % (path, size)
+
+
 def open_in_browser(browser: Optional[str], site, say) -> Optional[str]:
     from app import cowork_prefs
     if browser:
@@ -833,9 +1009,12 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
     # done by any handler here, so all of it goes to the loop.
     more = bool(_MORE_STEPS.search(goal or ""))
     wanted = asked_facts(goal) if not more else []
-    page = settings_page(goal) if (_OPEN_SETTINGS.search(goal or "") or wanted) else None
+    quick_only = bool(wanted) and set(wanted) <= _QUICK_FACTS
+    page = settings_page(goal) if (_OPEN_SETTINGS.search(goal or "") or (wanted and not quick_only)) else None
     if wanted:
-        facts = system_facts()
+        facts = {} if quick_only else system_facts()
+        if "wifi" in wanted:
+            facts["wifi"] = wifi_status()
         answer = describe_facts(facts, wanted)
         if not answer:
             return None
@@ -872,6 +1051,15 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
     target = browser_site(goal)
     if target:
         done = open_in_browser(target[0], target[1], say)
+        if done:
+            return done
+    if wants_screenshot(goal):
+        done = take_screenshot(say)
+        if done:
+            return done
+    opening = open_target(goal)
+    if opening:
+        done = open_and_check(opening, say)
         if done:
             return done
 

@@ -60,6 +60,21 @@ def _in_trusted_folders(action_id: str, params: Dict[str, Any]) -> bool:
         return False
 
 
+def _protocol_registered(scheme: str) -> bool:
+    """Whether an installed app handles links like spotify: (Windows)."""
+    if sys.platform != "win32":
+        return False
+    import winreg
+    for hive, key in ((winreg.HKEY_CLASSES_ROOT, scheme + "\\shell\\open\\command"),
+                      (winreg.HKEY_CURRENT_USER, "Software\\Classes\\" + scheme + "\\shell\\open\\command")):
+        try:
+            with winreg.OpenKey(hive, key):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _browser_open(url: str) -> bool:
     """Open a link in the browser chosen in Settings -> Cowork, else the system default."""
     try:
@@ -1262,7 +1277,12 @@ class DesktopAgent:
                 elif name in ("edge", "microsoft edge"):
                     return DesktopAgent._launch_windows_browser("msedge", "Edge")
                 elif name in ("spotify",):
-                    subprocess.Popen("start spotify:", shell=True)
+                    # "start spotify:" reported "Launched Spotify." on a PC with
+                    # no Spotify (owner's, 2026-10-11): nothing handles that link.
+                    if not _protocol_registered("spotify"):
+                        return {"success": False, "app": "Spotify",
+                                "error": "Spotify is not installed on this computer."}
+                    os.startfile("spotify:")  # noqa: S606 - fixed protocol
                     return {"success": True, "message": "Launched Spotify.", "app": "Spotify"}
                 elif name in ("snipping tool", "snip"):
                     subprocess.Popen("start ms-screenclip:", shell=True)

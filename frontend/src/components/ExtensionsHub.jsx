@@ -92,6 +92,8 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
   const [catalogue, setCatalogue] = useState([]);
   const [busyServer, setBusyServer] = useState('');
   const [serverNote, setServerNote] = useState('');
+  // A hosted server that answered "sign in": { name, needsId, redirect, clientId, secret, busy }
+  const [signIn, setSignIn] = useState(null);
 
   const loadCatalogue = useCallback(async () => {
     try {
@@ -181,6 +183,10 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
       if (res.ok && data?.state === 'connected') {
         const count = (data.tools || []).length;
         setServerNote(`${name} started: ${data.server?.name || 'server'} ${data.server?.version || ''}, ${count} tool${count === 1 ? '' : 's'}.`);
+        setSignIn(null);
+      } else if (res.ok && data?.state === 'sign_in') {
+        setServerNote(`${name} is reachable - sign in to use it.`);
+        setSignIn({ name, needsId: false, redirect: '', clientId: '', secret: '', busy: false });
       } else {
         setServerNote(`${name} did not start. ${data?.detail || data?.error || ''}`.trim());
       }
@@ -191,6 +197,39 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
       load();
     }
   }, [load]);
+
+  // Opens the service's sign-in in the browser and waits for it. A service
+  // that does not register apps itself (Slack) answers 428 and asks for the
+  // client ID of an app the person created with it.
+  const runSignIn = useCallback(async () => {
+    if (!signIn) return;
+    setSignIn((s) => ({ ...s, busy: true }));
+    setServerNote(`Signing in to ${signIn.name}… finish it in the browser window that opened.`);
+    try {
+      const res = await fetch(`${API_BASE}/api/mcp/servers/${encodeURIComponent(signIn.name)}/sign-in`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: signIn.clientId.trim(), client_secret: signIn.secret.trim() }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.status === 428 && data?.detail?.needs === 'client_id') {
+        setServerNote(data.detail.message);
+        setSignIn((s) => ({ ...s, needsId: true, redirect: data.detail.redirect_uri, busy: false }));
+        return;
+      }
+      if (res.ok && data?.state === 'connected') {
+        setServerNote(`Signed in to ${signIn.name}: ${(data.tools || []).length} tools.`);
+        setSignIn(null);
+      } else {
+        setServerNote(`Sign-in did not finish: ${typeof data?.detail === 'string' ? data.detail : (data?.detail?.message || res.status)}`);
+        setSignIn((s) => ({ ...s, busy: false }));
+      }
+    } catch (err) {
+      setServerNote(`Sign-in failed: ${String(err).slice(0, 90)}`);
+      setSignIn((s) => ({ ...s, busy: false }));
+    } finally {
+      load();
+    }
+  }, [signIn, load]);
 
   const setServerEnabled = useCallback(async (name, enabled) => {
     setBusyServer(name);
@@ -327,6 +366,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
         disabled: 'disabled',
         error: 'error',
         failed: 'error',
+        sign_in: 'setup_required',
       };
       source = safeMcps.map((c) => ({
         name: c.name,
@@ -670,6 +710,26 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
               <p className="mx-4 mt-3 rounded-lg border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50 dark:bg-indigo-950/40 px-3 py-2 text-[11px] text-indigo-700 dark:text-indigo-200">
                 {serverNote}
               </p>
+            )}
+            {signIn && (
+              <div className="mx-4 mt-2 space-y-2 rounded-lg border border-zinc-200 dark:border-zinc-800 p-3 text-[11px]">
+                {signIn.needsId && (
+                  <>
+                    <p>Redirect URL to put in your app (exactly): <code className="select-all">{signIn.redirect}</code></p>
+                    <input className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1.5"
+                           placeholder="Client ID of your app" value={signIn.clientId}
+                           onChange={(e) => setSignIn({ ...signIn, clientId: e.target.value })} />
+                    <input className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1.5"
+                           type="password" autoComplete="off" placeholder="Client secret - leave empty if the app uses PKCE"
+                           value={signIn.secret} onChange={(e) => setSignIn({ ...signIn, secret: e.target.value })} />
+                    <p className="text-zinc-500">Kept only on this computer, with the sign-in it produces.</p>
+                  </>
+                )}
+                <button type="button" disabled={signIn.busy || (signIn.needsId && !signIn.clientId.trim())} onClick={runSignIn}
+                        className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white disabled:opacity-50">
+                  {signIn.busy ? 'Waiting for the browser…' : `Sign in to ${signIn.name}`}
+                </button>
+              </div>
             )}
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">

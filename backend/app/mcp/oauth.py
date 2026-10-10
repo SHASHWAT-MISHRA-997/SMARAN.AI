@@ -62,6 +62,16 @@ logger = logging.getLogger(__name__)
 #: How long to wait for somebody to finish signing in before giving up.
 APPROVAL_TIMEOUT = 300
 
+#: For servers that do not register clients themselves (Slack's does not):
+#: the person creates an app there, enters its client ID here, and lists this
+#: exact address as the app's redirect URL - so it cannot be a random port.
+MANUAL_REDIRECT_PORT = 33418
+MANUAL_REDIRECT_URI = "http://127.0.0.1:%d/callback" % MANUAL_REDIRECT_PORT
+
+
+class ClientIdNeeded(RuntimeError):
+    """The server needs a client ID from an app the person creates there."""
+
 #: Refresh this many seconds before a token actually expires, so a request is
 #: never made with one that dies in flight.
 EXPIRY_MARGIN = 60
@@ -133,6 +143,15 @@ async def discover(mcp_url: str, www_authenticate: str = "") -> Tuple[Dict[str, 
     where = resource_metadata_url(www_authenticate, mcp_url)
     resource = await _get_json(where) if where else None
     if not resource:
+        # RFC 9728 allows the metadata at the host's root too, and Slack
+        # serves it only there (mcp.slack.com/.well-known/oauth-protected-
+        # resource, not .../mcp) - found testing against it, 2026-10-11.
+        parts = urllib.parse.urlsplit(mcp_url)
+        root = urllib.parse.urlunsplit((parts.scheme, parts.netloc, "/.well-known/oauth-protected-resource", "", ""))
+        if root != where:
+            resource = await _get_json(root)
+            where = root if resource else where
+    if not resource:
         raise RuntimeError(
             "This server asked for a sign-in but published no resource metadata at %s, "
             "so there is no way to find out who issues its tokens." % where)
@@ -168,9 +187,9 @@ async def register(auth_meta: Dict[str, Any], redirect_uri: str,
 
     endpoint = auth_meta.get("registration_endpoint")
     if not endpoint:
-        raise RuntimeError(
-            "This authorization server does not register clients automatically, so a "
-            "client ID has to be obtained from them by hand.")
+        raise ClientIdNeeded(
+            "This service does not register apps automatically. Create an app with it, set its redirect URL "
+            "to %s, and enter the app's client ID here." % MANUAL_REDIRECT_URI)
 
     body = {
         "client_name": client_name,
@@ -216,7 +235,7 @@ class _Callback(BaseHTTPRequestHandler):
 
 
 def _authorize_in_browser(auth_meta: Dict[str, Any], client_id: str, resource: str,
-                          scopes: str) -> Tuple[str, str, str]:
+                          scopes: str, port: int = 0) -> Tuple[str, str, str]:
     """Send the person to approve, and wait for the code to come back.
 
     Returns (code, verifier, redirect_uri).
@@ -230,7 +249,8 @@ def _authorize_in_browser(auth_meta: Dict[str, Any], client_id: str, resource: s
 
     # Port 0: the operating system picks one that is free. A fixed port is a
     # collision waiting to happen and a thing for other software to squat on.
-    server = HTTPServer(("127.0.0.1", 0), _Callback)
+    # A client the person registered by hand has one fixed redirect address.
+    server = HTTPServer(("127.0.0.1", port), _Callback)
     redirect_uri = "http://127.0.0.1:%d/callback" % server.server_port
     _Callback.result = {}
 
@@ -310,14 +330,29 @@ def _remember(mcp_url: str, auth_meta: Dict[str, Any], client_id: str,
     _write_store(store)
 
 
-async def sign_in(mcp_url: str, www_authenticate: str = "") -> str:
-    """Take somebody through signing in, and return the access token."""
+async def sign_in(mcp_url: str, www_authenticate: str = "", client_id: str = "",
+                  client_secret: str = "") -> str:
+    """Take somebody through signing in, and return the access token.
+
+    client_id (and, only if the service insists, client_secret) come from an
+    app the person created with a service that does not register apps itself.
+    The secret is kept in this machine's data folder, like the tokens."""
     resource_meta, auth_meta = await discover(mcp_url, www_authenticate)
     resource = resource_meta.get("resource") or mcp_url
     scopes = " ".join(resource_meta.get("scopes_supported") or [])
 
     store = _read_store()
+    if client_id.strip():
+        entry = store.setdefault(mcp_url, {})
+        entry.update({"client_id": client_id.strip(), "manual": True})
+        if client_secret.strip():
+            entry["client_secret"] = client_secret.strip()
+        else:
+            entry.pop("client_secret", None)
+        _write_store(store)
     client_id = (store.get(mcp_url) or {}).get("client_id")
+    manual = bool((store.get(mcp_url) or {}).get("manual"))
+    secret = (store.get(mcp_url) or {}).get("client_secret", "")
 
     # Registration happens once per server and is remembered, so approving a
     # second time does not create a second client.
@@ -335,16 +370,20 @@ async def sign_in(mcp_url: str, www_authenticate: str = "") -> str:
 
     import asyncio
     code, verifier, redirect_uri = await asyncio.to_thread(
-        _authorize_in_browser, auth_meta, client_id, resource, scopes)
+        _authorize_in_browser, auth_meta, client_id, resource, scopes,
+        MANUAL_REDIRECT_PORT if manual else 0)
 
-    tokens = await _token_request(auth_meta, {
+    form = {
         "grant_type": "authorization_code",
         "code": code,
         "redirect_uri": redirect_uri,
         "client_id": client_id,
         "code_verifier": verifier,
         "resource": resource,
-    })
+    }
+    if secret:
+        form["client_secret"] = secret
+    tokens = await _token_request(auth_meta, form)
     if not tokens.get("access_token"):
         raise RuntimeError("The authorization server returned no access token.")
     _remember(mcp_url, auth_meta, client_id, resource, tokens)
@@ -368,13 +407,13 @@ async def token_for(mcp_url: str) -> Optional[str]:
     if not entry.get("refresh_token"):
         return None
     try:
-        tokens = await _token_request(
-            {"token_endpoint": entry["token_endpoint"]},
-            {"grant_type": "refresh_token",
-             "refresh_token": entry["refresh_token"],
-             "client_id": entry["client_id"],
-             "resource": entry.get("resource") or mcp_url},
-        )
+        form = {"grant_type": "refresh_token",
+                "refresh_token": entry["refresh_token"],
+                "client_id": entry["client_id"],
+                "resource": entry.get("resource") or mcp_url}
+        if entry.get("client_secret"):
+            form["client_secret"] = entry["client_secret"]
+        tokens = await _token_request({"token_endpoint": entry["token_endpoint"]}, form)
     except Exception as exc:  # noqa: BLE001 - an expired session is not a crash
         logger.info("MCP OAuth: could not refresh %s (%s)", mcp_url, exc)
         return None

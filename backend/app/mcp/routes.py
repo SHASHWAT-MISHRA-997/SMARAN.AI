@@ -113,6 +113,19 @@ CATALOGUE = [
         "verified": "Started here: notion-mcp-server 2.5.1.",
     },
     {
+        "name": "slack",
+        "title": "Slack",
+        "description": "Search messages and files, read channels and threads, and post - in your Slack workspace.",
+        "target": "https://mcp.slack.com/mcp",
+        "publisher": "Slack",
+        "needs": (
+            "A Slack app of your own (api.slack.com/apps): turn on MCP under Agents & AI Apps, opt in to PKCE "
+            "under OAuth & Permissions, add the redirect URL http://127.0.0.1:33418/callback, and your "
+            "workspace admin may have to approve it. Then Sign in here with the app's client ID."),
+        "verified": ("Reachable here: Slack's server answers and publishes its sign-in details (2026-10-11). "
+                     "Signing in itself is not tested yet - it needs a Slack app."),
+    },
+    {
         "name": "remote",
         "title": "Any hosted MCP server",
         "description": (
@@ -183,8 +196,13 @@ async def probe_server(name: str):
     return status
 
 
+class SignIn(BaseModel):
+    client_id: str = Field("", max_length=300)
+    client_secret: str = Field("", max_length=300)
+
+
 @router.post("/servers/{name}/sign-in")
-async def sign_in_server(name: str):
+async def sign_in_server(name: str, body: Optional[SignIn] = None):
     """Take the person through a hosted server's sign-in.
 
     A hosted MCP server does not take an API key; it answers 401 and points at
@@ -209,7 +227,12 @@ async def sign_in_server(name: str):
                    "from the environment rather than from a sign-in." % name)
 
     try:
-        await oauth.sign_in(target)
+        await oauth.sign_in(target, client_id=(body.client_id if body else ""),
+                            client_secret=(body.client_secret if body else ""))
+    except oauth.ClientIdNeeded as exc:
+        # Not a failure to report as one: the screen asks for the client ID.
+        raise HTTPException(status_code=428, detail={"needs": "client_id", "message": str(exc),
+                                                     "redirect_uri": oauth.MANUAL_REDIRECT_URI})
     except Exception as exc:  # noqa: BLE001 - the reason is the useful part
         raise HTTPException(status_code=502, detail=str(exc)[:400])
     return await manager.status(name, probe=True)
