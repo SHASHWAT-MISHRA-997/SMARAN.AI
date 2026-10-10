@@ -3399,9 +3399,12 @@ def _persist_cloud_key(provider: str, api_key: Optional[str]) -> None:
 # A read timeout of 180s meant one wedged provider held the whole request
 # for three minutes before the next route was even tried, and with several
 # providers configured that compounded. The gap between chunks of a stream
-# is small; it is the wait for the first byte that matters, and 45s is
-# generous even for a large model warming up.
-_CLOUD_STREAM_TIMEOUT = httpx.Timeout(60.0, connect=4.0, read=45.0, write=15.0)
+# is small; it is the wait for the first byte that matters. 45s was too
+# generous: on the phone gemini-3.8-flash sent nothing for 45 s, and only then
+# did gpt-oss-120b answer - in under a second (2026-10-10, 46 s in all). A
+# route that has not started within 15 s is given up, recorded as a timeout
+# (so it ranks lower next time), and the next one answers.
+_CLOUD_STREAM_TIMEOUT = httpx.Timeout(60.0, connect=4.0, read=15.0, write=15.0)
 
 # Trying every configured route on a bad day turned one message into a very
 # long wait - but four attempts was not enough with eight providers: quota and
@@ -4489,7 +4492,12 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     web_references = []
     has_url_in_prompt = bool(re.search(r"https?://[^\s<>\]\[\)\(]+", chat_req.prompt, re.I))
     research_plan = None
-    if getattr(chat_req, "web_search", False) and not has_url_in_prompt:
+    # A question about SMARAN itself is answered from its own facts, not the
+    # web: searching "Smaran AI" finds other products with the name, and their
+    # pricing was given as ours (app/self_facts.py).
+    from app import self_facts as _self_facts
+    about_self = _self_facts.asks_about_self(chat_req.prompt or "") and not chat_req.rag_enabled
+    if getattr(chat_req, "web_search", False) and not has_url_in_prompt and not about_self:
         # app.answer_engine: search, read the pages, cite by number, check the
         # citations, suggest follow-ups. Done at the start of the stream so
         # every step shows while it happens; the evidence replaces this mark.
@@ -4503,7 +4511,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             research_plan["focus"] = chat_req.search_focus.lower()
         user_content += ("\n\n" + (answer_engine.INSTRUCTIONS % datetime.now().strftime("%d %B %Y"))
                          + "\n\nSOURCES:\n" + _RESEARCH_MARK + "\n")
-    elif getattr(chat_req, "web_search", False) or has_url_in_prompt:
+    elif (getattr(chat_req, "web_search", False) and not about_self) or has_url_in_prompt:
         try:
             logger.info(f"Executing live web/URL extraction for: '{processing_prompt[:60]}...'")
             # On a worker thread: the search takes seconds, and on the event
@@ -4652,6 +4660,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
         # knows "owner", "made by" and Hinglish ("kisne banaya").
         from app import maker as _maker
         asks_about_maker = _maker.asks_about_maker(prompt_lower)
+        if about_self:
+            user_content += "\n\n" + _self_facts.FACTS
         if not chat_req.rag_enabled and asks_about_maker:
             user_content += (
                 "\n\n[VERIFIED AUTHORITATIVE DEVELOPER FACTS]:\n"

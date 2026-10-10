@@ -237,6 +237,18 @@ async def research_answer(prompt: str, model: str = "", provider: str = "") -> s
     from app.agent import models as backends
 
     context = ""
+    # About SMARAN itself: its own facts, never a web search, which finds
+    # other products called "Smaran AI" (app/self_facts.py).
+    from app import self_facts
+    if self_facts.asks_about_self(prompt):
+        messages = [{"role": "system", "content": ANSWER_SYSTEM + "\n\n" + self_facts.FACTS},
+                    {"role": "user", "content": prompt}]
+        if model or provider:
+            return (await backends.complete(messages, model, provider)).strip()
+        from app.agent.loop import _ask_best_cloud
+        reply = await _ask_best_cloud(messages, task="writing")
+        if reply is not None:
+            return reply.strip()
     if _NEEDS_WEB.search(prompt):
         # The answer engine, as the chat's Pro web mode: the job is split into
         # its searches (the weather in Vadodara / India's top headlines), pages
