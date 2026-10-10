@@ -56,7 +56,7 @@ def test_self_facts_phone_copy():
 
     js = (Path(__file__).resolve().parents[2] / "frontend/src/utils/selfFacts.js").read_text(encoding="utf-8")
     consts = dict(re.findall(r"export const (MAKER_\w+) = '([^']*)';", js))
-    assert consts == {"MAKER_NAME": maker.NAME, "MAKER_LINKEDIN": maker.LINKEDIN,
+    assert consts == {"MAKER_NAME": maker.NAME, "MAKER_TITLE": maker.TITLE, "MAKER_LINKEDIN": maker.LINKEDIN,
                       "MAKER_PORTFOLIO": maker.PORTFOLIO}
     body = re.search(r"export const SELF_FACTS = `(.*?)`;", js, re.S).group(1)
     for name, value in consts.items():

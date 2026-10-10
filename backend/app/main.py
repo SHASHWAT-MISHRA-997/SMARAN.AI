@@ -4652,27 +4652,13 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     if is_greeting:
         user_content = processing_prompt
     else:
-        # If user is asking about Shashwat Mishra / Developer, inject exact verified facts
-        # Only a question about who made SMARAN. A bare "developer" matched
-        # "what do developers say?" and the facts ended up pasted into a web
-        # answer about Rust and Go.
-        # The same test the Telegram bot uses (app/maker.py), which also
-        # knows "owner", "made by" and Hinglish ("kisne banaya").
-        from app import maker as _maker
-        asks_about_maker = _maker.asks_about_maker(prompt_lower)
+        # A question about SMARAN or who made it ("kisne banaya" too - see
+        # app/maker.py) gets the one set of facts the phone and Telegram use
+        # as well. A second, older block about the maker used to be added
+        # here too, naming the product "Enterprise Knowledge & RAG
+        # Intelligence Console", so the PC and the phone answered differently.
         if about_self:
             user_content += "\n\n" + _self_facts.FACTS
-        if not chat_req.rag_enabled and asks_about_maker:
-            user_content += (
-                "\n\n[VERIFIED AUTHORITATIVE DEVELOPER FACTS]:\n"
-                " Full Name: Shashwat Mishra\n"
-                " Professional Title: AI & Robotics Engineer | MTech Graduate | Lead Developer of Smaran AI\n"
-                " Core Expertise: Artificial Intelligence, Generative AI, Machine Learning, Robotics, Data Science, Full-Stack Web Systems (React, Python, FastAPI, vLLM), and Power BI.\n"
-                " Creator & Architect of: Smaran AI Enterprise Knowledge & RAG Intelligence Console.\n"
-                " Official LinkedIn: https://www.linkedin.com/in/sm980/\n"
-                " Official Portfolio: https://shashwatmishra-portfolio.netlify.app/\n"
-                "(Instruction: Answer the user's question using ONLY these verified facts. Always include the LinkedIn and Portfolio links. Never invent fake degrees, fake jobs, or unverified stories.)"
-            )
 
     messages_payload.append({"role": "user", "content": user_content})
 

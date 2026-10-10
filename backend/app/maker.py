@@ -10,6 +10,9 @@ from __future__ import annotations
 import re
 
 NAME = "Shashwat Mishra"
+#: As his own portfolio states it (checked 2026-10-10): "I have completed my MTech
+#: in Automation & Robotics. I am a results-driven AI & Robotics Engineer".
+TITLE = "AI & Robotics Engineer, MTech in Automation & Robotics"
 LINKEDIN = "https://www.linkedin.com/in/sm980/"
 PORTFOLIO = "https://shashwatmishra-portfolio.netlify.app/"
 
@@ -41,5 +44,6 @@ def asks_about_maker(text: str) -> bool:
 def reply(text: str = "") -> str:
     """The answer, in Hinglish when the question was."""
     hinglish = re.search(r"\b(kisne|kaun|banaya|bnaya|hai|kya|tumhe|aapko|iska)\b", text or "", re.I)
-    first = ("SMARAN.AI ko %s ne banaya hai." % NAME) if hinglish else ("SMARAN.AI was made by %s." % NAME)
+    first = (("SMARAN.AI ko %s (%s) ne banaya hai." % (NAME, TITLE)) if hinglish
+             else ("SMARAN.AI was made by %s, %s." % (NAME, TITLE)))
     return "%s\n\nLinkedIn: %s\nPortfolio: %s" % (first, LINKEDIN, PORTFOLIO)

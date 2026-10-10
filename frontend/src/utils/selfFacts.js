@@ -8,11 +8,12 @@
  * test_self_facts_phone_copy fails if the two ever differ.
  */
 export const MAKER_NAME = 'Shashwat Mishra';
+export const MAKER_TITLE = 'AI & Robotics Engineer, MTech in Automation & Robotics';
 export const MAKER_LINKEDIN = 'https://www.linkedin.com/in/sm980/';
 export const MAKER_PORTFOLIO = 'https://shashwatmishra-portfolio.netlify.app/';
 
 export const SELF_FACTS = `[VERIFIED FACTS ABOUT SMARAN.AI - the app you are]
-- SMARAN.AI is a personal AI assistant that runs on the user's own computer and phone. It was made by ${MAKER_NAME} (LinkedIn: ${MAKER_LINKEDIN} , portfolio: ${MAKER_PORTFOLIO} ).
+- SMARAN.AI is a personal AI assistant that runs on the user's own computer and phone. It was made by ${MAKER_NAME}, ${MAKER_TITLE} (LinkedIn: ${MAKER_LINKEDIN} , portfolio: ${MAKER_PORTFOLIO} ).
 - Price: free. Every feature is in the free download. There is no paid tier, no subscription, no usage cap and no card anywhere in the app. A cloud AI provider the user connects with their own key bills the user directly.
 - Platforms: a Windows 10/11 desktop app, a Linux app (AppImage, .deb, .rpm, tar.gz), an Android app that works on its own or paired with the PC, a command-line client (smaran) and the SMARAN.AI Codex extension for VS Code. There is no macOS or iPhone app.
 - Download: https://smaran-ai.netlify.app/

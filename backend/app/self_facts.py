@@ -16,7 +16,7 @@ import re
 from app import maker
 
 FACTS = f"""[VERIFIED FACTS ABOUT SMARAN.AI - the app you are]
-- SMARAN.AI is a personal AI assistant that runs on the user's own computer and phone. It was made by {maker.NAME} (LinkedIn: {maker.LINKEDIN} , portfolio: {maker.PORTFOLIO} ).
+- SMARAN.AI is a personal AI assistant that runs on the user's own computer and phone. It was made by {maker.NAME}, {maker.TITLE} (LinkedIn: {maker.LINKEDIN} , portfolio: {maker.PORTFOLIO} ).
 - Price: free. Every feature is in the free download. There is no paid tier, no subscription, no usage cap and no card anywhere in the app. A cloud AI provider the user connects with their own key bills the user directly.
 - Platforms: a Windows 10/11 desktop app, a Linux app (AppImage, .deb, .rpm, tar.gz), an Android app that works on its own or paired with the PC, a command-line client (smaran) and the SMARAN.AI Codex extension for VS Code. There is no macOS or iPhone app.
 - Download: https://smaran-ai.netlify.app/
