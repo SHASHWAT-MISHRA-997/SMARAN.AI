@@ -83,8 +83,13 @@ def test_android_version_code_tracks_the_version_name():
     name = re.search(r'versionName\s+"' + SEMVER + '"', gradle).group(1)
     code = int(re.search(r"versionCode\s+(\d+)", gradle).group(1))
     major, minor, patch = (int(part) for part in name.split("."))
-    # Version codes must stay above shipped 2.x releases after the 1.x rebrand.
-    expected = 21060 + patch if (major, minor) == (1, 0) else major * 10000 + minor * 100 + patch
+    # Version codes must stay above shipped 2.x releases after the 1.x rebrand,
+    # and keep rising past 1.0.99 (code 21159): the old "major*10000 + minor*100"
+    # gave 1.1.0 the code 10100, which every phone on 1.0.x would have refused.
+    if (major, minor) == (1, 0):
+        expected = 21060 + patch
+    else:
+        expected = 21160 + (major - 1) * 10000 + (minor - 1) * 100 + patch
     assert code == expected, (
         f"versionName {name} implies versionCode {expected}, found {code}. "
         "Shipping a build whose code did not increase means the phone refuses "

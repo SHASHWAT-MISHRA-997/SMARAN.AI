@@ -209,7 +209,16 @@ class TelegramGateway(BaseGateway):
                 "Ask anything and I answer - I search the web when the question needs today's facts.\n"
                 "/task <what to do> - the agent works on this computer (reads and edits files, runs safe commands) "
                 "and sends the result.\n"
+                "/dots - your always-on dots; /dot <name>: <message> to talk to one; "
+                "/approve <id> or /decline <id> for what a dot asked to do.\n"
                 "/status - is SMARAN running."))
+            return
+
+        # Dots (app/dots.py). Below the owner check above, so only a paired
+        # owner can talk to a dot or approve what it asked for.
+        lowered = text.lower()
+        if lowered.startswith(("/dots", "/dot", "/approve", "/decline")):
+            await self.send_message(chat_id, await asyncio.to_thread(self._dot_command, text))
             return
 
         if text.startswith("/status"):
@@ -229,6 +238,34 @@ class TelegramGateway(BaseGateway):
         # for "what is 17 times 23?" read files, wrote multiply.py on the
         # computer and sent every step of its thinking.
         asyncio.create_task(self._answer(chat_id, text))
+
+    def _dot_command(self, text: str) -> str:
+        from app import dots
+        head, _, rest = text.strip().partition(" ")
+        head, rest = head.lower(), rest.strip()
+        if head == "/dots":
+            items = dots.listing()
+            if not items:
+                return "No dots yet. Make one in SMARAN -> Dots."
+            return "\n".join("%s - %s, every %d min%s" % (
+                d["name"], "on" if d["enabled"] else "off", d["every_minutes"],
+                (", %d waiting for you" % len(d["pending"])) if d.get("pending") else "") for d in items)
+        if head in ("/approve", "/decline"):
+            found = dots.find_request(rest)
+            if not found:
+                return "No request with that id is waiting. Send /dots to see your dots."
+            dots.decide(found, rest, head == "/approve")
+            dots.wake(found)
+            return ("Approved - it will do that on its next check-in." if head == "/approve"
+                    else "Declined - it will not do that.")
+        # /dot <name>: <message>
+        name, sep, message = rest.partition(":")
+        dot = dots.by_name(name.strip()) if sep else None
+        if not dot or not message.strip():
+            return "Write /dot <name>: <message>, for example /dot News: what changed today?"
+        dots.tell(dot["id"], message.strip())
+        dots.wake(dot["id"])
+        return "Sent to %s. It answers on its check-in, which starts now." % dot["name"]
 
     async def _answer(self, chat_id: str, question: str):
         try:

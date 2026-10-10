@@ -23,6 +23,7 @@ import NoticeToast from './components/NoticeToast';
 import TerminalPanel from './components/TerminalPanel';
 import SmaranDesignView from './components/SmaranDesignView';
 import ScheduledTasksView from './components/ScheduledTasksView';
+import DotsView from './components/DotsView';
 import { loadShortcuts, matches, SHORTCUTS_EVENT } from './utils/shortcuts';
 import ImageStudio from './components/ImageStudio';
 import LiveBrowser from './components/LiveBrowser';
@@ -621,7 +622,7 @@ const App = () => {
     // reaches that computer's engine perfectly well, and a standalone one
     // says so on the screen rather than being refused the destination.
     'images', 'videos', 'browser',
-    ...(isHandheld() ? [] : ['scheduled'])]);
+    ...(isHandheld() ? [] : ['scheduled', 'dots'])]);
 
   const handleNavigate = (view) => {
     if (view === 'settings') {
@@ -729,6 +730,7 @@ const App = () => {
                 : activeView === 'collections' ? 'Collections'
                 : activeView === 'design' ? 'SMARAN Design'
                 : activeView === 'scheduled' ? 'Scheduled Tasks'
+                : activeView === 'dots' ? 'Dots'
                 : activeView === 'images' ? 'Images'
                 : activeView === 'videos' ? 'Video'
                 : activeView === 'browser' ? 'Live Browser'
@@ -783,6 +785,7 @@ const App = () => {
             onEnsureSession={handleCreateSession}
           />
         )}
+        {activeView === 'dots' && !isHandheld() && <DotsView />}
         {activeView === 'dispatch' && (
           <DispatchView
             onNavigate={handleNavigate}

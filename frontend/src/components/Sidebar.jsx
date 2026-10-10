@@ -5,7 +5,7 @@ import {
   Settings, Pencil, Check, Brain,
   ChevronDown, PanelLeftOpen, PanelLeftClose, Menu, Database,
   LogIn, Blocks, FolderOpen, Compass, ArrowDownToLine, Terminal, Users,
-  Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film
+  Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot
 } from 'lucide-react';
 import { isNativeApp } from '../utils/hostLink';
 import ModelHubModal from './ModelHubModal';
@@ -596,6 +596,7 @@ const Sidebar = ({
           <button onClick={() => onNavigate('videos')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Film className="h-4 w-4"/> Video</button>
           <button onClick={() => onNavigate('browser')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Compass className="h-4 w-4"/> Live Browser</button>
           {!handheld && <button onClick={() => onNavigate('scheduled')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Clock className="h-4 w-4"/> Scheduled</button>}
+          {!handheld && <button onClick={() => onNavigate('dots')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><CircleDot className="h-4 w-4"/> Dots</button>}
           <button onClick={() => onNavigate('dispatch')} className="nav-neon sheen w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><span className="flex items-center gap-3"><Smartphone className="h-4 w-4"/> Dispatch</span></button>
           {openProject && (
             <>
@@ -623,6 +624,7 @@ const Sidebar = ({
           <RailBtn icon={<Film className="h-5 w-5"/>} label="Video" onClick={() => onNavigate('videos')}/>
           <RailBtn icon={<Compass className="h-5 w-5"/>} label="Live Browser" onClick={() => onNavigate('browser')}/>
           {!handheld && <RailBtn icon={<Clock className="h-5 w-5"/>} label="Scheduled" onClick={() => onNavigate('scheduled')}/>}
+          {!handheld && <RailBtn icon={<CircleDot className="h-5 w-5"/>} label="Dots" onClick={() => onNavigate('dots')}/>}
           {/* Every place the open sidebar lists; Dispatch was missing here. */}
           <RailBtn icon={<Smartphone className="h-5 w-5"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
         </>}
@@ -939,6 +941,7 @@ const Sidebar = ({
           <button onClick={() => { onNavigate('videos'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'videos' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Film className="h-4 w-4"/> Video</button>
           <button onClick={() => { onNavigate('browser'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'browser' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Compass className="h-4 w-4"/> Live Browser</button>
           <button onClick={() => { onNavigate('dispatch'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'dispatch' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Smartphone className="h-4 w-4"/> Dispatch</button>
+          {!handheld && <button onClick={() => { onNavigate('dots'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'dots' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><CircleDot className="h-4 w-4"/> Dots</button>}
         </nav>
         )}
 

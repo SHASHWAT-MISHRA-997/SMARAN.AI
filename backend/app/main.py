@@ -361,12 +361,22 @@ async def lifespan(application: FastAPI):
     except Exception as exc:
         logger.warning(f"Automation scheduler startup failed: {exc}")
     try:
+        from app import dots as _dots          # always-on agents (app/dots.py)
+        _dots.Engine.instance().start()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"Dots did not start: {exc}")
+    try:
         yield
     finally:
         try:
             from app.agent.scheduler import AutomationScheduler
             AutomationScheduler.get_instance().stop()
         except Exception:
+            pass
+        try:
+            from app import dots as _dots
+            _dots.Engine.instance().stop()
+        except Exception:  # noqa: BLE001
             pass
         await _settle_the_database()
 
@@ -9681,6 +9691,8 @@ from app.everyday_routes import router as _everyday_router  # noqa: E402
 app.include_router(_everyday_router)
 from app.computer_routes import router as _computer_router  # noqa: E402
 app.include_router(_computer_router)
+from app.dots import router as _dots_router  # noqa: E402
+app.include_router(_dots_router)
 
 
 # Register the SPA fallback last so it cannot swallow model-storage, engine
