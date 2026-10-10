@@ -37,3 +37,18 @@ def _never_type_on_the_real_desktop(monkeypatch):
     def refuse(text):
         raise OSError("tests do not type on the real desktop")
     monkeypatch.setattr(desktop_agent, "_type_unicode", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _signed_in_window(monkeypatch, request):
+    """Test clients on 127.0.0.1 stand for the signed-in SMARAN window. The
+    guard that asks for that sign-in (app/local_guard.py) is tested on its
+    own in tests/test_local_guard.py, which switches the real check back on."""
+    if request.node.get_closest_marker("real_window_guard"):
+        return
+    from app import local_guard
+    monkeypatch.setattr(local_guard, "allows", lambda tokens: True)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "real_window_guard: run with app/local_guard.py's real sign-in check")
