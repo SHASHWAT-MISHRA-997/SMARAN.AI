@@ -75,6 +75,7 @@ import { applyAgentEvent } from '../utils/agentEvents.js';
 import { chosenVoice, continuousDictation, openMicrophone } from '../utils/voiceSettings.js';
 import { haptic } from '../utils/haptics';
 import { applyResearchEvent, isResearchEvent } from '../utils/researchEvents';
+import { SELF_FACTS } from '../utils/selfFacts.js';
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
@@ -4112,6 +4113,10 @@ const ChatArea = ({
           + '\n\n' + languageRule(selectedLanguage)
           + '\n\n' + CODE_OUTPUT_RULE
           + '\n\n' + SILENT_RULES
+          /* What SMARAN is, what it costs and who made it - without these the
+             phone guessed, and "how much does SMARAN cost" got "contact the
+             team for pricing" when it is free. */
+          + '\n\n' + SELF_FACTS
           + (facts.length
             ? ['', '', 'Things this person has asked you to remember:', ...facts].join('\n')
             : ''),

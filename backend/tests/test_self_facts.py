@@ -44,3 +44,21 @@ def test_telegram_and_jobs_answer_about_smaran_without_searching(monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("searched the web")))
     assert asyncio.run(scheduler.research_answer("How much does Smaran AI cost? latest price")) == "SMARAN is free."
     assert "no paid tier" in seen[0]
+
+
+def test_self_facts_phone_copy():
+    """The phone with no PC paired reads frontend/src/utils/selfFacts.js; it
+    must say exactly what the backend says."""
+    import re
+    from pathlib import Path
+
+    from app import maker, self_facts
+
+    js = (Path(__file__).resolve().parents[2] / "frontend/src/utils/selfFacts.js").read_text(encoding="utf-8")
+    consts = dict(re.findall(r"export const (MAKER_\w+) = '([^']*)';", js))
+    assert consts == {"MAKER_NAME": maker.NAME, "MAKER_LINKEDIN": maker.LINKEDIN,
+                      "MAKER_PORTFOLIO": maker.PORTFOLIO}
+    body = re.search(r"export const SELF_FACTS = `(.*?)`;", js, re.S).group(1)
+    for name, value in consts.items():
+        body = body.replace("${%s}" % name, value)
+    assert body == self_facts.FACTS
