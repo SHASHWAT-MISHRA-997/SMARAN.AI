@@ -3579,7 +3579,7 @@ const ChatArea = ({
         const data = await res.json();
         setSelectedFilePreview(data);
       } else {
-        setSelectedFilePreview({ id: doc.id, name: doc.name, content_preview: "Document content parsed and indexed into vector database." });
+        setSelectedFilePreview({ id: doc.id, name: doc.name, content_preview: "Document read and indexed for search." });
       }
     } catch  {
       setSelectedFilePreview({ id: doc.id, name: doc.name, content_preview: "Document content indexed." });
@@ -3604,7 +3604,7 @@ const ChatArea = ({
     if (files.length === 0) return;
 
     setDirectUploading(true);
-    setDirectUploadMessage(`Ingesting ${files.length} document(s) to vector database...`);
+    setDirectUploadMessage(`Reading and indexing ${files.length} document(s) for search...`);
 
     try {
       // 1. Fetch existing collections

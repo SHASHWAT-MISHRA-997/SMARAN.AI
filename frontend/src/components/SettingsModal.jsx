@@ -1,3 +1,4 @@
+import { MAKER_TITLE } from '../utils/selfFacts.js';
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, Terminal, Download, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut } from "lucide-react";
 import { API_BASE, fetchWithAuth } from "../context/AuthContext";
@@ -2146,7 +2147,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     <UserCheck className="w-5 h-5 text-indigo-500" /> About Developer
                   </h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Lead creator and architect of SMARAN.AI.
+                    Lead creator and architect of SMARAN.AI. {MAKER_TITLE}.
                   </p>
                 </div>
 
@@ -2175,7 +2176,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       Shashwat Mishra is the <strong className="text-indigo-600 dark:text-indigo-400 font-bold">Developer of SMARAN.AI</strong>. Conceived and engineered as a local-first AI workstation, SMARAN.AI runs on your own computer: your chats, files and memory are kept here, and local models answer without the internet.
                     </p>
                     <p>
-                      Built specifically for software engineers, researchers, and creators, <strong className="text-zinc-900 dark:text-white font-bold">SMARAN.AI</strong> unifies autonomous software development (<span className="text-emerald-500 dark:text-emerald-400 font-bold">SMARAN Code</span>), native OS automation, multi-agent collaboration (<span className="text-purple-500 dark:text-purple-400 font-bold">Cowork</span>), long-term persistent memory vaults, background automations, and neural voice intelligence (<span className="text-cyan-500 dark:text-cyan-400 font-bold">J.A.R.V.I.S.</span>). Cloud models and web search are used only when you add a key or turn them on, and every reply says where it was answered.
+                      Built specifically for software engineers, researchers, and creators, <strong className="text-zinc-900 dark:text-white font-bold">SMARAN.AI</strong> unifies autonomous software development (<span className="text-emerald-500 dark:text-emerald-400 font-bold">SMARAN Code</span>), native OS automation, working with your phone (<span className="text-purple-500 dark:text-purple-400 font-bold">Cowork</span> and Dispatch), long-term memory that persists across chats, background automations, and neural voice intelligence (<span className="text-cyan-500 dark:text-cyan-400 font-bold">J.A.R.V.I.S.</span>). Cloud models and web search are used only when you add a key or turn them on, and every reply says where it was answered.
                     </p>
                     <p>
                       Driven by a passion for sovereign computing and agentic intelligence, his goal is a fast, capable AI platform where your code, data and models stay your own - and where the app always tells you honestly what it did and where.
@@ -2198,7 +2199,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     </div>
                     <div className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white/70 dark:bg-zinc-950/60">
                       <div className="text-[10px] font-bold text-purple-400 uppercase tracking-wider">Persistent Memory</div>
-                      <div className="text-xs font-black text-zinc-900 dark:text-zinc-100 mt-0.5">Cross-Session Vector Vault</div>
+                      <div className="text-xs font-black text-zinc-900 dark:text-zinc-100 mt-0.5">Cross-Session Memory (keyword recall)</div>
                     </div>
                     <div className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800/80 bg-white/70 dark:bg-zinc-950/60">
                       <div className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Local-First Privacy</div>
