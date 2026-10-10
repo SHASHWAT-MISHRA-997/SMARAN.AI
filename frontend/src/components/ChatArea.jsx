@@ -1487,7 +1487,17 @@ const ChatArea = ({
   // more pages; Deep: rounds that look for what is still missing) and where it
   // looks. Both only matter while web search is on.
   // RAG Mode Toggle  Combination (RAG On / Direct AI Mode)
-  const [isRagEnabled, setIsRagEnabled] = useState(true);
+  // Off unless chosen, and remembered like web search. It used to start ON at
+  // every launch, files or not, so after any restart an ordinary question was
+  // refused with "RAG is on but no files have been uploaded" (seen on the
+  // owner's phone) - and turning it off lasted only until the next restart.
+  // Uploading a file still turns it on.
+  const [isRagEnabled, setIsRagEnabled] = useState(() => {
+    try { return localStorage.getItem('sm_rag_enabled') === 'true'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('sm_rag_enabled', isRagEnabled ? 'true' : 'false'); } catch { /* storage off */ }
+  }, [isRagEnabled]);
 
   // The two grounding modes are exclusive, and the backend already treats them
   // that way: /api/chat sets rag_enabled to False whenever web_search is on,
@@ -1507,9 +1517,9 @@ const ChatArea = ({
     if (on) setIsRagEnabled(false);
   };
 
-  // Web search is remembered between runs, and RAG starts on, so a phone that
-  // had web search left on opened with both buttons lit before either was
-  // touched. Settled once on load, the same way and in the same direction the
+  // Both are remembered between runs, so both could come back lit (a phone
+  // that had web search left on opened with both buttons on before either was
+  // touched). Settled once on load, the same way and in the same direction the
   // backend settles it.
   useEffect(() => {
     if (isWebSearchEnabled) setIsRagEnabled(false);
