@@ -269,6 +269,10 @@ def _prompt(dot: Dict) -> str:
         "<tool_call name=\"use_integration\">\n<source>plugin:github-reader</source>\n"
         "<tool>github_get_repo_info</tool>\n<arguments>{\"owner\": \"x\", \"repo\": \"y\"}</arguments>\n</tool_call>\n"
         "Web search: <tool_call name=\"web_search\"><query>...</query></tool_call>\n"
+        "Be exact in the report: every fact must come from what your tools returned in this check-in; give "
+        "each item's date as its source states it; call something 'today' only if it is dated today - "
+        "otherwise say 'the most recent I found' and the dates; copy links exactly from 'Link:' lines and "
+        "never write a link you were not given.\n"
         "End with a short report for the person (3-6 lines): what you did, what you found, what is waiting "
         "for them. If there was nothing new worth telling them, make the very last line exactly: NOTIFY: no"
         % (dot["name"], dot["every_minutes"], time.strftime("%A %d %B %Y %H:%M"), dot["goal"],
@@ -318,6 +322,7 @@ async def run_once(dot_id: str, agent_run=None) -> Dict:
 
     _update(dot_id, lambda d: d.update(status="running"))
     said: List[str] = []
+    seen: List[str] = []                       # what its tools actually returned this check-in
     status, started = "done", time.time()
     try:
         async def drive():
@@ -326,6 +331,8 @@ async def run_once(dot_id: str, agent_run=None) -> Dict:
                                          mode="smart", max_steps=MAX_STEPS):
                 if event.get("type") == "message":
                     said.append(str(event.get("text", "")))
+                elif event.get("type") == "tool_result":
+                    seen.append(str(event.get("result", "")))
                 elif event.get("type") == "error":
                     status = "error"
                     said.append("Error: %s" % event.get("message", ""))
@@ -344,6 +351,7 @@ async def run_once(dot_id: str, agent_run=None) -> Dict:
     report = (said[-1] if said else "").strip() or "Nothing to report."
     quiet = bool(re.search(r"(?im)^\s*NOTIFY:\s*no\s*$", report))
     report = re.sub(r"(?im)^\s*NOTIFY:\s*(no|yes)\s*$", "", report).strip() or "Nothing new."
+    report = check_today(mark_unverified_links(report, seen), seen)
     now = time.time()
 
     def change(d):
@@ -369,6 +377,43 @@ async def run_once(dot_id: str, agent_run=None) -> Dict:
     if new_requests or not quiet or status == "error" or first:
         await notify(dot, report, new_requests)
     return {"status": status, "report": report, "queued": [q["summary"] for q in queued]}
+
+
+_URL = re.compile(r"https?://[^\s)\]>\"'<]+")
+
+
+def mark_unverified_links(report: str, seen: List[str]) -> str:
+    """A link the dot did not read this check-in is marked, not passed off as
+    a source. A test dot's report cited three links, two of them 404 - written
+    by the model, not taken from its search results."""
+    read = "\n".join(seen)
+
+    def check(match):
+        url = match.group(0).rstrip(".,;:")
+        tail = match.group(0)[len(url):]
+        if url in read or url.rstrip("/") in read:
+            return match.group(0)
+        return url + " (unverified - not in what it read)" + tail
+    return _URL.sub(check, report)
+
+
+def check_today(report: str, seen: List[str], now: Optional[float] = None) -> str:
+    """A report that says 'today' when nothing it read is dated today gets a
+    note saying so. Asked to be exact about dates, a free model still opened
+    with "from today" over items dated 1-9 October (seen in testing)."""
+    if not re.search(r"\btoday\b", report, re.I):
+        return report
+    t = time.localtime(now or time.time())
+    day = t.tm_mday
+    stamps = {time.strftime("%b {d}, %Y", t).format(d=day), time.strftime("%B {d}, %Y", t).format(d=day),
+              time.strftime("{d} %b %Y", t).format(d=day), time.strftime("{d} %B %Y", t).format(d=day),
+              time.strftime("%Y-%m-%d", t), time.strftime("%Y/%m/%d", t), time.strftime("%b %d, %Y", t),
+              time.strftime("%B %d, %Y", t)}
+    read = "\n".join(seen)
+    if any(s in read for s in stamps) or re.search(r"\b\d{1,2} hours? ago\b|\bminutes? ago\b", read):
+        return report
+    return report + ("\n\nNote: none of the sources it read is dated today (%s) - 'today' above means the most "
+                     "recent it found. Check the dates on the links." % time.strftime("%d %b %Y", t))
 
 
 async def notify(dot: Dict, report: str, requests: List[Dict]) -> None:

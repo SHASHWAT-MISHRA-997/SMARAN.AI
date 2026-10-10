@@ -271,9 +271,19 @@ def web_search(workspace, query: str) -> str:
     except Exception:  # noqa: BLE001 - the plain search below still answers
         sources = []
     if sources:
-        return _clip("Results for %r (%s). Several may report the same story - count it once; "
-                     "cite what you use.\n\n%s" % (text, "news" if focus == "news" else "web",
-                                                   answer_engine.evidence_block(sources)))
+        # The link of each source, word for word. The block chat uses shows only
+        # the site name (the chat screen links [n] itself), so asked for sources
+        # the agent wrote links of its own - a test Dot cited two that were 404.
+        blocks = []
+        for src in sources:
+            head = "[%d] %s (%s%s)" % (src["n"], src["title"], src["domain"],
+                                       ", " + src["date"] if src.get("date") else "")
+            blocks.append(head + "\nLink: " + str(src.get("url", "")) + "\n" + "\n...\n".join(src["passages"]))
+        return _clip("Results for %r (%s). Several may report the same story - count it once; cite what you use. "
+                     "When you give a link, copy it exactly from a 'Link:' line below - never write a link "
+                     "that is not listed here. Each item's date is the source's; say it, and do not call "
+                     "something 'today' unless it is dated today.\n\n%s"
+                     % (text, "news" if focus == "news" else "web", "\n\n".join(blocks)))
 
     from app.web_search import perform_web_search
 

@@ -162,3 +162,24 @@ def test_a_repeat_of_a_done_action_is_marked_again():
     asyncio.run(dots.run_once(d["id"], agent(posts)))                  # asked again
     again = dots.get(d["id"])["pending"]
     assert len(again) == 1 and again[0]["summary"].startswith("AGAIN (already done")
+
+
+def test_links_it_did_not_read_are_marked_unverified():
+    d = dots.create("A", "news")
+
+    async def run(task, root, approve, mode, max_steps):
+        yield {"type": "tool_result", "name": "web_search", "result": "[1] X (a.com)\nLink: https://a.com/story"}
+        yield {"type": "message", "text": "1. Story https://a.com/story.\n2. Other https://made-up.example/404"}
+    out = asyncio.run(dots.run_once(d["id"], run))
+    assert "https://a.com/story." in out["report"] and "a.com/story (unverified" not in out["report"]
+    assert "https://made-up.example/404 (unverified - not in what it read)" in out["report"]
+
+
+def test_today_is_only_said_when_a_source_is_dated_today():
+    import time as _t
+    now = _t.mktime((2026, 10, 11, 12, 0, 0, 0, 0, -1))
+    old = ["[1] X (a.com, Oct 9, 2026)\nLink: https://a.com"]
+    assert "none of the sources it read is dated today (11 Oct 2026)" in dots.check_today("News from today", old, now)
+    fresh = ["[1] X (a.com, Oct 11, 2026)"]
+    assert dots.check_today("News from today", fresh, now) == "News from today"
+    assert dots.check_today("Most recent news", old, now) == "Most recent news"
