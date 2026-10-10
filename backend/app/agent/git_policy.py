@@ -191,28 +191,105 @@ def _apply_gh(words: List[str], prefs: Dict) -> List[str]:
     return words[:3] + rest
 
 
-def apply(command: str, prefs: Optional[Dict] = None) -> str:
+#: Shells whose -c / /c argument is itself a command line to check.
+_SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh", "wsl"}
+_SHELL_RUN = {"-c", "/c", "/k", "-command", "/command", "-commandwithargs", "-e", "--command"}
+#: Words that run the next word as the command.
+_PASS_THROUGH = {"env", "command", "sudo", "nohup", "time", "nice", "exec", "builtin", "doas", "stdbuf", "timeout"}
+#: Real git subcommands. Anything else is an alias (or a git-foo helper) whose
+#: meaning cannot be read from the line, so Safe Git cannot vouch for it.
+_GIT_SUBCOMMANDS = set("""
+add am annotate apply archive bisect blame branch bundle cat-file check-attr check-ignore check-mailmap
+check-ref-format checkout checkout-index cherry cherry-pick citool clean clone column commit commit-graph
+commit-tree config count-objects credential describe diff diff-files diff-index diff-tree difftool fetch
+fetch-pack for-each-ref format-patch fsck gc get-tar-commit-id grep gui hash-object help init instaweb
+interpret-trailers log ls-files ls-remote ls-tree maintenance merge merge-base merge-file merge-tree mergetool
+mktag mktree mv name-rev notes pull push range-diff read-tree rebase reflog remote repack replace request-pull
+rerere reset restore rev-list rev-parse revert rm send-email shortlog show show-branch show-ref sparse-checkout
+stash status submodule switch symbolic-ref tag update-index update-ref var verify-commit verify-pack
+verify-tag version whatchanged worktree write-tree lfs
+""".split())
+#: Destructive git, read from raw text - used only when the line hides its
+#: structure ($( ), backticks, eval, encoded PowerShell).
+_RAW_DANGER = re.compile(
+    r"\bpush\b[^\n]*?(\s--force\b|\s--force-with-lease\b|\s--mirror\b|\s--delete\b|\s-[a-z]*f[a-z]*\b|\s\+\S|\s:\S)"
+    r"|\breset\b[^\n]*\s--hard\b|\bfilter-(branch|repo)\b|\breflog\s+expire\b|\bupdate-ref\s+-d\b", re.I)
+_HIDDEN = re.compile(r"\$\(|`|\beval\b|\bsource\b|-enc(odedcommand)?\b|\bxargs\b|\bIEX\b|Invoke-Expression", re.I)
+
+
+def _strip_prefixes(words: List[str]) -> List[str]:
+    """`GIT_DIR=x git push -f`, `env A=1 git ...`, `sudo git ...` -> `git ...`."""
+    i = 0
+    while i < len(words):
+        w = words[i]
+        name = os.path.basename(w).lower().removesuffix(".exe")
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", w):
+            i += 1
+        elif name in _PASS_THROUGH:
+            i += 1
+            while i < len(words) and words[i].startswith("-"):   # sudo -u x, timeout -s
+                i += 1
+            if name == "timeout" and i < len(words) and re.fullmatch(r"[\d.]+[smhd]?", words[i]):
+                i += 1
+        else:
+            break
+    return words[i:]
+
+
+def _check_shell(words: List[str], prefs: Dict, depth: int) -> None:
+    """`bash -c "git push -f"` is checked as `git push -f`; `wsl git ...` too."""
+    for j, w in enumerate(words[1:], start=1):
+        if w.lower() in _SHELL_RUN and j + 1 < len(words):
+            apply(" ".join(words[j + 1:]), prefs, _depth=depth + 1)
+            return
+    if os.path.basename(words[0]).lower().removesuffix(".exe") == "wsl" and len(words) > 1:
+        apply(" ".join(w for w in words[1:] if w not in ("-e", "--exec", "--")), prefs, _depth=depth + 1)
+
+
+def apply(command: str, prefs: Optional[Dict] = None, _depth: int = 0) -> str:
     """The command as the owner's rules allow it, or GitRefused.
 
     Every git and gh segment of a shell line is checked - `npm test && git
-    push -f` is refused as surely as `git push -f` alone.
+    push -f` is refused as surely as `git push -f` alone - and so is git
+    hidden one level down: inside `bash -c` / `cmd /c` / `powershell -c`,
+    after `VAR=x` or `env`/`sudo`, behind an inline alias, or in a line that
+    builds its command at run time ($( ), eval), which is refused when its
+    text names a destructive git operation.
     """
+    if _depth > 4:
+        raise GitRefused("This command nests shells too deeply for Safe Git to check.")
     prefs = prefs or load()
+    if _HIDDEN.search(command) and _RAW_DANGER.search(command):
+        raise GitRefused("This line builds its command at run time and names a destructive git operation, "
+                         "so Safe Git refuses it. Run the git command directly.")
     parts = _SPLIT.split(command)
     changed = False
     for i in range(0, len(parts), 2):
         segment = parts[i]
-        words = _words(segment)
+        original = _words(segment)
+        words = _strip_prefixes(original)
         if not words:
             continue
+        kept = original[:len(original) - len(words)]      # VAR=x / env / sudo, put back after rewriting
         exe = os.path.basename(words[0]).lower().removesuffix(".exe")
+        if exe in _SHELLS:
+            _check_shell(words, prefs, _depth)
+            continue
         if exe == "git":
+            head, args = _git_args(words)
+            if any(h.lower().startswith("alias.") for h in head) or (
+                    args[:1] == ["config"] and any(a.lower().startswith("alias.") for a in args[1:])):
+                raise GitRefused("Defining git aliases is blocked by Safe Git - an alias can hide a force-push. "
+                                 "Run the full git command instead.")
+            if args and args[0] not in _GIT_SUBCOMMANDS and not args[0].startswith("-"):
+                raise GitRefused(f"'git {args[0]}' is not a git command Safe Git knows (an alias?), so it cannot "
+                                 "be checked. Run the full git command instead.")
             new = _apply_git(words, prefs)
         elif exe == "gh":
             new = _apply_gh(words, prefs)
         else:
             continue
         if new != words:
-            parts[i] = _join(new)
+            parts[i] = _join(kept + new)
             changed = True
     return "".join(parts) if changed else command

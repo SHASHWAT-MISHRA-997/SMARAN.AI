@@ -79,7 +79,14 @@ const CoworkPreferences = () => {
           <span className={`absolute top-1 block h-4 w-4 rounded-full bg-white transition-transform ${s.dispatch_enabled ? 'left-6' : 'left-1'}`} />
         </button>
       )}>
-        Send prompts and notices between this computer and your paired phone, including scheduled job results. Off: nothing passes either way.
+        Send commands and notices between this computer and your paired phone: scheduled job results, links and
+        desktop actions you start from the phone.
+        {!s.dispatch_enabled && (
+          <span className="block mt-1 font-semibold text-amber-500">
+            Off: none of these pass either way, and anything already waiting is dropped. Your chats still sync
+            between the phone and this computer - that is not Dispatch.
+          </span>
+        )}
       </Row>
 
       <Row title="Cowork files" control={!editingPath && (

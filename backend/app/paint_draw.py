@@ -683,6 +683,12 @@ def draw(text: str) -> dict:
     if sys.platform != "win32":
         return _draw_as_picture(what, groups)
 
+    # Drawing drives the mouse in Paint, so the Capabilities switch applies
+    # (it used to be skipped here).
+    from app import control_prefs
+    if control_prefs.switched_off():
+        return {"success": False, "error": control_prefs.OFF_MESSAGE}
+
     from app.desktop_agent import DesktopAgent
 
     if not _open_paint_maximised():

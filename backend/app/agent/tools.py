@@ -30,7 +30,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import subprocess
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -198,23 +197,15 @@ def run_command(workspace, command: str) -> str:
         command = git_policy.apply(command)
     except git_policy.GitRefused as refused:
         return "Refused: %s" % refused
+    # Only through the sandbox. If it could not start, the command used to run
+    # anyway, unsandboxed - its restricted list and environment isolation
+    # silently skipped. Now it does not run, and the agent is told why.
     try:
         from app.agent.sandbox import get_sandbox
         res = get_sandbox().run_command(command, cwd=root)
-        return _clip(res.to_agent_string())
-    except Exception:
-        # Fallback to direct subprocess if sandbox initialization fails
-        try:
-            finished = subprocess.run(
-                command, shell=True, cwd=root, capture_output=True,
-                text=True, timeout=120,
-            )
-            output = (finished.stdout or "") + (finished.stderr or "")
-            return _clip("exit code %d\n%s" % (finished.returncode, output.strip() or "(no output)"))
-        except subprocess.TimeoutExpired:
-            return "The command was still running after the timeout and was stopped."
-        except OSError as exc:
-            raise ToolError("The command could not start: %s" % exc) from exc
+    except Exception as exc:  # noqa: BLE001 - reported, never bypassed
+        raise ToolError("The command was not run: the sandbox could not start (%s)." % str(exc)[:200]) from exc
+    return _clip(res.to_agent_string())
 
 
 def start_process(workspace, command: str) -> str:

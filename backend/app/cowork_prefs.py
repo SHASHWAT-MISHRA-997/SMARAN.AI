@@ -72,8 +72,20 @@ def _check_folder(raw: str) -> str:
         except ValueError as exc:
             if "system folder" in str(exc):
                 raise
-    if resolved == Path.home().resolve():
-        raise ValueError("Your whole home folder is too broad. Choose a folder inside it.")
+    home = Path.home().resolve()
+    if resolved == home or resolved in home.parents:
+        raise ValueError("That folder holds your whole home folder - too broad. Choose a folder inside it.")
+    # Other programs' private data, and SMARAN's own: moving or renaming files
+    # there without asking could break them or reach saved sign-ins.
+    private = [home / "AppData", Path(os.environ.get("APPDATA", str(home / "AppData" / "Roaming"))),
+               Path(os.environ.get("LOCALAPPDATA", str(home / "AppData" / "Local"))),
+               home / ".ssh", home / ".config", home / ".local", Path(settings.DATA_DIR)]
+    for bad in private:
+        try:
+            if resolved == bad.resolve() or bad.resolve() in resolved.parents:
+                raise ValueError("%s holds private app data and cannot be a trusted folder." % resolved)
+        except OSError:
+            continue
     return str(resolved)
 
 

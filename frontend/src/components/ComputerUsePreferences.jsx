@@ -13,16 +13,21 @@ export default function ComputerUsePreferences() {
   const [isStopping, setIsStopping] = useState(false);
 
   useEffect(() => {
-    // Check active control sessions
-    fetch(`${API_BASE}/api/control/session`)
+    // What is driving this computer right now - asked every 3 s while this tab
+    // is open. It was asked once, so a run started afterwards still showed 0.
+    let alive = true;
+    const check = () => fetch(`${API_BASE}/api/control/session`, { credentials: 'include' })
       .then(res => { if (!res.ok) throw new Error('Control status unavailable'); return res.json(); })
       .then(data => {
-        if (data) {
+        if (alive && data) {
           const count = Array.isArray(data.active) ? data.active.length : (typeof data.active === 'number' ? data.active : 0);
           setActiveSessions(count);
         }
       })
       .catch(() => {});
+    check();
+    const timer = setInterval(check, 3000);
+    return () => { alive = false; clearInterval(timer); };
   }, []);
 
   useEffect(() => {
@@ -96,6 +101,12 @@ export default function ComputerUsePreferences() {
             <div className="text-[11px] text-ink-muted">
               Allow SMARAN to launch applications, open websites, navigate, click, and type upon voice or chat requests.
             </div>
+            {!enabled && (
+              <div className="mt-1 text-[11px] font-semibold text-amber-500">
+                Off: SMARAN will not touch this computer at all - Whole computer, opening apps and
+                websites, Paint drawing and phone commands to this PC are all refused until you switch it on.
+              </div>
+            )}
           </div>
           <input
             type="checkbox"
@@ -132,6 +143,12 @@ export default function ComputerUsePreferences() {
             <div className="text-[11px] text-ink-muted">
               Ask before actions that change files, apps or settings. Sleep, restart, shut down and other high-risk actions always ask, even when this is off.
             </div>
+            {!confirmDestructive && (
+              <div className="mt-1 text-[11px] font-semibold text-amber-500">
+                Off: changes to files, apps and settings run without asking you first. Deleting, money,
+                passwords, sending and power actions still ask.
+              </div>
+            )}
           </div>
           <input
             type="checkbox"

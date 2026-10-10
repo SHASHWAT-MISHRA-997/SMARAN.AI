@@ -57,6 +57,17 @@ def save(update: Dict) -> Dict:
     return prefs
 
 
+OFF_MESSAGE = ("Computer use is switched off in Settings > Capabilities, so SMARAN did not "
+               "touch this computer. Switch it on there to let it act.")
+
+
+def switched_off() -> bool:
+    """The one test every path that drives the keyboard, mouse or apps must
+    pass. Whole computer's direct shortcuts (app/pc_direct.py) and Paint
+    drawing ran without asking it, so they still acted with the switch off."""
+    return not load()["computer_use_enabled"]
+
+
 def must_confirm(spec: Dict) -> bool:
     """Whether this action waits for the person, under the owner's setting."""
     if not spec.get("requires_confirmation"):

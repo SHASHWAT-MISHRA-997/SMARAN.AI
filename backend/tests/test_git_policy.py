@@ -81,3 +81,24 @@ def test_run_command_applies_the_rules(tmp_path, monkeypatch):
     monkeypatch.setattr(gp, "load", lambda: PREFS)
     assert tools.run_command(WS(), "git push --force").startswith("Refused: Force-pushing is blocked")
     assert tools.git(WS(), "reset --hard").startswith("Refused:")
+
+
+@pytest.mark.parametrize("command", [
+    'bash -c "git push -f"', "sh -c 'git push --force'", "cmd /c git push -f", "powershell -c git push -f",
+    'pwsh -Command "git reset --hard"', "wsl git push -f", "bash -c 'bash -c \"git push -f\"'",
+    "GIT_DIR=. git push -f", "env A=1 git push -f", "sudo git reset --hard", "timeout 30 git push --force",
+    "nohup git filter-branch", "$(echo git) push -f", "eval git push -f",
+    "git -c alias.p=push p --force", "git config alias.p 'push -f'", "git p",
+])
+def test_safe_git_cannot_be_hidden(command):
+    """Each of these got past Safe Git before 2026-10-10 while the Settings tab
+    said destructive git was refused whatever it was asked."""
+    with pytest.raises(gp.GitRefused):
+        gp.apply(command, dict(gp.DEFAULTS))
+
+
+def test_ordinary_commands_still_pass_and_keep_their_prefix():
+    p = {**gp.DEFAULTS, "branch_prefix": "feat/"}
+    assert gp.apply("GIT_DIR=. git checkout -b ui", p) == "GIT_DIR=. git checkout -b feat/ui"
+    for c in ["git status", 'bash -c "npm test"', "bash -c 'git status'", "git -C repo log", "git --version"]:
+        assert gp.apply(c, p) == c

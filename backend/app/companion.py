@@ -632,6 +632,11 @@ def collect_commands(request: Request, token: str = Query(""), db: Session = Dep
         raise HTTPException(status_code=401, detail="Pair this device first.")
     device = _device_from_token(db, presented)
     queue = _command_queues.pop(device.id, [])
+    from app import cowork_prefs
+    if not cowork_prefs.dispatch_enabled():
+        # Switched off after something was queued: it is dropped, not
+        # delivered late - off means nothing passes.
+        return {"commands": [], "dispatch": False}
     return {"commands": queue}
 
 

@@ -11,6 +11,15 @@ from app import cowork_prefs
 @pytest.fixture(autouse=True)
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(cowork_prefs.settings, "DATA_DIR", str(tmp_path / "data"))
+    # pytest's temp folder is under the real AppData\Local\Temp, which trusted
+    # folders rightly refuse; a home of its own keeps these tests about folders
+    # a person would really choose.
+    home = tmp_path / "home"
+    home.mkdir()
+    for var in ("USERPROFILE", "HOME"):
+        monkeypatch.setenv(var, str(home))
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
     return tmp_path
 
 

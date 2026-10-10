@@ -49,7 +49,13 @@ def _in_trusted_folders(action_id: str, params: Dict[str, Any]) -> bool:
         return False
     try:
         from app import cowork_prefs
-        return cowork_prefs.in_trusted_folder(*[str(params.get(k, "")) for k in keys])
+        raw = [str(params.get(k, "") or "") for k in keys]
+        if not all(r.strip() for r in raw):
+            return False
+        # Checked on exactly the path the action will use (_safe_path), not a
+        # second reading of the text: "downloads" means ~/Downloads to the
+        # action and must mean the same here.
+        return cowork_prefs.in_trusted_folder(*[str(_safe_path(r)) for r in raw])
     except Exception:  # noqa: BLE001 - when in doubt, ask
         return False
 
@@ -778,7 +784,9 @@ def _safe_path(path_str: str) -> Path:
 
     # Handle ~ expansion
     if path_str.startswith("~"):
-        return Path.home() / path_str[2:]
+        # Resolved like every other path, so "~/../../Windows" is seen for
+        # what it is by the trusted-folder check as well as the action.
+        return (Path.home() / path_str[2:]).resolve()
 
     return Path(path_str).resolve()
 
@@ -1416,8 +1424,16 @@ class DesktopAgent:
             return {"success": False, "error": f"File/folder not found: {old_path}"}
         if not new_name:
             return {"success": False, "error": "No new name provided."}
+        # A name, not a path: "..\..\x" made a rename into a move anywhere -
+        # out of a trusted folder without the question that moving asks.
+        if (new_name in (".", "..") or any(sep in new_name for sep in ("/", "\\", ":"))
+                or any(ord(ch) < 32 for ch in new_name)):
+            return {"success": False, "error": "The new name must be a plain file name, without folders."}
 
         new_path = old_path.parent / new_name
+        if new_path.exists():
+            # Never over the top of another file (on Linux rename replaces it silently).
+            return {"success": False, "error": f"'{new_name}' already exists there - nothing was renamed."}
         old_path.rename(new_path)
         return {"success": True, "message": f"Renamed '{old_path.name}' to '{new_name}'.", "new_path": str(new_path)}
 

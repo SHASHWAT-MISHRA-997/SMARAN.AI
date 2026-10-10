@@ -200,6 +200,14 @@ def settings_shows(name: str) -> Optional[bool]:
 def open_uri(uri: str) -> bool:
     if sys.platform != "win32":
         return False
+    if uri.lower().startswith(("http://", "https://")):
+        # Web pages open in the browser chosen in Settings > Cowork, like every
+        # other link SMARAN opens (this used to always use the system default).
+        from app.desktop_agent import _browser_open
+        try:
+            return bool(_browser_open(uri))
+        except Exception:  # noqa: BLE001
+            return False
     try:
         import os
         os.startfile(uri)  # noqa: S606 - a fixed ms-settings: or app address
@@ -664,6 +672,9 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
     collects, and the caller sends the events on."""
     if sys.platform != "win32":
         return None
+    from app import control_prefs
+    if control_prefs.switched_off():
+        return None                     # run() reports it; nothing here may act
     step = 0
 
     def say(label: str, result: str, ok: bool = True) -> None:

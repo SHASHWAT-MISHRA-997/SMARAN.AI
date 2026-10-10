@@ -690,6 +690,13 @@ async def run(goal: str, emit: Emit, token: str,
         think = _think
     agent_steer.clear("computer")
 
+    # The Capabilities switch, before anything at all: the direct shortcuts
+    # below used to run with it off.
+    from app import control_prefs
+    if control_prefs.switched_off():
+        emit({"type": "error", "message": control_prefs.OFF_MESSAGE})
+        return
+
     # A task with an exact answer gets it directly (app/pc_direct.py): the
     # Windows version read from Windows, a Settings page opened by its own
     # address, a sum worked out and checked in Calculator. Only what is left

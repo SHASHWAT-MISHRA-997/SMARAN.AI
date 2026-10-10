@@ -51,8 +51,17 @@ def _clean_phone(number: str) -> str:
 
 
 def _open(url: str) -> None:
+    # Opening an app on this computer: the Capabilities switch applies.
+    from app import control_prefs
+    if control_prefs.switched_off():
+        raise MessagingError(control_prefs.OFF_MESSAGE)
     try:
-        webbrowser.open(url)
+        # In the browser chosen in Settings > Cowork, like every other link.
+        from app.desktop_agent import _browser_open
+        if not _browser_open(url):
+            raise MessagingError("Could not open %s" % url[:60])
+    except MessagingError:
+        raise
     except Exception as exc:
         raise MessagingError("Could not open %s: %s" % (url[:60], exc)) from exc
 
