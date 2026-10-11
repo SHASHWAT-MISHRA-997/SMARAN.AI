@@ -30,9 +30,16 @@ FACTS = f"""[VERIFIED FACTS ABOUT SMARAN.AI - the app you are]
 
 _TOPIC = (r"(cost|costs|price|pricing|prices|free|paid|plan|plans|subscription|subscribe|charge|charges|fee|fees|"
           r"kitna|kitne|paisa|paise|rupees?|₹|feature|features|platforms?|windows|android|linux|mac|macos|iphone|ios|"
-          r"download|install|privacy|private|data|offline|version|open[ -]?source|licen[cs]e|what is|kya hai|"
-          r"what can|kya kar|kya kya|who made|developer|creator|owner|company|team)")
+          r"download|install|privacy|private|data|offline|version|open[ -]?source|licen[cs]e|"
+          r"who made|developer|creator|owner|company|team|"
+          r"dots|telegram bot|whole computer|live browser|wake word)")
 _SMARAN = re.compile(r"\bsmaran(\.ai| ai)?\b", re.I)
+# "What is SMARAN?" / "SMARAN kya kar sakta hai?" - but not "smaran, what is
+# the weather?", which only uses the name to address the assistant.
+_WHAT_IS = re.compile(r"\b(what is|what's|what can|tell me about|explain)\s+smaran\b"
+                      r"|\bsmaran(\.ai| ai)?\s+(kya hai|kya kar|kya kya|kaise kaam)", re.I)
+# A leading "SMARAN," or "Hey SMARAN:" calls the assistant; the rest is the question.
+_CALLED = re.compile(r"^\s*(hey|hi|hello|ok|okay)?\s*smaran(\.ai| ai)?\s*[,:!\-]\s*", re.I)
 _SELF = re.compile(
     r"\b(are you|is it|is this app|this app|your app|you cost|you free|tum|tumhe|tumko|aap|aapko|use you|using you)\b",
     re.I)
@@ -45,6 +52,11 @@ def asks_about_self(text: str) -> bool:
     you free?", "tumhe use karne ka kitna paisa lagta hai")."""
     text = text or ""
     if maker.asks_about_maker(text):
+        return True
+    called = _CALLED.match(text)
+    if called:
+        return asks_about_self(text[called.end():])
+    if _WHAT_IS.search(text):
         return True
     if _SMARAN.search(text) and re.search(r"\b" + _TOPIC + r"\b", text, re.I):
         return True

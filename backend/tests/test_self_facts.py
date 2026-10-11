@@ -12,6 +12,7 @@ from app import self_facts
     "smaran ai ka price kya hai", "tumhe use karne ka kitna paisa lagta hai",
     "does smaran work on mac?", "who made you", "is SMARAN open source?",
     "What version of SMARAN is this?", "which version are you?",
+    "kya SMARAN mein Dots hai?", "What is SMARAN?", "smaran kya kar sakta hai", "SMARAN: are you free?",
 ])
 def test_questions_about_smaran(text):
     assert self_facts.asks_about_self(text)
@@ -20,6 +21,8 @@ def test_questions_about_smaran(text):
 @pytest.mark.parametrize("text", [
     "how much does a cup of coffee cost?", "what are the features of iPhone 16",
     "latest news about ISRO", "the word smaran means remembrance",
+    # Calling the assistant by name is not asking about it - these still search the web.
+    "smaran, what is the capital of france?", "Hey SMARAN, what is the weather in Delhi?",
 ])
 def test_other_questions(text):
     assert not self_facts.asks_about_self(text)
