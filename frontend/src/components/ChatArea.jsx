@@ -13,7 +13,7 @@ import { startCompanionInbox, COMMAND_EVENT, commandText, safeUrl, notify } from
 import { detectCreateRequest, handOffToStudio } from '../utils/studioHandoff';
 import { speechSegments, dominantLanguage } from '../utils/speechSegments';
 import { voicePersonaRule } from '../utils/voicePersona';
-import { languageRule, CODE_OUTPUT_RULE, SILENT_RULES } from '../utils/replyRules';
+import { languageRule, CODE_OUTPUT_RULE, SILENT_RULES, NO_HANDS_RULE } from '../utils/replyRules';
 import ShareConversation from './ShareConversation';
 import { isPhone, micIsBlockedByOrigin, MIC_BLOCKED_REASON } from '../utils/device';
 import { useBackClose } from '../utils/backStack';
@@ -4145,6 +4145,7 @@ const ChatArea = ({
              inside the code. */
           + '\n\n' + languageRule(selectedLanguage)
           + '\n\n' + CODE_OUTPUT_RULE
+          + '\n\n' + NO_HANDS_RULE
           + '\n\n' + SILENT_RULES
           /* What SMARAN is, what it costs and who made it - without these the
              phone guessed, and "how much does SMARAN cost" got "contact the
@@ -5058,7 +5059,8 @@ const ChatArea = ({
       const data = await res.json();
       return data?.kind ? data : null;
     } catch {
-      return null;
+      // The computer did not answer at all - not "this is a question".
+      return { unreachable: true };
     }
   };
 
@@ -5174,6 +5176,23 @@ const ChatArea = ({
       act = { kind: 'computer', task: `${asked.goal}\n\nYou asked: ${asked.question}\nThe owner answered: ${said}` };
     }
     if (!act) act = await classifySaid(said);
+    if (act?.unreachable) {
+      // Asked for the computer, and the computer is not answering: said as it
+      // is, never left to a model that may claim it was done.
+      if (/\b(pc|computer|laptop|desktop)\b/i.test(said)) {
+        const reply = 'Your computer is not answering right now, so nothing was done on it. Check that SMARAN is open there, then try again.';
+        const id = existing || `assistant-act-${Date.now()}`;
+        if (existing) {
+          setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, content: reply, isLoading: false, isAction: true } : m)));
+        } else {
+          setMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: 'user', content: said },
+            { id, role: 'assistant', content: reply, isLoading: false, isAction: true }]);
+        }
+        if (voice) emitVoiceReply(reply);
+        return true;
+      }
+      return false;
+    }
     if (!act) return false;
 
     if (act.kind === 'build') {

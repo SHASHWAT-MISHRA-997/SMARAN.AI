@@ -107,6 +107,17 @@ export const SILENT_RULES =
   + 'summarise or acknowledge them, and never say which language or tone you '
   + 'are going to use - just answer.';
 
+/* The phone's model answers in text and nothing else. With the computer
+   unreachable, "PC par calculator kholo" got "✅ Calculator khul gaya hai."
+   from it - copying an earlier reply - when nothing had been opened
+   (2026-10-11). It is told plainly that it cannot act. */
+export const NO_HANDS_RULE =
+  'You can only write a reply. You cannot open, close, play, send, change, delete '
+  + 'or control anything on this phone or on any computer, and nothing you write '
+  + 'does it. Never say or imply that you did - not even if an earlier reply in '
+  + 'this conversation says something was done. If asked to do something on a '
+  + 'device, say that it was not done from here.';
+
 export const CODE_OUTPUT_RULE = [
   'CODE OUTPUT RULE:',
   'The language instruction governs your explanation, never the code. Inside a',
