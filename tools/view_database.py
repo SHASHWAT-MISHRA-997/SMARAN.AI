@@ -28,7 +28,16 @@ def print_header(title):
 
 def inspect_cloud_database():
     print_header("1. LIVE CLOUD DATABASE (Netlify Blobs — smaran-analytics.netlify.app)")
-    dashboard_key = "OZoUnX6AYRoNs7TP8yY9LMKdsZon10US"
+    # Never written here: this key was in the source, so in git history, and
+    # it was rotated on 2026-10-11. It is read from SMARAN_DASHBOARD_KEY or the
+    # private file next to the app's data (written when it was rotated).
+    dashboard_key = os.environ.get("SMARAN_DASHBOARD_KEY", "").strip()
+    key_file = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SMARAN.AI" / "analytics_dashboard_key.txt"
+    if not dashboard_key and key_file.is_file():
+        dashboard_key = key_file.read_text(encoding="utf-8").strip()
+    if not dashboard_key:
+        print("  No dashboard key: set SMARAN_DASHBOARD_KEY or create", key_file)
+        return
     summary_url = "https://smaran-analytics.netlify.app/api/summary"
     installs_url = "https://smaran-analytics.netlify.app/api/installs"
     
@@ -154,7 +163,7 @@ def main():
     print("\n" + "=" * 70)
     print("  HOW TO VIEW IN BROWSER / GUI:")
     print("  1. Live Web Analytics: Open https://smaran-analytics.netlify.app/")
-    print("     Enter Dashboard Key: OZoUnX6AYRoNs7TP8yY9LMKdsZon10US")
+    print("     Enter Dashboard Key: the one in %LOCALAPPDATA%/SMARAN.AI/analytics_dashboard_key.txt")
     print("  2. SQLite GUI Tool: Install 'DB Browser for SQLite' (https://sqlitebrowser.org/)")
     print("     and open: smaran-analytics/analytics.db or data/smaran.db")
     print("=" * 70 + "\n")
