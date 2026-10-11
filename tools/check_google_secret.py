@@ -1,6 +1,12 @@
 """Check that a Google client secret belongs to SMARAN's desktop OAuth client.
 
     python tools/check_google_secret.py
+    python tools/check_google_secret.py --save   # and keep it for local builds
+
+--save writes a secret that checks out to %LOCALAPPDATA%/SMARAN.AI/
+google_desktop_client_secret.txt, which build_exe.py reads when the
+environment variable is not set - so a release can be built on this PC when
+GitHub Actions cannot run. The file is outside the repository.
 
 Asks for the secret with hidden input (it is not shown, stored or logged),
 then asks Google's token endpoint to redeem a deliberately fake code. Google
@@ -43,10 +49,15 @@ def main():
         return 1
     except urllib.error.HTTPError as err:
         error = json.loads(err.read() or b"{}").get("error", "")
-    finally:
-        secret = None
     if error == "invalid_grant":
         print("OK: this secret belongs to the desktop client. Put exactly this value in the GitHub secret.")
+        if "--save" in sys.argv:
+            import os
+            from pathlib import Path
+            target = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SMARAN.AI" / "google_desktop_client_secret.txt"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(secret, encoding="utf-8")
+            print("Saved for local builds:", target)
         return 0
     if error == "invalid_client":
         print("NO: this secret does not belong to this client ID. Copy it from the Desktop app client in Google Cloud.")
