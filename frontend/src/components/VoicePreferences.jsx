@@ -435,7 +435,9 @@ export default function VoicePreferences() {
           <span className="text-xs text-ink-faint">{voices.length} voices available</span>
         </label>
         <p className="text-[11px] text-ink-faint">
-          Gemini Live uses the reference Aoede voice for Amarya and Myra, and Orus for Energy Core.
+          {import.meta.env.VITE_STORE_BUILD === '1'
+            ? 'Gemini Live uses the Aoede voice for the female voice, and Orus for Energy Core.'
+            : 'Gemini Live uses the reference Aoede voice for Amarya and Myra, and Orus for Energy Core.'}{' '}
           This picker applies only to the local browser or Android fallback voice.
         </p>
         <div className="flex gap-2">
