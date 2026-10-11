@@ -375,7 +375,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     const known = saved === 'core'
       || MMD_CHARACTERS.some((c) => c.id === saved)
       || AVATAR_CHARACTERS.some((c) => c.id === saved);
-    return known ? saved : 'anime-girl';
+    return import.meta.env.VITE_STORE_BUILD === '1' ? 'core' : known ? saved : 'anime-girl';
   });
   // Background ambience. Each character has its own synthesised room tone,
   // and it ducks while the assistant speaks so it never sits over words.
@@ -386,7 +386,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
 
 
 
-  const [showAvatar, setShowAvatar] = useState(() => localStorage.getItem('sm_show_avatar') !== 'false');
+  const [showAvatar, setShowAvatar] = useState(() => import.meta.env.VITE_STORE_BUILD !== '1' && localStorage.getItem('sm_show_avatar') !== 'false');
 
   // Start and switch the bed with the workspace and the chosen character.
   useEffect(() => {

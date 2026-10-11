@@ -48,6 +48,13 @@ class PrefsChange(BaseModel):
     image_source: str
 
 
+def _refuse_if_not_allowed(prompt: str) -> None:
+    from app.content_policy import refusal
+    why = refusal(prompt)
+    if why:
+        raise HTTPException(status_code=400, detail=why)
+
+
 @router.put("/prefs")
 async def change_prefs(change: PrefsChange):
     """Automatic, local only, or cloud only - where pictures may be made."""
@@ -155,6 +162,7 @@ def _run(job_id: str, req: GenerateRequest, out_path: str) -> None:
 
 @router.post("/generate")
 async def start(req: GenerateRequest):
+    _refuse_if_not_allowed(req.prompt)
     from app.config import settings
 
     if req.model == "auto":
@@ -279,6 +287,7 @@ async def start_edit(req: EditRequest):
     """Change a picture by instruction, on this computer (image-to-image).
     Hosted editing (FLUX Kontext) is not offered: NVIDIA's accepts only its own
     sample pictures, checked."""
+    _refuse_if_not_allowed(req.prompt)
     from app.config import settings
 
     model = by_id(req.model)
@@ -427,6 +436,7 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str) -> None:
 
 @router.post("/cloud/generate")
 async def cloud_generate(req: CloudImageRequest):
+    _refuse_if_not_allowed(req.prompt)
     from app.config import settings
     job_id = uuid.uuid4().hex[:12]
     out_dir = os.path.join(settings.DATA_DIR, "images")

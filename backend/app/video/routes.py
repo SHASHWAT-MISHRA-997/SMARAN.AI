@@ -73,6 +73,13 @@ class GenerateRequest(BaseModel):
     seed: Optional[int] = None
 
 
+def _refuse_if_not_allowed(prompt: str) -> None:
+    from app.content_policy import refusal
+    why = refusal(prompt)
+    if why:
+        raise HTTPException(status_code=400, detail=why)
+
+
 @router.get("/sources")
 async def sources():
     """Where a video can be made, which of those cost money, and why any is unavailable."""
@@ -452,6 +459,7 @@ def _run(job_id: str, req: GenerateRequest, out_path: str) -> None:
 
 @router.post("/generate")
 async def start(req: GenerateRequest):
+    _refuse_if_not_allowed(req.prompt)
     from app.config import settings
 
     # Refuse before starting rather than failing minutes in, and say why.
@@ -615,6 +623,7 @@ def _run_extend(job_id: str, req: ExtendRequest, source_path: str, out_path: str
 @router.post("/cloud/extend")
 async def cloud_extend(req: ExtendRequest):
     """Carry a finished video on from its last frame (free, Hugging Face)."""
+    _refuse_if_not_allowed(req.prompt)
     from app.config import settings
     out_dir = os.path.join(settings.DATA_DIR, "video")
     source_path = os.path.join(out_dir, req.source + ".mp4")
@@ -631,6 +640,7 @@ async def cloud_extend(req: ExtendRequest):
 
 @router.post("/cloud/generate")
 async def cloud_generate(req: CloudRequest):
+    _refuse_if_not_allowed(req.prompt)
     from app.config import settings
     job_id = uuid.uuid4().hex[:12]
     out_dir = os.path.join(settings.DATA_DIR, "video")

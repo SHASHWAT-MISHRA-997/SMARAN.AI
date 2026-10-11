@@ -2261,7 +2261,18 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-3.5 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-900/60 flex items-center justify-end shrink-0">
+        <div className="px-6 py-3.5 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-900/60 flex items-center justify-end gap-4 shrink-0">
+          {import.meta.env.VITE_STORE_BUILD === '1' && (
+            <a
+              href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/issues/new?title=Inappropriate%20AI%20content"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mr-auto text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+              title="Opens a public issue form. Share only details you want to make public."
+            >
+              Report inappropriate AI content
+            </a>
+          )}
           <button
             onClick={onClose}
             className="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition"

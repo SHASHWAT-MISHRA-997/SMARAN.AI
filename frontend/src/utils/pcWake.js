@@ -36,6 +36,7 @@ export function startPcWake({ apiBase = '', onWake, onError, onReady } = {}) {
   let context = null;
   let processor = null;
   let retry = null;
+  let unavailable = false;
 
   const connect = () => {
     if (stopped) return;
@@ -46,12 +47,17 @@ export function startPcWake({ apiBase = '', onWake, onError, onReady } = {}) {
         const message = JSON.parse(event.data);
         if (message.wake) onWake?.(message.wake);
         else if (message.ready) onReady?.(message.phrases || []);
-        else if (message.error) onError?.(message.error);
+        else if (message.error) {
+          // The detector is missing (the Store edition ships without the
+          // wake models): asking again every 3 s would never change that.
+          unavailable = true;
+          onError?.(message.error);
+        }
       } catch { /* not JSON: ignore */ }
     };
     // The backend restarts with the app; reconnect rather than go deaf.
     socket.onclose = () => {
-      if (!stopped) retry = window.setTimeout(connect, 3000);
+      if (!stopped && !unavailable) retry = window.setTimeout(connect, 3000);
     };
   };
 

@@ -13,7 +13,7 @@ import React, { useEffect, useRef, useState } from 'react';
  *   thinking  — a reply is being produced
  *   talking   — audio is playing
  */
-export const AVATAR_CHARACTERS = [
+export const AVATAR_CHARACTERS = import.meta.env.VITE_STORE_BUILD === '1' ? [] : [
   {
     id: 'anime-girl',
     name: 'Myra',

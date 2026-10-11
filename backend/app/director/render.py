@@ -233,6 +233,10 @@ def start(script_text: str, out_dir: str, default_seconds: float = 3.0,
           width: int = 960, height: int = 576, steps: int = 40,
           seed: Optional[int] = None) -> dict:
     """Parse, check the hardware, and begin. Returns the plan and a job id."""
+    from app.content_policy import refusal
+    why = refusal(script_text)
+    if why:
+        raise DirectorError(why)
     plan = parse(script_text, default_seconds=default_seconds)
     cost = estimate(plan, steps=steps)
     if not cost["runnable"]:

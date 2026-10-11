@@ -4745,6 +4745,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     # without a vision model configured, which is most people.
     wants_generation = (is_image_generation_request(chat_req.prompt)
                         or is_video_generation_request(chat_req.prompt))
+    if wants_generation:
+        from app.content_policy import refusal as _generation_refusal
+        _why = _generation_refusal(chat_req.prompt)
+        if _why:
+            raise HTTPException(status_code=400, detail=_why)
     if (not wants_generation and not chat_req.cloud_provider
             and not _is_vision_model(selected_model)
             and any(kw in processing_prompt.lower() for kw in vision_keywords)):
