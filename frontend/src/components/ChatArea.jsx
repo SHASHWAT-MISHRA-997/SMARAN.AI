@@ -4653,7 +4653,9 @@ const ChatArea = ({
     // done here, not explained (doIfAsked). A spoken turn was checked before
     // it got here. This replaced a list of patterns that misfired: "mere
     // resume ki file dhoondo" pressed the media play/pause key.
-    if (!isVoiceTurn && await doIfAsked(userPrompt, { assistantId: assistantMessage.id })) {
+    // Typed text is always checked - also while the call panel is open, which
+    // made isVoiceTurn true and sent "notepad kholo..." to the chat model.
+    if (!isVoicePrompt && await doIfAsked(userPrompt, { assistantId: assistantMessage.id })) {
       releaseSend(mySend);
       window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'waving', message: 'Done!' } }));
       return;

@@ -51,7 +51,7 @@ def test_facts_are_described_from_what_windows_said():
 @pytest.mark.parametrize("goal, text", [
     ("Open Notepad and write a short note saying the build passed", "The build passed."),
     ("notepad mein likho ki meeting kal 5 baje hai", "Meeting kal 5 baje hai."),
-    ("Open Notepad and type: Hello from SMARAN", "Hello from SMARAN."),
+    ("Open Notepad and type: Hello from SMARAN", "Hello from SMARAN"),   # exactly as dictated
 ])
 def test_what_to_write_is_taken_from_the_goal(goal, text):
     assert d.note_text(goal) == text

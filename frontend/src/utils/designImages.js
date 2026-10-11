@@ -59,3 +59,56 @@ export function withImageFallback(html) {
   const end = page.search(/<\/body>/i);
   return end >= 0 ? page.slice(0, end) + FALLBACK + page.slice(end) : page + FALLBACK;
 }
+
+/* Photos that match the page (backend app/design_photos.py).
+
+   Models remember Unsplash photo ids and use them for anything: a circuit
+   board on a photographer's portfolio, a video call on a bakery's page. Each
+   photo is looked up by its alt text on Openverse (Creative Commons) and
+   replaced, and the page credits the photographers as their licences ask.
+   `fetchPhotos(alts)` returns one {url,title,creator,license,page} or null
+   per alt text. Pages without photos, and anything that fails, are left as
+   they were. */
+const IMG_TAG = /<img\b[^>]*>/gi;
+const attr = (tag, name) => {
+  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i'));
+  return m ? (m[2] ?? m[3] ?? '') : '';
+};
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export async function withMatchingPhotos(page, fetchPhotos) {
+  const text = String(page || '');
+  if (text.includes('data-smaran-credits')) return text;
+  const tags = text.match(IMG_TAG) || [];
+  const wanted = tags.filter((tag) => /^https?:\/\//i.test(attr(tag, 'src')) && attr(tag, 'alt').trim()).slice(0, 24);
+  if (!wanted.length) return text;
+  let photos;
+  try {
+    photos = await fetchPhotos(wanted.map((tag) => attr(tag, 'alt')));
+  } catch {
+    return text;
+  }
+  if (!Array.isArray(photos)) return text;
+  let out = text;
+  const credits = [];
+  wanted.forEach((tag, i) => {
+    const photo = photos[i];
+    if (!photo?.url || !/^https:\/\//.test(photo.url)) {
+      // No match for a photo the model only remembered: a labelled
+      // placeholder (FALLBACK above) beats biryani on a bakery's page.
+      const src = attr(tag, 'src');
+      if (/images\.unsplash\.com\/photo-/i.test(src)) {
+        out = out.replace(tag, tag.replace(src, 'smaran-photo-not-found.jpg'));
+      }
+      return;
+    }
+    const src = attr(tag, 'src');
+    const fresh = tag.replace(src, escapeHtml(photo.url)).replace(/\s+srcset\s*=\s*("[^"]*"|'[^']*')/i, '');
+    out = out.replace(tag, fresh);
+    credits.push(`<a href="${escapeHtml(photo.page || photo.url)}" target="_blank" rel="noopener">${escapeHtml(photo.title)}</a> by ${escapeHtml(photo.creator)} (${escapeHtml(photo.license)})`);
+  });
+  if (!credits.length) return text;
+  const footer = `<footer data-smaran-credits style="padding:12px 16px;font:12px/1.5 system-ui,sans-serif;color:#666;border-top:1px solid #ddd">Photos via Openverse: ${credits.join(' · ')}</footer>`;
+  const end = out.search(/<\/body>/i);
+  return end >= 0 ? out.slice(0, end) + footer + out.slice(end) : out;
+}

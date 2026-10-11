@@ -4,7 +4,14 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import GenerationProgress, { htmlProgress } from './GenerationProgress';
 import { takeStudioPrompt } from '../utils/studioHandoff';
 import { Sparkles, Plus, Code2, ArrowUp, FileText, Smartphone, Presentation, LayoutGrid, Film, Monitor, User, Box, Search, Mail, Palette, BookOpen, ChevronDown, X, Check, RefreshCw, ArrowRight } from 'lucide-react';
-import { withImageFallback } from '../utils/designImages';
+import { withImageFallback, withMatchingPhotos } from '../utils/designImages';
+
+// One photo per alt text from Openverse (backend app/design_photos.py).
+const fetchPhotos = (alts) => fetchWithAuth(`${API_BASE}/api/design/photos`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ alts }),
+}).then((r) => (r.ok ? r.json() : { photos: [] })).then((d) => d.photos || []);
 import { haptic } from '../utils/haptics';
 
 export const DESIGN_SYSTEMS = [
@@ -396,6 +403,10 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
           }
         }
         localStorage.removeItem(DESIGN_JOB_KEY);
+        if (text.trim()) {
+          const matched = await withMatchingPhotos(text, fetchPhotos);
+          if (matched !== text) setResult(matched);
+        }
       } catch (err) {
         if (err?.name !== 'AbortError') setGenError(err?.message || 'Could not pick the page up again.');
       } finally {
@@ -613,6 +624,11 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
       }
       if (!text.trim() && !engineError) setGenError('The engine returned nothing. Try again, or pick a different model.');
       localStorage.removeItem(DESIGN_JOB_KEY);
+      // Photos of what the page is about, not whatever the model remembered.
+      if (text.trim()) {
+        const matched = await withMatchingPhotos(text, fetchPhotos);
+        if (matched !== text) { text = matched; setResult(matched); }
+      }
     } catch (err) {
       if (err?.name !== 'AbortError') {
         setGenError(err?.message || 'Could not reach the local engine.');
@@ -974,12 +990,26 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     a larger model, usually finishes it.
                   </p>
                 )}
-                <iframe
-                  title="Design preview"
-                  sandbox="allow-scripts"
-                  srcDoc={withImageFallback(firstCodeBlock(result).code)}
-                  className="w-full h-[520px] bg-white"
-                />
+                {(() => {
+                  const doc = withImageFallback(firstCodeBlock(result).code);
+                  /* A fresh frame for each page. In the desktop app's
+                     webview a frame whose srcDoc changed while the page was
+                     still being written stayed blank white - the design was
+                     made, and setting the same srcDoc again showed it
+                     (2026-10-11). The key gives each finished page its own
+                     frame. */
+                  let hash = 0;
+                  for (let i = 0; i < doc.length; i += 1) hash = ((hash * 31) + doc.charCodeAt(i)) | 0;
+                  return (
+                    <iframe
+                      key={`${doc.length}-${hash}`}
+                      title="Design preview"
+                      sandbox="allow-scripts"
+                      srcDoc={doc}
+                      className="w-full h-[520px] bg-white"
+                    />
+                  );
+                })()}
               </>
             ) : (
               !genError && (

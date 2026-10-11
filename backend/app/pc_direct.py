@@ -546,8 +546,12 @@ def note_text(goal: str) -> Optional[str]:
     """What to write, taken from the goal ("a short note saying the build
     passed" -> "The build passed."), or written by a model when the goal asks
     for something to be composed. None when neither works."""
-    found = (re.search(r"\b(?:write|type|likho)\s*:\s*[\"']?(.+?)[\"']?\s*$", goal or "", re.I)
-             or _SAYING.search(goal or ""))
+    # Dictated after "likho:" / "write:" - written exactly as given; the owner's
+    # "likho: ...poora hua" came out as "...poora hua." with a full stop added.
+    exact = re.search(r"\b(?:write|type|likho)\s*:\s*[\"']?(.+?)[\"']?\s*$", goal or "", re.I)
+    if exact and len(exact.group(1).split()) <= 40:
+        return exact.group(1).strip()
+    found = _SAYING.search(goal or "")
     if found and len(found.group(1).split()) <= 40:
         text = found.group(1).strip().rstrip(".") + "."
         return text[0].upper() + text[1:]
@@ -995,9 +999,12 @@ _MEDIA = [
     ("next", re.compile(r"\b(next|agla|agle|skip)\b.{0,10}\b(song|track|gaana|gana|video)\b|"
                         r"\b(song|gaana|gana|track)\b.{0,10}\b(next|skip|badlo|change)\b", re.I), 1),
     ("previous", re.compile(r"\b(previous|pichla|pichhla|last|pehle wala)\b.{0,10}\b(song|track|gaana|gana)\b", re.I), 1),
-    ("play", re.compile(r"\b(pause|resume|rok do|roko|ruko|chalu karo|dobara chalao)\b.{0,15}"
-                        r"\b(music|song|gaana|gana|video|track|media|playback)?\b|"
-                        r"\b(music|song|gaana|gana|video|track)\b.{0,15}\b(pause|resume|rok do|roko|play karo|"
+    # A music word is required, or the whole request is just "pause" /
+    # "resume karo": "mere resume ki file dhoondo" pressed play/pause.
+    ("play", re.compile(r"^\s*(pause|resume|play pause|play/pause)\s*(karo|kar do|it|please|the music)?\s*[.!]?\s*$|"
+                        r"\b(pause|resume|rok do|roko|ruko|chalu karo|dobara chalao|play karo)\b.{0,15}"
+                        r"\b(music|song|songs|gaana|gana|gaane|video|track|media|playback)\b|"
+                        r"\b(music|song|gaana|gana|gaane|video|track)\b.{0,15}\b(pause|resume|rok do|roko|play karo|"
                         r"chalu karo)\b", re.I), 1),
 ]
 

@@ -58,3 +58,14 @@ def test_generic_words_and_links_are_not_apps(monkeypatch):
     assert pc_direct.installed_app("go to Apps") is None
     assert pc_direct.installed_app("open teams") is None          # a word from the middle of a name
     assert pc_direct.installed_app("open microsoft teams")[2] == "Microsoft Teams"
+
+
+@pytest.mark.parametrize("goal", ["mere resume ki file dhoondo", "open my resume", "resume.pdf kholo",
+                                  "pause for a moment and think", "ruko"])
+def test_resume_the_document_is_not_resume_the_music(goal):
+    assert pc_direct.media_key(goal) is None, goal
+
+
+@pytest.mark.parametrize("goal", ["pause", "resume karo", "gaana roko", "music resume karo", "pause the video"])
+def test_music_pause_and_resume(goal):
+    assert pc_direct.media_key(goal)[0] == "play", goal
