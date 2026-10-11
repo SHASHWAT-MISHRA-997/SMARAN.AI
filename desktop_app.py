@@ -24,8 +24,14 @@ import socket
 import sys
 import threading
 import time
+import logging
 import urllib.error
 import urllib.request
+
+# Used in the window code below, but never defined before 2026-10-11: any
+# of those error paths would have raised NameError and dropped the app into
+# a browser window instead of its own.
+logger = logging.getLogger("smaran.desktop")
 
 APP_NAME = "SMARAN.AI"
 HEALTH_PATH = "/api/test/ping"
@@ -373,6 +379,7 @@ def _raise_existing_window() -> bool:
         hwnd = ctypes.windll.user32.FindWindowW(None, APP_NAME)
         if not hwnd:
             return False
+        ctypes.windll.user32.ShowWindow(hwnd, 5)      # SW_SHOW - it may be hidden in the tray
         ctypes.windll.user32.ShowWindow(hwnd, 9)      # SW_RESTORE
         ctypes.windll.user32.SetForegroundWindow(hwnd)
         return True
@@ -543,6 +550,59 @@ class _SignInBrowser:
         return webbrowser.open(url)
 
 
+def _keep_running_on_close(window) -> None:
+    """Settings > General (Desktop) > Keep running when the window is closed.
+
+    Off (the default): closing quits, as it always has. On: closing hides the
+    window and leaves an icon in the notification area - Open and Quit - so
+    Dots, the Telegram bot and scheduled jobs keep working. Read each time
+    the window closes, so changing the setting needs no restart."""
+    if sys.platform != "win32":
+        return
+    state = {"quitting": False, "told": False, "tray": None}
+
+    def keep_running() -> bool:
+        try:
+            from app import desktop_prefs
+            return bool(desktop_prefs.load().get("keep_running"))
+        except Exception:  # noqa: BLE001 - when unsure, quit as before
+            return False
+
+    def reopen():
+        window.show()
+        window.restore()
+
+    def quit_now():
+        state["quitting"] = True
+        if state["tray"]:
+            state["tray"].remove()
+        window.destroy()
+
+    def on_closing():
+        if state["quitting"] or not keep_running():
+            return True
+        try:
+            from app.tray_icon import Tray
+            if state["tray"] is None:
+                state["tray"] = Tray(reopen, quit_now)
+            notice = "" if state["told"] else (
+                "SMARAN is still running here: Dots, Telegram and scheduled jobs keep working. "
+                "Right-click this icon to open it or quit.")
+            if not state["tray"].show(notice):
+                return True                     # no tray icon, no hiding: quit as before
+            state["told"] = True
+        except Exception:  # noqa: BLE001
+            logger.info("Tray icon unavailable; closing quits.", exc_info=True)
+            return True
+        window.hide()
+        return False
+
+    try:
+        window.events.closing += on_closing
+    except Exception:  # noqa: BLE001
+        logger.info("Close handling unavailable; closing quits.", exc_info=True)
+
+
 def _open_window(url: str) -> bool:
     """Open a real app window. Returns True if it blocked until closed."""
     if sys.platform.startswith("linux"):
@@ -572,6 +632,7 @@ def _open_window(url: str) -> bool:
             register_window(window)
         except Exception:
             logger.info("Picture-in-picture is unavailable: the window could not be registered.")
+        _keep_running_on_close(window)
         # Not private. pywebview's default is private_mode=True, which throws
         # away the WebView's cookies and storage when the window closes: every
         # launch signed the person out and forgot every setting kept in the

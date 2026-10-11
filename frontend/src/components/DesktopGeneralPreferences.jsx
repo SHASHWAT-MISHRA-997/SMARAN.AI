@@ -154,6 +154,14 @@ const DesktopGeneralPreferences = () => {
         and closing a laptop lid still puts it to sleep.
       </Row>
 
+      <Row title="Keep running when the window is closed" note={!sup.keep_running ? 'Available in the installed Windows app.' : ''}
+           control={<Toggle label="Keep running when the window is closed" on={Boolean(s.keep_running)} disabled={!sup.keep_running}
+                            onChange={(v) => update({ keep_running: v })} />}>
+        {s.keep_running
+          ? 'On: closing the window hides it to an icon in the notification area (near the clock). Dots, the Telegram bot and scheduled jobs keep working. Click the icon to open SMARAN; right-click it to quit.'
+          : 'Off: closing the window quits SMARAN - Dots, the Telegram bot and scheduled jobs stop until you open it again.'}
+      </Row>
+
       <ModelsFolder s={s} update={update} refresh={() => fetchWithAuth(`${API_BASE}/api/desktop/settings`)
         .then((r) => (r.ok ? r.json() : null)).then((d) => d && setS(d)).catch(() => {})} />
 

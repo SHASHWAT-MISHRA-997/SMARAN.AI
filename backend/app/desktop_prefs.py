@@ -29,6 +29,9 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "keep_awake": False,
+            # Closing the window hides it to the tray instead of quitting, so
+            # Dots, Telegram and scheduled jobs keep going (app/tray_icon.py).
+            "keep_running": False,
             # Where downloaded models are kept (Hugging Face cache). "" = inside
             # the data folder. Read by desktop_app at start, so a change takes
             # effect after a restart. Models are many GB: local video alone
@@ -363,6 +366,7 @@ def status() -> Dict:
         "supports": {
             "run_on_startup": installed() and sys.platform in ("win32", "linux"),
             "keep_awake": sys.platform == "win32",
+            "keep_running": sys.platform == "win32" and installed(),
             "quick_entry": sys.platform == "win32" and installed(),
         },
     }
@@ -378,6 +382,8 @@ def save(update: Dict) -> Dict:
             prefs["run_on_startup"] = want
         except Exception as exc:  # noqa: BLE001
             errors.append(str(exc))
+    if "keep_running" in update:
+        prefs["keep_running"] = bool(update["keep_running"])
     if "keep_awake" in update:
         want = bool(update["keep_awake"])
         try:

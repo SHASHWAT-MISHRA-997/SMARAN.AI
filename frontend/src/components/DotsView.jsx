@@ -216,8 +216,9 @@ export default function DotsView() {
           </div>
         </div>
         <p className="rounded-xl border border-zinc-200 dark:border-zinc-800 px-3 py-2 text-[11px] text-zinc-500">
-          Dots run on this computer, with your own models and keys, and only while SMARAN is open - there is no
-          cloud computer behind them. Turn on Settings → General (Desktop) → Keep computer awake so check-ins are not
+          Dots run on this computer, with your own models and keys, and only while SMARAN is running - there is no
+          cloud computer behind them. In Settings → General (Desktop), turn on Keep running when the window is closed
+          (closing then leaves SMARAN in the notification area) and Keep computer awake, so check-ins are not
           missed. They work in Smart mode whatever SMARAN Code is set to: reading, web searches, read-only
           integrations, notes in the dot's own folder and known-safe commands run on their own; everything else
           waits here for you.

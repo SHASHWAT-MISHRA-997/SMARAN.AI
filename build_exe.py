@@ -56,6 +56,7 @@ HIDDEN_IMPORTS = [
     # its imports, but naming them means a rename can never silently drop a
     # whole feature out of the build.
     "app.companion",
+    "app.tray_icon",       # imported only when the window closes (desktop_app)
     "app.app_lock",
     # Imported inside a try, so a miss here would disable the store check
     # silently in the frozen build - which is the one that matters.
