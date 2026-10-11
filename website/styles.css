@@ -3053,3 +3053,19 @@ canvas[data-neon-grid] {
 }
 
 .page-hero-short { min-height: 56vh; }
+
+/* One short line under a download card. The labelled amber and blue panels
+   that stood here were long and read as warnings; the owner asked for them
+   to go (2026-10-11). The full Smart App Control answer is in the FAQ. */
+.dl-hint {
+  margin: 14px 0 0; font-size: .8rem; line-height: 1.55; color: var(--dim);
+}
+.dl-card .dl-hint { margin-top: auto; padding-top: 14px; }
+.dl-hint b { color: #e5e7eb; }
+.dl-hint a { color: #fca5a5; border-bottom: 1px solid rgba(252,165,165,.35); }
+.dl-hint a:hover { color: #fff; border-bottom-color: #fff; }
+.dl-card .dl-hint-top { margin: 12px 0 4px; padding-top: 0; }
+.dl-hint code {
+  color: #e5e7eb; font-size: .74rem; word-break: break-all;
+  background: rgba(255, 255, 255, .05); padding: 1px 5px; border-radius: 5px;
+}

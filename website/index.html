@@ -97,7 +97,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=47c45c2b0a" />
+<link rel="stylesheet" href="styles.css?v=fc6e7c9aa9" />
 </head>
 
 <body>
@@ -743,13 +743,7 @@
           <li>Webcam only if you want vision</li>
           <li>Ollama runs local models; the app can install it for you</li>
         </ul>
-        <p class="dl-note" data-label="WINDOWS · SMART APP CONTROL">
-          If Windows 11 blocks the installer with <b>Smart App Control</b> (error 4551), try <b>Download Portable (.zip)</b> above: extract it to any folder and run <code>SMARAN.AI.exe</code>. SMARAN.AI is not code-signed yet, so Smart App Control can block that too; its settings are in <b>Windows Security &rarr; App &amp; browser control</b>.
-        </p>
-        <!-- A second amber panel stood here saying the download is unsigned
-             and that reputation and device policy still apply. The panel above
-             already says both, in the same card, with the dialogs named. One
-             warning read twice is read once. -->
+        <p class="dl-hint">Blocked by Smart App Control? Use the <b>Portable (.zip)</b> &mdash; <a href="#faq-blocked">what to do</a>.</p>
       </article>
 
       <article class="dl-card reveal" data-delay="1">
@@ -803,9 +797,7 @@
           <li>Chats stay on the device, and read aloud</li>
           <li>Pair a PC for documents, local models and control</li>
         </ul>
-        <p class="dl-info" data-label="ANDROID · INSTALLING">
-          Android will ask you to allow installing from your browser. When download finishes, swipe down your notification shade or open your phone's <b>Downloads</b> app to tap and install.
-        </p>
+        <p class="dl-hint">After it downloads, open it from <b>Downloads</b> and allow installing.</p>
       </article>
       <!-- Linux. Fixed file names, because the links go through
            releases/latest/download/<name> and that needs the name to be the
@@ -813,7 +805,7 @@
       <article class="dl-card reveal" data-delay="2">
         <div class="dl-halo"></div>
         <div class="dl-top">
-          <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.10 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
           <div>
             <h3>Linux</h3>
             <p class="dl-meta">Linux x86-64 &middot; Ubuntu 20.04+, Debian 10+, Fedora, RHEL 8+ (glibc 2.28+) &middot; <span class="dl-ver-tag">v1.1.10</span> · <span data-size="SMARAN.AI-x86_64.AppImage" data-unit="mib">338 MB</span></p>
@@ -831,14 +823,10 @@
            download="SMARAN.AI-x86_64.AppImage"
            href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-x86_64.AppImage"
            style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.10 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
           <span>Download AppImage</span>
         </a>
-        <p class="dl-info" data-label="LINUX · APPIMAGE">
-          One file. Make it executable and run it &mdash; no package manager,
-          no install:<br>
-          <code>chmod +x SMARAN.AI-x86_64.AppImage &amp;&amp; ./SMARAN.AI-x86_64.AppImage</code>
-        </p>
+        <p class="dl-hint dl-hint-top">Then: <code>chmod +x SMARAN.AI-x86_64.AppImage &amp;&amp; ./SMARAN.AI-x86_64.AppImage</code></p>
         <ul class="dl-list">
           <li>For compatible x86-64 glibc distributions, including Ubuntu, Debian,
             Fedora and RHEL. ARM and musl-based distributions need a separate build.</li>
@@ -846,30 +834,10 @@
             Alma 8, Fedora 29, openSUSE 15.1, Linux Mint 20 and everything since.</li>
           <li>No package installation is required. Chats, models and settings
             are stored separately and remain when you delete the AppImage.</li>
+          <li>Opens in a clean Chrome, Chromium, Brave or Edge window; without
+            one of them, in your default browser.</li>
         </ul>
-        <p class="dl-info" data-label="LINUX · PACKAGES">
-          Prefer your package manager? Same app, same build:
-          <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai_amd64.deb">.deb</a>
-          for Debian and Ubuntu,
-          <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai.x86_64.rpm">.rpm</a>
-          for Fedora, RHEL and openSUSE, or a
-          <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai-linux-x86_64.tar.gz">.tar.gz</a>
-          to unpack anywhere.
-        </p>
-        <!-- Said here rather than found out after downloading. The Windows
-             build opens in a native window because that webview ships with
-             Windows; the Linux equivalent cannot be bundled portably, and
-             pretending otherwise would mean a package that fails on half the
-             distributions it is offered to. -->
-        <p class="dl-note" data-label="LINUX · GOOD TO KNOW">
-          <b>One difference from the Windows build.</b> On Linux the app opens
-          in a browser window with no address bar and no tabs, rather than in a
-          native window. Windows has a webview built into the system; the Linux
-          equivalent, WebKit2GTK, ships in two incompatible versions across
-          distributions and cannot be bundled to work on all of them. Chromium,
-          Chrome, Brave, Edge or Vivaldi will each give you that clean window;
-          with none of them installed it opens in your default browser instead.
-        </p>
+        <p class="dl-hint">Also as <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai_amd64.deb">.deb</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai.x86_64.rpm">.rpm</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai-linux-x86_64.tar.gz">.tar.gz</a></p>
       </article>
 
       <article class="dl-card reveal" data-delay="2">
@@ -893,7 +861,7 @@
         <a class="btn btn-linux block no-lift" id="dlCliLinux"
            style="background: linear-gradient(135deg, #0284c7, #38bdf8 45%, #7dd3fc); color: #031525; font-weight: 800; border: 1px solid rgba(186, 230, 253, 0.5); box-shadow: 0 6px 26px rgba(56, 189, 248, 0.4); margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;"
            href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-linux-x86_64">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.10 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
           <span>Download Linux CLI</span>
         </a>
         <ul class="dl-list">
@@ -902,12 +870,7 @@
           <li>Local discovery uses loopback and your device account</li>
           <li>One file. Put it on your PATH and it works</li>
         </ul>
-        <p class="dl-info" data-label="HOW IT CONNECTS">
-          It is a client, not a second copy of SMARAN.AI. Model routing, your
-          provider keys and the history stay in the app, so the two can never
-          disagree about which model answered.
-        </p>
-      </article>
+        </article>
     </div>
   </div>
 </section>
@@ -942,8 +905,8 @@
              SmartScreen: choose <b>More info</b>, then <b>Run anyway</b>. If it
              says <b>&ldquo;An Application Control policy has blocked this
              file&rdquo;</b>, that is Smart App Control, and there is no button
-             to click past it &mdash; see the note on the download page before
-             you decide what to do about that.</p>
+             to click past it &mdash; see <a href="#faq-blocked">Windows blocked
+             the installer</a> in Questions.</p>
         </li>
         <li>
           <h3>Run it</h3>
@@ -1273,21 +1236,33 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
   <div class="wrap narrow">
     <header class="head reveal">
       <span class="eyebrow">Questions</span>
-      <h2>Reasonable things <span class="grad">to ask.</span></h2>
+      <h2>Questions, <span class="grad">answered.</span></h2>
     </header>
 
     <div class="faq">
       <details class="reveal">
         <summary>Is it free?</summary>
-        <p>Yes. Every feature is in the free download. There is no paid tier, no usage cap and no card anywhere in the app. If you connect a cloud provider with your own key, that provider bills you directly — nothing to do with this app.</p>
+        <p>Yes. Every feature is in the free download. There is no paid tier, no usage cap and no card anywhere in the app. If you connect a cloud provider with your own key, that provider bills you directly &mdash; nothing to do with this app.</p>
+      </details>
+      <details class="reveal" id="faq-blocked">
+        <summary>Windows blocked the installer. What do I do?</summary>
+        <p>SMARAN.AI is not code-signed yet, so Windows warns about it. If it says <b>&ldquo;Windows protected your PC&rdquo;</b> (SmartScreen), choose <b>More info</b>, then <b>Run anyway</b>. If it says <b>&ldquo;An Application Control policy has blocked this file&rdquo;</b> (Smart App Control, error 4551), there is no button past it: try the <b>Portable (.zip)</b> &mdash; extract it anywhere and run <code>SMARAN.AI.exe</code>. Smart App Control can block that too; its settings are in <b>Windows Security &rarr; App &amp; browser control</b>.</p>
       </details>
       <details class="reveal">
         <summary>Do I need internet?</summary>
-        <p>Downloading the app and local models needs a connection. Once the required models are installed, local chat and supported local speech engines can work offline. Cloud models, Gemini voice and web search need internet access. On Android, dictation depends on the phone&rsquo;s speech service and installed language packs; that service may require a connection.</p>
+        <p>To download the app and models, yes. After that, local models, speech recognition and the English voice work offline. Cloud models, web search, Gemini Live and the voices for Hindi and other languages need a connection. On Android, dictation uses the phone&rsquo;s own speech service, which may need one too.</p>
+      </details>
+      <details class="reveal">
+        <summary>Does it speak Hindi and other languages?</summary>
+        <p>Yes. It answers in the language you use &mdash; Hindi, Hinglish, Gujarati, Marathi, Tamil, Telugu, Bengali, Kannada, Malayalam and more &mdash; and reads each reply in a natural voice for that language. For calls you can also switch on <b>Gemini Live</b> (Settings &rarr; Voice &amp; Speech) with your own Gemini key: Google&rsquo;s real-time voice, which you can interrupt mid-sentence.</p>
+      </details>
+      <details class="reveal">
+        <summary>What are Dots?</summary>
+        <p>Helpers that keep working for you: give one a goal &mdash; &ldquo;tell me the important AI news every morning&rdquo; &mdash; and it checks in on schedule, on your computer. It asks before doing anything that changes something, and you can pause or delete it any time. With <b>Keep running when the window is closed</b> on, Dots carry on from the tray.</p>
       </details>
       <details class="reveal">
         <summary>What hardware do I need?</summary>
-        <p>It depends on the model, and the hub is specific about it. Across the 63 models in the catalogue the stated memory requirement runs from 4 GB to 512 GB, and 18 of them ask for 8 GB or less. Every entry shows its requirement before you download it.</p>
+        <p>It depends on the model, and the hub is specific about it. Across the 63 models in the catalogue the stated memory requirement runs from 4 GB to 512 GB, and 18 of them ask for 8 GB or less. Every entry shows its requirement before you download it. With a cloud key, an ordinary laptop is enough.</p>
       </details>
       <details class="reveal">
         <summary>Can the phone app work when my PC is off?</summary>
@@ -1295,7 +1270,11 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
       </details>
       <details class="reveal">
         <summary>Where is my data stored?</summary>
-        <p>In your own user folder on your own drive. Nothing is uploaded, and no online account holds it. Deleting the app's data folder deletes it.</p>
+        <p>Chats, memory and documents are stored in your own user folder, and no online account holds them. The app sends no usage data. Something leaves your machine only for a feature you turn on &mdash; a cloud model, web search, Gemini Live, or a voice for a language other than English. Deleting the app&rsquo;s data folder deletes everything.</p>
+      </details>
+      <details class="reveal">
+        <summary>How do I update?</summary>
+        <p>Open <b>Settings &rarr; Software Updates</b>: it checks for a new version and gives you the download. Install it over the old one &mdash; your chats, models and settings stay.</p>
       </details>
     </div>
   </div>
@@ -1418,7 +1397,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
   </div>
 </footer>
 
-<script src="main.js?v=79119a1d09"></script>
+<script src="main.js?v=500290f0cc"></script>
 <script src="hero-trails.js?v=2" defer></script>
 <script src="neon-grid.js?v=1" defer></script>
 <script src="site-status.js?v=1" defer></script>

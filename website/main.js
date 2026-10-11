@@ -359,6 +359,14 @@
     if (!d.open) return;
     faqs.forEach((other) => { if (other !== d) other.open = false; });
   }));
+  /* A link straight to one answer ("what to do" under the Windows download)
+     opens it, rather than landing on a closed question. */
+  const openLinkedAnswer = () => {
+    const target = location.hash && document.getElementById(location.hash.slice(1));
+    if (target && target.matches('.faq details')) target.open = true;
+  };
+  window.addEventListener('hashchange', openLinkedAnswer);
+  openLinkedAnswer();
 
 
   /* ---------------------------------------------------- character stage */

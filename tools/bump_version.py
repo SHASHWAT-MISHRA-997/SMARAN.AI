@@ -23,6 +23,8 @@ FILES = ["README.md", "backend/app/updates.py", "cli/smaran_cli/__init__.py", "f
     str(p.relative_to(ROOT)).replace("\\", "/") for p in (ROOT / "website").glob("*.html"))
 #: Lines that record history (the release a feature arrived in) are never bumped.
 HISTORY = re.compile(r"^- .*\(\d+\.\d+\.\d+\):")
+#: SVG path data (d="..."); kept whole by split() as the odd-numbered parts.
+_SVG_PATH = re.compile(r'(\sd="[^"]*")')
 
 
 def _write(path: Path, data: bytes) -> None:
@@ -61,8 +63,14 @@ def main(new: str) -> None:
             if HISTORY.search(line) or ('"' in line and re.search(r'"[\^~]?' + re.escape(old), line)
                                         and name.endswith("package.json") and '"version"' not in line):
                 continue
-            lines[i], n = pattern.subn(new, line)
-            count += n
+            # Never inside SVG path data: the Linux icon's path holds the
+            # numbers "1.1.9", and the bump to 1.1.10 rewrote them - a bent
+            # icon on the live site (2026-10-11).
+            parts = _SVG_PATH.split(line)
+            for j in range(0, len(parts), 2):
+                parts[j], n = pattern.subn(new, parts[j])
+                count += n
+            lines[i] = "".join(parts)
         path.write_bytes("\n".join(lines).encode("utf-8"))
         print("%-32s %d" % (name, count))
     lock = ROOT / "frontend/package-lock.json"
