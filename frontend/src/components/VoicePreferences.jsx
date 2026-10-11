@@ -320,7 +320,7 @@ export default function VoicePreferences() {
                 : 'border-line bg-sunken hover:border-line-strong'
             }`}
           >
-            <div className="text-xs font-bold text-ink">AMARYA / MYRA</div>
+            <div className="text-xs font-bold text-ink">{import.meta.env.VITE_STORE_BUILD === '1' ? 'Female voice' : 'AMARYA / MYRA'}</div>
             <div className="text-[11px] text-ink-muted mt-1">Natural female persona. Uses feminine grammar.</div>
           </button>
           <button

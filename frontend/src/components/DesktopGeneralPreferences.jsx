@@ -119,7 +119,7 @@ const DesktopGeneralPreferences = () => {
         <span className="font-mono text-sm text-zinc-400">{s.version}</span>
       </div>
 
-      <Row title="Run on startup" note={!sup.run_on_startup ? onlyInstalled : (s.run_on_startup && !s.startup_registered ? 'Saved, but the startup entry is missing - switch it off and on again.' : '')}
+      <Row title="Run on startup" note={s.store_edition ? 'Microsoft Store copy: switch it on in Windows Settings > Apps > Startup.' : !sup.run_on_startup ? onlyInstalled : (s.run_on_startup && !s.startup_registered ? 'Saved, but the startup entry is missing - switch it off and on again.' : '')}
            control={<Toggle label="Run on startup" on={Boolean(s.run_on_startup)} disabled={!sup.run_on_startup} onChange={(v) => update({ run_on_startup: v })} />}>
         Start SMARAN automatically when you sign in to this computer.
       </Row>

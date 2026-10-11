@@ -178,6 +178,16 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
   };
 
   useEffect(() => { if (isOpen && !noBackend()) { refreshLock(); refreshGpu(); } }, [isOpen]);
+  // Escape closes Settings, as it does any dialog. A field or menu inside that
+  // handles Escape itself (and calls preventDefault) keeps it.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   /* While pip is running, keep asking. A download of this size with no
      sign of movement is indistinguishable from one that has died. */
@@ -2036,6 +2046,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {/* Windows Card */}
+                    {/* The Store copy is updated by the Store; offering the installer
+                        here would put a second, separate copy beside it. */}
+                    {import.meta.env.VITE_STORE_BUILD !== '1' && (
                     <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col justify-between gap-3">
                       <div className="flex items-start gap-3">
                         <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-500 flex items-center justify-center shrink-0">
@@ -2055,6 +2068,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         <Download className="w-3.5 h-3.5" /> Download Installer (.exe)
                       </a>
                     </div>
+                    )}
 
                     {/* Android Card */}
                     <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col justify-between gap-3">

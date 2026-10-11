@@ -2,6 +2,7 @@
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
  IgnorableNamespaces="uap rescap">
   <Identity Name="SMARAN.AI.SMARAN.AI" Publisher="CN=C3A1413F-72CC-464E-8D96-4B190A91878E" Version="1.1.16.0" ProcessorArchitecture="x64" />
   <Properties>
@@ -14,6 +15,11 @@
   <Applications>
     <Application Id="Smaran" Executable="SMARAN.AI.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="SMARAN.AI" Description="Personal AI assistant for chat, documents and coding" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="SMARAN.AI.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="SmaranStartup" Enabled="false" DisplayName="SMARAN.AI" />
+        </desktop:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>

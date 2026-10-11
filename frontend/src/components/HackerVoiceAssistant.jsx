@@ -146,6 +146,9 @@ function BondMeter({ apiBase, persona, refreshKey }) {
   );
 }
 
+// The Store edition does not use the Jarvis name (a Marvel trademark).
+const STORE_BUILD = import.meta.env.VITE_STORE_BUILD === '1';
+
 export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingAudio, speechProgress, stopSpeaking, speakText, selectedLanguage = 'hi', voiceAiResponse = '', activeModelDisplay = 'Auto Model', API_BASE, token, audioEnabled, autoSpeakEnabled }) => {
   const [voiceState, setVoiceState] = useState('idle');
   const [transcript, setTranscript] = useState('');
@@ -2127,7 +2130,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-xs sm:text-sm font-black uppercase tracking-widest text-white">
               <span className="truncate whitespace-nowrap text-emerald-400 drop-shadow-[0_0_10px_rgba(0,255,65,0.5)]">
-                SMARAN.AI Jarvis
+                {STORE_BUILD ? 'SMARAN.AI Voice' : 'SMARAN.AI Jarvis'}
               </span>
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[9px] text-zinc-400 sm:text-[10px]">
@@ -2208,7 +2211,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
             type="button"
             onClick={onClose}
             className="pip-hide p-1.5 sm:p-2 rounded-xl text-zinc-400 hover:text-white bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-800 transition-colors cursor-pointer"
-            title="Close Jarvis"
+            title={STORE_BUILD ? 'Close voice' : 'Close Jarvis'}
           >
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>

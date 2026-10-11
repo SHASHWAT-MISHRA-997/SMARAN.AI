@@ -623,6 +623,9 @@ def download_update(req: UpdateDownloadRequest):
     own thread - closing the settings window, or the tab, does not cancel a
     quarter-gigabyte transfer that is halfway done.
     """
+    from app.content_policy import is_store_edition
+    if is_store_edition():
+        raise HTTPException(status_code=409, detail="This copy came from the Microsoft Store, which installs its updates.")
     from app import updates
 
     info = updates.check()
@@ -667,6 +670,9 @@ def install_update(req: UpdateInstallRequest):
     installer waits for this process to end rather than starting beside it and
     finding the app it is replacing still running.
     """
+    from app.content_policy import is_store_edition
+    if is_store_edition():
+        raise HTTPException(status_code=409, detail="This copy came from the Microsoft Store, which installs its updates.")
     from app import updates
 
     try:

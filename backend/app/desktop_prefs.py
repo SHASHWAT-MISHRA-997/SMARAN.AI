@@ -83,7 +83,14 @@ def _autostart_file() -> str:
     return os.path.join(os.path.expanduser("~"), ".config", "autostart", "smaran-ai.desktop")
 
 
+def _store() -> bool:
+    from app.content_policy import is_store_edition
+    return is_store_edition()
+
+
 def set_startup(on: bool) -> None:
+    if _store():
+        raise RuntimeError("In the Microsoft Store copy, turn this on in Windows Settings > Apps > Startup.")
     if on and not installed():
         raise RuntimeError("Starting with the computer works in the installed app, not when run from source.")
     if sys.platform == "win32":
@@ -360,11 +367,14 @@ def status() -> Dict:
         "installed": installed(),
         "platform": sys.platform,
         "startup_registered": startup_registered(),
+        "store_edition": _store(),
         "keep_awake_active": keep_awake.active,
         "quick_entry_active": hotkey.active,
         "quick_entry_error": hotkey.error,
         "supports": {
-            "run_on_startup": installed() and sys.platform in ("win32", "linux"),
+            # The Store copy cannot write the Run key (MSIX virtualises it); its
+            # manifest declares a startup task the user switches on in Windows.
+            "run_on_startup": installed() and sys.platform in ("win32", "linux") and not _store(),
             "keep_awake": sys.platform == "win32",
             "keep_running": sys.platform == "win32" and installed(),
             "quick_entry": sys.platform == "win32" and installed(),

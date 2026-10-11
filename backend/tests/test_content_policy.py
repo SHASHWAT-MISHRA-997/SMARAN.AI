@@ -50,3 +50,16 @@ def test_the_image_route_refuses_before_anything_runs(store):
 def test_not_packaged_here():
     # The test run is not an MSIX package and has no Store marker.
     assert cp.is_store_edition() is False
+
+
+def test_the_store_edition_never_offers_the_github_installer(store, monkeypatch):
+    from app import updates
+    monkeypatch.setattr(updates, "_fetch_latest", lambda: (_ for _ in ()).throw(AssertionError("no network")))
+    info = updates.check(force=True)
+    assert info["update_available"] is False and info["store_edition"] is True
+    assert info["windows_url"] is None
+    from app.main import app
+    with TestClient(app) as client:
+        r = client.post("/api/updates/download", json={"platform": "windows"})
+    # Refused either as signed-out (401/403) or, signed in, as the Store copy (409) - never started.
+    assert r.status_code in (401, 403, 409)

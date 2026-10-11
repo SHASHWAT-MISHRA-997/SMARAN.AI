@@ -31,7 +31,7 @@ from typing import Optional
 
 logger = logging.getLogger("updates")
 
-APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.1.15")
+APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.1.16")
 
 # The repository that holds the released builds. Separate from the source
 # repository - which is public, MIT, and carries no binaries - because a
@@ -122,6 +122,15 @@ def _fetch_latest() -> Optional[dict]:
 
 def check(force: bool = False) -> dict:
     """Return what the interface needs to decide whether to say anything."""
+    from app.content_policy import is_store_edition
+    if is_store_edition():
+        # The Microsoft Store copy is updated by the Store. Offering the
+        # GitHub installer here would put a second, separate copy beside it.
+        return {"current_version": APP_VERSION, "latest_version": None, "update_available": False,
+                "checked": True, "store_edition": True,
+                "notes": "This copy came from the Microsoft Store, which installs its updates.",
+                "release_page": RELEASES_PAGE, "windows_url": None, "android_url": None,
+                "downloaded_path": None}
     now = time.time()
     if not force and _cache["payload"] and now - _cache["checked_at"] < _CACHE_SECONDS:
         return _cache["payload"]
