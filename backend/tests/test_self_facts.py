@@ -11,6 +11,7 @@ from app import self_facts
     "How much does Smaran AI cost to use?", "is smaran free?", "are you free?",
     "smaran ai ka price kya hai", "tumhe use karne ka kitna paisa lagta hai",
     "does smaran work on mac?", "who made you", "is SMARAN open source?",
+    "What version of SMARAN is this?", "which version are you?",
 ])
 def test_questions_about_smaran(text):
     assert self_facts.asks_about_self(text)
@@ -28,6 +29,11 @@ def test_the_facts_say_free_and_name_the_unrelated_namesakes():
     facts = self_facts.FACTS
     assert "no paid tier" in facts and "smaranai.com" in facts and "unrelated" in facts
     assert "Shashwat Mishra" in facts and "never guess prices" in facts
+
+
+def test_the_facts_know_the_running_version():
+    from app.updates import APP_VERSION
+    assert f"SMARAN.AI {APP_VERSION}." in self_facts.FACTS and "Dots" in self_facts.FACTS
 
 
 def test_telegram_and_jobs_answer_about_smaran_without_searching(monkeypatch):
@@ -61,4 +67,6 @@ def test_self_facts_phone_copy():
     body = re.search(r"export const SELF_FACTS = `(.*?)`;", js, re.S).group(1)
     for name, value in consts.items():
         body = body.replace("${%s}" % name, value)
+    from app.updates import APP_VERSION
+    body = body.replace("${APP_VERSION}", APP_VERSION)
     assert body == self_facts.FACTS
