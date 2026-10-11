@@ -39,8 +39,10 @@ const FALLBACK = `<script data-smaran-images>(function () {
      page wider than the window and adds a sideways scrollbar.
    Box sizing goes first so the page's own rules can still change it; the
    height fix has to win over them. */
+// And a sideways scrollbar from anything wider than the window (a wedding
+// page had one): images never wider than their box, nothing past the edge.
 const SAFETY = '<style data-smaran-safety>*,*::before,*::after{box-sizing:border-box}'
-  + 'body{height:auto!important;min-height:100vh}</style>';
+  + 'body{height:auto!important;min-height:100vh}html,body{overflow-x:hidden}img{max-width:100%}</style>';
 
 function insertSafety(page) {
   const head = page.search(/<head[^>]*>/i);
@@ -51,13 +53,38 @@ function insertSafety(page) {
   return SAFETY + page;
 }
 
+/* A gallery hidden by the page's own CSS. A wedding portfolio put
+   class="lightbox" on each gallery link and `.lightbox{display:none}` meant
+   for the pop-up - every photo loaded, none showed, and "Wedding Gallery"
+   sat over an empty space (2026-10-11). Something holding photos, hidden,
+   inside a visible grid or row and not itself a pop-up (fixed or absolute)
+   is shown. Pop-ups are left alone. */
+const REVEAL = `<script data-smaran-reveal>(function () {
+  function run() {
+    Array.prototype.forEach.call(document.querySelectorAll('body *'), function (el) {
+      var cs = getComputedStyle(el);
+      if (cs.display !== 'none' || !el.querySelector('img') && el.tagName !== 'IMG') return;
+      if (cs.position === 'fixed' || cs.position === 'absolute') return;
+      var parent = el.parentElement;
+      if (!parent) return;
+      var pcs = getComputedStyle(parent);
+      if (pcs.display.indexOf('grid') < 0 && pcs.display.indexOf('flex') < 0) return;
+      if (parent.offsetParent === null && parent !== document.body) return;
+      el.style.setProperty('display', 'block', 'important');
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+})();</script>`;
+
 export function withImageFallback(html) {
   let page = String(html || '');
   if (!page) return page;
   if (/<(html|body|head)\b/i.test(page) && !page.includes('data-smaran-safety')) page = insertSafety(page);
   if (page.includes('data-smaran-images') || !/<img\b/i.test(page)) return page;
   const end = page.search(/<\/body>/i);
-  return end >= 0 ? page.slice(0, end) + FALLBACK + page.slice(end) : page + FALLBACK;
+  const add = FALLBACK + REVEAL;
+  return end >= 0 ? page.slice(0, end) + add + page.slice(end) : page + add;
 }
 
 /* Photos that match the page (backend app/design_photos.py).
@@ -76,21 +103,69 @@ const attr = (tag, name) => {
 };
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export async function withMatchingPhotos(page, fetchPhotos) {
+// Remembered Unsplash photos used as CSS backgrounds - the hero of a wedding
+// page was a stranger's portrait. They have no alt text; the page's own title
+// (or first heading) says what they should show.
+const BG_UNSPLASH = /url\(\s*(['"]?)(https:\/\/images\.unsplash\.com\/photo-[^'")\s]+)\1\s*\)/gi;
+const pageSubject = (text) => {
+  const title = (text.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1]
+    || (text.match(/<h1[^>]*>([^<]*)<\/h1>/i) || [])[1] || '';
+  // "Rohit Sharma – Wedding Photography": the part after the name says it.
+  const parts = title.split(/\s[–—|-]\s/);
+  return (parts.length > 1 ? parts.slice(1).join(' ') : title).trim();
+};
+
+/* What the page is about, in one word. From the request first ("ek wedding
+   photographer ka portfolio banao" -> wedding), keeping only a word the page
+   itself uses; otherwise the title word the page repeats most. The first
+   title word was a name once - "Rahul & Priya Wedding Photography" gave
+   "rahul", and every photo was of a government meeting with a Dr. Rahul. */
+const NOT_TOPIC = /^(ek|ka|ki|ke|ko|se|liye|banao|bana|banado|do|karo|kar|for|a|an|the|my|me|make|build|create|design|generate|website|web|site|page|landing|portfolio|with|and|of|saath|gallery|photographer|photographers|photography|official|home|studio|simple|modern|beautiful|mera|meri|mere|apna|apni|ye|yeh|aur|in|on|to|your|our|by|professional)$/;
+const words = (s) => String(s || '').toLowerCase().match(/[a-z]{3,}/g) || [];
+
+export function pageTopic(text, hint = '') {
+  const visible = String(text || '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<[^>]+>/gi, ' ').toLowerCase();
+  const count = (w) => (visible.match(new RegExp(`\\b${w}`, 'g')) || []).length;
+  const fromHint = words(hint).find((w) => !NOT_TOPIC.test(w) && count(w) > 0);
+  if (fromHint) return fromHint;
+  const title = (String(text || '').match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1] || '';
+  let best = '';
+  words(title).filter((w) => !NOT_TOPIC.test(w)).forEach((w) => { if (!best || count(w) > count(best)) best = w; });
+  return best;
+}
+
+export async function withMatchingPhotos(page, fetchPhotos, hint = '') {
   const text = String(page || '');
   if (text.includes('data-smaran-credits')) return text;
   const tags = text.match(IMG_TAG) || [];
   const wanted = tags.filter((tag) => /^https?:\/\//i.test(attr(tag, 'src')) && attr(tag, 'alt').trim()).slice(0, 24);
-  if (!wanted.length) return text;
+  const backgrounds = [...new Set([...text.matchAll(BG_UNSPLASH)].map((m) => m[2]))].slice(0, 4);
+  const subject = pageSubject(text);
+  if (!wanted.length && !(backgrounds.length && subject)) return text;
+  // The page's topic is sent with the photos, and every photo found must be
+  // about it: on a wedding page "Family portrait" found LEGO figures and
+  // "First look" a LEGO book cover (backend find(..., topic)).
+  const topic = pageTopic(text, hint);
   let photos;
   try {
-    photos = await fetchPhotos(wanted.map((tag) => attr(tag, 'alt')));
+    photos = await fetchPhotos([
+      ...wanted.map((tag) => attr(tag, 'alt')),
+      ...(subject ? backgrounds.map(() => subject) : []),
+    ], topic);
   } catch {
     return text;
   }
   if (!Array.isArray(photos)) return text;
   let out = text;
   const credits = [];
+  if (subject) {
+    backgrounds.forEach((url, j) => {
+      const photo = photos[wanted.length + j];
+      if (!photo?.url || !/^https:\/\//.test(photo.url)) return;
+      out = out.split(url).join(photo.url.replace(/["'()\s]/g, encodeURIComponent));
+      credits.push(`<a href="${escapeHtml(photo.page || photo.url)}" target="_blank" rel="noopener">${escapeHtml(photo.title)}</a> by ${escapeHtml(photo.creator)} (${escapeHtml(photo.license)})`);
+    });
+  }
   wanted.forEach((tag, i) => {
     const photo = photos[i];
     if (!photo?.url || !/^https:\/\//.test(photo.url)) {
@@ -108,6 +183,16 @@ export async function withMatchingPhotos(page, fetchPhotos) {
     credits.push(`<a href="${escapeHtml(photo.page || photo.url)}" target="_blank" rel="noopener">${escapeHtml(photo.title)}</a> by ${escapeHtml(photo.creator)} (${escapeHtml(photo.license)})`);
   });
   if (!credits.length) return text;
+  // The same remembered photo used again without alt text - the pop-up
+  // ("lightbox") copy of each gallery photo - gets the same new photo; any
+  // remembered photo still left is a labelled placeholder, not a stranger.
+  const swapped = {};
+  wanted.forEach((tag, i) => {
+    const id = (attr(tag, 'src').match(/images\.unsplash\.com\/(photo-[\w-]+)/i) || [])[1];
+    if (id && photos[i]?.url && /^https:\/\//.test(photos[i].url)) swapped[id] = photos[i].url;
+  });
+  out = out.replace(/https:\/\/images\.unsplash\.com\/(photo-[\w-]+)[^"'\s)]*/gi,
+    (whole, id) => (swapped[id] ? escapeHtml(swapped[id]) : 'smaran-photo-not-found.jpg'));
   const footer = `<footer data-smaran-credits style="padding:12px 16px;font:12px/1.5 system-ui,sans-serif;color:#666;border-top:1px solid #ddd">Photos via Openverse: ${credits.join(' · ')}</footer>`;
   const end = out.search(/<\/body>/i);
   return end >= 0 ? out.slice(0, end) + footer + out.slice(end) : out;

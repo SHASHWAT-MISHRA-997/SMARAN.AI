@@ -40,6 +40,42 @@ def _words(alt: str) -> str:
     return " ".join(words[:4])
 
 
+_UNSAFE = re.compile(
+    r"\b(nude|nudes|nudity|naked|topless|bottomless|sexy|sex|sexual|erotic|erotica|nsfw|porn|porno|xxx|"
+    r"lingerie|underwear|bikini|boobs?|breasts?|nipples?|butt|ass|fetish|bdsm|strip|stripper|stripping|"
+    r"playboy|onlyfans|hentai|lewd|seductive|sensual|undress|undressed|undressing|explicit|adult|"
+    r"amateur|boudoir|gore|gory|blood|corpse|dead body|weapon|gun|guns)\b", re.I)
+
+
+# Not a photo of the thing, whatever the title says: "An Exclusive First Look"
+# was a LEGO book cover on a wedding page, "family portrait" LEGO figures.
+# Skipped unless the search itself asks for one of them.
+_OFF_TOPIC = re.compile(
+    r"\b(lego|brick|bricks|minifig\w*|toy|toys|figurine|figure|action figure|doll|dolls|book|cover|poster|"
+    r"flyer|logo|screenshot|screen shot|cartoon|comic|drawing|illustration|painting|sketch|map|diagram|"
+    r"chart|meme|render|3d|cgi|statue|statuette|sculpture|mannequin|game|video game)\b", re.I)
+
+
+def _off_topic(item: dict, query: str) -> bool:
+    found = {m.lower() for m in _OFF_TOPIC.findall(_text_of(item))}
+    asked = {m.lower() for m in _OFF_TOPIC.findall(query)}
+    return bool(found - asked)
+
+
+def _text_of(item: dict) -> str:
+    tags = " ".join(str(t.get("name") or "") for t in (item.get("tags") or []) if isinstance(t, dict))
+    return " ".join([str(item.get("title") or ""), tags, str(item.get("description") or "")])
+
+
+def _unsafe(item: dict) -> bool:
+    return bool(item.get("mature")) or bool(_UNSAFE.search(_text_of(item)))
+
+
+def _matches(item: dict, words: List[str]) -> int:
+    text = _text_of(item).lower()
+    return sum(1 for w in words if re.search(r"\b%s" % re.escape(w.lower()), text))
+
+
 def _licence(code: str) -> str:
     code = code.lower().strip()
     if code == "cc0":
@@ -49,18 +85,27 @@ def _licence(code: str) -> str:
     return "CC " + code.upper() if code else "CC"
 
 
-def find(alt: str, used: Optional[set] = None) -> Optional[dict]:
+def find(alt: str, used: Optional[set] = None, topic: str = "") -> Optional[dict]:
     """A photo for `alt` - {url, title, creator, license, page} - or None.
+
     "Assorted fresh bakery items" found nothing; "bakery items" does. So a
-    search that finds nothing is tried again without its first word."""
-    words = _words(alt).split()
-    while words:
-        found = _find_query(" ".join(words), used)
+    search that finds nothing is tried again without its first word - but the
+    page's `topic` ("wedding") is never dropped: "first look" without it found
+    a LEGO book cover on a wedding page. No photo beats the wrong one."""
+    topic_words = [w for w in _words(topic).split() if w][:1]
+    words = [w for w in _words(alt).split() if w not in topic_words]
+    # Never below two words in all when there were more: one ("exchange")
+    # matches anything. Decided once, from the length searched first.
+    shortest = 1 if len(topic_words + words) == 1 else 2
+    while words and len(topic_words + words) >= shortest:
+        found = _find_query(" ".join(topic_words + words), used)
         if found:
             return found
         words = words[1:]
-        if len(words) == 1 and len(words[0]) < 4:
-            break
+    # Last, the topic alone: a wedding photo for "First look" on a wedding
+    # page is on the subject; a LEGO cover never was.
+    if topic_words:
+        return _find_query(topic_words[0], used)
     return None
 
 
@@ -68,10 +113,13 @@ def _find_query(query: str, used: Optional[set] = None) -> Optional[dict]:
     if not query:
         return None
     with _LOCK:
-        if query in _CACHE and _CACHE[query] is not None and _CACHE[query]["url"] not in (used or set()):
+        cached = _CACHE.get(query)
+        if cached and cached["url"] not in (used or set()) \
+                and cached["title"].strip().lower() not in (used or set()):
             return _CACHE[query]
     url = _API + "?" + urllib.parse.urlencode({
-        "q": query, "page_size": 8, "license_type": "commercial,modification", "mature": "false"})
+        "q": query, "page_size": 20, "license_type": "commercial,modification", "mature": "false",
+        "category": "photograph"})
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "SMARAN.AI design studio"})
         with urllib.request.urlopen(request, timeout=12) as response:
@@ -79,9 +127,25 @@ def _find_query(query: str, used: Optional[set] = None) -> Optional[dict]:
     except Exception as exc:  # noqa: BLE001 - no photo is not an error; the page keeps its own
         logger.info("Openverse search failed for %r: %s", query, exc)
         return None
+    # Never an adult photo. Openverse's own mature=false let one through for
+    # "wedding bride getting ready" (2026-10-11), so its title, tags and
+    # description are checked here as well.
+    # About the subject: the words searched for must be in its title or tags -
+    # "bakery croissant" returned a garden. Every word for a short search, all
+    # but one for a longer one: half was not enough - "wedding ring exchange"
+    # matched the Lumber Exchange Building.
+    wanted = query.split()
+    need = len(wanted) if len(wanted) <= 3 else len(wanted) - 1
+    results = [r for r in results if not _unsafe(r) and not _off_topic(r, query) and _matches(r, wanted) >= need]
+    # Big enough to fill a page: a 164-pixel "Sunset Coast" came out blurred
+    # in a full-width card. Large ones first, small ones only if nothing else.
+    results = sorted(results, key=lambda r: 0 if int(r.get("width") or 0) >= 800 else 1)
     for item in results:
         link = str(item.get("url") or "")
-        if not link.startswith("https://") or link in (used or set()):
+        # One photo per series: eight different links to "Meeting with Dr.
+        # Rahul Gupta" filled a whole gallery once. The title counts too.
+        title = str(item.get("title") or "").strip().lower()
+        if not link.startswith("https://") or link in (used or set()) or (title and title in (used or set())):
             continue
         found = {"url": link, "title": str(item.get("title") or query)[:80],
                  "creator": str(item.get("creator") or "unknown")[:60],
@@ -95,6 +159,8 @@ def _find_query(query: str, used: Optional[set] = None) -> Optional[dict]:
 
 class PhotoRequest(BaseModel):
     alts: List[str] = Field(default_factory=list, max_length=24)
+    # What the page is about ("wedding"); every photo found must be about it.
+    topic: str = Field("", max_length=80)
 
 
 def _current_user(request: Request, db: Session = Depends(get_db),
@@ -112,8 +178,9 @@ def photos(body: PhotoRequest, _user=Depends(_current_user)):
     used: set = set()
     out = []
     for alt in body.alts[:24]:
-        found = find(str(alt)[:200], used)
+        found = find(str(alt)[:200], used, body.topic)
         if found:
             used.add(found["url"])
+            used.add(found["title"].strip().lower())
         out.append(found)
     return {"photos": out}

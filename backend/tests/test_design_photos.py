@@ -24,10 +24,10 @@ def test_alt_text_becomes_a_search_and_a_credited_photo(monkeypatch):
     design_photos._CACHE.clear()
     monkeypatch.setattr(design_photos.urllib.request, "urlopen", _fake([
         {"url": "http://insecure/x.jpg"},
-        {"url": "https://live.staticflickr.com/1/c.jpg", "title": "Croissants", "creator": "Ann",
+        {"url": "https://live.staticflickr.com/1/c.jpg", "title": "Fresh croissants on a wooden table", "creator": "Ann",
          "license": "cc0", "foreign_landing_url": "https://flickr.com/p/1"}], seen))
     got = design_photos.find("Fresh croissants on a wooden table")
-    assert got == {"url": "https://live.staticflickr.com/1/c.jpg", "title": "Croissants", "creator": "Ann",
+    assert got == {"url": "https://live.staticflickr.com/1/c.jpg", "title": "Fresh croissants on a wooden table", "creator": "Ann",
                    "license": "CC0", "page": "https://flickr.com/p/1"}
     assert "q=fresh+croissants+wooden+table" in seen[0]
     assert "license_type=commercial%2Cmodification" in seen[0]
@@ -41,3 +41,64 @@ def test_nothing_to_search_or_a_failure_gives_none(monkeypatch):
         raise OSError("offline")
     monkeypatch.setattr(design_photos.urllib.request, "urlopen", boom)
     assert design_photos.find("mountain lake") is None
+
+
+def test_large_photos_come_first(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _fake([
+        {"url": "https://x.org/small.jpg", "width": 164, "title": "sunset coast small"},
+        {"url": "https://x.org/big.jpg", "width": 1024, "title": "sunset coast big"}], seen))
+    assert design_photos.find("sunset coast")["url"] == "https://x.org/big.jpg"
+
+
+def test_never_an_adult_photo_and_never_an_unrelated_one(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _fake([
+        {"url": "https://x.org/1.jpg", "title": "Sexy bride getting ready and topless", "width": 1024},
+        {"url": "https://x.org/2.jpg", "title": "Bride getting ready", "mature": True, "width": 1024},
+        {"url": "https://x.org/3.jpg", "title": "Morning", "tags": [{"name": "nude"}, {"name": "bride"}]},
+        {"url": "https://x.org/4.jpg", "title": "Lumber Exchange Building", "width": 1024},
+        {"url": "https://x.org/5.jpg", "title": "Bride getting ready", "tags": [{"name": "wedding"}],
+         "width": 1024}], seen))
+    assert design_photos.find("wedding bride getting ready")["url"] == "https://x.org/5.jpg"
+
+
+def test_one_shared_word_is_not_a_match(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _fake([
+        {"url": "https://x.org/4.jpg", "title": "Lumber Exchange Building", "width": 1024}], seen))
+    assert design_photos.find("wedding ring exchange") is None
+    assert all("q=exchange&" not in u for u in seen)          # never searched for one word alone
+
+
+def test_toys_covers_and_drawings_are_not_photos_of_the_thing(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _fake([
+        {"url": "https://x.org/lego.jpg", "title": "An Exclusive First Look! wedding", "tags": [{"name": "lego"}]},
+        {"url": "https://x.org/real.jpg", "title": "Wedding first look", "width": 1024}], seen))
+    assert design_photos.find("wedding first look")["url"] == "https://x.org/real.jpg"
+
+
+def test_the_page_topic_is_never_dropped(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _fake([
+        {"url": "https://x.org/lego.jpg", "title": "An Exclusive First Look", "width": 1024}], seen))
+    assert design_photos.find("First look", topic="wedding") is None
+    assert all("wedding" in u for u in seen), seen       # every search kept the topic
+
+
+def test_one_photo_per_series(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _fake([
+        {"url": "https://x.org/a.jpg", "title": "Wedding day", "width": 1024},
+        {"url": "https://x.org/b.jpg", "title": "Wedding day", "width": 1024},
+        {"url": "https://x.org/c.jpg", "title": "Wedding dance", "width": 1024}], seen))
+    from app.design_photos import PhotoRequest, photos
+    got = photos(PhotoRequest(alts=["wedding day", "wedding day", "wedding dance"]), _user=None)["photos"]
+    assert [p and p["url"] for p in got] == ["https://x.org/a.jpg", None, "https://x.org/c.jpg"]

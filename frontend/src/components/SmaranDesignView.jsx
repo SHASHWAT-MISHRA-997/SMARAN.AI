@@ -7,10 +7,10 @@ import { Sparkles, Plus, Code2, ArrowUp, FileText, Smartphone, Presentation, Lay
 import { withImageFallback, withMatchingPhotos } from '../utils/designImages';
 
 // One photo per alt text from Openverse (backend app/design_photos.py).
-const fetchPhotos = (alts) => fetchWithAuth(`${API_BASE}/api/design/photos`, {
+const fetchPhotos = (alts, topic = '') => fetchWithAuth(`${API_BASE}/api/design/photos`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ alts }),
+  body: JSON.stringify({ alts, topic }),
 }).then((r) => (r.ok ? r.json() : { photos: [] })).then((d) => d.photos || []);
 import { haptic } from '../utils/haptics';
 
@@ -404,7 +404,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         }
         localStorage.removeItem(DESIGN_JOB_KEY);
         if (text.trim()) {
-          const matched = await withMatchingPhotos(text, fetchPhotos);
+          const matched = await withMatchingPhotos(text, fetchPhotos, prompt);
           if (matched !== text) setResult(matched);
         }
       } catch (err) {
@@ -626,7 +626,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
       localStorage.removeItem(DESIGN_JOB_KEY);
       // Photos of what the page is about, not whatever the model remembered.
       if (text.trim()) {
-        const matched = await withMatchingPhotos(text, fetchPhotos);
+        const matched = await withMatchingPhotos(text, fetchPhotos, prompt);
         if (matched !== text) { text = matched; setResult(matched); }
       }
     } catch (err) {
