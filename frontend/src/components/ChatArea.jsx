@@ -4620,6 +4620,19 @@ const ChatArea = ({
       }
     }
 
+    // Something to do on the computer, and the computer is not answering:
+    // said as it is. Left to the phone's model it answered "Calculator khul
+    // gaya hai" once, and how-to steps the next time (2026-10-11).
+    if (onDevice && loadLink()?.url && /\b(pc|computer|laptop|desktop)\b/i.test(userPrompt)
+        && /\b(kholo|khol|band|chalao|chala|bajao|dhoond|dhund|likho|bhejo|hatao|mitao|badlo|karo|kar do|open|close|start|launch|play|pause|stop|search|find|type|write|send|delete|install|turn|switch|restart|shut ?down|lock|screenshot)\b/i.test(userPrompt)) {
+      const reply = 'Your computer is not answering right now, so nothing was done on it. Check that SMARAN is open there, then try again.';
+      setMessages((prev) => prev.map((msg) => (msg.id === assistantMessage.id
+        ? { ...msg, content: reply, isLoading: false, isAction: true } : msg)));
+      if (isVoiceTurn) emitVoiceReply(reply);
+      releaseSend(mySend);
+      return;
+    }
+
     if (onDevice) {
       await answerOnDevice({
         prompt: userPrompt,
