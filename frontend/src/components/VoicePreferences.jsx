@@ -6,6 +6,60 @@ import {
   startWakeListening, stopBackgroundListening, overlayAllowed, openOverlaySettings,
   notificationsAllowed, requestNotifications,
 } from '../utils/deviceControl';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+
+/* Which voice answers in a call. Gemini Live was built and worked, but the
+   only switch for it had been removed from the call header (it sat beside the
+   model chip with near-identical words), so nobody could turn it on. It lives
+   here now, once, and says what each choice does and sends. */
+function CallVoice() {
+  const [engine, setEngine] = useState(() => (localStorage.getItem('sm_voice_engine') === 'gemini' ? 'gemini' : 'local'));
+  const [live, setLive] = useState(null);
+  useEffect(() => {
+    fetchWithAuth(`${API_BASE}/api/voice/live/status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setLive(d || { available: false, reason: 'Could not check.' }))
+      .catch(() => setLive({ available: false, reason: 'Could not check.' }));
+  }, []);
+  const choose = (value) => {
+    localStorage.setItem('sm_voice_engine', value);
+    setEngine(value);
+  };
+  const card = (on) => `p-3.5 rounded-2xl border text-left transition disabled:opacity-40 disabled:cursor-not-allowed ${
+    on ? 'border-indigo-500 bg-indigo-500/10 font-bold' : 'border-line bg-sunken hover:border-line-strong'}`;
+  const geminiReady = Boolean(live?.available);
+  return (
+    <div className="border-b border-line pb-4 space-y-2">
+      <label className="text-sm font-semibold text-ink block">Voice in calls</label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button type="button" onClick={() => choose('local')} className={card(engine === 'local')} aria-pressed={engine === 'local'}>
+          <div className="text-xs font-bold text-ink">This computer</div>
+          <div className="text-[11px] text-ink-muted mt-1">
+            Free. Your speech is understood on this computer and the chosen model answers. English replies are spoken
+            offline; Hindi, Hinglish and other languages by Microsoft&apos;s free online voices.
+          </div>
+        </button>
+        <button type="button" onClick={() => choose('gemini')} disabled={!geminiReady && engine !== 'gemini'}
+                className={card(engine === 'gemini')} aria-pressed={engine === 'gemini'}>
+          <div className="text-xs font-bold text-ink">Gemini Live</div>
+          <div className="text-[11px] text-ink-muted mt-1">
+            Google&apos;s real-time voice, as in the Gemini app: natural in Hindi, Hinglish and other languages, and you can
+            interrupt it. Uses your Gemini key - your voice and the conversation go to Google.
+          </div>
+        </button>
+      </div>
+      <p className="text-[11px] text-ink-faint">
+        {engine === 'gemini'
+          ? (geminiReady
+            ? 'On: calls are answered by Gemini Live. If it cannot be reached, the call shows why and carries on with This computer.'
+            : `Chosen, but not available: ${live?.reason || 'checking…'}`)
+          : (live && !geminiReady
+            ? `Gemini Live is off. ${live.reason || ''}`
+            : 'Gemini Live is off: calls use This computer, and nothing you say is sent to Google.')}
+      </p>
+    </div>
+  );
+}
 
 export default function VoicePreferences() {
   const [microphones, setMicrophones] = useState([]);
@@ -239,6 +293,8 @@ export default function VoicePreferences() {
           </button>
         </div>
       </div>
+
+      <CallVoice />
 
       {/* "Hey SMARAN", always listening. Phone only: the desktop has its own
           wake phrase, which listens while the app is open. */}

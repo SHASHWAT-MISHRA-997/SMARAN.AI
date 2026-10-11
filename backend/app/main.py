@@ -6196,6 +6196,9 @@ NEURAL_VOICES = {
     # variant is the same Indian English accent, starts at 250 Hz, and does
     # honour pitch, which is what makes a grown woman's voice reachable at all.
     "en": {"female": "en-IN-NeerjaExpressiveNeural", "male": "en-IN-PrabhatNeural"},
+    # Hinglish in Latin letters: the Indian English voices read it as Hindi
+    # (measured in app/tts/language.py); Kokoro reads it as English spelling.
+    "hi-latn": {"female": "en-IN-NeerjaExpressiveNeural", "male": "en-IN-PrabhatNeural"},
     "hi": {"female": "hi-IN-SwaraNeural",    "male": "hi-IN-MadhurNeural"},
     "gu": {"female": "gu-IN-DhwaniNeural",   "male": "gu-IN-NiranjanNeural"},
     "mr": {"female": "mr-IN-AarohiNeural",   "male": "mr-IN-ManoharNeural"},
@@ -6351,7 +6354,11 @@ async def local_espeak_tts(req: SherpaOnnxRequest, current_user: User = Depends(
     if not text:
         raise HTTPException(status_code=400, detail="Text is required")
 
-    requested_lang = (req.language or "en").lower()
+    # The reply decides the language, not only the setting: a Hindi reply
+    # with the setting on English was read by an English voice (see
+    # app/tts/language.py).
+    from app.tts.language import spoken_language
+    requested_lang = spoken_language(text, req.language or "en")
     speed = max(0.6, min(float(req.speed or 1.0), 1.6))
 
     gender = (getattr(req, "gender", None) or "female").lower()
@@ -7566,7 +7573,11 @@ def _live_voice_system_prompt(language: str, persona: str = "myra") -> str:
     sound like a friend on the other end of the line, not a support desk.
     """
     normalized = (language or "auto").lower()
-    if normalized in ("", "auto"):
+    # English is the default setting, and in chat it means "answer in the
+    # language the person used" (frontend/src/utils/replyRules.js). Here it
+    # meant "always English", so someone speaking Hindi on a call was answered
+    # in English - the same setting, two meanings. It means what chat means.
+    if normalized in ("", "auto", "en"):
         # No language is imposed: the caller's own speech decides it, which is
         # how a real conversation works — nobody picks a language from a menu.
         language_rule = (

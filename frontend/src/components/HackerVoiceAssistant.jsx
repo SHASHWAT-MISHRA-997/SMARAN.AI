@@ -1614,12 +1614,13 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
 
   // Which engine serves a live call. Remembered, because someone running
   // without a key wants local every time, not once.
-  const [voiceEngine] = useState(() => {
-    // Preserve the local choice; reference-voice matching must not silently
-    // migrate an installation to a paid service.
-    const saved = localStorage.getItem('sm_voice_engine');
-    return saved === 'gemini' ? 'gemini' : 'local';
-  });
+  // Preserve the local choice; reference-voice matching must not silently
+  // migrate an installation to a paid service. Chosen in Settings -> Voice
+  // ("Voice in calls") and read again each time the call opens, so a change
+  // there applies to the next call without restarting the app.
+  const readEngine = () => (localStorage.getItem('sm_voice_engine') === 'gemini' ? 'gemini' : 'local');
+  const [voiceEngine, setVoiceEngine] = useState(readEngine);
+  useEffect(() => { if (isOpen) setVoiceEngine(readEngine()); }, [isOpen]);
   useEffect(() => { localStorage.setItem('sm_voice_engine', voiceEngine); }, [voiceEngine]);
 
   useEffect(() => {
@@ -1731,7 +1732,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
       liveStartFailedRef.current = true;
       await stopLiveSession();
     }
-  }, [API_BASE, selectedLanguage, finalizeRecordedAudio, stopRecognition, stopLiveSession, showAvatar, avatarId]);
+  }, [API_BASE, selectedLanguage, finalizeRecordedAudio, stopRecognition, stopLiveSession, showAvatar, avatarId, voiceEngine]);
 
   const previousReplyLanguage = useRef(selectedLanguage);
   useEffect(() => {
@@ -2132,7 +2133,9 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           {/* Active Model */}
           <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-[11px] font-bold text-zinc-300 font-mono shadow-inner">
             <Cpu className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{activeModelDisplay}</span>
+            {/* In a Gemini Live call Gemini answers, not the chat model - the
+                chip read "LOCAL - Qwen" while Google was speaking. */}
+            <span>{liveActive && voiceEngine === 'gemini' ? 'GEMINI LIVE · Google' : activeModelDisplay}</span>
           </div>
 
           {/* The voice-engine picker stood here reading "Local - no key",
