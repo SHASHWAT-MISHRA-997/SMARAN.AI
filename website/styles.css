@@ -2776,33 +2776,10 @@ html.light .btn-primary:hover {
    Hero light trails, focus-in headline, and the side rail
    --------------------------------------------------------------------- */
 
-/* Neon ribbons streaming out of a vanishing point above the headline
-   (hero-trails.js). Behind the copy, faded top and bottom so they rise out
-   of the page rather than starting at a hard edge. */
+/* The coloured light trails (hero-trails.js) were removed at the owner's
+   request (2026-10-11); the red grid and network stay. */
 .hero { position: relative; isolation: isolate; }
 .hero-inner { position: relative; z-index: 1; }
-#trails {
-  position: absolute; inset: 0; z-index: 0;
-  pointer-events: none;
-  opacity: .85;
-  /* Faded top and bottom, and dimmed across the text column on the left. */
-  -webkit-mask-image:
-    linear-gradient(to bottom, transparent 0%, #000 16%, #000 78%, transparent 100%),
-    linear-gradient(to right, rgba(0, 0, 0, .28) 0%, rgba(0, 0, 0, .45) 38%, #000 60%);
-  -webkit-mask-composite: source-in;
-          mask-image:
-    linear-gradient(to bottom, transparent 0%, #000 16%, #000 78%, transparent 100%),
-    linear-gradient(to right, rgba(0, 0, 0, .28) 0%, rgba(0, 0, 0, .45) 38%, #000 60%);
-          mask-composite: intersect;
-}
-@media (max-width: 900px) {
-  /* Stacked layout: the copy spans the width, so the dimming does too. */
-  #trails {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.5) 20%, rgba(0,0,0,.5) 75%, transparent 100%);
-            mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.5) 20%, rgba(0,0,0,.5) 75%, transparent 100%);
-  }
-}
-html.light #trails { opacity: .4; }
 
 /* The headline resolves out of a blur, one line after another. `backwards`
    rather than `both`, so once it has finished each line gets its own filter
@@ -2886,7 +2863,6 @@ canvas[data-neon-grid] {
   position: absolute; inset: 0; z-index: -2; pointer-events: none;
   mix-blend-mode: screen; opacity: .95;
 }
-.hero #trails { z-index: -1; }
 
 /* HUD panels around the hero: boot log, live status, capabilities, agents. */
 .hud { position: absolute; inset: 0; z-index: 0; pointer-events: none; }

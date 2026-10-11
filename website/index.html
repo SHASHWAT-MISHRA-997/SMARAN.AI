@@ -97,7 +97,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=423180fa32" />
+<link rel="stylesheet" href="styles.css?v=2a6db6c632" />
 </head>
 
 <body>
@@ -184,7 +184,6 @@
 <!-- ============================ HERO ============================ -->
 <section class="hero" id="top">
   <canvas data-neon-grid aria-hidden="true"></canvas>
-  <canvas id="trails" aria-hidden="true"></canvas>
   <div class="wrap hero-inner">
 
     <div class="hero-copy">
@@ -1027,9 +1026,10 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
       <span class="eyebrow">SMARAN.AI Codex &mdash; VS Code extension</span>
       <h2>Work beside <span class="grad">your code.</span></h2>
       <p class="lede">
-        Ask about the file you have open, propose an edit, run a command &mdash;
-        without leaving the editor. Connect directly to a local model server
-        or use a cloud provider with your own key.
+        A coding agent in your editor&rsquo;s sidebar. Give it a task and it reads
+        your project, changes files, runs commands, reads what they printed and
+        keeps going until the work is done &mdash; every step on screen, under a
+        mode you choose.
       </p>
       <div class="ext-actions">
         <a class="btn btn-primary lg magnetic"
@@ -1045,32 +1045,32 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
     <div class="ext-grid" id="extension-detail" hidden>
 
       <article class="ext-card reveal">
-        <h3>What you can ask it</h3>
+        <h3>What it does</h3>
         <ul class="ide-list">
-          <li>Explain or refactor the file that is open</li>
-          <li>Write a test suite for the current file</li>
-          <li>Fix the error under the cursor, from its own diagnostic</li>
-          <li>Dictate a prompt instead of typing it</li>
+          <li>Takes a whole task: reads, edits, runs the tests, fixes what failed</li>
+          <li>Explain, refactor, write tests, or fix the problems in a file</li>
+          <li>A live preview beside the code for web pages it builds</li>
+          <li>Undo the last file change it made, any time</li>
         </ul>
       </article>
 
       <article class="ext-card reveal" data-delay="1">
-        <h3>You choose its access</h3>
+        <h3>You decide how much it may do</h3>
         <ul class="ide-list">
-          <li>Choose read-only, workspace or full access</li>
-          <li>Approval settings control which edits and commands need confirmation</li>
-          <li>Attachments, conversation context and files read by agent tools go to your chosen model</li>
-          <li>Text attachments are capped at 60,000 characters per file</li>
+          <li><b>Plan</b>: explores and proposes, changes nothing</li>
+          <li><b>Manual</b>: asks before every change and command</li>
+          <li><b>Edit automatically</b>: edits on its own, asks before commands</li>
+          <li><b>Auto</b>: works on its own, pauses for anything risky</li>
         </ul>
       </article>
 
       <article class="ext-card reveal" data-delay="2">
         <h3>Where the answer comes from</h3>
         <ul class="ide-list">
-          <li>A local model server such as LM Studio</li>
-          <li>Ollama, if you have a model pulled locally</li>
-          <li>OpenRouter, Groq, Gemini or Anthropic, with your own key</li>
-          <li>Provider failures appear as errors so you can retry or choose another model</li>
+          <li>The SMARAN.AI app on this computer, with the free keys saved in it</li>
+          <li>Ollama or LM Studio &mdash; nothing leaves your computer</li>
+          <li>Your own key: Groq, Gemini, OpenRouter, Anthropic and more</li>
+          <li>History is shared with the app&rsquo;s Code section</li>
         </ul>
       </article>
 
@@ -1083,29 +1083,17 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
           <span class="ide-choice-name">VS Code</span>
           <span class="ide-choice-sub">Opens the editor</span>
         </a>
-        <a class="ide-choice" href="cursor:extension/ShashwatMishra.smaran-ai-codex">
-          <span class="ide-choice-name">Cursor</span>
-          <span class="ide-choice-sub">Opens the editor</span>
-        </a>
-        <a class="ide-choice" href="windsurf:extension/ShashwatMishra.smaran-ai-codex">
-          <span class="ide-choice-name">Windsurf</span>
-          <span class="ide-choice-sub">Opens the editor</span>
-        </a>
         <a class="ide-choice" href="https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex"
            target="_blank" rel="noopener">
           <span class="ide-choice-name">Marketplace</span>
           <span class="ide-choice-sub">Open in a browser</span>
         </a>
-        <!-- A "Download the VSIX" choice stood here, pointing at
-             releases/latest/download/smaran-ai-codex.vsix, and the comment
-             beside it said the file was "never behind". No release has ever
-             carried that asset: the link answered 404. A button that downloads
-             nothing is worse than one that is absent, so it is gone until a
-             .vsix is actually attached to a release. -->
+        <!-- Cursor and Windsurf choices stood here. Those editors install from
+             Open VSX, where this extension is not published, so the link
+             opened them on nothing (owner, 2026-10-11). -->
       </div>
       <p class="ide-note">
-        Each of these opens your editor at the extension page, where one click
-        installs it.
+        Either opens the extension page, where one click installs it.
       </p>
     </div>
 
@@ -1189,36 +1177,28 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
 
       <div class="pcols">
         <div class="pcol good reveal">
-          <h3><span class="pmark">✓</span> Stays on your machine</h3>
+          <h3><span class="pmark">✓</span> Kept on your machine</h3>
           <ul>
-            <li>Everything you type or say</li>
-            <li>Your files and what is in them</li>
-            <li>Your conversation history</li>
-            <li>Any API keys you enter</li>
-            <li>Camera and microphone input</li>
-            <li>The live voice call on the Local engine &mdash; heard, answered and
-                spoken here, with the network off</li>
+            <li>Your chats, memory and documents &mdash; no online account holds them</li>
+            <li>Your files, and what is in them</li>
+            <li>Dots and what they report</li>
+            <li>API keys &mdash; each one is sent only to the provider it belongs to</li>
+            <li>No usage data: the app reports nothing about you or how you use it</li>
+            <li>With a local model and the English voice, chat, voice and calls all work with the network off</li>
           </ul>
         </div>
         <div class="pcol warn reveal" data-delay="1">
-          <h3><span class="pmark">↗</span> Leaves only if you choose it</h3>
+          <h3><span class="pmark">↗</span> Leaves only for what you switch on</h3>
           <ul>
-            <li>Cloud models — after you configure a provider, the request includes your message and any conversation, document or image context needed for that request.</li>
-            <li>Android dictation uses the phone's speech recognition service, which may process microphone audio online depending on its language packs and settings.</li>
-            <li>Web search — only when you switch it on</li>
-            <li>Reading a reply aloud (Speak) in a language other than English — the reply's text goes to Microsoft's online voice. English is read aloud by Kokoro on this machine.</li>
-            <li>
-              <b>The live voice call, on the Gemini engine</b> — while a call is
-              open your microphone audio goes to Google, and your camera or screen
-              too if you switch one on. It needs a Gemini key and a connection.
-              The call bar has a second engine, <b>Local</b>, which does none of
-              that: it listens, thinks and speaks on this machine and needs no key.
-              It cannot see a screen or a camera — only Gemini can.
-            </li>
+            <li><b>Cloud models</b> &mdash; your message, and the context it needs, go to the provider you chose.</li>
+            <li><b>Web search</b> &mdash; the search goes out when Web is on.</li>
+            <li><b>Reading aloud</b> &mdash; English is spoken on this machine. Other languages send the reply&rsquo;s text to Microsoft&rsquo;s voice; the <b>Gemini natural voice</b>, if you choose it, sends it to Google.</li>
+            <li><b>Calls with Gemini Live</b> &mdash; your voice, and your screen or camera if you share one, go to Google. Choose <b>This computer</b> in Settings &rarr; Voice and they do not.</li>
+            <li><b>Cloud pictures and video</b>, the <b>Telegram bot</b> and <b>connected apps</b> such as Slack or Notion &mdash; only what you send through them.</li>
+            <li><b>Android dictation</b> uses the phone&rsquo;s own speech service, which may work online.</li>
           </ul>
         </div>
       </div>
-
 
     </div>
   </div>
@@ -1399,7 +1379,6 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
 </footer>
 
 <script src="main.js?v=500290f0cc"></script>
-<script src="hero-trails.js?v=2" defer></script>
 <script src="neon-grid.js?v=1" defer></script>
 <script src="site-status.js?v=1" defer></script>
 </body>
