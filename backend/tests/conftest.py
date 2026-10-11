@@ -40,6 +40,16 @@ def _never_type_on_the_real_desktop(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _never_open_the_real_start_menu_apps(monkeypatch):
+    """No test may open the owner's installed apps. The real Start-menu list
+    made "go to Apps" open a link called "Tools for Desktop Apps" while the
+    suite ran (2026-10-11). Tests that need apps give their own list."""
+    from app import pc_direct
+    monkeypatch.setattr(pc_direct, "_read_start_apps", lambda: [])
+    monkeypatch.setitem(pc_direct._APPS_CACHE, "apps", [])
+
+
+@pytest.fixture(autouse=True)
 def _signed_in_window(monkeypatch, request):
     """Test clients on 127.0.0.1 stand for the signed-in SMARAN window. The
     guard that asks for that sign-in (app/local_guard.py) is tested on its

@@ -28,6 +28,22 @@ class Goal(BaseModel):
     goal: str = Field(..., min_length=2, max_length=2000)
 
 
+class Said(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.post("/classify")
+def classify(said: Said, _user=Depends(get_current_user)):
+    """Is this, said in chat or Speak, something to do (app/act.py)? Deciding
+    does nothing by itself: the page then runs it, through /run or the app's
+    own controls. `off` says the Capabilities switch forbids the computer."""
+    from . import act, control_prefs
+    got = act.classify(said.text)
+    if got and got["kind"] == "computer" and control_prefs.switched_off():
+        return {**got, "off": control_prefs.OFF_MESSAGE}
+    return got or {"kind": None}
+
+
 @router.post("/run")
 async def run(goal: Goal, _user=Depends(get_current_user)):
     """Stream the run as NDJSON. POST /api/control/stop ends it."""

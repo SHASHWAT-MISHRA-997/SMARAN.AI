@@ -584,6 +584,36 @@ const App = () => {
     return () => window.removeEventListener('smaran:navigate', goHome);
   }, []);
 
+  // SMARAN's own controls asked for in chat or Speak ("settings kholo", "is
+  // chat ko delete karo", "saari history clear karo" - ChatArea doIfAsked,
+  // which has already asked before a delete). Through a ref, so the handler
+  // always sees the current session.
+  const appActionRef = useRef(null);
+  appActionRef.current = (detail) => {
+    switch (detail.action) {
+      case 'open_settings':
+        setSettingsTab(detail.tab || 'general');
+        setIsSettingsOpen(true);
+        break;
+      case 'new_chat':
+        handleCreateSession();
+        break;
+      case 'delete_chat':
+        if (activeSessionId) handleDeleteSession(activeSessionId);
+        break;
+      case 'clear_history':
+        handleClearHistory();
+        break;
+      default:
+        break;
+    }
+  };
+  useEffect(() => {
+    const onAction = (event) => appActionRef.current?.(event.detail || {});
+    window.addEventListener('smaran:app-action', onAction);
+    return () => window.removeEventListener('smaran:app-action', onAction);
+  }, []);
+
   /* Back closes what is on top, and only leaves the app when nothing is open.
      Order does not matter here - each overlay owns its own history entry, so
      they nest by themselves. */

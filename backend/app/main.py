@@ -7678,6 +7678,27 @@ def _websocket_user_id(websocket: WebSocket) -> Optional[int]:
         db.close()
 
 
+def _websocket_may_act(websocket: WebSocket) -> bool:
+    """May this call make SMARAN act (app/live_tools.py)? The signed-in window
+    (a live session cookie) or a paired phone - not merely "on this computer",
+    which the voice socket accepts for talking but LocalGuard does not accept
+    for driving the PC."""
+    from app.models import PairedDevice
+    db = SessionLocal()
+    try:
+        token = (websocket.cookies.get("session_token") or "").strip()
+        if token:
+            user = db.query(User).filter(User.session_token == token).first()
+            if user and user.session_expires and user.session_expires > datetime.now():
+                return True
+        paired = (websocket.query_params.get("companion_token") or "").strip()
+        if paired and db.query(PairedDevice).filter(PairedDevice.token == paired).first():
+            return True
+        return False
+    finally:
+        db.close()
+
+
 def _companion_context(user_id: Optional[int], persona: str) -> str:
     if not user_id:
         return ""
@@ -7878,6 +7899,13 @@ async def websocket_voice_live(websocket: WebSocket):
                                                + ("\n\n" + bond_context if bond_context else "")}]},
         }
     }
+    # Hands for Gemini (app/live_tools.py) - only for the signed-in window or a
+    # paired phone, never for an unsigned caller on this computer.
+    from app import live_tools
+    may_act = await asyncio.to_thread(_websocket_may_act, websocket)
+    if may_act:
+        setup_message["setup"]["tools"] = live_tools.TOOLS
+        setup_message["setup"]["systemInstruction"]["parts"][0]["text"] += "\n\n" + live_tools.PROMPT
 
     try:
         upstream = await _ws.connect(upstream_url, max_size=None, ping_interval=20)
@@ -7927,6 +7955,8 @@ async def websocket_voice_live(websocket: WebSocket):
             elif kind == "close":
                 return
 
+    tool_tasks: list = []
+
     async def pump_to_client() -> None:
         """Gemini audio and events -> client."""
         async for raw in upstream:
@@ -7937,6 +7967,16 @@ async def websocket_voice_live(websocket: WebSocket):
 
             if event.get("setupComplete") is not None:
                 await websocket.send_json({"type": "ready"})
+                continue
+
+            # Gemini asked to do something. Answered on its own task, so a task
+            # that takes a minute does not hold up the audio meanwhile.
+            tool_call = event.get("toolCall") or {}
+            if tool_call.get("functionCalls") and may_act:
+                async def answer_calls(calls=tool_call["functionCalls"]):
+                    responses = [await live_tools.answer(call, websocket.send_json) for call in calls]
+                    await upstream.send(json.dumps({"toolResponse": {"functionResponses": responses}}))
+                tool_tasks.append(asyncio.create_task(answer_calls()))
                 continue
 
             server_content = event.get("serverContent") or {}
@@ -7989,6 +8029,9 @@ async def websocket_voice_live(websocket: WebSocket):
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"Live voice bridge error: {exc}")
     finally:
+        # Hanging up stops a task Gemini started: it ends its control session.
+        for task in tool_tasks:
+            task.cancel()
         try:
             await upstream.close()
         except Exception:
@@ -9422,6 +9465,14 @@ async def desktop_voice_command_endpoint(
                 "message": answer}
 
     intent = detect_desktop_intent(text) if text else None
+    # This pattern list misfires on talk: "mere resume ki file dhoondo" was
+    # read as media play/pause (2026-10-11). Requests to do something are
+    # decided by app/act.py now and run before this is called; here it only
+    # acts on what act.py also calls a request, and on reminders.
+    if intent and intent["action"] not in ("set_reminder", "list_reminders", "cancel_reminder"):
+        from app import act as _act
+        if _act.classify(text) is None:
+            intent = None
     if not intent:
         return {"handled": False}
 

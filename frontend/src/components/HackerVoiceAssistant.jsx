@@ -1703,6 +1703,16 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
         window.setTimeout(() => resumeListeningRef.current(), 250);
       },
       onSpeechBus: (busNode, busContext) => setSpeechBus({ node: busNode, context: busContext }),
+      // Gemini asked for one of SMARAN's own controls: ChatArea does it (and
+      // asks on screen before a delete).
+      onUiAction: (payload) => window.dispatchEvent(new CustomEvent('smaran:live-control', { detail: payload })),
+      // A step of a task Gemini is doing on the computer, shown in the call.
+      onActionStep: (payload) => {
+        if (!payload?.label) return;
+        setChatHistory((prev) => [...prev, {
+          role: 'assistant', text: `${payload.ok === false ? '✗' : '✓'} ${payload.label}`, streaming: false,
+        }]);
+      },
       onVisionChange: (mode) => setVisionMode(mode),
     });
 

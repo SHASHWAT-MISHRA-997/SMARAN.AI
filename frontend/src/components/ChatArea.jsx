@@ -77,6 +77,8 @@ import { chosenVoice, continuousDictation, openMicrophone } from '../utils/voice
 import { haptic } from '../utils/haptics';
 import { applyResearchEvent, isResearchEvent } from '../utils/researchEvents';
 import { SELF_FACTS } from '../utils/selfFacts.js';
+import { useTheme } from '../context/ThemeContext';
+import { computerTaskMessage, computerTaskSpoken, readComputerRun } from '../utils/computerTask.js';
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
@@ -1183,6 +1185,8 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                 }
                 // The paired computer was not asked, so there is nothing it measured.
                 if (noBackend()) return null;
+                // Something done (doIfAsked), not a model's answer: no model ran.
+                if (msg.isAction) return null;
                 /* A saved reply with nothing measured - answered on the phone
                    while the computer was out of reach, then synced as text -
                    drew a full card of dashes. One line says what is known. */
@@ -1370,6 +1374,7 @@ const ChatArea = ({
   performancePosition,
   activeSection = 'code',
 }) => {
+  const { setTheme } = useTheme();
   const [messages, setMessages] = useState([]);
   const [appsMenuOpen, setAppsMenuOpen] = useState(false);
   const [appsMenuAt, setAppsMenuAt] = useState(null);   // where the Apps button is on screen
@@ -4644,92 +4649,14 @@ const ChatArea = ({
       return;
     }
 
-    // -----------------------------------------------------------------------
-    // J.A.R.V.I.S. Desktop OS Control Engine (Apps, Files, System, URLs)
-    // -----------------------------------------------------------------------
-    try {
-      const intentRes = await fetch(`${API_BASE}/api/desktop/intent`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ text: userPrompt }),
-      });
-      if (intentRes.ok) {
-        const intentData = await intentRes.json();
-        if (intentData.detected && intentData.intent) {
-          const { action, params } = intentData.intent;
-          const execRes = await fetch(`${API_BASE}/api/desktop/execute`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ action, params, confirmed: false }),
-          });
-          if (execRes.ok) {
-            const execData = await execRes.json();
-            if (execData.requires_confirmation) {
-              const confirmMsg = `⚠️ **J.A.R.V.I.S. Confirmation Required**\n\n**Action:** ${execData.title || action}\n${execData.description || ''}\n\n*This system modification requires your explicit approval.*`;
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMessage.id
-                    ? {
-                        ...msg,
-                        content: confirmMsg,
-                        isLoading: false,
-                        desktopAction: { action, params, requiresConfirmation: true, title: execData.title },
-                      }
-                    : msg
-                )
-              );
-              releaseSend(mySend);
-              window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'waiting', message: 'Your approval is needed' } }));
-              if (isVoicePrompt && isVoiceModeOpen) {
-                speakText(`Confirmation required for ${execData.title || action}. Please confirm on your screen.`);
-              }
-              return;
-            } else if (execData.success) {
-              if (execData.url) {
-                try {
-                  window.open(execData.url, '_blank', 'noopener,noreferrer');
-                } catch (openErr) {
-                  console.warn('Window open note:', openErr);
-                }
-              }
-
-              let replyContent = `🦾 **J.A.R.V.I.S. Desktop Action Completed**\n\n${execData.message || 'Action executed successfully.'}`;
-              if (execData.screenshot_base64) {
-                replyContent += `\n\n![Screenshot](data:image/png;base64,${execData.screenshot_base64})`;
-              }
-              if (execData.items && Array.isArray(execData.items)) {
-                replyContent += `\n\n**Directory Contents (${execData.total_items} items):**\n` +
-                  execData.items.slice(0, 15).map(it => `- ${it.type === 'folder' ? '📁' : '📄'} **${it.name}** ${it.size_human ? `(${it.size_human})` : ''}`).join('\n');
-              }
-              if (execData.apps && Array.isArray(execData.apps)) {
-                replyContent += `\n\n**Top Running Applications:**\n` +
-                  execData.apps.slice(0, 10).map(a => `- ⚡ **${a.name}** (PID: ${a.pid} | RAM: ${a.memory_mb} MB | CPU: ${a.cpu_percent}%)`).join('\n');
-              }
-              setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === assistantMessage.id
-                    ? { ...msg, content: replyContent, isLoading: false }
-                    : msg
-                )
-              );
-              releaseSend(mySend);
-              window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'waving', message: 'Done!' } }));
-              if (isVoiceModeOpenRef.current && voiceSession === voiceSessionRef.current) {
-                speakText(execData.message || 'Done, sir.');
-              }
-              return;
-            }
-          }
-        }
-      }
-    } catch (desktopErr) {
-      console.warn('Desktop intent note:', desktopErr);
+    // Something to do - on the computer, or one of SMARAN's own controls - is
+    // done here, not explained (doIfAsked). A spoken turn was checked before
+    // it got here. This replaced a list of patterns that misfired: "mere
+    // resume ki file dhoondo" pressed the media play/pause key.
+    if (!isVoiceTurn && await doIfAsked(userPrompt, { assistantId: assistantMessage.id })) {
+      releaseSend(mySend);
+      window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'waving', message: 'Done!' } }));
+      return;
     }
 
     let fullResponseText = '';
@@ -5099,6 +5026,203 @@ const ChatArea = ({
     }
   };
 
+  /* ---------------------------------------------------------------------
+     Do what is asked, in chat and in Speak (backend app/act.py).
+
+     "Chrome kholo", "resume dhoondo", "is chat ko delete karo" got
+     instructions back - how to do it yourself. Now a request to *do*
+     something on the computer runs on the Whole computer engine (exact tasks
+     directly, the rest on screen with the mouse and keyboard, asking before
+     money, passwords, sending and power); SMARAN's own controls are done by
+     the app; "make a website" goes to Design Studio. Questions still go to
+     the chat model. Deleting this chat or all history asks first.
+     --------------------------------------------------------------------- */
+  // The question the computer asked at the end of a run: the next thing said
+  // answers it, and the task carries on.
+  const pendingComputerRef = useRef(null);
+  // A delete waiting for a spoken yes.
+  const pendingAppActionRef = useRef(null);
+
+  const classifySaid = async (text) => {
+    if (noBackend()) return null;
+    try {
+      const res = await fetch(`${API_BASE}/api/computer/classify`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.kind ? data : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const SETTINGS_NAMES = {
+    general: 'General', account: 'Account', appearance: 'Appearance', voice: 'Voice & Speech',
+    computer_use: 'Capabilities', git: 'SMARAN Code', cowork: 'Cowork', desktop_general: 'General (Desktop)',
+    shortcuts: 'Shortcuts', models: 'Model Matrix', analytics: 'System Performance', updates: 'Software Updates',
+    developer: 'Developer', provider: 'AI Provider', memory: 'Memory', gateway: 'Gateway & Bots',
+    sandbox: 'Sandbox & Security', connections: 'Connectors & Devices',
+  };
+
+  // SMARAN's own controls. Returns what to say; deletes are confirmed first.
+  const runAppAction = async (act, { voice, confirmed = false } = {}) => {
+    const destructive = act.action === 'delete_chat' || act.action === 'clear_history';
+    if (destructive && !confirmed) {
+      const what = act.action === 'delete_chat'
+        ? 'delete this chat'
+        : 'delete every chat in your history';
+      if (voice) {
+        pendingAppActionRef.current = { act, at: Date.now() };
+        return `Should I ${what}? It cannot be undone. Say yes to confirm, or no to cancel.`;
+      }
+      if (!window.confirm(`SMARAN will ${what}. This cannot be undone. Continue?`)) return 'Cancelled - nothing was deleted.';
+    }
+    switch (act.action) {
+      case 'open_settings':
+        window.dispatchEvent(new CustomEvent('smaran:app-action', { detail: { action: 'open_settings', tab: act.tab } }));
+        return `Opened Settings → ${SETTINGS_NAMES[act.tab] || 'General'}.`;
+      case 'new_chat':
+        window.dispatchEvent(new CustomEvent('smaran:app-action', { detail: { action: 'new_chat' } }));
+        return 'Started a new chat.';
+      case 'delete_chat':
+        window.dispatchEvent(new CustomEvent('smaran:app-action', { detail: { action: 'delete_chat' } }));
+        return 'Deleted this chat.';
+      case 'clear_history':
+        window.dispatchEvent(new CustomEvent('smaran:app-action', { detail: { action: 'clear_history' } }));
+        return 'Cleared your chat history.';
+      case 'web_on':
+        enableWebSearch(true);
+        return 'Web search is on.';
+      case 'web_off':
+        enableWebSearch(false);
+        return 'Web search is off.';
+      case 'theme_dark':
+        setTheme('dark');
+        return 'Switched SMARAN to dark mode.';
+      case 'theme_light':
+        setTheme('light');
+        return 'Switched SMARAN to light mode.';
+      default:
+        return '';
+    }
+  };
+
+  // A task on the computer, shown step by step in the reply `assistantId`.
+  const runComputerTask = async (goal, assistantId, { voice } = {}) => {
+    const show = (content) => setMessages((prev) => prev.map((m) => (
+      m.id === assistantId ? { ...m, content, isLoading: false, isAction: true } : m)));
+    show(computerTaskMessage(goal, [], 'Starting…', null));
+    let out;
+    try {
+      const res = await fetch(`${API_BASE}/api/computer/run`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ goal: goal.slice(0, 2000) }),
+      });
+      if (!res.ok) {
+        let detail = '';
+        try { detail = (await res.json()).detail || ''; } catch { /* not JSON */ }
+        out = { steps: [], error: detail || `The computer could not be reached (HTTP ${res.status}).` };
+      } else {
+        out = await readComputerRun(res, (steps, status) => show(computerTaskMessage(goal, steps, status, null)));
+      }
+    } catch (err) {
+      out = { steps: [], error: `The computer could not be reached: ${err?.message || err}` };
+    }
+    show(computerTaskMessage(goal, out.steps || [], '', out));
+    pendingComputerRef.current = out.question ? { goal, question: out.question, at: Date.now() } : null;
+    const spoken = computerTaskSpoken(out);
+    if (voice) emitVoiceReply(spoken);
+    return spoken;
+  };
+
+  /**
+   * Handle `text` if it asks for something to be done. Returns true when it
+   * was (the reply is in the chat, and spoken in Speak).
+   */
+  const doIfAsked = async (text, { voice = false, assistantId: existing = '' } = {}) => {
+    const said = String(text || '').trim();
+    if (!said || noBackend()) return false;
+
+    // A spoken yes/no for a delete that was asked about.
+    const waiting = pendingAppActionRef.current;
+    if (waiting && Date.now() - waiting.at < 120000) {
+      pendingAppActionRef.current = null;
+      if (matchesWord(said, NEGATIVE_WORDS)) { emitVoiceReply('Cancelled - nothing was deleted.'); return true; }
+      if (matchesWord(said, AFFIRMATIVE_WORDS)) {
+        emitVoiceReply(await runAppAction(waiting.act, { voice, confirmed: true }));
+        return true;
+      }
+    }
+
+    // The answer to a question the computer asked: the task carries on.
+    let act = null;
+    const asked = pendingComputerRef.current;
+    if (asked && Date.now() - asked.at < 10 * 60000) {
+      pendingComputerRef.current = null;
+      if (matchesWord(said, NEGATIVE_WORDS)) {
+        if (voice) emitVoiceReply('Okay, I have left it there.');
+        return voice;
+      }
+      act = { kind: 'computer', task: `${asked.goal}\n\nYou asked: ${asked.question}\nThe owner answered: ${said}` };
+    }
+    if (!act) act = await classifySaid(said);
+    if (!act) return false;
+
+    if (act.kind === 'build') {
+      if (voice) closeVoiceMode();
+      if (existing) {
+        setMessages((prev) => prev.map((m) => (m.id === existing
+          ? { ...m, content: 'Opening Design Studio - it is building this now.', isLoading: false, isAction: true } : m)));
+      }
+      handOffToStudio('design', said);
+      return true;
+    }
+
+    // Typed in chat, the turn is already on screen; said in Speak, it is added.
+    const assistantId = existing || `assistant-act-${Date.now()}`;
+    if (!existing) {
+      const user = { id: `user-${Date.now()}`, role: 'user', content: said };
+      setMessages((prev) => [...prev, user, { id: assistantId, role: 'assistant', content: '', isLoading: true }]);
+    }
+    if (act.kind === 'app') {
+      const reply = await runAppAction(act, { voice });
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: reply, isLoading: false, isAction: true } : m)));
+      if (voice) emitVoiceReply(reply);
+      return true;
+    }
+    if (act.kind === 'computer') {
+      if (act.off) {
+        setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: act.off, isLoading: false, isAction: true } : m)));
+        if (voice) emitVoiceReply(act.off);
+        return true;
+      }
+      if (voice) emitVoiceReply('On it.');
+      await runComputerTask(act.task || said, assistantId, { voice });
+      return true;
+    }
+    return false;
+  };
+
+  // In a Gemini Live call, Gemini asks for SMARAN's own controls through
+  // smaran:live-control (HackerVoiceAssistant). Done like a typed request: a
+  // delete is confirmed on screen first, whatever Gemini says.
+  const liveControlRef = useRef(null);
+  liveControlRef.current = (detail) => {
+    if (!detail?.action) return;
+    runAppAction({ kind: 'app', action: detail.action, tab: detail.tab }, { voice: false });
+  };
+  useEffect(() => {
+    const onLive = (event) => liveControlRef.current?.(event.detail || {});
+    window.addEventListener('smaran:live-control', onLive);
+    return () => window.removeEventListener('smaran:live-control', onLive);
+  }, []);
+
   const handleSendVoicePrompt = async (queryText) => {
     const voiceSession = voiceSessionRef.current;
     if (!queryText || !queryText.trim()) return;
@@ -5141,6 +5265,10 @@ const ChatArea = ({
       handOffToStudio(creation.view, creation.prompt);
       return;
     }
+
+    // Something to do - on the computer, or one of SMARAN's own controls.
+    if (await doIfAsked(query, { voice: true })) return;
+    if (!isVoiceModeOpenRef.current || voiceSession !== voiceSessionRef.current) return;
 
     // Otherwise, try to fulfil the utterance as a hands-free desktop/OS command.
     const handled = await tryVoiceDesktopCommand(query);

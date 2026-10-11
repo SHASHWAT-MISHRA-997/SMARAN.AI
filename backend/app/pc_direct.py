@@ -889,6 +889,153 @@ def open_and_check(target, say) -> Optional[str]:
     return "%s was started, but no %s window appeared - check it." % (word, word)
 
 
+# --- any installed app, by the name in the Start menu --------------------------
+#
+# "WhatsApp kholo" went to the screen loop: APPS above knows eight programs.
+# Windows lists every installed app - Store apps like WhatsApp too - with an
+# id that opens it (Get-StartApps; shell:AppsFolder\<id>). (2026-10-11)
+
+_APPS_CACHE: Dict[str, Any] = {"at": 0.0, "apps": []}
+
+
+def _start_apps() -> List[Dict[str, str]]:
+    """The Start menu's apps, read at most every five minutes (about 1 s each)."""
+    if _APPS_CACHE["apps"] and time.time() - _APPS_CACHE["at"] < 300:
+        return _APPS_CACHE["apps"]
+    apps = _read_start_apps()
+    if apps:
+        _APPS_CACHE.update(at=time.time(), apps=apps)
+    return apps
+
+
+def _read_start_apps() -> List[Dict[str, str]]:
+    import json as _json
+    import subprocess
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"],
+            capture_output=True, text=True, timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        data = _json.loads(out.stdout or "[]")
+    except Exception:  # noqa: BLE001 - no list means no shortcut, not an error
+        return []
+    if isinstance(data, dict):
+        data = [data]
+    return [{"name": str(d.get("Name") or ""), "id": str(d.get("AppID") or "")} for d in data if d.get("AppID")]
+
+
+def installed_app(goal: str):
+    """("startapp", app id, display name) when the goal only opens one
+    installed app named in it; None otherwise."""
+    text = (goal or "").lower()
+    if sys.platform != "win32" or not _OPEN_WORDS.search(text) or _MORE_THAN_OPENING.search(text) \
+            or _WRITE.search(text):
+        return None
+    said = re.sub(r"[^a-z0-9+ ]+", " ", _GLUE.sub(" ", _OPEN_WORDS.sub(" ", text))).split()
+    if not said or len(said) > 4:
+        return None
+    wanted = " ".join(said)
+    # A word that names a kind of thing, not an app: "go to Apps" (the Settings
+    # page) matched a web link called "Tools for Desktop Apps" and opened it.
+    if wanted in _GENERIC_NAMES or len(wanted) < 3:
+        return None
+    # Links and documents in the Start menu are not apps.
+    apps = [a for a in _start_apps() if not re.search(r"\.(url|chm|pdf|txt|html?|lnk)$", a["id"], re.I)
+            and not re.search(r"\b(uninstall|help|readme|documentation|manual|website|release notes|tools for)\b",
+                              a["name"], re.I)]
+    for app in apps:
+        if app["name"].lower() == wanted:          # "File Explorer" is an app, not a file listing
+            return ("startapp", app["id"], app["name"])
+    if _LIST_FILES.search(text):
+        return None
+    # Otherwise the name must start with what was said: "whatsapp" -> "WhatsApp
+    # Beta", never a word from the middle of some other name.
+    best = None
+    for app in apps:
+        name = app["name"].lower()
+        if name.startswith(wanted + " ") and (best is None or len(name) < len(best["name"])):
+            best = app
+    return ("startapp", best["id"], best["name"]) if best else None
+
+
+_GENERIC_NAMES = {"app", "apps", "application", "applications", "program", "programs", "tool", "tools",
+                  "window", "windows", "page", "tab", "file", "files", "folder", "folders", "settings",
+                  "setting", "game", "games", "music", "video", "videos", "browser", "it", "this", "that",
+                  "everything", "all", "something", "new", "home", "start", "menu", "system"}
+
+
+def open_installed(target, say) -> Optional[str]:
+    _, app_id, name = target
+    if not open_uri("shell:AppsFolder\\" + app_id):
+        return None
+    word = name.split(" - ")[0].split("(")[0].strip()
+    for _ in range(30):                          # up to 15 s
+        time.sleep(0.5)
+        if any(word.lower() in t.lower() for t in _all_window_titles()):
+            say("Opened %s" % name, "A %s window is open." % word)
+            return "Opened %s." % name
+    say("Opened %s" % name, "Started, but no window titled %s appeared." % word, ok=False)
+    return "%s was started, but no %s window appeared yet - check it." % (name, word)
+
+
+# --- volume and music: the keyboard's own media keys ----------------------------
+#
+# "Volume kam karo", "gaana roko", "next song" - one key each, the same keys a
+# keyboard has, so they work with Spotify, YouTube in a browser or anything
+# else that plays. Each press is 2% of the volume.
+
+_VK = {"up": 0xAF, "down": 0xAE, "mute": 0xAD, "play": 0xB3, "next": 0xB0, "previous": 0xB1}
+_MEDIA = [
+    ("mute", re.compile(r"\b(un ?mute|mute|awaaz band|aawaz band|sound off|sound band)\b", re.I), 1),
+    ("up", re.compile(r"\b(volume|awaaz|aawaz|sound)\b.{0,20}\b(up|increase|raise|louder|badhao|badha do|tez|"
+                      r"zyada|jyada|full|max)\b|\b(increase|raise|turn up)\b.{0,10}\b(volume|sound)\b", re.I), 5),
+    ("down", re.compile(r"\b(volume|awaaz|aawaz|sound)\b.{0,20}\b(down|decrease|lower|softer|kam|ghatao|"
+                        r"dheere|dheemi|halki)\b|\b(decrease|lower|turn down)\b.{0,10}\b(volume|sound)\b", re.I), 5),
+    ("next", re.compile(r"\b(next|agla|agle|skip)\b.{0,10}\b(song|track|gaana|gana|video)\b|"
+                        r"\b(song|gaana|gana|track)\b.{0,10}\b(next|skip|badlo|change)\b", re.I), 1),
+    ("previous", re.compile(r"\b(previous|pichla|pichhla|last|pehle wala)\b.{0,10}\b(song|track|gaana|gana)\b", re.I), 1),
+    ("play", re.compile(r"\b(pause|resume|rok do|roko|ruko|chalu karo|dobara chalao)\b.{0,15}"
+                        r"\b(music|song|gaana|gana|video|track|media|playback)?\b|"
+                        r"\b(music|song|gaana|gana|video|track)\b.{0,15}\b(pause|resume|rok do|roko|play karo|"
+                        r"chalu karo)\b", re.I), 1),
+]
+
+
+def media_key(goal: str):
+    """(key, presses, label) for a goal that is only a volume or music key."""
+    text = (goal or "").strip()
+    # A second task joined on ("...aur Spotify kholo") would be dropped.
+    if not text or _MORE_STEPS.search(text) or len(text) > 80 \
+            or re.search(r"\b(aur|and|then|phir|fir|uske baad|after that)\b", text, re.I):
+        return None
+    for key, pattern, presses in _MEDIA:
+        if pattern.search(text):
+            if key == "play" and not re.search(r"\b(music|song|gaana|gana|video|track|media|playback|pause|resume)\b",
+                                               text, re.I):
+                return None          # "ruko" alone is "wait", not "pause the music"
+            return key, presses
+    return None
+
+
+def press_media(key: str, presses: int, say) -> Optional[str]:
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    user32 = ctypes.windll.user32
+    for _ in range(presses):
+        user32.keybd_event(_VK[key], 0, 0, 0)
+        user32.keybd_event(_VK[key], 0, 2, 0)      # KEYEVENTF_KEYUP
+        time.sleep(0.03)
+    done = {"up": "Turned the volume up (%d steps of 2%%)." % presses,
+            "down": "Turned the volume down (%d steps of 2%%)." % presses,
+            "mute": "Pressed mute - press it again to unmute.",
+            "play": "Pressed play/pause for whatever is playing.",
+            "next": "Skipped to the next track.", "previous": "Went back to the previous track."}[key]
+    say("Pressed the %s key" % key, done)
+    return done
+
+
 _SCREENSHOT = re.compile(r"\b(screenshot|screen ?shot|screen capture|capture (the )?screen|ss lo|ss le|"
                          r"screen ki (photo|pic|tasveer))\b", re.I)
 
@@ -1050,6 +1197,13 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
     # only opening, and browser_site refuses anything more than that.
     target = browser_site(goal)
     if target:
+        # No browser named and the app is installed (WhatsApp, Spotify): the
+        # app, not its website.
+        app = installed_app(goal) if target[0] is None else None
+        if app:
+            done = open_installed(app, say)
+            if done:
+                return done
         done = open_in_browser(target[0], target[1], say)
         if done:
             return done
@@ -1057,11 +1211,22 @@ def handle(goal: str, emit: Emit) -> Optional[str]:
         done = take_screenshot(say)
         if done:
             return done
+    media = media_key(goal)
+    if media:
+        done = press_media(media[0], media[1], say)
+        if done:
+            return done
     opening = open_target(goal)
     if opening:
         done = open_and_check(opening, say)
         if done:
             return done
+    elif not browser_site(goal):
+        app = installed_app(goal)
+        if app:
+            done = open_installed(app, say)
+            if done:
+                return done
 
     search = web_search(goal) if not more else None
     if search:

@@ -159,6 +159,15 @@ export class LiveVoiceSession {
       case 'text':
         this.handlers.onText?.(payload.text);
         break;
+      // Gemini asked SMARAN to do something (backend do_on_computer /
+      // smaran_control): one of the app's own controls, or a step of a task
+      // being done on the computer.
+      case 'ui_action':
+        this.handlers.onUiAction?.(payload);
+        break;
+      case 'action_step':
+        this.handlers.onActionStep?.(payload);
+        break;
       case 'interrupted':
         // The user started talking: drop whatever is still queued.
         this._cancelEndOfSpeech();
