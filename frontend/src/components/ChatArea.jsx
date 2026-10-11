@@ -2229,6 +2229,10 @@ const ChatArea = ({
             language: langCode,
             speed: 0.95,
             gender: assistantGender(),
+            // Settings -> Voice -> Read-aloud voice. "gemini" reads every
+            // model's reply in Google's voice; the backend falls back to the
+            // usual voices if it cannot.
+            engine: localStorage.getItem('sm_read_voice') === 'gemini' ? 'gemini' : undefined,
           }),
         });
         if (!response.ok) throw new Error(`Local TTS returned ${response.status}`);
@@ -2266,12 +2270,22 @@ const ChatArea = ({
         });
       });
 
-      let next = fetchPiece(pieces[0]);
+      /* Pieces are asked for ahead of playback. One ahead is enough for the
+         standard voices (about a second each); the Gemini voice takes about
+         five, so after a short first sentence the reply stopped mid-way
+         waiting for the next piece - it keeps two ahead. */
+      const ahead = localStorage.getItem('sm_read_voice') === 'gemini' ? 2 : 1;
+      const pending = [];
+      const ask = (i) => {
+        if (i >= pieces.length || pending[i]) return;
+        pending[i] = fetchPiece(pieces[i]);
+        pending[i].catch(() => {});   // its failure is reported when it is reached
+      };
+      ask(0);
       for (let i = 0; i < pieces.length; i += 1) {
-        const blob = await next;
+        for (let k = 1; k <= ahead; k += 1) ask(i + k);
+        const blob = await pending[i];
         if (epoch !== speechEpochRef.current) return;
-        next = i + 1 < pieces.length ? fetchPiece(pieces[i + 1]) : null;
-        if (next) next.catch(() => {});   // its failure is reported when it is reached
         await playPiece(blob);
         if (epoch !== speechEpochRef.current) return;
       }

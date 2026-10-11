@@ -69,3 +69,38 @@ def test_a_call_on_the_english_setting_answers_in_the_language_spoken():
     from app.main import _live_voice_system_prompt
     assert "whatever language the person speaks" in _live_voice_system_prompt("en", "myra")
     assert "Respond in Hindi" in _live_voice_system_prompt("hi", "myra")
+
+
+def _speak_gemini(monkeypatch, gemini):
+    from app.tts import gemini_tts
+
+    async def neural(text, lang, speed, gender, pitch_hz=None):
+        return b"ID3-online-mp3"
+
+    monkeypatch.setattr(main, "_synthesize_neural_speech", neural)
+    monkeypatch.setattr(kokoro, "synthesize", lambda *a: b"RIFF-kokoro-wav")
+    monkeypatch.setattr(gemini_tts, "synthesize", gemini)
+    req = main.SherpaOnnxRequest(text="Haan, aaj mausam accha hai.", language="en", engine="gemini")
+    return asyncio.run(main.local_espeak_tts(req, current_user=None))
+
+
+def test_gemini_voice_reads_any_reply_when_chosen(monkeypatch):
+    res = _speak_gemini(monkeypatch, lambda text, gender: b"RIFF-gemini")
+    assert res.headers["X-SMARAN-TTS-Engine"] == "gemini-tts" and res.body == b"RIFF-gemini"
+
+
+def test_gemini_voice_failing_still_speaks_and_says_why(monkeypatch):
+    from app.tts import gemini_tts
+
+    def fail(text, gender):
+        raise gemini_tts.GeminiVoiceUnavailable("HTTP 429 from gemini-3.1-flash-tts-preview")
+    res = _speak_gemini(monkeypatch, fail)
+    assert res.headers["X-SMARAN-TTS-Engine"] == "edge-neural"
+    assert "429" in res.headers["X-SMARAN-TTS-Fallback"]
+
+
+def test_gemini_voice_needs_a_key(monkeypatch):
+    from app.tts import gemini_tts
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(gemini_tts.GeminiVoiceUnavailable):
+        gemini_tts.synthesize("hello")

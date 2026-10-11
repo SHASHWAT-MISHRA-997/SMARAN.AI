@@ -61,6 +61,50 @@ function CallVoice() {
   );
 }
 
+/* Which voice reads replies aloud - the same for every model, local or cloud,
+   because the voice is applied to the reply text, not by the model. */
+function ReadAloudVoice() {
+  const [voice, setVoice] = useState(() => (localStorage.getItem('sm_read_voice') === 'gemini' ? 'gemini' : 'standard'));
+  const [gemini, setGemini] = useState(null);
+  useEffect(() => {
+    fetchWithAuth(`${API_BASE}/api/voice/live/status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setGemini(Boolean(d?.available)))
+      .catch(() => setGemini(false));
+  }, []);
+  const choose = (value) => { localStorage.setItem('sm_read_voice', value); setVoice(value); };
+  const card = (on) => `p-3.5 rounded-2xl border text-left transition disabled:opacity-40 disabled:cursor-not-allowed ${
+    on ? 'border-indigo-500 bg-indigo-500/10 font-bold' : 'border-line bg-sunken hover:border-line-strong'}`;
+  return (
+    <div className="border-b border-line pb-4 space-y-2">
+      <label className="text-sm font-semibold text-ink block">Read-aloud voice (every model)</label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button type="button" onClick={() => choose('standard')} className={card(voice === 'standard')} aria-pressed={voice === 'standard'}>
+          <div className="text-xs font-bold text-ink">Standard</div>
+          <div className="text-[11px] text-ink-muted mt-1">
+            Starts in about a second. English offline on this computer; Hindi and other languages by Microsoft&apos;s free online voices.
+          </div>
+        </button>
+        <button type="button" onClick={() => choose('gemini')} disabled={gemini === false && voice !== 'gemini'}
+                className={card(voice === 'gemini')} aria-pressed={voice === 'gemini'}>
+          <div className="text-xs font-bold text-ink">Gemini natural voice</div>
+          <div className="text-[11px] text-ink-muted mt-1">
+            Google&apos;s voice for every reply, whichever model wrote it. Takes about 5 seconds to start; the reply text
+            goes to Google with your Gemini key.
+          </div>
+        </button>
+      </div>
+      <p className="text-[11px] text-ink-faint">
+        {voice === 'gemini'
+          ? (gemini === false
+            ? 'Chosen, but there is no Gemini key - replies use Standard. Add one in Model Hub → Cloud Provider Keys.'
+            : 'On: replies are read in the Gemini voice. If Google cannot answer (no connection, or the key’s free allowance is used up), Standard reads it instead.')
+          : 'Gemini voice is off: nothing is sent to Google to read replies aloud.'}
+      </p>
+    </div>
+  );
+}
+
 export default function VoicePreferences() {
   const [microphones, setMicrophones] = useState([]);
   const [selectedMic, setSelectedMic] = useState(() => localStorage.getItem('sm_voice_mic') || 'default');
@@ -293,6 +337,8 @@ export default function VoicePreferences() {
           </button>
         </div>
       </div>
+
+      <ReadAloudVoice />
 
       <CallVoice />
 

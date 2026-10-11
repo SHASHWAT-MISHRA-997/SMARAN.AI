@@ -6123,6 +6123,9 @@ class SherpaOnnxRequest(BaseModel):
     # Which character is speaking, so the local voice can match the reference
     # delivery instead of every character sounding identical.
     persona: Optional[str] = None
+    # "gemini": read it in Google's Gemini voice (Settings -> Voice ->
+    # Read-aloud voice), falling back to the usual voices on any failure.
+    engine: Optional[str] = None
 
 
 # How each character should sound on the local voice.
@@ -6373,6 +6376,23 @@ async def local_espeak_tts(req: SherpaOnnxRequest, current_user: User = Depends(
     gender = profile["gender"]
     speed = profile["speed"]
 
+    # The Gemini voice, when chosen: any model's reply, any language, one
+    # natural voice (app/tts/gemini_tts.py). Slower to start; on any failure
+    # (quota, no key, offline) the reply is still spoken by the voices below,
+    # and the header says why.
+    gemini_failed = ""
+    if (getattr(req, "engine", None) or "").lower() == "gemini":
+        from app.tts import gemini_tts
+        try:
+            wav = await asyncio.to_thread(gemini_tts.synthesize, text, gender)
+            return Response(content=wav, media_type="audio/wav", headers={
+                "X-SMARAN-TTS-Engine": "gemini-tts",
+                "X-SMARAN-TTS-Language": requested_lang,
+            })
+        except gemini_tts.GeminiVoiceUnavailable as exc:
+            gemini_failed = str(exc)[:120]
+            logger.warning("Gemini voice unavailable, using the usual voice: %s", exc)
+
     # English is spoken here first, by Kokoro, on this machine. It used to go
     # to Microsoft's online voice whenever there was a connection, so every
     # reply read aloud left the computer as text; the owner chose the offline
@@ -6390,7 +6410,7 @@ async def local_espeak_tts(req: SherpaOnnxRequest, current_user: User = Depends(
                 media_type="audio/wav",
                 headers={
                     "X-SMARAN-TTS-Engine": "kokoro-82m",
-                    "X-SMARAN-TTS-Language": "en",
+                    "X-SMARAN-TTS-Language": "en", **({"X-SMARAN-TTS-Fallback": gemini_failed} if gemini_failed else {}),
                 },
             )
         except Exception as exc:
@@ -6404,7 +6424,7 @@ async def local_espeak_tts(req: SherpaOnnxRequest, current_user: User = Depends(
             media_type="audio/mpeg",
             headers={
                 "X-SMARAN-TTS-Engine": "edge-neural",
-                "X-SMARAN-TTS-Language": requested_lang,
+                "X-SMARAN-TTS-Language": requested_lang, **({"X-SMARAN-TTS-Fallback": gemini_failed} if gemini_failed else {}),
             },
         )
 
