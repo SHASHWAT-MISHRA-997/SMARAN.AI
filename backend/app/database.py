@@ -13,6 +13,15 @@ logger = logging.getLogger(__name__)
 # fully read, and a conversation that was there looked like one that was not.
 # This runs first because after the engine connects it is too late to swap the
 # file underneath it.
+from app.db_guard import hold_data_folder
+
+# One SMARAN per data folder. Two backends writing one sqlite.db left it
+# malformed (2026-10-11); the second is refused here, before it opens anything.
+if not hold_data_folder(settings.DATABASE_URL):
+    raise SystemExit(
+        "Another SMARAN is already running with this data folder (%s). Close it first - two at once "
+        "would damage the conversation store." % settings.DATA_DIR)
+
 try:
     from app.db_guard import ensure_usable
     logger.info("Conversation store: %s", ensure_usable(settings.DATABASE_URL))

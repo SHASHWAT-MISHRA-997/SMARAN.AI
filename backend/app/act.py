@@ -194,5 +194,18 @@ def classify(text: str) -> Optional[Dict[str, str]]:
     if _CHAT_ONLY.search(t) and not _WRITE_SOMEWHERE.search(t):
         return None
     if _WRITE_SOMEWHERE.search(t) or _wants_done(t):
-        return {"kind": "computer", "task": t}
+        return {"kind": "computer", "task": _without_where(t)}
     return None
+
+
+# "PC par calculator kholo" from the phone: the words that say which device
+# are dropped from the task, or the direct path did not recognise "PC par
+# calculator kholo" as opening Calculator and the screen loop took 40 s.
+_WHERE = re.compile(r"\b(on (my|the|this) (pc|computer|laptop|desktop)|(mere |meri |is )?(pc|computer|laptop|desktop)"
+                    r"\s+(par|pe|mein|me|pr)|in (my|the) (pc|computer|laptop))\b[\s,:-]*", re.I)
+
+
+def _without_where(text: str) -> str:
+    stripped = _WHERE.sub(" ", text)
+    stripped = " ".join(stripped.split())
+    return stripped or text

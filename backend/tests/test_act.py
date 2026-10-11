@@ -103,3 +103,11 @@ def test_general_questions_stay_with_chat(text):
                                   "kal subah yaad dilana"])
 def test_reminders_stay_with_smaran(text):
     assert classify(text) is None, text
+
+
+@pytest.mark.parametrize("text,task", [
+    ("PC par calculator kholo", "calculator kholo"), ("open notepad on my pc", "open notepad"),
+    ("mere laptop par chrome kholo", "chrome kholo"), ("calculator kholo", "calculator kholo"),
+])
+def test_which_device_is_not_part_of_the_task(text, task):
+    assert classify(text)["task"] == task

@@ -57,6 +57,56 @@ def _backup_dir(database: str) -> str:
     return path
 
 
+# --- one SMARAN per data folder -------------------------------------------------
+#
+# 2026-10-11: a second backend was started on the same folder while the
+# installed app came back up, both wrote to sqlite.db, and the file was left
+# "malformed" (restored from the snapshot taken at the first start). The
+# folder is now held by an operating-system lock for as long as a backend
+# runs; another one is refused before it opens the store. The lock goes with
+# the process, so a crash never leaves the folder locked.
+_HELD: dict = {}
+
+
+def hold_data_folder(database_url: str) -> bool:
+    """Take the folder's lock for this process. False if another holds it."""
+    database = _database_path(database_url)
+    if not database:
+        return True
+    folder = os.path.dirname(os.path.abspath(database))
+    if folder in _HELD:
+        return True
+    os.makedirs(folder, exist_ok=True)
+    handle = open(os.path.join(folder, "smaran.lock"), "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return False
+    _HELD[folder] = handle
+    return True
+
+
+#: Snapshots taken automatically: sqlite-YYYYMMDD-HHMMSS.db. Others in the
+#: folder (sqlite-before-merge-...) were made by hand for a reason and are
+#: neither pruned nor preferred.
+def _is_auto_snapshot(name: str) -> bool:
+    import re
+    return bool(re.fullmatch(r"sqlite-\d{8}-\d{6}\.db", name))
+
+
+def _by_age(folder: str, names) -> list:
+    """Newest first, by when the file was written - not by its name, which put
+    "sqlite-before-merge-..." from a week ago ahead of today's snapshots."""
+    return sorted(names, key=lambda n: os.path.getmtime(os.path.join(folder, n)), reverse=True)
+
+
 def is_healthy(database: str) -> tuple[bool, str]:
     """Whether the file can be read, and what SQLite said if it cannot.
 
@@ -110,10 +160,8 @@ def take_snapshot(database: str) -> str | None:
 
 
 def _prune(folder: str) -> None:
-    snapshots = sorted(
-        (f for f in os.listdir(folder) if f.startswith("sqlite-") and f.endswith(".db")),
-        reverse=True,
-    )
+    # Only automatic snapshots, oldest removed first by time.
+    snapshots = _by_age(folder, [f for f in os.listdir(folder) if _is_auto_snapshot(f)])
     for stale in snapshots[KEEP:]:
         try:
             os.remove(os.path.join(folder, stale))
@@ -129,9 +177,11 @@ def newest_good_snapshot(database: str) -> str | None:
     worked.
     """
     folder = _backup_dir(database)
-    for name in sorted(os.listdir(folder), reverse=True):
-        if not (name.startswith("sqlite-") and name.endswith(".db")):
-            continue
+    names = [n for n in os.listdir(folder) if n.startswith("sqlite-") and n.endswith(".db")]
+    # Automatic snapshots first, newest by time; hand-made copies only after.
+    ordered = (_by_age(folder, [n for n in names if _is_auto_snapshot(n)])
+               + _by_age(folder, [n for n in names if not _is_auto_snapshot(n)]))
+    for name in ordered:
         candidate = os.path.join(folder, name)
         ok, _ = is_healthy(candidate)
         if ok:

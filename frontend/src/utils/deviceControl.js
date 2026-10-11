@@ -320,6 +320,9 @@ export async function handleIfDeviceCommand(utterance) {
     if (answer) return runDeviceCommand(answer);
   }
   asked = null;
+  // "PC par calculator kholo" is for the paired computer: the phone tried to
+  // open its own calculator and the PC never heard it (2026-10-11).
+  if (/\b(pc|computer|laptop|desktop)\b/i.test(String(utterance || ''))) return null;
   const command = detectDeviceCommand(utterance);
   if (command) return runDeviceCommand(command);
   // Time, date, weather, news: from the phone's clock and the internet. The

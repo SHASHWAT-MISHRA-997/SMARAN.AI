@@ -5204,6 +5204,15 @@ const ChatArea = ({
         if (voice) emitVoiceReply(act.off);
         return true;
       }
+      // Said on the phone, about the phone: the phone did not know how, so it
+      // is said plainly - never done on the paired PC behind the person's
+      // back ("battery kitni hai" would have read the PC's battery).
+      if (isNativeApp() && !/\b(pc|computer|laptop|desktop)\b/i.test(said)) {
+        const reply = 'I can\'t do that on this phone yet. To have it done on your computer, say "on my PC" - for example "PC par Chrome kholo".';
+        setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: reply, isLoading: false, isAction: true } : m)));
+        if (voice) emitVoiceReply(reply);
+        return true;
+      }
       if (voice) emitVoiceReply('On it.');
       await runComputerTask(act.task || said, assistantId, { voice });
       return true;
