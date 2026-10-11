@@ -122,3 +122,29 @@ def test_first_attempts_span_providers_and_dead_ones_go_last(monkeypatch):
     providers = [r["provider"] for r in ranked]
     assert providers[:2] == ["g", "groq"] and providers[-1] == "samba"
     assert not mr.usable_for_text("mistral-ocr-4")
+
+
+def test_a_model_this_key_has_no_quota_for_stops_leading_once_it_has_said_so():
+    # As on the owner's PC: a free Gemini key, Pro refused three times with
+    # "You exceeded your current quota", Flash answering.
+    pool = candidates("gemini/gemini-3.1-pro-preview", "gemini/gemini-3-flash-preview", "gemini/gemini-2.5-pro")
+    assert mr.rank(pool, "design")[0][0]["model"] == "gemini-3.1-pro-preview"
+    for _ in range(3):
+        mr.record_failure("gemini", "gemini-3.1-pro-preview", 429, "HTTP 429 - You exceeded your current quota")
+    mr.record_failure("gemini", "gemini-2.5-pro", 404, "no longer available to new users")
+    mr.record_success("gemini", "gemini-3-flash-preview", first_token_ms=900)
+    for key in mr._health:
+        mr._health[key].blocked_until = 0          # the cooldowns have run out
+    order = [c["model"] for c in mr.rank(pool, "design")[0]]
+    assert order[0] == "gemini-3-flash-preview"
+    assert set(order[1:]) == {"gemini-3.1-pro-preview", "gemini-2.5-pro"}
+    # A new key may have the quota: Pro is tried first again.
+    mr.forget_provider("gemini")
+    assert mr.rank(pool, "design")[0][0]["model"] == "gemini-3.1-pro-preview"
+
+
+def test_a_daily_quota_on_a_model_that_answers_does_not_bury_it():
+    mr.record_success("gemini", "gemini-3.5-flash", first_token_ms=900)
+    mr.record_failure("gemini", "gemini-3.5-flash", 429, "You exceeded your current quota")
+    mr._health[mr._key("gemini", "gemini-3.5-flash")].blocked_until = 0
+    assert mr.score("gemini", "gemini-3.5-flash", "design") < 500

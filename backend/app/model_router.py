@@ -291,6 +291,9 @@ def forget_provider(provider: str) -> None:
         for key, health in _health.items():
             if key.startswith(prefix):
                 health.blocked_until = 0
+                if not health.ok:
+                    # Judged with the old key; the new one may have the quota.
+                    health.failed, health.last_kind = 0, ""
         _save(force=True)
 
 
@@ -312,6 +315,13 @@ def score(provider: str, model: str, task: str) -> float:
     tried = health.ok + health.failed
     if tried:
         value += 15.0 * (health.failed / tried)       # unreliable here
+    if not health.ok and health.failed and health.last_kind in ("billing", "unsupported"):
+        # Never answered here, and the provider said this key has no quota for
+        # it or does not serve it. Design Studio led with gemini-3.1-pro-preview
+        # every session (a free key has no Pro quota: 3 tries, 3 refusals) and
+        # every page started with a refusal before the fallback. Last until a
+        # new key is saved (forget_provider).
+        value += 1000.0
     if health.first_token_ms:
         value += min(health.first_token_ms / 1000.0, 10.0)  # slow to start
     if task == "chat" and health.tokens_per_sec:
