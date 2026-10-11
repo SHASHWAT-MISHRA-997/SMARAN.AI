@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.26.0
+
+- **Rename everywhere in one edit.** `edit_file` takes an optional
+  `replace_all` ("true"): every occurrence is replaced. Without it a text that
+  appears more than once is still refused, and the message now says how to
+  replace them all. Found by giving the agent a real task in a real VS Code:
+  a model renaming `expect` in a test file was refused seven times and never
+  finished.
+- Tested in VS Code 1.141 (7/7 inside the editor) and with a live model:
+  Groq `openai/gpt-oss-120b` built the requested library, ran its tests and
+  wrote the README in 6 steps; the library passed independent checks.
+
 ## 2.25.0
 
 - **No usage counts.** The extension no longer counts installs and launches,

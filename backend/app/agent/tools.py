@@ -141,23 +141,28 @@ def write_file(workspace, path: str, content: str) -> str:
     return "Wrote %s (%d lines)." % (path, lines)
 
 
-def edit_file(workspace, path: str, find: str, replace: str) -> str:
+def edit_file(workspace, path: str, find: str, replace: str, replace_all: str = "") -> str:
     """Replace an exact piece of text in a file.
 
     Exact rather than fuzzy, and it refuses when the text appears more than
     once. A model that is slightly wrong about the surrounding lines should be
-    told so, not have its guess applied to whichever match came first.
+    told so, not have its guess applied to whichever match came first - unless
+    it says replace_all, for renaming something used in many places (the VS
+    Code extension's agent was refused seven times renaming "expect").
     """
     current = workspace.read(path)["text"]
     occurrences = current.count(find)
     if occurrences == 0:
         return ("That exact text is not in %s. Read the file again and copy the "
                 "lines you mean, including their indentation." % path)
-    if occurrences > 1:
+    everywhere = str(replace_all or "").strip().lower() in ("true", "yes", "1")
+    if occurrences > 1 and not everywhere:
         return ("That text appears %d times in %s, so it is not clear which one "
-                "you mean. Include more surrounding lines to make it unique."
+                "you mean. Include more surrounding lines to make it unique, or set "
+                "replace_all to \"true\" to change every one of them."
                 % (occurrences, path))
-    return write_file(workspace, path, current.replace(find, replace, 1))
+    return write_file(workspace, path, current.replace(find, replace) if everywhere
+                      else current.replace(find, replace, 1))
 
 
 def search(workspace, query: str, path: str = "") -> str:
@@ -400,7 +405,8 @@ TOOLS: Dict[str, tuple] = {
                          "Create or completely replace a file."),
     "edit_file":        (edit_file,        ["path", "find", "replace"],
                          "Replace an exact piece of text in a file. The text must "
-                         "appear exactly once."),
+                         "appear exactly once, unless you add replace_all \"true\" - "
+                         "then every occurrence is replaced."),
     "search":           (search,           ["query"],
                          "Find which files contain a piece of text."),
     "run_command":      (run_command,      ["command"],

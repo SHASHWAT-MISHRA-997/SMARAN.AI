@@ -267,8 +267,15 @@ export function looksTruncated(text: string): boolean {
 export function endsOnClosedArgument(text: string, name: string, args: Record<string, string>): boolean {
     const end = (text || '').trimEnd().match(/<\/([a-z_]+)>$/i);
     if (!end || !Object.prototype.hasOwnProperty.call(args, end[1].toLowerCase())) return false;
-    const needed = TOOLS[name]?.args || [];
+    const needed = (TOOLS[name]?.args || []).filter((arg) => !isOptionalArg(name, arg));
     return needed.every((arg) => Object.prototype.hasOwnProperty.call(args, arg));
+}
+
+/** Arguments a call may leave out. */
+export function isOptionalArg(name: string, argument: string): boolean {
+    return (name === 'list_files' && argument === 'path')
+        || (name === 'browser_type' && argument === 'enter')
+        || (name === 'edit_file' && argument === 'replace_all');
 }
 
 /** Where a tool call starts, in either spelling, or -1. */
@@ -723,7 +730,7 @@ ${DELEGATE_SYSTEM}` : '')
         function: { name, description: tool.description, parameters: {
             type: 'object',
             properties: Object.fromEntries(tool.args.map(argument => [argument, { type: 'string' as const }])),
-            required: tool.args.filter(argument => !(name === 'list_files' && argument === 'path') && !(name === 'browser_type' && argument === 'enter')),
+            required: tool.args.filter(argument => !isOptionalArg(name, argument)),
         } },
     }));
     if (choice.provider === 'openrouter') messages[0].content += '\n\nUse the supplied native function tools for built-in actions. Emit one tool call per step. Text tool tags remain available for MCP tools.';

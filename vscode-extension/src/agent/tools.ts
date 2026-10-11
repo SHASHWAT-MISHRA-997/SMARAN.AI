@@ -123,8 +123,8 @@ export const TOOLS: Record<string, { args: string[]; description: string; change
     read_file: { args: ['path'], description: 'Read a file. Returns it with line numbers.', changes: false },
     write_file: { args: ['path', 'content'], description: 'Create or completely replace a file.', changes: true },
     edit_file: {
-        args: ['path', 'find', 'replace'],
-        description: 'Replace an exact piece of text in a file. The text must appear exactly once.',
+        args: ['path', 'find', 'replace', 'replace_all'],
+        description: 'Replace an exact piece of text in a file. The text must appear exactly once, unless replace_all is "true" - then every occurrence is replaced (for renaming something used in many places).',
         changes: true,
     },
     search: { args: ['query'], description: 'Find which files contain a piece of text.', changes: false },
@@ -398,12 +398,20 @@ export function prepareFileChange(name: string, args: Record<string, string>, ro
         const matches = find ? [...before.matchAll(new RegExp(escaped, 'g'))] : [];
         const count = matches.length;
         if (!count) throw new ToolError(`That exact text is not in ${args.path}. Do not repeat the same edit. Copy the exact indentation from this current content (no line-number prefixes):\n${clip(before)}`);
-        if (count !== 1) throw new ToolError(`That text appears ${count} times in ${args.path}. Include more surrounding lines to make it unique.`);
-        const match = matches[0];
-        const start = match.index!;
-        const eol = match[0].includes('\r\n') || (!match[0].includes('\n') && before.includes('\r\n')) ? '\r\n' : '\n';
-        const replacement = args.replace.replace(/\r?\n/g, eol);
-        after = before.slice(0, start) + replacement + before.slice(start + match[0].length);
+        // Every occurrence, when asked: a small model trying to rename
+        // "expect" to "assert" in a test file was refused seven times over
+        // ("appears 7 times") and never finished (2026-10-11).
+        const everywhere = /^(true|yes|1)$/i.test(String(args.replace_all ?? '').trim());
+        if (count !== 1 && !everywhere) throw new ToolError(`That text appears ${count} times in ${args.path}. Include more surrounding lines to make it unique, or set replace_all to "true" to change every one of them.`);
+        const eolOf = (m: RegExpMatchArray) => (m[0].includes('\r\n') || (!m[0].includes('\n') && before.includes('\r\n')) ? '\r\n' : '\n');
+        after = '';
+        let from = 0;
+        for (const match of matches) {
+            const start = match.index!;
+            after += before.slice(from, start) + args.replace.replace(/\r?\n/g, eolOf(match));
+            from = start + match[0].length;
+        }
+        after += before.slice(from);
     }
     return { target, label: args.path, before, after, existed,
         preview: unified(before, after, args.path) || `${args.path}: no content change.` };
@@ -526,6 +534,7 @@ export async function execute(
     // back "exit code 0", shown as a tick. Said as a failure, so it is one.
     const blankOk = new Set(['content', 'replace']);
     const missing = tool.args.filter((a) => !(a === 'path' && name === 'list_files') && !(a === 'enter' && name === 'browser_type') && !(a === 'times' && name === 'browser_key')
+        && !(a === 'replace_all' && name === 'edit_file')
         && (!(a in args) || (!blankOk.has(a) && !String(args[a] ?? '').trim())));
     if (missing.length) {
         return `${name} failed: it needs ${missing.join(' and ')}.`;
