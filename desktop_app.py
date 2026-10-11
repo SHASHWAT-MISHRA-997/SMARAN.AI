@@ -114,8 +114,33 @@ def _user_data_dir() -> str:
     return os.path.join(base, "SMARAN.AI", "data")
 
 
+def _trust_store() -> None:
+    """Give Python's ssl the certificates it needs on Linux.
+
+    The bundled OpenSSL looks for the system's CA file at the path it was built
+    with, which a distro may not have - so in the 1.1.6 AppImage on Ubuntu
+    every urllib HTTPS call failed with CERTIFICATE_VERIFY_FAILED: the update
+    check, SMARAN Code's cloud models, voice downloads (found 2026-10-11).
+    httpx carried on because it uses certifi; this points ssl at the same
+    bundle. Windows reads its own certificate store and is left alone."""
+    if sys.platform == "win32" or os.environ.get("SSL_CERT_FILE"):
+        return
+    try:
+        import ssl
+        paths = ssl.get_default_verify_paths()
+        if paths.cafile and os.path.isfile(paths.cafile):
+            return
+        if paths.capath and os.path.isdir(paths.capath) and os.listdir(paths.capath):
+            return
+        import certifi
+        os.environ["SSL_CERT_FILE"] = certifi.where()
+    except Exception:  # noqa: BLE001 - no worse than before
+        pass
+
+
 def _prepare_environment() -> None:
     """Point the backend at the writable data directory before it is imported."""
+    _trust_store()
     data_dir = _user_data_dir()
     os.makedirs(data_dir, exist_ok=True)
     os.environ.setdefault("DATA_DIR", data_dir)

@@ -15,7 +15,7 @@ What a SMARAN dot is, exactly:
     waited on: it is queued as a request, you are told, and once you
     approve it the next run does exactly that action and nothing else;
   * it remembers its earlier reports and what you told it;
-  * it runs on this computer, and only while SMARAN is open. It has no
+  * it runs on this computer, and only while SMARAN is running (the tray keeps it running). It has no
     cloud computer of its own, unlike OpenAI's - the app says so.
 
 Off means off: a switched-off dot never runs, a deleted one is gone, and
@@ -560,7 +560,7 @@ from app.companion import get_current_user_dep as _user  # noqa: E402
 @router.get("")
 async def list_dots(_u=Depends(_user)):
     return {"dots": [_public(d) for d in listing()],
-            "note": "Dots run on this computer, and only while SMARAN is open."}
+            "note": "Dots run on this computer while SMARAN is running - with 'Keep running when the window is closed' on (Settings -> General), closing the window does not stop them."}
 
 
 @router.post("")
