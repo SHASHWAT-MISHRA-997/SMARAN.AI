@@ -110,23 +110,11 @@ jobs:
           choco install innosetup --no-progress -y
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/SMARAN.AI.iss
 
-      # The same build the installer wraps, as a folder people can unzip and
-      # run without installing anything. It was uploaded by hand for 2.10.43
-      # and then not for 2.10.44, which broke the download page's Portable
-      # button - the page links through releases/latest/download/, so an
-      # asset that is missing from the newest release 404s even though the
-      # older one is still there.
-      #
-      # The name deliberately has no version in it. The previous one was
-      # SMARAN.AI-v2.10.43-Windows-Portable.zip, which cannot work behind
-      # /latest/download/ for longer than a single release.
-      - name: Pack the portable build
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path installer/output | Out-Null
-          Compress-Archive -Path dist/SMARAN.AI `
-                           -DestinationPath installer/output/SMARAN.AI-Windows-Portable.zip `
-                           -CompressionLevel Optimal
+      # A portable zip used to be packed here as a way round Smart App
+      # Control. It is blocked the same way - unsigned is unsigned, zipped or
+      # not - so it only offered a second download that failed the same way,
+      # and the owner had it removed (2026-10-11). The installer is the one
+      # Windows download; the page explains Smart App Control instead.
 
       - name: Build the command line tool
         working-directory: cli
@@ -151,7 +139,6 @@ jobs:
           repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
           mkdir -p release
           cp installer/output/SMARAN.AI-Setup.exe release/
-          cp installer/output/SMARAN.AI-Windows-Portable.zip release/
           cp cli/dist/smaran.exe release/
           ls -la release
           # Three jobs arrive here in any order; whichever is first creates
@@ -388,7 +375,7 @@ jobs:
           # actually on the release. The page links through
           # releases/latest/download/<name>, so a missing or renamed asset is
           # a 404 on a button rather than a visible failure anywhere.
-          expected="SMARAN.AI-Setup.exe SMARAN.AI-Windows-Portable.zip smaran.exe
+          expected="SMARAN.AI-Setup.exe smaran.exe
                     SMARAN-AI.apk SMARAN.AI-x86_64.AppImage smaran-ai_amd64.deb
                     smaran-ai.x86_64.rpm smaran-ai-linux-x86_64.tar.gz
                     smaran-linux-x86_64"

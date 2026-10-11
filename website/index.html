@@ -97,7 +97,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=fc6e7c9aa9" />
+<link rel="stylesheet" href="styles.css?v=423180fa32" />
 </head>
 
 <body>
@@ -729,13 +729,6 @@
            style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <span>⚡ Download Installer (.exe)</span>
         </a>
-        <a class="btn block no-lift" id="dlWinPortable"
-           download="SMARAN.AI-Windows-Portable.zip"
-           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-Windows-Portable.zip"
-           style="background: linear-gradient(135deg, #0d9488, #14b8a6 50%, #2dd4bf); color: #042f2e; font-weight: 900; border: 1px solid rgba(94, 234, 212, 0.7); box-shadow: 0 6px 24px rgba(20, 184, 166, 0.45); margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-          <span>Download Portable (.zip)</span>
-        </a>
         <ul class="dl-list">
           <li>The smallest models in the hub ask for 4 GB of memory</li>
           <li>Disk depends entirely on which models you download</li>
@@ -743,7 +736,7 @@
           <li>Webcam only if you want vision</li>
           <li>Ollama runs local models; the app can install it for you</li>
         </ul>
-        <p class="dl-hint">Blocked by Smart App Control? Use the <b>Portable (.zip)</b> &mdash; <a href="#faq-blocked">what to do</a>.</p>
+        <p class="dl-hint">Windows stopped the installer? It is not code-signed yet &mdash; <a href="#faq-blocked">here is how to install it</a>.</p>
       </article>
 
       <article class="dl-card reveal" data-delay="1">
@@ -905,8 +898,8 @@
              SmartScreen: choose <b>More info</b>, then <b>Run anyway</b>. If it
              says <b>&ldquo;An Application Control policy has blocked this
              file&rdquo;</b>, that is Smart App Control, and there is no button
-             to click past it &mdash; see <a href="#faq-blocked">Windows blocked
-             the installer</a> in Questions.</p>
+             to click past it &mdash; <a href="#faq-blocked">Windows blocked the
+             installer</a> in Questions shows how to switch it off.</p>
         </li>
         <li>
           <h3>Run it</h3>
@@ -1246,7 +1239,15 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
       </details>
       <details class="reveal" id="faq-blocked">
         <summary>Windows blocked the installer. What do I do?</summary>
-        <p>SMARAN.AI is not code-signed yet, so Windows warns about it. If it says <b>&ldquo;Windows protected your PC&rdquo;</b> (SmartScreen), choose <b>More info</b>, then <b>Run anyway</b>. If it says <b>&ldquo;An Application Control policy has blocked this file&rdquo;</b> (Smart App Control, error 4551), there is no button past it: try the <b>Portable (.zip)</b> &mdash; extract it anywhere and run <code>SMARAN.AI.exe</code>. Smart App Control can block that too; its settings are in <b>Windows Security &rarr; App &amp; browser control</b>.</p>
+        <div class="faq-steps">
+          <p>SMARAN.AI is not code-signed yet, so Windows is careful with it. What to do depends on the message:</p>
+          <ol>
+            <li><b>&ldquo;Windows protected your PC&rdquo;</b> (SmartScreen): click <b>More info</b> &mdash; the small link under the text &mdash; then <b>Run anyway</b>.</li>
+            <li><b>No &ldquo;Run anyway&rdquo; button</b>: close the message, right-click the downloaded <code>SMARAN.AI-Setup.exe</code> &rarr; <b>Properties</b>, tick <b>Unblock</b> at the bottom, click <b>OK</b>, and open it again.</li>
+            <li><b>&ldquo;Smart App Control blocked an app&rdquo;</b> or <b>&ldquo;An Application Control policy has blocked this file&rdquo;</b>: there is no button past this one. Open <b>Windows Security &rarr; App &amp; browser control &rarr; Smart App Control settings</b> and choose <b>Off</b>, then run the installer. Smart App Control checks apps every time they start, so it has to stay off while you use SMARAN.AI. With Windows 11&rsquo;s April 2026 update or later you can switch it back on at any time; on older versions, turning it back on needs a Windows reset &mdash; so update Windows first.</li>
+            <li><b>A work or school PC</b>: your organisation&rsquo;s policy decides what may run; ask its IT team.</li>
+          </ol>
+        </div>
       </details>
       <details class="reveal">
         <summary>Do I need internet?</summary>

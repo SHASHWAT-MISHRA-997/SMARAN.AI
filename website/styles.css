@@ -3069,3 +3069,13 @@ canvas[data-neon-grid] {
   color: #e5e7eb; font-size: .74rem; word-break: break-all;
   background: rgba(255, 255, 255, .05); padding: 1px 5px; border-radius: 5px;
 }
+
+/* "Windows blocked the installer": the answer is steps, one per message. */
+.faq .faq-steps { padding: 0 22px 20px; animation: faq-in .32s var(--ease) both; }
+.faq .faq-steps p { padding: 0 0 10px; }
+.faq .faq-steps ol {
+  margin: 0; padding-left: 20px; display: grid; gap: 10px;
+  color: var(--muted); font-size: .92rem; line-height: 1.6;
+}
+.faq .faq-steps b { color: #e5e7eb; }
+.faq .faq-steps code { color: #e5e7eb; font-size: .84rem; }
