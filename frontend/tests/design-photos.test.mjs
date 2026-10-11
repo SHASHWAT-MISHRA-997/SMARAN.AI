@@ -63,3 +63,42 @@ test('the topic comes from the request, never from a name in the title', async (
   assert.equal(pageTopic(page, ''), 'wedding');                     // the word the page repeats, not the name
   assert.equal(pageTopic('<title>Sweet Crust Bakery</title><p>bakery bread</p>', 'ek bakery ke liye landing page banao'), 'bakery');
 });
+
+test('placeholder services become real photos, searched by their own text', async () => {
+  // As generated for a tea estate: the hero was a grey via.placeholder box.
+  const tea = '<html><head><title>Kanchenjunga Leaf</title></head><body>'
+    + "<section style=\"background: url('https://via.placeholder.com/1920x1080?text=Tea+Gardens+Kanchenjunga') center/cover\"><h1>Welcome</h1></section>"
+    + '<img src="https://placehold.co/600x400?text=Darjeeling+First+Flush">'
+    + '</body></html>';
+  const asked = [];
+  const out = await withMatchingPhotos(tea, async (alts) => {
+    asked.push(...alts);
+    return alts.map((a, i) => ({ url: `https://live.staticflickr.com/${i}/tea.jpg`, title: a, creator: 'Tara', license: 'CC BY', page: `https://flickr.com/p/${i}` }));
+  }, 'Himalayan tea estate');
+  assert.deepEqual(asked, ['Darjeeling First Flush', 'Tea Gardens Kanchenjunga']);
+  assert.doesNotMatch(out, /placeholder\.com|placehold\.co/);
+  assert.match(out, /url\('https:\/\/live\.staticflickr\.com\/1\/tea\.jpg'\)/);
+  assert.match(out, /<img src="https:\/\/live\.staticflickr\.com\/0\/tea\.jpg">/);
+});
+
+test('example.com and relative pictures, which cannot load in a one-file page, get photos', async () => {
+  const tea = '<html><head><title>Kanchenjunga Leaf</title></head><body>'
+    + "<style>.hero{background-image:url('https://example.com/hero-photo.jpg')}</style>"
+    + '<img src="images/green-tea.png" alt="Green tea in a glass cup">'
+    + '<img src="logo.svg" alt="Logo">'
+    + '<div style="background:url(data:image/png;base64,AAAA)"></div>'
+    + '</body></html>';
+  const asked = [];
+  const out = await withMatchingPhotos(tea, async (alts) => {
+    asked.push(...alts);
+    return alts.map((a, i) => ({ url: `https://live.staticflickr.com/${i}/t.jpg`, title: a, creator: 'Tara', license: 'CC BY', page: `https://flickr.com/p/${i}` }));
+  }, 'Himalayan tea estate');
+  assert.deepEqual(asked, ['Green tea in a glass cup', 'Kanchenjunga Leaf']);   // no "photo of" in the hint
+  const asked2 = [];
+  await withMatchingPhotos(tea, async (alts) => { asked2.push(...alts); return []; },
+    "A landing page for Kanchenjunga Leaf: a full-width hero photo of tea gardens, the estate's story");
+  assert.deepEqual(asked2, ['Green tea in a glass cup', 'tea gardens']);
+  assert.doesNotMatch(out, /example\.com|images\/green-tea\.png/);
+  assert.match(out, /src="logo\.svg"/);                       // not a photo slot
+  assert.match(out, /data:image\/png;base64,AAAA/);           // embedded pictures are left alone
+});

@@ -53,7 +53,11 @@ _UNSAFE = re.compile(
 _OFF_TOPIC = re.compile(
     r"\b(lego|brick|bricks|minifig\w*|toy|toys|figurine|figure|action figure|doll|dolls|book|cover|poster|"
     r"flyer|logo|screenshot|screen shot|cartoon|comic|drawing|illustration|painting|sketch|map|diagram|"
-    r"chart|meme|render|3d|cgi|statue|statuette|sculpture|mannequin|game|video game)\b", re.I)
+    r"chart|meme|render|3d|cgi|statue|statuette|sculpture|mannequin|game|video game|"
+    # A shop or a bar with the word in its name: "tea" on a tea estate's page
+    # found "The Coffee Bean & Tea Leaf" and "Wine & Coffee Bar - The Tea Chest".
+    r"bar|pub|cafe|café|coffee shop|restaurant|shop|store|storefront|signage|sign|menu|mall|"
+    r"courthouse|supermarket)\b", re.I)
 
 
 def _off_topic(item: dict, query: str) -> bool:
@@ -97,11 +101,20 @@ def find(alt: str, used: Optional[set] = None, topic: str = "") -> Optional[dict
     # Never below two words in all when there were more: one ("exchange")
     # matches anything. Decided once, from the length searched first.
     shortest = 1 if len(topic_words + words) == 1 else 2
-    while words and len(topic_words + words) >= shortest:
-        found = _find_query(" ".join(topic_words + words), used)
-        if found:
-            return found
-        words = words[1:]
+    # Shorter searches keep words that sit together, from either end:
+    # "tea gardens kanchenjunga" found nothing, and dropping only from the front
+    # never tried "tea gardens". At most six searches for one photo.
+    tried = 0
+    for size in range(len(words), 0, -1):
+        if len(topic_words) + size < shortest:
+            break
+        for start in range(len(words) - size + 1):
+            if tried >= 6:
+                break
+            tried += 1
+            found = _find_query(" ".join(topic_words + words[start:start + size]), used)
+            if found:
+                return found
     # Last, the topic alone: a wedding photo for "First look" on a wedding
     # page is on the subject; a LEGO cover never was.
     if topic_words:

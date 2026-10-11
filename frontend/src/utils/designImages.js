@@ -106,7 +106,17 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // Remembered Unsplash photos used as CSS backgrounds - the hero of a wedding
 // page was a stranger's portrait. They have no alt text; the page's own title
 // (or first heading) says what they should show.
-const BG_UNSPLASH = /url\(\s*(['"]?)(https:\/\/images\.unsplash\.com\/photo-[^'")\s]+)\1\s*\)/gi;
+const BG_UNSPLASH = /url\(\s*(['"]?)((?:https?:\/\/(?:images\.unsplash\.com\/photo-|(?:www\.)?(?:via\.placeholder\.com|placeholder\.com|placehold\.co|placehold\.it|dummyimage\.com|picsum\.photos|source\.unsplash\.com|loremflickr\.com|fakeimg\.pl|example\.com|example\.org|example\.net)\/)[^'")\s]*)|(?![a-z][a-z0-9+.-]*:|\/\/|#)[^'")\s]+\.(?:jpe?g|png|webp|avif|gif))\1\s*\)/gi;
+// Pictures that cannot load in a one-file page: placeholder services (a grey
+// box with "Tea Gardens Kanchenjunga" printed on it was a hero once - their
+// text says what the photo should be), example.com, and relative files such
+// as "hero.jpg", which never exist beside a generated page.
+const PLACEHOLDER = /^(?:https?:\/\/(?:www\.)?(?:via\.placeholder\.com|placeholder\.com|placehold\.co|placehold\.it|dummyimage\.com|picsum\.photos|source\.unsplash\.com|loremflickr\.com|fakeimg\.pl|example\.com|example\.org|example\.net)\/|(?![a-z][a-z0-9+.-]*:|\/\/|#)[^\s]+\.(?:jpe?g|png|webp|avif|gif)(?:[?#]|$))/i;
+const placeholderText = (url) => {
+  const m = String(url).match(/[?&]text=([^&#]+)/i);
+  if (!m) return '';
+  try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim(); } catch { return m[1].replace(/\+/g, ' '); }
+};
 const pageSubject = (text) => {
   const title = (text.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1]
     || (text.match(/<h1[^>]*>([^<]*)<\/h1>/i) || [])[1] || '';
@@ -138,10 +148,17 @@ export async function withMatchingPhotos(page, fetchPhotos, hint = '') {
   const text = String(page || '');
   if (text.includes('data-smaran-credits')) return text;
   const tags = text.match(IMG_TAG) || [];
-  const wanted = tags.filter((tag) => /^https?:\/\//i.test(attr(tag, 'src')) && attr(tag, 'alt').trim()).slice(0, 24);
+  const altOf = (tag) => attr(tag, 'alt').trim() || placeholderText(attr(tag, 'src'));
+  const wanted = tags.filter((tag) => (/^https?:\/\//i.test(attr(tag, 'src')) || PLACEHOLDER.test(attr(tag, 'src')))
+    && altOf(tag)).slice(0, 24);
   const backgrounds = [...new Set([...text.matchAll(BG_UNSPLASH)].map((m) => m[2]))].slice(0, 4);
   const subject = pageSubject(text);
-  if (!wanted.length && !(backgrounds.length && subject)) return text;
+  // The request often says what the big picture is: "a full-width hero photo
+  // of tea gardens". The title is a name ("Kanchenjunga Leaf") and found a
+  // coffee chain's shop sign.
+  const asked = (String(hint).match(/\b(?:photo|photos|image|images|picture|pictures|background|shot)\s+of\s+([a-z][a-z\s-]{2,40}?)(?=[,.;:]|\s+(?:and|with|for|in|on|at)\b|$)/i) || [])[1] || '';
+  const bgQuery = (url) => placeholderText(url) || asked.trim() || subject;
+  if (!wanted.length && !backgrounds.some(bgQuery)) return text;
   // The page's topic is sent with the photos, and every photo found must be
   // about it: on a wedding page "Family portrait" found LEGO figures and
   // "First look" a LEGO book cover (backend find(..., topic)).
@@ -149,8 +166,8 @@ export async function withMatchingPhotos(page, fetchPhotos, hint = '') {
   let photos;
   try {
     photos = await fetchPhotos([
-      ...wanted.map((tag) => attr(tag, 'alt')),
-      ...(subject ? backgrounds.map(() => subject) : []),
+      ...wanted.map(altOf),
+      ...backgrounds.map(bgQuery),
     ], topic);
   } catch {
     return text;
@@ -158,10 +175,10 @@ export async function withMatchingPhotos(page, fetchPhotos, hint = '') {
   if (!Array.isArray(photos)) return text;
   let out = text;
   const credits = [];
-  if (subject) {
+  {
     backgrounds.forEach((url, j) => {
       const photo = photos[wanted.length + j];
-      if (!photo?.url || !/^https:\/\//.test(photo.url)) return;
+      if (!bgQuery(url) || !photo?.url || !/^https:\/\//.test(photo.url)) return;
       out = out.split(url).join(photo.url.replace(/["'()\s]/g, encodeURIComponent));
       credits.push(`<a href="${escapeHtml(photo.page || photo.url)}" target="_blank" rel="noopener">${escapeHtml(photo.title)}</a> by ${escapeHtml(photo.creator)} (${escapeHtml(photo.license)})`);
     });
@@ -172,7 +189,7 @@ export async function withMatchingPhotos(page, fetchPhotos, hint = '') {
       // No match for a photo the model only remembered: a labelled
       // placeholder (FALLBACK above) beats biryani on a bakery's page.
       const src = attr(tag, 'src');
-      if (/images\.unsplash\.com\/photo-/i.test(src)) {
+      if (/images\.unsplash\.com\/photo-/i.test(src) || PLACEHOLDER.test(src)) {
         out = out.replace(tag, tag.replace(src, 'smaran-photo-not-found.jpg'));
       }
       return;
