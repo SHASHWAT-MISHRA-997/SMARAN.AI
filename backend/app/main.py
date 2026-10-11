@@ -3146,6 +3146,8 @@ _CLOUD_PROVIDER_ENV_VARS = {
     "pollinations": "POLLINATIONS_API_KEY",
     # Decisions, not chat: a second opinion on risky steps (app/jev.py).
     "typesafe": "TYPESAFE_API_KEY",
+    # Photos, not chat: Design Studio finds page photos on Pexels (app/design_photos.py).
+    "pexels": "PEXELS_API_KEY",
 }
 
 
@@ -3199,6 +3201,17 @@ async def _fetch_cloud_provider_models(provider: str, api_key: str) -> tuple[lis
         if checked.status_code != 200:
             raise HTTPException(status_code=502, detail=f"Pollinations could not check the key ({checked.status_code}).")
         return ["pollinations-media"], False
+    if provider == "pexels":
+        # Photos for Design Studio, not chat: checked with one tiny search.
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            checked = await client.get("https://api.pexels.com/v1/search",
+                                       params={"query": "nature", "per_page": 1},
+                                       headers={"Authorization": api_key})
+        if checked.status_code in (401, 403):
+            raise HTTPException(status_code=401, detail="Pexels did not accept this key. Copy it again from pexels.com/api.")
+        if checked.status_code != 200:
+            raise HTTPException(status_code=502, detail=f"Pexels could not check the key ({checked.status_code}).")
+        return ["pexels-photos"], False
     if provider == "typesafe":
         from app import jev
         try:

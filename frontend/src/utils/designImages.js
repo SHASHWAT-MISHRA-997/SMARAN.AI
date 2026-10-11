@@ -193,7 +193,7 @@ export async function withMatchingPhotos(page, fetchPhotos, hint = '') {
   });
   out = out.replace(/https:\/\/images\.unsplash\.com\/(photo-[\w-]+)[^"'\s)]*/gi,
     (whole, id) => (swapped[id] ? escapeHtml(swapped[id]) : 'smaran-photo-not-found.jpg'));
-  const footer = `<footer data-smaran-credits style="padding:12px 16px;font:12px/1.5 system-ui,sans-serif;color:#666;border-top:1px solid #ddd">Photos via Openverse: ${credits.join(' · ')}</footer>`;
+  const footer = `<footer data-smaran-credits style="padding:12px 16px;font:12px/1.5 system-ui,sans-serif;color:#666;border-top:1px solid #ddd">Photos: ${credits.join(' · ')}</footer>`;
   const end = out.search(/<\/body>/i);
   return end >= 0 ? out.slice(0, end) + footer + out.slice(end) : out;
 }

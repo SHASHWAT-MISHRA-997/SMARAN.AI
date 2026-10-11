@@ -85,6 +85,8 @@ const CLOUD_PROVIDERS = [
   cloudProvider({ id: 'mistral', name: 'Mistral AI', color: 'from-orange-600/20 via-amber-600/10 to-orange-950/40 border-orange-500/40 text-orange-400', getKeyUrl: 'https://console.mistral.ai/api-keys/', placeholder: 'mistral_...' }),
   cloudProvider({ id: 'typesafe', name: 'TypeSafe Jev — fast safety decisions', color: 'from-lime-500/20 via-emerald-500/10 to-lime-950/40 border-lime-500/40 text-lime-400', getKeyUrl: 'https://typesafe.ai', placeholder: 'ts-...',
     purpose: 'Key saved. Jev adds a second, fast safety check: before Computer use clicks or types, and before SMARAN Code edits a file in Smart mode, it asks Jev whether the step is risky - and asks you when it is. It never makes anything less careful, and it is not a chat model.' }),
+  cloudProvider({ id: 'pexels', name: 'Pexels — photos for Design Studio', color: 'from-teal-500/20 via-emerald-500/10 to-teal-950/40 border-teal-500/40 text-teal-400', getKeyUrl: 'https://www.pexels.com/api/', placeholder: 'Pexels API key',
+    purpose: 'Key saved. Design Studio now finds the photos for a page on Pexels - professional photos, free to use, and much closer to the subject than the open library it uses without a key. Only the short search words are sent. Remove the key to go back to Openverse.' }),
 ];
 
 

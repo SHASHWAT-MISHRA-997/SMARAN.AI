@@ -109,9 +109,40 @@ def find(alt: str, used: Optional[set] = None, topic: str = "") -> Optional[dict
     return None
 
 
+def _pexels(query: str, used: Optional[set] = None) -> Optional[dict]:
+    """With a Pexels key (Model Hub -> Pexels): professional photos chosen by
+    people, much closer to the subject than open-library titles. None when
+    there is no key or Pexels does not answer, so Openverse is used."""
+    import os
+    key = os.getenv("PEXELS_API_KEY", "").strip()
+    if not key:
+        return None
+    url = "https://api.pexels.com/v1/search?" + urllib.parse.urlencode({"query": query, "per_page": 15})
+    try:
+        request = urllib.request.Request(url, headers={"Authorization": key, "User-Agent": "SMARAN.AI design studio"})
+        with urllib.request.urlopen(request, timeout=12) as response:
+            results = json.load(response).get("photos") or []
+    except Exception as exc:  # noqa: BLE001 - Openverse is tried instead
+        logger.info("Pexels search failed for %r: %s", query, exc)
+        return None
+    for item in results:
+        src = item.get("src") or {}
+        link = str(src.get("large2x") or src.get("large") or "")
+        alt = str(item.get("alt") or "")
+        meta = {"title": alt, "tags": [], "description": ""}
+        if not link.startswith("https://") or link in (used or set()) or _unsafe(meta) or _off_topic(meta, query):
+            continue
+        return {"url": link, "title": (alt or query)[:80], "creator": str(item.get("photographer") or "Pexels")[:60],
+                "license": "Pexels License", "page": str(item.get("url") or "https://www.pexels.com")[:300]}
+    return None
+
+
 def _find_query(query: str, used: Optional[set] = None) -> Optional[dict]:
     if not query:
         return None
+    found = _pexels(query, used)
+    if found:
+        return found
     with _LOCK:
         cached = _CACHE.get(query)
         if cached and cached["url"] not in (used or set()) \

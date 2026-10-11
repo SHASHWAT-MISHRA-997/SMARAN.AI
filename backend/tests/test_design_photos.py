@@ -102,3 +102,53 @@ def test_one_photo_per_series(monkeypatch):
     from app.design_photos import PhotoRequest, photos
     got = photos(PhotoRequest(alts=["wedding day", "wedding day", "wedding dance"]), _user=None)["photos"]
     assert [p and p["url"] for p in got] == ["https://x.org/a.jpg", None, "https://x.org/c.jpg"]
+
+
+def _route(pexels, openverse, seen):
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(request, timeout=0):
+        seen.append(request.full_url)
+        if "pexels.com" in request.full_url:
+            if pexels is None:
+                raise OSError("429 Too Many Requests")
+            return Resp(json.dumps({"photos": pexels}).encode())
+        return Resp(json.dumps({"results": openverse}).encode())
+    return urlopen
+
+
+def test_with_a_pexels_key_pexels_is_asked_first(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.setenv("PEXELS_API_KEY", "test-key")
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _route([
+        {"alt": "Topless model on a beach", "src": {"large2x": "https://images.pexels.com/bad.jpg"}},
+        {"alt": "Bride and groom at sunset", "photographer": "Asha", "url": "https://www.pexels.com/photo/1/",
+         "src": {"large2x": "https://images.pexels.com/1.jpg"}}], [], seen))
+    got = design_photos.find("bride and groom", topic="wedding")
+    assert got == {"url": "https://images.pexels.com/1.jpg", "title": "Bride and groom at sunset", "creator": "Asha",
+                   "license": "Pexels License", "page": "https://www.pexels.com/photo/1/"}
+    assert "pexels.com" in seen[0]
+
+
+def test_pexels_failing_falls_back_to_openverse(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.setenv("PEXELS_API_KEY", "test-key")
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _route(None, [
+        {"url": "https://x.org/w.jpg", "title": "wedding bride groom", "width": 1024}], seen))
+    assert design_photos.find("bride groom", topic="wedding")["url"] == "https://x.org/w.jpg"
+
+
+def test_without_a_key_pexels_is_never_called(monkeypatch):
+    seen = []
+    design_photos._CACHE.clear()
+    monkeypatch.delenv("PEXELS_API_KEY", raising=False)
+    monkeypatch.setattr(design_photos.urllib.request, "urlopen", _route([], [], seen))
+    design_photos.find("bride groom", topic="wedding")
+    assert seen and not any("pexels.com" in u for u in seen)

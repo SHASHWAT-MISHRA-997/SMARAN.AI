@@ -17,7 +17,7 @@ test('photos are replaced by their alt text, credited, and nothing else changes'
   assert.deepEqual(asked, ['Fresh croissants']);                 // only real photos with an alt text
   assert.match(out, /src="https:\/\/live\.staticflickr\.com\/1\/croissant\.jpg" alt="Fresh croissants"/);
   assert.match(out, /src="logo\.svg"/);
-  assert.match(out, /data-smaran-credits[^>]*>Photos via Openverse: <a href="https:\/\/flickr\.com\/p\/1"[^>]*>Croissants<\/a> by Ann \(CC BY\)/);
+  assert.match(out, /data-smaran-credits[^>]*>Photos: <a href="https:\/\/flickr\.com\/p\/1"[^>]*>Croissants<\/a> by Ann \(CC BY\)/);
   assert.ok(out.indexOf('data-smaran-credits') < out.indexOf('</body>'));
 });
 
