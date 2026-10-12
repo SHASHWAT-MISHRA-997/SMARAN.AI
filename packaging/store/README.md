@@ -50,11 +50,35 @@ machine testing, and certification remain separate checks.
 IARC answers reflect unrestricted local AI models and web access. The preview
 was 18+ globally and ESRB Adults Only. The user approved IARC Terms and their
 age-of-majority declaration, and the ratings were saved. A high rating does not
-prove Store content-policy compliance: local image generation currently disables
-the model safety checker, and arbitrary local chat models do not establish a
-uniform moderation guarantee. Microsoft Store policy 11.16 also requires live
+prove Store content-policy compliance: image/video requests now have Store
+prompt checks, but local image generation still disables the model safety
+checker and arbitrary local chat models do not establish a uniform output
+moderation guarantee. Microsoft Store policy 11.16 also requires live
 AI content to comply with applicable content policies and a reporting mechanism:
 https://learn.microsoft.com/en-us/windows/apps/publish/store-policies
 
 Do not describe this app as fully tested, certified or published until those
 states have actually been verified in Partner Center.
+
+## Submission status — 12 October 2026
+
+The Claude-built 1.1.16.0 x64 package was accepted and validated. All submission
+sections were Complete, and submission 1152921505702098502 was submitted for
+certification. Partner Center shows In certification / Pre-processing. Automatic
+publication after certification is selected. The app is not live yet.
+
+Privacy policy is live at https://smaran-ai.netlify.app/privacy.html. The policy
+now discloses the website visit/download counters. Production Netlify deploy:
+6acc92c2aee712d8792620ce. Public desktop download labels remain v1.1.15 until a
+separate desktop release is actually published.
+
+Six current screenshots replaced the older three. The prepared Images
+screenshot was excluded because it shows a package-loading error. A fresh
+process using the app's own data/video-packages loaded torch 2.14.0+cu126 and
+torchvision 0.29.0+cu126, detected CUDA, and reported installed=True, error=None,
+restart_required=False. The global Python installation instead has a mismatched
+CPU torch/torchvision pair; it was left unchanged. This verifies package loading,
+not a generated image or an installed Store-signed MSIX.
+
+No Microsoft support case was sent: the upload blocker resolved before a case
+was created. Evidence: build/microsoft-store/evidence/submitted-certification.jpg.

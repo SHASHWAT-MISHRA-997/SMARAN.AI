@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>SMARAN.AI — Your private AI assistant, running on your own machine</title>
+<title>SMARAN.AI — Local AI Assistant for Windows, Linux &amp; Android</title>
 
 <meta name="description" content="SMARAN.AI is a desktop AI assistant that runs local models on your own computer. Voice, vision, your own documents, and a phone app that pairs with your PC. Free download for Windows, Linux and Android." />
 <meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)" />
@@ -14,9 +14,9 @@
 <meta name="keywords" content="local AI, offline AI, private AI assistant, desktop AI, Windows AI assistant, Android AI, llama.cpp, ollama desktop, local LLM, private ChatGPT alternative, Google Agents CLI" />
 <meta name="author" content="Shashwat Mishra" />
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-<meta name="google-site-verification" content="googlece413039aa9eb5cf" />
 
 <meta property="og:type" content="website" />
+<meta property="og:site_name" content="SMARAN.AI" />
 <meta property="og:url" content="https://smaran-ai.netlify.app/" />
 <meta property="og:title" content="SMARAN.AI — Your private AI assistant" />
 <meta property="og:description" content="Local AI on your own machine. Voice, vision, your documents. Free for Windows, Linux and Android." />
@@ -31,6 +31,14 @@
 {
   "@context": "https://schema.org",
   "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://smaran-ai.netlify.app/#website",
+      "url": "https://smaran-ai.netlify.app/",
+      "name": "SMARAN.AI",
+      "alternateName": "SMARAN AI",
+      "inLanguage": "en"
+    },
     {
       "@type": "SoftwareApplication",
       "@id": "https://smaran-ai.netlify.app/#software",
@@ -77,7 +85,7 @@
           "name": "Where is my data stored in SMARAN.AI?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "In your own user folder on your own local drive. Nothing is uploaded, and no online account holds it. Your private chats and files remain 100% on your machine."
+            "text": "Chats, memory and documents are stored in your own user folder. Features you enable, such as cloud models, web search and cloud voice, send the context they need to the selected services. See the privacy policy for details."
           }
         },
         {
@@ -1352,7 +1360,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
         <a class="fl" href="docs.html">Documentation</a>
         <a class="fl" href="#install">Install guide</a>
         <a class="fl" href="#faq">FAQ</a>
-        <a class="fl" href="#privacy">Privacy</a>
+        <a class="fl" href="privacy.html">Privacy policy</a>
         <a class="fl" href="terms.html">Terms</a>
       </nav>
       <nav aria-label="Ecosystem">

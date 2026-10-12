@@ -13,8 +13,8 @@ The x64 Windows desktop MSIX was created successfully with Windows SDK MakeAppx
 CN=C3A1413F-72CC-464E-8D96-4B190A91878E, version 1.1.16.0, minimum Windows
 10.0.19041.0. The native application declares runFullTrust.
 
-Package size: 346,285,832 bytes.
-SHA-256: 0dcbeff29c80bce78138a610254c318a5be7090de260aa8c632350310b4dfaa1.
+Package size: 346,290,258 bytes.
+SHA-256: eced438de67c799266a676c746b6e28dd7fd5863711d626dff937ea9caffde52.
 ZIP CRC and package contents were verified locally. Non-commercial wake-word
 models and third-party character assets are excluded. No provider keys or user
 data are included.
@@ -33,3 +33,6 @@ This draft has not been sent. Attach only the upload-error screenshot and
 the package build report; do not attach auth URLs, credentials or private logs.
 
 Attempt status (12 October 2026): NOT SENT. The official Microsoft MSA support route signs in successfully, but Engage Center's case form remains empty/loading in both Brave and the in-app Chromium browser, including after reload. No case reference was generated. Evidence: build/microsoft-store/evidence/support-portal-blocked.jpg. Existing authorization covers sending this case when the form becomes available.
+
+
+Resolved upload blocker (12 October 2026): The latest Claude-built package (346,290,258 bytes; SHA-256 eced438de67c799266a676c746b6e28dd7fd5863711d626dff937ea9caffde52) uploaded and validated successfully in Partner Center. Packages is now Complete. No support request was sent; do not send a duplicate investigation request for the historical uploader failure.
