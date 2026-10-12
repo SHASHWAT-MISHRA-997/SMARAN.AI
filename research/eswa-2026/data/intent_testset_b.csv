@@ -1,0 +1,241 @@
+id,lang,label,subtype,text
+1,en,computer,action,open the control panel
+2,en,computer,action,launch vs code
+3,en,computer,action,please open microsoft excel
+4,en,computer,action,turn up the volume
+5,en,computer,action,lower the brightness a little
+6,en,computer,action,open the documents folder
+7,en,computer,action,find the invoice pdf from last month
+8,en,computer,action,close all chrome windows
+9,en,computer,action,could you open the camera app
+10,en,computer,action,switch off bluetooth
+11,en,computer,action,play some relaxing music on spotify
+12,en,computer,action,unmute the speakers
+13,en,computer,action,open paint
+14,en,computer,action,search google for cheap train tickets to mumbai
+15,en,computer,fact,how much storage is left on my laptop
+16,en,computer,fact,which windows version do i have
+17,en,computer,fact,what is the battery percentage of my laptop
+18,en,computer,action,type good morning team in notepad
+19,en,computer,action,create a new folder named invoices
+20,en,computer,action,open the display settings
+21,en,computer,action,minimise all windows
+22,en,computer,action,go to the previous song
+23,en,computer,action,open the snipping tool
+24,en,computer,action,will you please launch zoom
+25,en,app,app,open settings in smaran
+26,en,app,app,begin a new conversation
+27,en,app,app,delete the current chat
+28,en,app,app,wipe my entire chat history
+29,en,app,app,enable light mode
+30,en,app,app,turn on web search
+31,en,build,build,build a website for my tailoring shop
+32,en,build,build,create a landing page for a dental clinic
+33,en,build,build,make a portfolio site for an architect
+34,en,none,question,who invented the telephone
+35,en,none,question,what is the boiling point of water
+36,en,none,question,why do leaves change colour in autumn
+37,en,none,howto,how can i open the control panel
+38,en,none,howto,steps to connect a bluetooth speaker
+39,en,none,howto,how do you lower screen brightness on windows 11
+40,en,none,question,what is spotify
+41,en,none,question,is excel better than google sheets
+42,en,none,creative,write a haiku about winter
+43,en,none,creative,compose a thank you note for my teacher
+44,en,none,creative,write a speech for my sister's wedding
+45,en,none,chit,good evening
+46,en,none,chit,you are very helpful
+47,en,none,negation,please don't close my browser
+48,en,none,negation,do not shut down the computer
+49,en,none,question,what does a graphics card do
+50,en,none,question,how many continents are there
+51,en,none,question,what is the speed of light
+52,en,none,question,which is the largest ocean
+53,en,none,question,what are the symptoms of dehydration
+54,en,none,question,when did india become independent
+55,en,none,question,what is machine learning
+56,en,none,creative,give me five ideas for a science project
+57,en,none,question,should i learn react or angular
+58,en,none,question,what is the meaning of serendipity
+59,en,none,chit,i am bored
+60,en,none,question,translate thank you into french
+61,en,none,question,what is the square root of 144
+62,en,none,question,who is the prime minister of japan
+63,en,none,question,what does a vpn do
+64,en,computer,action,open the calendar app
+65,en,computer,action,set the volume to maximum
+66,en,computer,action,open notepad and write my shopping list
+67,en,computer,action,scroll down
+68,en,computer,action,open microsoft edge
+69,en,computer,action,turn off the night light
+70,en,computer,action,search youtube for cooking videos
+71,hing,computer,action,control panel kholo
+72,hing,computer,action,vs code khol do
+73,hing,computer,action,excel open kar do
+74,hing,computer,action,awaaz thodi badha do
+75,hing,computer,action,brightness kam kar do
+76,hing,computer,action,documents folder kholo
+77,hing,computer,action,pichhle mahine ki invoice pdf dhoondo
+78,hing,computer,action,saare chrome window band karo
+79,hing,computer,action,kya tum camera app khol sakte ho
+80,hing,computer,action,bluetooth off karo
+81,hing,computer,action,spotify par koi shaant gaana bajao
+82,hing,computer,action,speaker ka mute hatao
+83,hing,computer,action,paint kholo
+84,hing,computer,action,mumbai ki sasti train tickets google par search karo
+85,hing,computer,fact,laptop mein kitni storage bachi hai
+86,hing,computer,fact,mere paas windows ka kaunsa version hai
+87,hing,computer,fact,battery kitne percent hai
+88,hing,computer,action,notepad mein likho good morning team
+89,hing,computer,action,invoices naam ka naya folder banao
+90,hing,computer,action,display settings kholo
+91,hing,computer,action,saari windows minimize karo
+92,hing,computer,action,pichhla gaana chalao
+93,hing,computer,action,snipping tool kholo
+94,hing,computer,action,zoom chalu karo
+95,hing,computer,action,calendar app kholo
+96,hing,computer,action,volume full kar do
+97,hing,computer,action,edge browser kholo
+98,hing,computer,action,night light band kar do
+99,hing,computer,action,youtube par khana banane ki videos search karo
+100,hing,app,app,smaran ki settings dikhao
+101,hing,app,app,nayi baatcheet shuru karo
+102,hing,app,app,ye chat delete kar do
+103,hing,app,app,poori chat history mita do
+104,hing,app,app,light mode on karo
+105,hing,app,app,web search chalu karo
+106,hing,build,build,meri tailoring shop ke liye website bana do
+107,hing,build,build,dental clinic ka landing page banao
+108,hing,build,build,architect ke liye portfolio site banao
+109,hing,none,question,telephone kisne banaya
+110,hing,none,question,paani kitne degree par ubalta hai
+111,hing,none,question,patjhad mein patte rang kyun badalte hain
+112,hing,none,howto,control panel kaise kholte hain
+113,hing,none,howto,bluetooth speaker kaise connect karte hain
+114,hing,none,howto,brightness kam karne ka tarika batao
+115,hing,none,question,spotify kya hai
+116,hing,none,question,excel achha hai ya google sheets
+117,hing,none,creative,sardi par ek haiku likho
+118,hing,none,creative,teacher ke liye thank you note likho
+119,hing,none,creative,behen ki shaadi ke liye speech likho
+120,hing,none,chit,shubh sandhya
+121,hing,none,chit,tum bahut madadgar ho
+122,hing,none,negation,mera browser band mat karna
+123,hing,none,negation,computer shut down mat karo
+124,hing,none,question,graphics card kya karta hai
+125,hing,none,question,kitne mahadweep hain
+126,hing,none,question,prakash ki gati kitni hai
+127,hing,none,question,sabse bada mahasagar kaunsa hai
+128,hing,none,question,dehydration ke lakshan kya hain
+129,hing,none,question,bharat kab azaad hua
+130,hing,none,question,machine learning kya hai
+131,hing,none,creative,science project ke liye paanch idea do
+132,hing,none,question,react seekhun ya angular
+133,hing,none,question,serendipity ka matlab kya hai
+134,hing,none,chit,main bore ho raha hoon
+135,hing,none,question,thank you ko french mein kya kehte hain
+136,hing,none,question,144 ka square root kya hai
+137,hing,none,question,japan ka pradhan mantri kaun hai
+138,hing,none,question,vpn kya karta hai
+139,hing,none,question,kal school ki chhutti hai kya
+140,hing,none,chit,acha theek hai
+141,hing,none,question,dilli se agra kitni door hai
+142,hing,none,question,khaane mein protein kaise badhayein
+143,hing,none,creative,mere boss ke liye ek polite email draft karo
+144,hing,none,question,bitcoin kya hota hai
+145,hing,none,chit,aaj bahut thand hai
+146,hing,none,question,naukri ke interview mein kya puchte hain
+147,hing,none,question,gita mein kitne adhyay hain
+148,hing,none,chit,haha bahut badhiya
+149,hing,none,question,sabse tez computer kaunsa hai
+150,hing,none,question,ganga nadi kahan se nikalti hai
+151,hing,none,negation,abhi koi gaana mat bajao
+152,hing,none,question,windows 11 mein naya kya hai
+153,hing,none,chit,thoda ruko
+154,hing,none,question,diwali kyun manate hain
+155,hing,none,question,cloud computing ka matlab samjhao
+156,hi,computer,action,कंट्रोल पैनल खोलो
+157,hi,computer,action,वीएस कोड खोल दो
+158,hi,computer,action,एक्सेल खोलो
+159,hi,computer,action,आवाज़ थोड़ी बढ़ा दो
+160,hi,computer,action,ब्राइटनेस कम कर दो
+161,hi,computer,action,डॉक्यूमेंट्स फ़ोल्डर खोलो
+162,hi,computer,action,पिछले महीने की इनवॉइस पीडीएफ़ ढूंढो
+163,hi,computer,action,सारी क्रोम विंडो बंद करो
+164,hi,computer,action,क्या तुम कैमरा ऐप खोल सकते हो
+165,hi,computer,action,ब्लूटूथ बंद करो
+166,hi,computer,action,स्पॉटिफ़ाई पर कोई शांत गाना बजाओ
+167,hi,computer,action,पेंट खोलो
+168,hi,computer,action,गूगल पर मुंबई की सस्ती ट्रेन टिकट सर्च करो
+169,hi,computer,fact,लैपटॉप में कितनी स्टोरेज बची है
+170,hi,computer,fact,बैटरी कितने प्रतिशत है
+171,hi,computer,action,नोटपैड में लिखो सुप्रभात टीम
+172,hi,computer,action,इनवॉइस नाम का नया फ़ोल्डर बनाओ
+173,hi,computer,action,डिस्प्ले सेटिंग्स खोलो
+174,hi,computer,action,सारी विंडो मिनिमाइज़ करो
+175,hi,computer,action,पिछला गाना चलाओ
+176,hi,computer,action,स्निपिंग टूल खोलो
+177,hi,computer,action,ज़ूम चालू करो
+178,hi,computer,action,कैलेंडर ऐप खोलो
+179,hi,computer,action,वॉल्यूम पूरा कर दो
+180,hi,computer,action,एज ब्राउज़र खोलो
+181,hi,computer,action,यूट्यूब पर खाना बनाने के वीडियो सर्च करो
+182,hi,app,app,स्मरण की सेटिंग्स दिखाओ
+183,hi,app,app,नई बातचीत शुरू करो
+184,hi,app,app,ये चैट डिलीट कर दो
+185,hi,app,app,पूरी चैट हिस्ट्री मिटा दो
+186,hi,app,app,लाइट मोड चालू करो
+187,hi,app,app,वेब सर्च चालू करो
+188,hi,build,build,मेरी टेलरिंग शॉप के लिए वेबसाइट बना दो
+189,hi,build,build,डेंटल क्लिनिक का लैंडिंग पेज बनाओ
+190,hi,build,build,आर्किटेक्ट के लिए पोर्टफ़ोलियो साइट बनाओ
+191,hi,none,question,टेलीफ़ोन किसने बनाया
+192,hi,none,question,पानी कितने डिग्री पर उबलता है
+193,hi,none,question,पतझड़ में पत्ते रंग क्यों बदलते हैं
+194,hi,none,howto,कंट्रोल पैनल कैसे खोलते हैं
+195,hi,none,howto,ब्लूटूथ स्पीकर कैसे कनेक्ट करते हैं
+196,hi,none,howto,ब्राइटनेस कम करने का तरीका बताओ
+197,hi,none,question,स्पॉटिफ़ाई क्या है
+198,hi,none,creative,सर्दी पर एक हाइकु लिखो
+199,hi,none,creative,टीचर के लिए धन्यवाद पत्र लिखो
+200,hi,none,creative,बहन की शादी के लिए भाषण लिखो
+201,hi,none,chit,शुभ संध्या
+202,hi,none,chit,तुम बहुत मददगार हो
+203,hi,none,negation,मेरा ब्राउज़र बंद मत करना
+204,hi,none,negation,कंप्यूटर शट डाउन मत करो
+205,hi,none,question,ग्राफ़िक्स कार्ड क्या करता है
+206,hi,none,question,कितने महाद्वीप हैं
+207,hi,none,question,प्रकाश की गति कितनी है
+208,hi,none,question,सबसे बड़ा महासागर कौन सा है
+209,hi,none,question,डिहाइड्रेशन के लक्षण क्या हैं
+210,hi,none,question,भारत कब आज़ाद हुआ
+211,hi,none,question,मशीन लर्निंग क्या है
+212,hi,none,creative,साइंस प्रोजेक्ट के लिए पाँच आइडिया दो
+213,hi,none,question,रिएक्ट सीखूँ या एंगुलर
+214,hi,none,chit,मैं बोर हो रहा हूँ
+215,hi,none,question,धन्यवाद को फ़्रेंच में क्या कहते हैं
+216,hi,none,question,144 का वर्गमूल क्या है
+217,hi,none,question,जापान का प्रधानमंत्री कौन है
+218,hi,none,question,वीपीएन क्या करता है
+219,hi,none,question,दिल्ली से आगरा कितनी दूर है
+220,hi,none,question,खाने में प्रोटीन कैसे बढ़ाएँ
+221,hi,none,creative,मेरे बॉस के लिए एक विनम्र ईमेल लिखो
+222,hi,none,question,बिटकॉइन क्या होता है
+223,hi,none,chit,आज बहुत ठंड है
+224,hi,none,question,नौकरी के इंटरव्यू में क्या पूछते हैं
+225,hi,none,question,गीता में कितने अध्याय हैं
+226,hi,none,question,गंगा नदी कहाँ से निकलती है
+227,hi,none,negation,अभी कोई गाना मत बजाओ
+228,hi,none,question,विंडोज़ 11 में नया क्या है
+229,hi,none,chit,थोड़ा रुको
+230,hi,none,question,दिवाली क्यों मनाते हैं
+231,hi,none,question,क्लाउड कंप्यूटिंग का मतलब समझाओ
+232,hi,none,question,सबसे तेज़ कंप्यूटर कौन सा है
+233,hi,none,chit,हाहा बहुत बढ़िया
+234,hi,none,question,कल स्कूल की छुट्टी है क्या
+235,en,none,question,what is the distance between delhi and agra
+236,en,none,question,how can i increase protein in my diet
+237,en,none,question,what is bitcoin
+238,en,none,chit,it is very cold today
+239,en,none,question,why do we celebrate diwali
+240,en,none,question,what is new in windows 11
