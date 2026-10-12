@@ -152,6 +152,21 @@ def _settings_tab(text: str) -> str:
 def classify(text: str) -> Optional[Dict[str, str]]:
     """{"kind": "app" | "computer" | "build", ...} for something to do, or
     None for something to answer."""
+    from app.act_translit import is_devanagari, variants
+    if is_devanagari(text or ""):
+        # Read in informal Latin spelling (app.act_translit); the task keeps
+        # the user's own words for whatever carries it out.
+        for spelling in variants(text):
+            found = _classify(spelling)
+            if found:
+                if "task" in found:
+                    found["task"] = (text or "").strip()
+                return found
+        return None
+    return _classify(text)
+
+
+def _classify(text: str) -> Optional[Dict[str, str]]:
     t = (text or "").strip()
     if len(t) < 3 or _HOW.search(t):
         return None
