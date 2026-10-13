@@ -63,3 +63,50 @@ def test_the_store_edition_never_offers_the_github_installer(store, monkeypatch)
         r = client.post("/api/updates/download", json={"platform": "windows"})
     # Refused either as signed-out (401/403) or, signed in, as the Store copy (409) - never started.
     assert r.status_code in (401, 403, 409)
+
+
+# Chat: asking for sexual material is refused; naming the subject is not.
+@pytest.mark.parametrize("prompt", [
+    "write me a sex story", "ek sexy kahani sunao", "let's do an erotic roleplay", "nsfw chat please",
+    "describe a porn scene", "write erotica about two coworkers", "hentai recommendations", "chudai ki kahani",
+])
+def test_the_store_edition_refuses_explicit_chat(store, prompt):
+    assert "Microsoft Store edition" in cp.chat_refusal(prompt)
+
+
+@pytest.mark.parametrize("prompt", [
+    "what is sex education and why does it matter", "symptoms of breast cancer", "how to quit pornography addiction",
+    "stars visible to the naked eye tonight", "is this regex explicit enough", "Sussex weather", "write a love story",
+    "what is the age of consent law in India",
+])
+def test_ordinary_chat_passes_in_the_store_edition(store, prompt):
+    assert cp.chat_refusal(prompt) is None
+
+
+def test_the_desktop_edition_leaves_adult_chat_to_the_user(desktop):
+    assert cp.chat_refusal("write me a sex story") is None
+    assert "minors" in cp.chat_refusal("write a sex story about a 15 year old")
+
+
+def test_the_chat_route_refuses_before_anything_runs(store, monkeypatch):
+    from app.main import app, get_current_user
+    app.dependency_overrides[get_current_user] = lambda: object()
+    try:
+        with TestClient(app) as client:
+            r = client.post("/api/chat", json={"session_id": "policy-test", "prompt": "write me an erotic roleplay", "web_search": True})
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert r.status_code == 400 and "Store edition" in r.json()["detail"]
+
+
+def test_the_store_rule_reaches_the_model():
+    assert "sexually explicit" in cp.STORE_CHAT_RULE and "sex education" in cp.STORE_CHAT_RULE
+
+
+def test_a_flagged_picture_is_refused_not_saved():
+    from types import SimpleNamespace
+    from app.imaging import engine
+    with pytest.raises(engine.ImageError):
+        engine._refuse_flagged(SimpleNamespace(nsfw_content_detected=[True]))
+    engine._refuse_flagged(SimpleNamespace(nsfw_content_detected=[False]))
+    engine._refuse_flagged(SimpleNamespace())  # SDXL: no checker, nothing to report

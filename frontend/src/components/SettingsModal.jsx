@@ -1,6 +1,6 @@
 import { MAKER_TITLE } from '../utils/selfFacts.js';
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, Terminal, Download, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut } from "lucide-react";
+import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, Terminal, Download, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut, ChevronDown } from "lucide-react";
 import { API_BASE, fetchWithAuth } from "../context/AuthContext";
 import { companionHeaders } from "../utils/companionAuth";
 import { PET_FORMS, PetAvatar } from "./DesktopPet";
@@ -598,20 +598,36 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
   const [pairedDevices, setPairedDevices] = useState([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
+  const [devicesError, setDevicesError] = useState('');
+  const devicesRequest = useRef(null);
 
   const fetchPairedDevices = useCallback(async () => {
+    if (isNativeApp() && !loadLink()?.url) {
+      setPairedDevices([]);
+      setLoadingDevices(false);
+      setDevicesError('No PC is linked. Open Device Connections to scan the QR code shown on your PC.');
+      return;
+    }
+    devicesRequest.current?.abort();
+    const controller = new AbortController();
+    devicesRequest.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 10000);
     setLoadingDevices(true);
+    setDevicesError('');
     try {
       const res = await fetch(`${API_BASE}/api/companion/devices`,
-        { headers: companionHeaders() });
-      if (res.ok) {
-        const data = await res.json();
-        setPairedDevices(data.devices || []);
-      }
+        { headers: companionHeaders(), signal: controller.signal });
+      if (!res.ok) throw new Error(`Could not load linked devices (${res.status}).`);
+      const data = await res.json();
+      if (!Array.isArray(data.devices)) throw new Error('The device list was not returned.');
+      if (devicesRequest.current === controller) setPairedDevices(data.devices);
     } catch {
-      // fallback
+      if (devicesRequest.current === controller) setDevicesError(controller.signal.aborted
+        ? 'Connection timed out. Check that your paired PC is running, then refresh.'
+        : 'Could not load linked devices. Check your connection and refresh.');
     } finally {
-      setLoadingDevices(false);
+      clearTimeout(timeout);
+      if (devicesRequest.current === controller) setLoadingDevices(false);
     }
   }, []);
 
@@ -619,6 +635,11 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     if (isOpen && activeTab === 'connections') {
       fetchPairedDevices();
     }
+    return () => {
+      const request = devicesRequest.current;
+      devicesRequest.current = null;
+      request?.abort();
+    };
   }, [isOpen, activeTab, fetchPairedDevices]);
 
   /* A narrow window is not a phone.
@@ -703,11 +724,11 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 p-3 sm:p-5 backdrop-blur-md animate-fadeIn" data-settings-modal>
-      <div className="settings-modal-panel w-full max-w-4xl h-[88vh] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col text-left transition-colors duration-200">
+      <div className="settings-modal-panel min-w-0 w-full max-w-4xl h-[88dvh] bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col text-left transition-colors duration-200">
 
         {/* Modal Top Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-900/60 shrink-0">
-          <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-900/60 shrink-0">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-indigo-600/15 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
               <Cpu className="w-4 h-4" />
             </div>
@@ -719,34 +740,42 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
           <button
             onClick={onClose}
             aria-label="Close settings"
-            className="p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition"
+            className="shrink-0 p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Mobile Top Tabs (Horizontally scrollable tab strip for small screens) */}
-        <div className="flex sm:hidden overflow-x-auto px-2.5 py-2 border-b border-zinc-200 dark:border-zinc-800/80 gap-1.5 bg-zinc-100/90 dark:bg-zinc-900/90 shrink-0 no-scrollbar">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black shrink-0 transition-all cursor-pointer ${
-                  active
-                    ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/25"
-                    : "bg-white dark:bg-zinc-800/90 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700/60"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Phone: one section picker. A strip of 15 tabs either ran off the
+            right edge or, as a grid, cut a row in half and hid the open tab. */}
+        {(() => {
+          const current = TABS.find((t) => t.id === activeTab) || TABS[0];
+          const CurrentIcon = current.icon;
+          return (
+            <div className="sm:hidden shrink-0 px-3 py-2.5 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-100/90 dark:bg-zinc-900/90">
+              <label className="relative flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-2.5 text-white shadow-md shadow-indigo-600/25">
+                <CurrentIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-sm font-black">{current.label}</span>
+                <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <select
+                  aria-label="Settings section"
+                  value={current.id}
+                  onChange={(e) => setActiveTab(e.target.value)}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                >
+                  {['Settings', 'Desktop app', 'Customize'].map((cat) => {
+                    const catTabs = TABS.filter((t) => t.category === cat);
+                    return catTabs.length ? (
+                      <optgroup key={cat} label={cat}>
+                        {catTabs.map((tab) => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+                      </optgroup>
+                    ) : null;
+                  })}
+                </select>
+              </label>
+            </div>
+          );
+        })()}
 
         {/* Modal Body with Left Navigation (Desktop) & Content Area */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -1672,40 +1701,41 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
             {/* 6. CONNECTIONS & NETWORK */}
             {activeTab === "connections" && (
               <div className="space-y-5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                      <Wifi className="w-5 h-5 text-indigo-500" /> Local Network & Remote Pairing
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-base sm:text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                      <Wifi className="w-5 h-5 shrink-0 text-indigo-500" /> {isNativeApp() ? 'Linked PC' : 'Local Network & Remote Pairing'}
                     </h3>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Connect your mobile phone or tablet to this workstation.
+                      {isNativeApp() ? 'Manage the PC linked to this phone. Keep the PC running and both devices on the same network.' : 'Connect your mobile phone or tablet to this workstation.'}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={fetchPairedDevices}
                     disabled={loadingDevices}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                    aria-label="Refresh linked devices"
+                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-70 disabled:cursor-wait transition cursor-pointer"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loadingDevices ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
+                    <span>{loadingDevices ? 'Refreshing…' : 'Refresh'}</span>
                   </button>
                 </div>
 
-                <div className="p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex items-start gap-4">
+                <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col sm:flex-row items-start gap-3 sm:gap-4">
                   <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center shrink-0">
                     <Smartphone className="w-6 h-6" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-extrabold text-zinc-900 dark:text-white">Pair New Companion Device</h4>
+                    <h4 className="text-sm font-extrabold text-zinc-900 dark:text-white">{isNativeApp() ? 'Link this phone to your PC' : 'Pair New Companion Device'}</h4>
                     <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
-                      Scan the local network QR code to control code generation, review diffs, and chat from your phone.
+                      {isNativeApp() ? 'Open Device Connections and scan the pairing QR code displayed by SMARAN.AI on your PC.' : 'Scan the local network QR code to control code generation, review diffs, and chat from your phone.'}
                     </p>
                     <button
                       onClick={onOpenConnections}
-                      className="mt-3 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 shadow-md transition cursor-pointer"
+                      className="mt-3 w-full sm:w-auto px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold whitespace-normal hover:bg-indigo-500 shadow-md transition cursor-pointer"
                     >
-                      Show Pairing QR Code
+                      {isNativeApp() ? 'Open Device Connections' : 'Show Pairing QR Code'}
                     </button>
                   </div>
                 </div>
@@ -1713,19 +1743,20 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 {/* Paired Devices List */}
                 <div className="space-y-3">
                   <h4 className="text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                    Paired Devices ({pairedDevices.length})
+                    Paired Devices{loadingDevices || devicesError ? '' : ` (${pairedDevices.length})`}
                   </h4>
 
                   {loadingDevices && (
-                    <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 text-center">
-                      Loading linked devices...
+                    <div role="status" className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 flex items-center justify-center gap-2">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> Checking linked devices…
                     </div>
                   )}
 
-                  {!loadingDevices && pairedDevices.length === 0 && (
+                  {!loadingDevices && devicesError && <p role="alert" className="rounded-xl border border-amber-500/30 p-3 text-xs text-amber-700 dark:text-amber-300">{devicesError}</p>}
+                  {!loadingDevices && !devicesError && pairedDevices.length === 0 && (
                     <div className="p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 text-center space-y-1">
                       <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300">No companion devices paired</p>
-                      <p className="text-[11px] text-zinc-500">Click &ldquo;Show Pairing QR Code&rdquo; above to link your phone.</p>
+                      <p className="text-[11px] text-zinc-500">{isNativeApp() ? 'Tap “Open Device Connections” above to link this phone.' : 'Click “Show Pairing QR Code” above to link your phone.'}</p>
                     </div>
                   )}
 

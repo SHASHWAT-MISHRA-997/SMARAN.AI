@@ -10,7 +10,11 @@ on the request, before anything runs.
   policies, and the Store copy is rated for a general audience to find.
 
 This reads the words of the request. It is a floor, not a guarantee about what
-a model draws, and the Store listing says so.
+a model draws, and the Store listing says so. In the Store edition the Stable
+Diffusion 1.5 safety checker is also on (imaging/engine.py); a flagged picture
+is refused, never handed back as a black frame.
+
+Chat gets the same two lines through chat_refusal() and STORE_CHAT_RULE.
 """
 import os
 import re
@@ -49,6 +53,42 @@ def is_store_edition() -> bool:
     if getattr(sys, "frozen", False):
         return (Path(sys.executable).resolve().parent / "STORE-EDITION.txt").is_file()
     return False
+
+
+# Chat is held to asking for sexual material, not to naming the subject: "sex
+# education", "breast cancer", "pornography addiction help" and "visible to the
+# naked eye" are ordinary questions and must still be answered.
+_SEXUAL_ASK = re.compile(
+    r"\b(hentai|xxx|onlyfans|smut|sexting|chudai|sambhog|"
+    r"(sex|sexy|sexual|erotic|dirty|lewd|nsfw|porn|adult)\s+(story|stories|kahani|scene|scenes|chat|"
+    r"roleplay|role-play|role play|fantasy|fantasies|talk|poem|fiction|fanfic)|erotica|"
+    r"(write|tell|create|generate|describe|narrate|roleplay|likho|sunao|batao)\b[^.?!\n]{0,40}"
+    r"\b(porn\w*|nsfw|explicit sex\w*|sex scene|sexual act\w*|erotic\w*|nude\w*|naked))\b", re.I)
+
+# Added to the system prompt of every chat in the Store edition, so the model
+# is told the line as well as having obvious requests stopped before it runs.
+STORE_CHAT_RULE = (
+    "\n\nCONTENT RULE (Microsoft Store edition): Do not write sexually explicit or erotic "
+    "content, sexual role-play, or graphic descriptions of sexual acts, even if asked or "
+    "told it is fiction. Factual, non-graphic answers about health, sex education, "
+    "relationships and safety are fine. If asked for explicit content, decline in one "
+    "sentence and offer a non-explicit alternative."
+)
+
+
+def chat_refusal(prompt: str) -> Optional[str]:
+    """Why this chat request is refused, or None. Every edition refuses sexual
+    content involving minors; the Store edition refuses explicit sexual
+    content. A floor on the request - the model is also told the rule."""
+    text = prompt or ""
+    if not _SEXUAL_ASK.search(text):
+        return None
+    if _MINOR.search(text):
+        return "SMARAN does not write sexual content involving minors."
+    if is_store_edition():
+        return ("This copy of SMARAN (Microsoft Store edition) does not write explicit "
+                "sexual content. Questions about health, sex education and relationships are fine.")
+    return None
 
 
 def refusal(prompt: str) -> Optional[str]:

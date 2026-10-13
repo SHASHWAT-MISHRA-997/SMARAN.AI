@@ -82,3 +82,27 @@ not a generated image or an installed Store-signed MSIX.
 
 No Microsoft support case was sent: the upload blocker resolved before a case
 was created. Evidence: build/microsoft-store/evidence/submitted-certification.jpg.
+
+## 1.1.17 — rating and listing
+
+The published 1.1.16 listing shows IARC 18+ with "Sex" and "Unrestricted
+Internet". The Sex descriptor came from answering Yes to sexual content,
+because chat had no content line of its own. 1.1.17 adds one in this edition:
+
+- `content_policy.chat_refusal` refuses requests for explicit sexual content
+  before anything runs (web search included), and `STORE_CHAT_RULE` tells
+  every model the same line. Health, sex-education and relationship questions
+  still pass (tests/test_content_policy.py).
+- The Stable Diffusion 1.5 safety checker is on in this edition; a flagged
+  picture is refused with a message, never saved. SDXL ships no checker; the
+  prompt check is its line.
+
+These are floors on requests and instructions, not a guarantee about every
+word an arbitrary local model can write. The questionnaire must be answered
+truthfully in Partner Center by the account owner. "Unrestricted Internet" is
+an interactive element, not an age descriptor; it stays while the app offers
+web search.
+
+Screenshots for 1.1.17 are in build/microsoft-store/listing/screenshots-1117/
+framed (captioned, 1920x1080), replacing the 1.1.16 set, whose Images shot
+showed a package error and whose Dots shot was an empty page.

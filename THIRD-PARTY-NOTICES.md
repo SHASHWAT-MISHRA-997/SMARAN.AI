@@ -21,23 +21,24 @@ claiming more than is true.
 | React, Vite, Tailwind, lucide-react, three.js, @pixiv/three-vrm, Capacitor | `frontend/package.json` | MIT / Apache-2.0, each its own |
 | FastAPI, uvicorn, SQLAlchemy, ChromaDB, faster-whisper, PyInstaller and the rest | `backend/requirements.txt` | MIT / BSD / Apache-2.0, each its own |
 
-## The character model — provenance unknown
+## The Amarya character model — embedded redistribution restrictions
 
 `backend/frontend_dist/characters/evelyn/` is an MMD model in PMX format,
 shipped in the installer and shown as the character in voice mode.
 
-**Its terms are not recorded anywhere in this repository.** There is no
-readme, no licence file and no author credit alongside it, and the PMX header
-carries no usage terms that can be read out.
+On 13 October 2026, reading the PMX text fields correctly as UTF-16LE found
+Chinese usage terms embedded in the model. The model is named Evelyn; its
+creator is credited as 观海子 (BiliBili), with miHoYo named as the underlying
+rights holder. The terms prohibit redistribution, commercial use and use in
+adult works. A separate permission to redistribute has not been established.
 
-That matters because MMD models almost always come with conditions set by
-whoever made them — some forbid redistribution, some forbid commercial use,
-some require credit. Shipping one in an installer without knowing which
-applies is a real risk, and it is not resolved by this file saying so.
+The Microsoft Store edition excludes this model. Do not restore it to a
+distributed package without appropriate permission. The ordinary desktop
+distribution still needs a rights-cleared replacement or permission; this
+notice does not grant rights to the asset.
 
-If you know where it came from, record the source and its terms here. If you
-do not, the safe course is to replace it with a model whose licence is
-written down.
+Myra's avatar-video clips have no documented redistribution license in this
+repository and are also excluded from the Store edition.
 
 ## Not bundled — installed by the user, and not covered by this repository
 

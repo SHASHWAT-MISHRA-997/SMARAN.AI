@@ -141,6 +141,14 @@ def load(model_id: str = DEFAULT_MODEL,
             )
 
         cls = StableDiffusionXLPipeline if model.id == "sdxl" else StableDiffusionPipeline
+        # These models ship a checker that returns black frames for false
+        # positives. Silently handing back a black image and calling it a
+        # result is the failure this project keeps removing, so outside the
+        # Store it is off. The Store edition keeps it, and a flagged picture is
+        # refused with a message (_refuse_flagged), never saved. SDXL ships no
+        # checker at all; there the prompt check in content_policy is the line.
+        from app.content_policy import is_store_edition
+        checker = {} if is_store_edition() else {"safety_checker": None, "requires_safety_checker": False}
         try:
             pipe = cls.from_pretrained(
                 model.hf_repo,
@@ -149,12 +157,7 @@ def load(model_id: str = DEFAULT_MODEL,
                 # casting: same result, half the download.
                 variant="fp16",
                 use_safetensors=True,
-                # These models ship a checker that returns black frames for
-                # false positives. Silently handing back a black image and
-                # calling it a result is the failure this project keeps
-                # removing, so it is off and the reason is recorded.
-                safety_checker=None,
-                requires_safety_checker=False,
+                **checker,
             )
         except Exception as exc:
             raise ImageError("Could not load %s: %s" % (model.hf_repo, exc)) from exc
@@ -233,10 +236,19 @@ def edit(
     except Exception as exc:
         raise ImageError("Editing failed: %s" % exc) from exc
 
+    _refuse_flagged(result)
     os.makedirs(os.path.dirname(os.path.abspath(output_path)) or ".", exist_ok=True)
     result.images[0].save(output_path)
     return {"path": output_path, "width": width, "height": height, "steps": steps, "strength": strength,
             "guidance_scale": guidance_scale, "seed": seed, "model": model_id}
+
+
+def _refuse_flagged(result) -> None:
+    """The safety checker (on only in the Store edition) blacks out what it
+    flags; say so instead of saving a black square as if it were the picture."""
+    if any(getattr(result, "nsfw_content_detected", None) or []):
+        raise ImageError("This copy of SMARAN (Microsoft Store edition) does not make explicit "
+                         "images; the model's safety checker flagged this one, so it was not saved.")
 
 
 def is_downloaded(repo: str) -> bool:
@@ -335,6 +347,7 @@ def generate(
     except Exception as exc:
         raise ImageError("Generation failed: %s" % exc) from exc
 
+    _refuse_flagged(result)
     image = result.images[0]
     os.makedirs(os.path.dirname(os.path.abspath(output_path)) or ".", exist_ok=True)
     image.save(output_path)

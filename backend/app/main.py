@@ -4057,6 +4057,12 @@ async def chat_interaction(chat_req: ChatRequest, db: Session = Depends(get_db),
 
 
 async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
+    # Before anything runs - web search included - for a request that is refused.
+    from app.content_policy import chat_refusal
+    _refused = chat_refusal(chat_req.prompt)
+    if _refused:
+        raise HTTPException(status_code=400, detail=_refused)
+
     # Web Search and strict uploaded-file RAG are intentionally separate modes.
     # If an older frontend sends both flags, explicit Web ON wins so the live
     # internet request is never blocked by the document-only RAG gate.
@@ -4776,6 +4782,17 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             "Do not claim other runtimes, tools, or device capabilities from this identity alone.\n"
             "When code is requested, return complete runnable code in a correctly labelled fenced block."
         )
+    # The picker sits on English by default, so "en" cannot be told apart from
+    # never having touched it. A question written in Hindi with the picker on
+    # English came back in English from a 7B model that ignored the general
+    # same-language rule; the language it was written in is named outright.
+    _written_in = {"hi": "Hindi (हिन्दी)", "gu": "Gujarati", "mr": "Marathi", "pa": "Punjabi", "ta": "Tamil",
+                   "te": "Telugu", "kn": "Kannada", "bn": "Bengali", "ml": "Malayalam"}.get(detected_lang)
+    if (chat_req.target_language or "en") == "en" and _written_in:
+        model_identity_block += (
+            f"\n\nRESPONSE LANGUAGE: The user wrote this message in {_written_in}. "
+            f"Reply in {_written_in}, in its own script. Keep code, commands, URLs and product names unchanged."
+        )
     if chat_req.target_language and chat_req.target_language != "en":
         lang_names = {
             "hi": "Hindi (हिन्दी)",
@@ -4801,6 +4818,10 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             f"Even if the user writes in English (e.g. 'Hi', 'Hello') or any other language, your response MUST be in {lang_name}. "
             f"Do NOT answer in English. Do NOT mix English into prose. Keep code, commands, URLs and product names unchanged."
         )
+
+    from app.content_policy import STORE_CHAT_RULE, is_store_edition as _is_store
+    if _is_store():
+        model_identity_block += STORE_CHAT_RULE
 
     if messages_payload and messages_payload[0]["role"] == "system":
         messages_payload[0]["content"] += model_identity_block
