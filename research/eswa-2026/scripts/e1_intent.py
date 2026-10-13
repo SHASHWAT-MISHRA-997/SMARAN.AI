@@ -16,15 +16,23 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
-from app.act import classify  # noqa: E402
+from app.act import classify, _classify  # noqa: E402
 
 LABELS = ["computer", "app", "build", "none"]
-rows = list(csv.DictReader(open(HERE / "data" / "intent_benchmark.csv", encoding="utf-8")))
+DATASET = sys.argv[1] if len(sys.argv) > 1 else "intent_benchmark.csv"
+TAG = sys.argv[2] if len(sys.argv) > 2 else "a"
+rows = list(csv.DictReader(open(HERE / "data" / DATASET, encoding="utf-8")))
 commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 
 def smaran(text):
     r = classify(text)
+    return r["kind"] if r else "none"
+
+
+def smaran_rules(text):
+    """The router without script normalisation (as evaluated first)."""
+    r = _classify(text)
     return r["kind"] if r else "none"
 
 
@@ -111,8 +119,8 @@ def metrics(gold, pred):
 
 
 def main():
-    systems = {"smaran": (smaran, 200), "keyword": (keyword, 200), "llm_qwen2.5-coder-7b": (llm, 1)}
-    out = {"commit": commit, "n_items": len(rows), "systems": {}}
+    systems = {"smaran_rules": (smaran_rules, 200), "smaran": (smaran, 200), "keyword": (keyword, 200), "llm_qwen2.5-coder-7b": (llm, 1)}
+    out = {"commit": commit, "dataset": DATASET, "n_items": len(rows), "systems": {}}
     per_item = []
     preds = {}
     for name, (fn, repeat) in systems.items():
@@ -136,7 +144,7 @@ def main():
             res["overall"]["missed_action_rate"], res["latency_ms"]["median"]), flush=True)
     # McNemar (exact binomial) SMARAN vs each baseline, on correctness.
     gold = [r["label"] for r in rows]
-    for base in ("keyword", "llm_qwen2.5-coder-7b"):
+    for base in ("smaran_rules", "keyword", "llm_qwen2.5-coder-7b"):
         b = sum(1 for i in range(len(rows)) if preds["smaran"][i] == gold[i] and preds[base][i] != gold[i])
         c = sum(1 for i in range(len(rows)) if preds["smaran"][i] != gold[i] and preds[base][i] == gold[i])
         n = b + c
@@ -147,8 +155,8 @@ def main():
         per_item.append({**r, **{"pred_" + k: v[i] for k, v in preds.items()}})
     res_dir = HERE / "results"
     res_dir.mkdir(exist_ok=True)
-    (res_dir / "e1_intent.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
-    with open(res_dir / "e1_items.csv", "w", newline="", encoding="utf-8") as fh:
+    (res_dir / ("e1_intent_%s.json" % TAG)).write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+    with open(res_dir / ("e1_items_%s.csv" % TAG), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(per_item[0].keys()))
         w.writeheader()
         w.writerows(per_item)
