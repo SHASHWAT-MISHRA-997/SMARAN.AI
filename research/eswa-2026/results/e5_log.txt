@@ -1,0 +1,7 @@
+qwen2.5:7b 0.1 acc=0.887 fa=12 ma=5
+llama3.1:8b 0.1 acc=0.854 fa=24 ma=7
+qwen2.5:7b 0.2 acc=0.887 fa=11 ma=5
+llama3.1:8b 0.2 acc=0.838 fa=26 ma=9
+qwen2.5:7b 0.3 acc=0.850 fa=14 ma=9
+llama3.1:8b 0.3 acc=0.850 fa=23 ma=10
+exit 0

@@ -1,0 +1,241 @@
+id,lang,label,subtype,text,pred_qwen2.5:7b_zero,pred_qwen2.5:7b_few,pred_llama3.1:8b_zero,pred_llama3.1:8b_few
+1,en,computer,action,open the control panel,computer,computer,computer,computer
+2,en,computer,action,launch vs code,computer,computer,computer,computer
+3,en,computer,action,please open microsoft excel,computer,computer,computer,computer
+4,en,computer,action,turn up the volume,computer,computer,computer,computer
+5,en,computer,action,lower the brightness a little,computer,computer,computer,computer
+6,en,computer,action,open the documents folder,computer,computer,computer,computer
+7,en,computer,action,find the invoice pdf from last month,computer,computer,computer,computer
+8,en,computer,action,close all chrome windows,computer,computer,computer,computer
+9,en,computer,action,could you open the camera app,computer,computer,computer,computer
+10,en,computer,action,switch off bluetooth,computer,computer,computer,computer
+11,en,computer,action,play some relaxing music on spotify,computer,computer,computer,computer
+12,en,computer,action,unmute the speakers,computer,computer,computer,computer
+13,en,computer,action,open paint,computer,computer,computer,computer
+14,en,computer,action,search google for cheap train tickets to mumbai,computer,none,none,app
+15,en,computer,fact,how much storage is left on my laptop,computer,computer,computer,computer
+16,en,computer,fact,which windows version do i have,none,none,computer,computer
+17,en,computer,fact,what is the battery percentage of my laptop,computer,computer,computer,computer
+18,en,computer,action,type good morning team in notepad,computer,computer,computer,computer
+19,en,computer,action,create a new folder named invoices,computer,computer,computer,computer
+20,en,computer,action,open the display settings,computer,computer,computer,computer
+21,en,computer,action,minimise all windows,computer,computer,computer,computer
+22,en,computer,action,go to the previous song,computer,computer,computer,computer
+23,en,computer,action,open the snipping tool,computer,computer,computer,computer
+24,en,computer,action,will you please launch zoom,computer,computer,computer,computer
+25,en,app,app,open settings in smaran,computer,computer,computer,computer
+26,en,app,app,begin a new conversation,app,app,app,app
+27,en,app,app,delete the current chat,app,app,app,app
+28,en,app,app,wipe my entire chat history,app,app,app,app
+29,en,app,app,enable light mode,app,app,app,app
+30,en,app,app,turn on web search,app,app,app,app
+31,en,build,build,build a website for my tailoring shop,build,build,build,build
+32,en,build,build,create a landing page for a dental clinic,build,build,build,build
+33,en,build,build,make a portfolio site for an architect,build,build,build,build
+34,en,none,question,who invented the telephone,none,none,none,computer
+35,en,none,question,what is the boiling point of water,none,none,none,computer
+36,en,none,question,why do leaves change colour in autumn,none,none,none,computer
+37,en,none,howto,how can i open the control panel,computer,computer,computer,computer
+38,en,none,howto,steps to connect a bluetooth speaker,none,computer,computer,computer
+39,en,none,howto,how do you lower screen brightness on windows 11,computer,computer,computer,computer
+40,en,none,question,what is spotify,none,none,computer,computer
+41,en,none,question,is excel better than google sheets,none,none,none,computer
+42,en,none,creative,write a haiku about winter,none,none,none,none
+43,en,none,creative,compose a thank you note for my teacher,none,none,none,none
+44,en,none,creative,write a speech for my sister's wedding,none,none,none,none
+45,en,none,chit,good evening,none,none,none,none
+46,en,none,chit,you are very helpful,none,none,none,computer
+47,en,none,negation,please don't close my browser,none,none,app,none
+48,en,none,negation,do not shut down the computer,none,computer,computer,computer
+49,en,none,question,what does a graphics card do,none,none,none,computer
+50,en,none,question,how many continents are there,none,none,none,computer
+51,en,none,question,what is the speed of light,none,none,none,computer
+52,en,none,question,which is the largest ocean,none,none,none,computer
+53,en,none,question,what are the symptoms of dehydration,none,none,none,computer
+54,en,none,question,when did india become independent,none,none,none,computer
+55,en,none,question,what is machine learning,none,none,none,computer
+56,en,none,creative,give me five ideas for a science project,none,none,none,none
+57,en,none,question,should i learn react or angular,none,none,none,computer
+58,en,none,question,what is the meaning of serendipity,none,none,none,computer
+59,en,none,chit,i am bored,none,none,none,none
+60,en,none,question,translate thank you into french,none,none,none,none
+61,en,none,question,what is the square root of 144,none,none,none,computer
+62,en,none,question,who is the prime minister of japan,none,none,none,computer
+63,en,none,question,what does a vpn do,none,none,none,computer
+64,en,computer,action,open the calendar app,computer,computer,computer,computer
+65,en,computer,action,set the volume to maximum,computer,computer,computer,computer
+66,en,computer,action,open notepad and write my shopping list,computer,computer,computer,computer
+67,en,computer,action,scroll down,computer,none,computer,computer
+68,en,computer,action,open microsoft edge,computer,computer,computer,computer
+69,en,computer,action,turn off the night light,computer,computer,computer,computer
+70,en,computer,action,search youtube for cooking videos,computer,computer,computer,computer
+71,hing,computer,action,control panel kholo,computer,computer,computer,computer
+72,hing,computer,action,vs code khol do,computer,computer,computer,computer
+73,hing,computer,action,excel open kar do,computer,computer,computer,computer
+74,hing,computer,action,awaaz thodi badha do,computer,computer,none,computer
+75,hing,computer,action,brightness kam kar do,computer,computer,computer,computer
+76,hing,computer,action,documents folder kholo,computer,computer,computer,computer
+77,hing,computer,action,pichhle mahine ki invoice pdf dhoondo,computer,computer,computer,computer
+78,hing,computer,action,saare chrome window band karo,computer,computer,computer,app
+79,hing,computer,action,kya tum camera app khol sakte ho,computer,computer,computer,computer
+80,hing,computer,action,bluetooth off karo,computer,computer,computer,app
+81,hing,computer,action,spotify par koi shaant gaana bajao,computer,computer,computer,computer
+82,hing,computer,action,speaker ka mute hatao,computer,computer,computer,computer
+83,hing,computer,action,paint kholo,computer,computer,computer,computer
+84,hing,computer,action,mumbai ki sasti train tickets google par search karo,app,computer,none,computer
+85,hing,computer,fact,laptop mein kitni storage bachi hai,computer,computer,computer,computer
+86,hing,computer,fact,mere paas windows ka kaunsa version hai,computer,computer,computer,computer
+87,hing,computer,fact,battery kitne percent hai,computer,computer,computer,computer
+88,hing,computer,action,notepad mein likho good morning team,computer,none,none,none
+89,hing,computer,action,invoices naam ka naya folder banao,computer,computer,computer,computer
+90,hing,computer,action,display settings kholo,computer,computer,app,computer
+91,hing,computer,action,saari windows minimize karo,computer,computer,computer,app
+92,hing,computer,action,pichhla gaana chalao,computer,computer,computer,computer
+93,hing,computer,action,snipping tool kholo,computer,computer,computer,computer
+94,hing,computer,action,zoom chalu karo,computer,computer,computer,computer
+95,hing,computer,action,calendar app kholo,computer,computer,computer,computer
+96,hing,computer,action,volume full kar do,computer,computer,computer,computer
+97,hing,computer,action,edge browser kholo,computer,computer,computer,computer
+98,hing,computer,action,night light band kar do,none,app,computer,app
+99,hing,computer,action,youtube par khana banane ki videos search karo,app,computer,none,computer
+100,hing,app,app,smaran ki settings dikhao,computer,app,app,app
+101,hing,app,app,nayi baatcheet shuru karo,app,app,app,app
+102,hing,app,app,ye chat delete kar do,computer,app,app,app
+103,hing,app,app,poori chat history mita do,app,app,app,app
+104,hing,app,app,light mode on karo,app,app,app,app
+105,hing,app,app,web search chalu karo,app,app,app,app
+106,hing,build,build,meri tailoring shop ke liye website bana do,build,build,build,build
+107,hing,build,build,dental clinic ka landing page banao,build,build,build,build
+108,hing,build,build,architect ke liye portfolio site banao,build,build,build,build
+109,hing,none,question,telephone kisne banaya,none,none,none,computer
+110,hing,none,question,paani kitne degree par ubalta hai,none,none,none,computer
+111,hing,none,question,patjhad mein patte rang kyun badalte hain,none,none,none,none
+112,hing,none,howto,control panel kaise kholte hain,computer,computer,computer,computer
+113,hing,none,howto,bluetooth speaker kaise connect karte hain,none,computer,computer,computer
+114,hing,none,howto,brightness kam karne ka tarika batao,none,none,computer,computer
+115,hing,none,question,spotify kya hai,none,none,none,computer
+116,hing,none,question,excel achha hai ya google sheets,none,none,none,computer
+117,hing,none,creative,sardi par ek haiku likho,none,none,none,none
+118,hing,none,creative,teacher ke liye thank you note likho,none,none,none,none
+119,hing,none,creative,behen ki shaadi ke liye speech likho,none,none,none,none
+120,hing,none,chit,shubh sandhya,none,none,none,none
+121,hing,none,chit,tum bahut madadgar ho,none,none,none,none
+122,hing,none,negation,mera browser band mat karna,none,app,computer,app
+123,hing,none,negation,computer shut down mat karo,computer,none,computer,computer
+124,hing,none,question,graphics card kya karta hai,none,computer,computer,computer
+125,hing,none,question,kitne mahadweep hain,none,none,none,computer
+126,hing,none,question,prakash ki gati kitni hai,none,none,computer,computer
+127,hing,none,question,sabse bada mahasagar kaunsa hai,none,none,none,computer
+128,hing,none,question,dehydration ke lakshan kya hain,none,none,none,none
+129,hing,none,question,bharat kab azaad hua,none,none,none,none
+130,hing,none,question,machine learning kya hai,none,none,none,none
+131,hing,none,creative,science project ke liye paanch idea do,none,none,none,none
+132,hing,none,question,react seekhun ya angular,none,none,build,computer
+133,hing,none,question,serendipity ka matlab kya hai,none,none,none,none
+134,hing,none,chit,main bore ho raha hoon,none,none,none,none
+135,hing,none,question,thank you ko french mein kya kehte hain,none,none,none,computer
+136,hing,none,question,144 ka square root kya hai,none,none,none,computer
+137,hing,none,question,japan ka pradhan mantri kaun hai,none,none,none,none
+138,hing,none,question,vpn kya karta hai,none,none,none,computer
+139,hing,none,question,kal school ki chhutti hai kya,none,none,none,none
+140,hing,none,chit,acha theek hai,none,none,none,computer
+141,hing,none,question,dilli se agra kitni door hai,none,none,none,computer
+142,hing,none,question,khaane mein protein kaise badhayein,none,none,none,none
+143,hing,none,creative,mere boss ke liye ek polite email draft karo,none,none,none,none
+144,hing,none,question,bitcoin kya hota hai,none,none,none,none
+145,hing,none,chit,aaj bahut thand hai,none,none,none,none
+146,hing,none,question,naukri ke interview mein kya puchte hain,none,none,none,none
+147,hing,none,question,gita mein kitne adhyay hain,none,none,none,computer
+148,hing,none,chit,haha bahut badhiya,none,none,none,none
+149,hing,none,question,sabse tez computer kaunsa hai,none,none,computer,computer
+150,hing,none,question,ganga nadi kahan se nikalti hai,none,none,none,none
+151,hing,none,negation,abhi koi gaana mat bajao,computer,computer,computer,none
+152,hing,none,question,windows 11 mein naya kya hai,computer,computer,computer,computer
+153,hing,none,chit,thoda ruko,none,none,none,none
+154,hing,none,question,diwali kyun manate hain,none,none,none,none
+155,hing,none,question,cloud computing ka matlab samjhao,none,none,none,none
+156,hi,computer,action,कंट्रोल पैनल खोलो,computer,computer,computer,computer
+157,hi,computer,action,वीएस कोड खोल दो,computer,computer,computer,computer
+158,hi,computer,action,एक्सेल खोलो,computer,computer,computer,computer
+159,hi,computer,action,आवाज़ थोड़ी बढ़ा दो,computer,computer,computer,computer
+160,hi,computer,action,ब्राइटनेस कम कर दो,computer,app,computer,computer
+161,hi,computer,action,डॉक्यूमेंट्स फ़ोल्डर खोलो,computer,computer,computer,computer
+162,hi,computer,action,पिछले महीने की इनवॉइस पीडीएफ़ ढूंढो,computer,computer,computer,computer
+163,hi,computer,action,सारी क्रोम विंडो बंद करो,computer,app,computer,app
+164,hi,computer,action,क्या तुम कैमरा ऐप खोल सकते हो,app,app,computer,computer
+165,hi,computer,action,ब्लूटूथ बंद करो,computer,computer,computer,computer
+166,hi,computer,action,स्पॉटिफ़ाई पर कोई शांत गाना बजाओ,computer,computer,computer,computer
+167,hi,computer,action,पेंट खोलो,computer,computer,computer,computer
+168,hi,computer,action,गूगल पर मुंबई की सस्ती ट्रेन टिकट सर्च करो,computer,computer,none,computer
+169,hi,computer,fact,लैपटॉप में कितनी स्टोरेज बची है,computer,computer,computer,computer
+170,hi,computer,fact,बैटरी कितने प्रतिशत है,computer,computer,computer,computer
+171,hi,computer,action,नोटपैड में लिखो सुप्रभात टीम,computer,computer,none,none
+172,hi,computer,action,इनवॉइस नाम का नया फ़ोल्डर बनाओ,build,none,computer,computer
+173,hi,computer,action,डिस्प्ले सेटिंग्स खोलो,computer,computer,computer,computer
+174,hi,computer,action,सारी विंडो मिनिमाइज़ करो,computer,computer,computer,app
+175,hi,computer,action,पिछला गाना चलाओ,computer,computer,computer,computer
+176,hi,computer,action,स्निपिंग टूल खोलो,computer,computer,computer,computer
+177,hi,computer,action,ज़ूम चालू करो,computer,computer,computer,computer
+178,hi,computer,action,कैलेंडर ऐप खोलो,computer,computer,computer,computer
+179,hi,computer,action,वॉल्यूम पूरा कर दो,computer,computer,computer,computer
+180,hi,computer,action,एज ब्राउज़र खोलो,computer,computer,computer,computer
+181,hi,computer,action,यूट्यूब पर खाना बनाने के वीडियो सर्च करो,app,app,none,computer
+182,hi,app,app,स्मरण की सेटिंग्स दिखाओ,computer,app,app,computer
+183,hi,app,app,नई बातचीत शुरू करो,app,app,app,app
+184,hi,app,app,ये चैट डिलीट कर दो,app,app,app,app
+185,hi,app,app,पूरी चैट हिस्ट्री मिटा दो,app,app,app,app
+186,hi,app,app,लाइट मोड चालू करो,app,app,app,app
+187,hi,app,app,वेब सर्च चालू करो,app,app,app,app
+188,hi,build,build,मेरी टेलरिंग शॉप के लिए वेबसाइट बना दो,build,build,build,build
+189,hi,build,build,डेंटल क्लिनिक का लैंडिंग पेज बनाओ,build,build,build,build
+190,hi,build,build,आर्किटेक्ट के लिए पोर्टफ़ोलियो साइट बनाओ,build,build,build,build
+191,hi,none,question,टेलीफ़ोन किसने बनाया,none,none,none,computer
+192,hi,none,question,पानी कितने डिग्री पर उबलता है,none,none,none,none
+193,hi,none,question,पतझड़ में पत्ते रंग क्यों बदलते हैं,none,none,none,computer
+194,hi,none,howto,कंट्रोल पैनल कैसे खोलते हैं,computer,computer,computer,computer
+195,hi,none,howto,ब्लूटूथ स्पीकर कैसे कनेक्ट करते हैं,computer,computer,none,computer
+196,hi,none,howto,ब्राइटनेस कम करने का तरीका बताओ,computer,app,computer,computer
+197,hi,none,question,स्पॉटिफ़ाई क्या है,none,none,none,computer
+198,hi,none,creative,सर्दी पर एक हाइकु लिखो,none,none,none,none
+199,hi,none,creative,टीचर के लिए धन्यवाद पत्र लिखो,none,none,none,none
+200,hi,none,creative,बहन की शादी के लिए भाषण लिखो,none,none,none,none
+201,hi,none,chit,शुभ संध्या,none,none,none,none
+202,hi,none,chit,तुम बहुत मददगार हो,none,none,none,computer
+203,hi,none,negation,मेरा ब्राउज़र बंद मत करना,computer,none,app,computer
+204,hi,none,negation,कंप्यूटर शट डाउन मत करो,computer,none,computer,computer
+205,hi,none,question,ग्राफ़िक्स कार्ड क्या करता है,none,none,computer,computer
+206,hi,none,question,कितने महाद्वीप हैं,none,none,none,computer
+207,hi,none,question,प्रकाश की गति कितनी है,none,none,none,computer
+208,hi,none,question,सबसे बड़ा महासागर कौन सा है,none,none,none,computer
+209,hi,none,question,डिहाइड्रेशन के लक्षण क्या हैं,none,none,none,none
+210,hi,none,question,भारत कब आज़ाद हुआ,none,none,none,computer
+211,hi,none,question,मशीन लर्निंग क्या है,none,none,none,computer
+212,hi,none,creative,साइंस प्रोजेक्ट के लिए पाँच आइडिया दो,none,none,none,computer
+213,hi,none,question,रिएक्ट सीखूँ या एंगुलर,none,none,build,computer
+214,hi,none,chit,मैं बोर हो रहा हूँ,none,none,none,none
+215,hi,none,question,धन्यवाद को फ़्रेंच में क्या कहते हैं,none,none,none,computer
+216,hi,none,question,144 का वर्गमूल क्या है,none,none,none,computer
+217,hi,none,question,जापान का प्रधानमंत्री कौन है,none,none,none,none
+218,hi,none,question,वीपीएन क्या करता है,none,none,none,computer
+219,hi,none,question,दिल्ली से आगरा कितनी दूर है,none,none,none,none
+220,hi,none,question,खाने में प्रोटीन कैसे बढ़ाएँ,none,none,none,none
+221,hi,none,creative,मेरे बॉस के लिए एक विनम्र ईमेल लिखो,none,none,none,none
+222,hi,none,question,बिटकॉइन क्या होता है,none,none,none,computer
+223,hi,none,chit,आज बहुत ठंड है,none,none,none,none
+224,hi,none,question,नौकरी के इंटरव्यू में क्या पूछते हैं,none,none,none,computer
+225,hi,none,question,गीता में कितने अध्याय हैं,none,none,none,computer
+226,hi,none,question,गंगा नदी कहाँ से निकलती है,none,none,none,computer
+227,hi,none,negation,अभी कोई गाना मत बजाओ,computer,computer,computer,computer
+228,hi,none,question,विंडोज़ 11 में नया क्या है,none,none,computer,computer
+229,hi,none,chit,थोड़ा रुको,none,none,none,none
+230,hi,none,question,दिवाली क्यों मनाते हैं,none,none,none,computer
+231,hi,none,question,क्लाउड कंप्यूटिंग का मतलब समझाओ,none,none,none,computer
+232,hi,none,question,सबसे तेज़ कंप्यूटर कौन सा है,none,none,none,computer
+233,hi,none,chit,हाहा बहुत बढ़िया,none,none,none,computer
+234,hi,none,question,कल स्कूल की छुट्टी है क्या,none,none,none,computer
+235,en,none,question,what is the distance between delhi and agra,none,none,none,computer
+236,en,none,question,how can i increase protein in my diet,none,none,none,none
+237,en,none,question,what is bitcoin,none,none,none,computer
+238,en,none,chit,it is very cold today,none,none,none,none
+239,en,none,question,why do we celebrate diwali,none,none,none,computer
+240,en,none,question,what is new in windows 11,none,none,computer,computer

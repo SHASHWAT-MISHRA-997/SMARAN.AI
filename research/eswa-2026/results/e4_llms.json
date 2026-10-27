@@ -1,0 +1,102 @@
+{
+  "models": {
+    "qwen2.5:7b": {
+      "zero_a": {
+        "n": 240,
+        "correct": 218,
+        "fa": 12,
+        "ma": 2,
+        "wa": 8,
+        "n_none": 114,
+        "n_act": 126,
+        "accuracy": 0.9083333333333333,
+        "macro_f1": 0.8985503688414745,
+        "far": 0.10526315789473684,
+        "mar": 0.015873015873015872,
+        "latency_ms_median": 204.07685000100173,
+        "replies_without_a_label": 0
+      },
+      "zero_b": {
+        "n": 240,
+        "correct": 217,
+        "fa": 12,
+        "ma": 2,
+        "wa": 9,
+        "n_none": 127,
+        "n_act": 113,
+        "accuracy": 0.9041666666666667,
+        "macro_f1": 0.8851743316114153,
+        "far": 0.09448818897637795,
+        "mar": 0.017699115044247787,
+        "latency_ms_median": 225.75530000176514,
+        "replies_without_a_label": 0
+      },
+      "few_b": {
+        "n": 240,
+        "correct": 215,
+        "fa": 14,
+        "ma": 5,
+        "wa": 6,
+        "n_none": 127,
+        "n_act": 113,
+        "accuracy": 0.8958333333333334,
+        "macro_f1": 0.9001360544217687,
+        "far": 0.11023622047244094,
+        "mar": 0.04424778761061947,
+        "latency_ms_median": 221.9176000016887,
+        "replies_without_a_label": 0
+      }
+    },
+    "llama3.1:8b": {
+      "zero_a": {
+        "n": 240,
+        "correct": 212,
+        "fa": 19,
+        "ma": 5,
+        "wa": 4,
+        "n_none": 114,
+        "n_act": 126,
+        "accuracy": 0.8833333333333333,
+        "macro_f1": 0.9030026859443654,
+        "far": 0.16666666666666666,
+        "mar": 0.03968253968253968,
+        "latency_ms_median": 569.0109000006487,
+        "replies_without_a_label": 0
+      },
+      "zero_b": {
+        "n": 240,
+        "correct": 204,
+        "fa": 26,
+        "ma": 8,
+        "wa": 2,
+        "n_none": 127,
+        "n_act": 113,
+        "accuracy": 0.85,
+        "macro_f1": 0.8696565086856014,
+        "far": 0.2047244094488189,
+        "mar": 0.07079646017699115,
+        "latency_ms_median": 645.789700001842,
+        "replies_without_a_label": 0
+      },
+      "few_b": {
+        "n": 240,
+        "correct": 150,
+        "fa": 79,
+        "ma": 2,
+        "wa": 9,
+        "n_none": 127,
+        "n_act": 113,
+        "accuracy": 0.625,
+        "macro_f1": 0.7345056248069431,
+        "far": 0.6220472440944882,
+        "mar": 0.017699115044247787,
+        "latency_ms_median": 574.0261000009923,
+        "replies_without_a_label": 0
+      }
+    }
+  },
+  "commit": "26b73e30",
+  "ollama": "0.40.3",
+  "prompt": "identical to e1/e2",
+  "fewshot_k": 12
+}

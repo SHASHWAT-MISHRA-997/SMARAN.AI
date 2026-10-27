@@ -1,0 +1,4425 @@
+{
+ "larson2019": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Larson",
+    "Stefan"
+   ],
+   [
+    "Mahendran",
+    "Anish"
+   ],
+   [
+    "Peper",
+    "Joseph J."
+   ],
+   [
+    "Clarke",
+    "Christopher"
+   ],
+   [
+    "Lee",
+    "Andrew"
+   ],
+   [
+    "Hill",
+    "Parker"
+   ],
+   [
+    "Kummerfeld",
+    "Jonathan K."
+   ],
+   [
+    "Leach",
+    "Kevin"
+   ],
+   [
+    "Laurenzano",
+    "Michael A."
+   ],
+   [
+    "Tang",
+    "Lingjia"
+   ],
+   [
+    "Mars",
+    "Jason"
+   ]
+  ],
+  "year": 2019,
+  "container": "Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP)",
+  "title": "An Evaluation Dataset for Intent Classification and Out-of-Scope Prediction",
+  "volume": null,
+  "issue": null,
+  "pages": "1311-1316",
+  "article": null,
+  "doi": "10.18653/v1/d19-1131",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "liu2021": {
+  "type": "CHAP",
+  "authors": [
+   [
+    "Liu",
+    "Xingkun"
+   ],
+   [
+    "Eshghi",
+    "Arash"
+   ],
+   [
+    "Swietojanski",
+    "Pawel"
+   ],
+   [
+    "Rieser",
+    "Verena"
+   ]
+  ],
+  "year": 2021,
+  "container": "Increasing Naturalness and Flexibility in Spoken Dialogue Interaction, Lecture Notes in Electrical Engineering",
+  "title": "Benchmarking Natural Language Understanding Services for Building Conversational Agents",
+  "volume": null,
+  "issue": null,
+  "pages": "165-183",
+  "article": null,
+  "doi": "10.1007/978-981-15-9323-9_15",
+  "publisher": "Springer Singapore"
+ },
+ "casanueva2020": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Casanueva",
+    "Iñigo"
+   ],
+   [
+    "Temčinas",
+    "Tadas"
+   ],
+   [
+    "Gerz",
+    "Daniela"
+   ],
+   [
+    "Henderson",
+    "Matthew"
+   ],
+   [
+    "Vulić",
+    "Ivan"
+   ]
+  ],
+  "year": 2020,
+  "container": "Proceedings of the 2nd Workshop on Natural Language Processing for Conversational AI",
+  "title": "Efficient Intent Detection with Dual Sentence Encoders",
+  "volume": null,
+  "issue": null,
+  "pages": "38-45",
+  "article": null,
+  "doi": "10.18653/v1/2020.nlp4convai-1.5",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "fitzgerald2023": {
+  "type": "CONF",
+  "authors": [
+   [
+    "FitzGerald",
+    "Jack"
+   ],
+   [
+    "Hench",
+    "Christopher"
+   ],
+   [
+    "Peris",
+    "Charith"
+   ],
+   [
+    "Mackie",
+    "Scott"
+   ],
+   [
+    "Rottmann",
+    "Kay"
+   ],
+   [
+    "Sanchez",
+    "Ana"
+   ],
+   [
+    "Nash",
+    "Aaron"
+   ],
+   [
+    "Urbach",
+    "Liam"
+   ],
+   [
+    "Kakarala",
+    "Vishesh"
+   ],
+   [
+    "Singh",
+    "Richa"
+   ],
+   [
+    "Ranganath",
+    "Swetha"
+   ],
+   [
+    "Crist",
+    "Laurie"
+   ],
+   [
+    "Britan",
+    "Misha"
+   ],
+   [
+    "Leeuwis",
+    "Wouter"
+   ],
+   [
+    "Tur",
+    "Gokhan"
+   ],
+   [
+    "Natarajan",
+    "Prem"
+   ]
+  ],
+  "year": 2023,
+  "container": "Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)",
+  "title": "MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages",
+  "volume": null,
+  "issue": null,
+  "pages": "4277-4302",
+  "article": null,
+  "doi": "10.18653/v1/2023.acl-long.235",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "schuster2019": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Schuster",
+    "Sebastian"
+   ],
+   [
+    "Gupta",
+    "Sonal"
+   ],
+   [
+    "Shah",
+    "Rushin"
+   ],
+   [
+    "Lewis",
+    "Mike"
+   ]
+  ],
+  "year": 2019,
+  "container": "Proceedings of the 2019 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long and Short Papers)",
+  "title": "Cross-lingual Transfer Learning for Multilingual Task Oriented Dialog",
+  "volume": null,
+  "issue": null,
+  "pages": "3795-3805",
+  "article": null,
+  "doi": "10.18653/v1/n19-1380",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "weld2023": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Weld",
+    "Henry"
+   ],
+   [
+    "Huang",
+    "Xiaoqi"
+   ],
+   [
+    "Long",
+    "Siqu"
+   ],
+   [
+    "Poon",
+    "Josiah"
+   ],
+   [
+    "Han",
+    "Soyeon Caren"
+   ]
+  ],
+  "year": 2023,
+  "container": "ACM Computing Surveys",
+  "title": "A Survey of Joint Intent Detection and Slot Filling Models in Natural Language Understanding",
+  "volume": "55",
+  "issue": "8",
+  "pages": "1-38",
+  "article": null,
+  "doi": "10.1145/3547138",
+  "publisher": "Association for Computing Machinery (ACM)"
+ },
+ "khanuja2020": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Khanuja",
+    "Simran"
+   ],
+   [
+    "Dandapat",
+    "Sandipan"
+   ],
+   [
+    "Srinivasan",
+    "Anirudh"
+   ],
+   [
+    "Sitaram",
+    "Sunayana"
+   ],
+   [
+    "Choudhury",
+    "Monojit"
+   ]
+  ],
+  "year": 2020,
+  "container": "Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics",
+  "title": "GLUECoS: An Evaluation Benchmark for Code-Switched NLP",
+  "volume": null,
+  "issue": null,
+  "pages": "3575-3585",
+  "article": null,
+  "doi": "10.18653/v1/2020.acl-main.329",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "bali2014": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Bali",
+    "Kalika"
+   ],
+   [
+    "Sharma",
+    "Jatin"
+   ],
+   [
+    "Choudhury",
+    "Monojit"
+   ],
+   [
+    "Vyas",
+    "Yogarshi"
+   ]
+  ],
+  "year": 2014,
+  "container": "Proceedings of the First Workshop on Computational Approaches to Code Switching",
+  "title": "\"I am borrowing ya mixing ?\" An Analysis of English-Hindi Code Mixing in Facebook",
+  "volume": null,
+  "issue": null,
+  "pages": "116-126",
+  "article": null,
+  "doi": "10.3115/v1/w14-3914",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "ji2023": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Ji",
+    "Ziwei"
+   ],
+   [
+    "Lee",
+    "Nayeon"
+   ],
+   [
+    "Frieske",
+    "Rita"
+   ],
+   [
+    "Yu",
+    "Tiezheng"
+   ],
+   [
+    "Su",
+    "Dan"
+   ],
+   [
+    "Xu",
+    "Yan"
+   ],
+   [
+    "Ishii",
+    "Etsuko"
+   ],
+   [
+    "Bang",
+    "Ye Jin"
+   ],
+   [
+    "Madotto",
+    "Andrea"
+   ],
+   [
+    "Fung",
+    "Pascale"
+   ]
+  ],
+  "year": 2023,
+  "container": "ACM Computing Surveys",
+  "title": "Survey of Hallucination in Natural Language Generation",
+  "volume": "55",
+  "issue": "12",
+  "pages": "1-38",
+  "article": null,
+  "doi": "10.1145/3571730",
+  "publisher": "Association for Computing Machinery (ACM)"
+ },
+ "greshake2023": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Greshake",
+    "Kai"
+   ],
+   [
+    "Abdelnabi",
+    "Sahar"
+   ],
+   [
+    "Mishra",
+    "Shailesh"
+   ],
+   [
+    "Endres",
+    "Christoph"
+   ],
+   [
+    "Holz",
+    "Thorsten"
+   ],
+   [
+    "Fritz",
+    "Mario"
+   ]
+  ],
+  "year": 2023,
+  "container": "Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security",
+  "title": "Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection",
+  "volume": null,
+  "issue": null,
+  "pages": "79-90",
+  "article": null,
+  "doi": "10.1145/3605764.3623985",
+  "publisher": "ACM"
+ },
+ "wang2024": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Wang",
+    "Lei"
+   ],
+   [
+    "Ma",
+    "Chen"
+   ],
+   [
+    "Feng",
+    "Xueyang"
+   ],
+   [
+    "Zhang",
+    "Zeyu"
+   ],
+   [
+    "Yang",
+    "Hao"
+   ],
+   [
+    "Zhang",
+    "Jingsen"
+   ],
+   [
+    "Chen",
+    "Zhiyuan"
+   ],
+   [
+    "Tang",
+    "Jiakai"
+   ],
+   [
+    "Chen",
+    "Xu"
+   ],
+   [
+    "Lin",
+    "Yankai"
+   ],
+   [
+    "Zhao",
+    "Wayne Xin"
+   ],
+   [
+    "Wei",
+    "Zhewei"
+   ],
+   [
+    "Wen",
+    "Jirong"
+   ]
+  ],
+  "year": 2024,
+  "container": "Frontiers of Computer Science",
+  "title": "A survey on large language model based autonomous agents",
+  "volume": "18",
+  "issue": "6",
+  "pages": null,
+  "article": "186345",
+  "doi": "10.1007/s11704-024-40231-1",
+  "publisher": "Springer Science and Business Media LLC"
+ },
+ "hoy2018": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Hoy",
+    "Matthew B."
+   ]
+  ],
+  "year": 2018,
+  "container": "Medical Reference Services Quarterly",
+  "title": "Alexa, Siri, Cortana, and More: An Introduction to Voice Assistants",
+  "volume": "37",
+  "issue": "1",
+  "pages": "81-88",
+  "article": null,
+  "doi": "10.1080/02763869.2018.1404391",
+  "publisher": "Informa UK Limited"
+ },
+ "pradhan2018": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Pradhan",
+    "Alisha"
+   ],
+   [
+    "Mehta",
+    "Kanika"
+   ],
+   [
+    "Findlater",
+    "Leah"
+   ]
+  ],
+  "year": 2018,
+  "container": "Proceedings of the 2018 CHI Conference on Human Factors in Computing Systems",
+  "title": "\"Accessibility Came by Accident\": Use of Voice-Controlled Intelligent Personal Assistants by People with Disabilities",
+  "volume": null,
+  "issue": null,
+  "pages": "1-13",
+  "article": null,
+  "doi": "10.1145/3173574.3174033",
+  "publisher": "ACM"
+ },
+ "lau2018": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Lau",
+    "Josephine"
+   ],
+   [
+    "Zimmerman",
+    "Benjamin"
+   ],
+   [
+    "Schaub",
+    "Florian"
+   ]
+  ],
+  "year": 2018,
+  "container": "Proceedings of the ACM on Human-Computer Interaction",
+  "title": "Alexa, Are You Listening?: Privacy Perceptions, Concerns and Privacy-seeking Behaviors with Smart Speakers",
+  "volume": "2",
+  "issue": "CSCW",
+  "pages": "1-31",
+  "article": null,
+  "doi": "10.1145/3274371",
+  "publisher": "Association for Computing Machinery (ACM)"
+ },
+ "chow1970": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Chow",
+    "C."
+   ]
+  ],
+  "year": 1970,
+  "container": "IEEE Transactions on Information Theory",
+  "title": "On optimum recognition error and reject tradeoff",
+  "volume": "16",
+  "issue": "1",
+  "pages": "41-46",
+  "article": null,
+  "doi": "10.1109/tit.1970.1054406",
+  "publisher": "Institute of Electrical and Electronics Engineers (IEEE)"
+ },
+ "viola2001": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Viola",
+    "P."
+   ],
+   [
+    "Jones",
+    "M."
+   ]
+  ],
+  "year": 2001,
+  "container": "Proceedings of the 2001 IEEE Computer Society Conference on Computer Vision and Pattern Recognition. CVPR 2001",
+  "title": "Rapid object detection using a boosted cascade of simple features",
+  "volume": "1",
+  "issue": null,
+  "pages": "I-511 to I-518",
+  "article": null,
+  "doi": "10.1109/cvpr.2001.990517",
+  "publisher": "IEEE Comput. Soc"
+ },
+ "mcnemar1947": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "McNemar",
+    "Quinn"
+   ]
+  ],
+  "year": 1947,
+  "container": "Psychometrika",
+  "title": "Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages",
+  "volume": "12",
+  "issue": "2",
+  "pages": "153-157",
+  "article": null,
+  "doi": "10.1007/bf02295996",
+  "publisher": "Cambridge University Press (CUP)"
+ },
+ "dietterich1998": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Dietterich",
+    "Thomas G."
+   ]
+  ],
+  "year": 1998,
+  "container": "Neural Computation",
+  "title": "Approximate Statistical Tests for Comparing Supervised Classification Learning Algorithms",
+  "volume": "10",
+  "issue": "7",
+  "pages": "1895-1923",
+  "article": null,
+  "doi": "10.1162/089976698300017197",
+  "publisher": "MIT Press"
+ },
+ "wilson1927": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Wilson",
+    "Edwin B."
+   ]
+  ],
+  "year": 1927,
+  "container": "Journal of the American Statistical Association",
+  "title": "Probable Inference, the Law of Succession, and Statistical Inference",
+  "volume": "22",
+  "issue": "158",
+  "pages": "209-212",
+  "article": null,
+  "doi": "10.1080/01621459.1927.10502953",
+  "publisher": "Informa UK Limited"
+ },
+ "efron1979": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Efron",
+    "B."
+   ]
+  ],
+  "year": 1979,
+  "container": "The Annals of Statistics",
+  "title": "Bootstrap Methods: Another Look at the Jackknife",
+  "volume": "7",
+  "issue": "1",
+  "pages": "1-26",
+  "article": null,
+  "doi": "10.1214/aos/1176344552",
+  "publisher": "Institute of Mathematical Statistics"
+ },
+ "pruthi2019": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Pruthi",
+    "Danish"
+   ],
+   [
+    "Dhingra",
+    "Bhuwan"
+   ],
+   [
+    "Lipton",
+    "Zachary C."
+   ]
+  ],
+  "year": 2019,
+  "container": "Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics",
+  "title": "Combating Adversarial Misspellings with Robust Word Recognition",
+  "volume": null,
+  "issue": null,
+  "pages": "5582-5591",
+  "article": null,
+  "doi": "10.18653/v1/p19-1561",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "kocon2023": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Kocoń",
+    "Jan"
+   ],
+   [
+    "Cichecki",
+    "Igor"
+   ],
+   [
+    "Kaszyca",
+    "Oliwier"
+   ],
+   [
+    "Kochanek",
+    "Mateusz"
+   ],
+   [
+    "Szydło",
+    "Dominika"
+   ],
+   [
+    "Baran",
+    "Joanna"
+   ],
+   [
+    "Bielaniewicz",
+    "Julita"
+   ],
+   [
+    "Gruza",
+    "Marcin"
+   ],
+   [
+    "Janz",
+    "Arkadiusz"
+   ],
+   [
+    "Kanclerz",
+    "Kamil"
+   ],
+   [
+    "Kocoń",
+    "Anna"
+   ],
+   [
+    "Koptyra",
+    "Bartłomiej"
+   ],
+   [
+    "Mieleszczenko-Kowszewicz",
+    "Wiktoria"
+   ],
+   [
+    "Miłkowski",
+    "Piotr"
+   ],
+   [
+    "Oleksy",
+    "Marcin"
+   ],
+   [
+    "Piasecki",
+    "Maciej"
+   ],
+   [
+    "Radliński",
+    "Łukasz"
+   ],
+   [
+    "Wojtasik",
+    "Konrad"
+   ],
+   [
+    "Woźniak",
+    "Stanisław"
+   ],
+   [
+    "Kazienko",
+    "Przemysław"
+   ]
+  ],
+  "year": 2023,
+  "container": "Information Fusion",
+  "title": "ChatGPT: Jack of all trades, master of none",
+  "volume": "99",
+  "issue": null,
+  "pages": "101861",
+  "article": "101861",
+  "doi": "10.1016/j.inffus.2023.101861",
+  "publisher": "Elsevier BV"
+ },
+ "chahine2026": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Chahine",
+    "Khaled"
+   ]
+  ],
+  "year": 2027,
+  "container": "Expert Systems with Applications",
+  "title": "Separating intent from execution: A defense-in-depth security architecture for LLM-based multi-agent systems",
+  "volume": "332",
+  "issue": null,
+  "pages": "133781",
+  "article": "133781",
+  "doi": "10.1016/j.eswa.2026.133781",
+  "publisher": "Elsevier BV"
+ },
+ "yang2024": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Yang",
+    "Shun"
+   ],
+   [
+    "Du",
+    "YaJun"
+   ],
+   [
+    "Liu",
+    "Jia"
+   ],
+   [
+    "Li",
+    "XianYong"
+   ],
+   [
+    "Chen",
+    "XiaoLiang"
+   ],
+   [
+    "Gao",
+    "HongMei"
+   ],
+   [
+    "Xie",
+    "ChunZhi"
+   ],
+   [
+    "Li",
+    "YanLi"
+   ]
+  ],
+  "year": 2024,
+  "container": "Expert Systems with Applications",
+  "title": "Few-shot multi-domain text intent classification with Dynamic Balance Domain Adaptation Meta-learning",
+  "volume": "255",
+  "issue": null,
+  "pages": "124429",
+  "article": "124429",
+  "doi": "10.1016/j.eswa.2024.124429",
+  "publisher": "Elsevier BV"
+ },
+ "madhu2023": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Madhu",
+    "Hiren"
+   ],
+   [
+    "Satapara",
+    "Shrey"
+   ],
+   [
+    "Modha",
+    "Sandip"
+   ],
+   [
+    "Mandl",
+    "Thomas"
+   ],
+   [
+    "Majumder",
+    "Prasenjit"
+   ]
+  ],
+  "year": 2023,
+  "container": "Expert Systems with Applications",
+  "title": "Detecting offensive speech in conversational code-mixed dialogue on social media: A contextual dataset and benchmark experiments",
+  "volume": "215",
+  "issue": null,
+  "pages": "119342",
+  "article": "119342",
+  "doi": "10.1016/j.eswa.2022.119342",
+  "publisher": "Elsevier BV"
+ },
+ "yoo2022": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Yoo",
+    "Jinsol"
+   ],
+   [
+    "Cho",
+    "Youngho"
+   ]
+  ],
+  "year": 2022,
+  "container": "Expert Systems with Applications",
+  "title": "ICSA: Intelligent chatbot security assistant using Text-CNN and multi-phase real-time defense against SNS phishing attacks",
+  "volume": "207",
+  "issue": null,
+  "pages": "117893",
+  "article": "117893",
+  "doi": "10.1016/j.eswa.2022.117893",
+  "publisher": "Elsevier BV"
+ },
+ "narasimhan2004": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Narasimhan",
+    "Bhuvana"
+   ],
+   [
+    "Sproat",
+    "Richard"
+   ],
+   [
+    "Kiraz",
+    "George"
+   ]
+  ],
+  "year": 2004,
+  "container": "International Journal of Speech Technology",
+  "title": "Schwa-Deletion in Hindi Text-to-Speech Synthesis",
+  "volume": "7",
+  "issue": "4",
+  "pages": "319-333",
+  "article": null,
+  "doi": "10.1023/b:ijst.0000037075.71599.62",
+  "publisher": "Springer Science and Business Media LLC"
+ },
+ "kirov2024": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Kirov",
+    "Christo"
+   ],
+   [
+    "Johny",
+    "Cibu"
+   ],
+   [
+    "Katanova",
+    "Anna"
+   ],
+   [
+    "Gutkin",
+    "Alexander"
+   ],
+   [
+    "Roark",
+    "Brian"
+   ]
+  ],
+  "year": 2024,
+  "container": "Computational Linguistics",
+  "title": "Context-aware Transliteration of Romanized South Asian Languages",
+  "volume": "50",
+  "issue": "2",
+  "pages": "475-534",
+  "article": null,
+  "doi": "10.1162/coli_a_00510",
+  "publisher": "MIT Press"
+ },
+ "chiticariu2013": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Chiticariu",
+    "Laura"
+   ],
+   [
+    "Li",
+    "Yunyao"
+   ],
+   [
+    "Reiss",
+    "Frederick R."
+   ]
+  ],
+  "year": 2013,
+  "container": "Proceedings of the 2013 Conference on Empirical Methods in Natural Language Processing",
+  "title": "Rule-Based Information Extraction is Dead! Long Live Rule-Based Information Extraction Systems!",
+  "volume": null,
+  "issue": null,
+  "pages": "827-832",
+  "article": null,
+  "doi": "10.18653/v1/d13-1079",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "dogruoz2021": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Doğruöz",
+    "A. Seza"
+   ],
+   [
+    "Sitaram",
+    "Sunayana"
+   ],
+   [
+    "Bullock",
+    "Barbara E."
+   ],
+   [
+    "Toribio",
+    "Almeida Jacqueline"
+   ]
+  ],
+  "year": 2021,
+  "container": "Proceedings of the 59th Annual Meeting of the Association for Computational Linguistics and the 11th International Joint Conference on Natural Language Processing (Volume 1: Long Papers)",
+  "title": "A Survey of Code-switching: Linguistic and Social Perspectives for Language Technologies",
+  "volume": null,
+  "issue": null,
+  "pages": "1654-1666",
+  "article": null,
+  "doi": "10.18653/v1/2021.acl-long.131",
+  "publisher": "Association for Computational Linguistics"
+ },
+ "jayarao2018": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Jayarao",
+    "Pratik"
+   ],
+   [
+    "Srivastava",
+    "Aman"
+   ]
+  ],
+  "year": 2018,
+  "container": "2018 International Conference on Electrical, Electronics, Communication, Computer, and Optimization Techniques (ICEECCOT)",
+  "title": "Intent Detection for code-mix utterances in task oriented dialogue systems",
+  "volume": null,
+  "issue": null,
+  "pages": "583-587",
+  "article": null,
+  "doi": "10.1109/iceeccot43722.2018.9001577",
+  "publisher": "IEEE"
+ },
+ "firdaus2023": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Firdaus",
+    "Mauajama"
+   ],
+   [
+    "Ekbal",
+    "Asif"
+   ],
+   [
+    "Cambria",
+    "Erik"
+   ]
+  ],
+  "year": 2023,
+  "container": "Information Fusion",
+  "title": "Multitask learning for multilingual intent detection and slot filling in dialogue systems",
+  "volume": "91",
+  "issue": null,
+  "pages": "299-315",
+  "article": null,
+  "doi": "10.1016/j.inffus.2022.09.029",
+  "publisher": "Elsevier BV"
+ },
+ "kuntz2025": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Kuntz",
+    "Thomas"
+   ],
+   [
+    "Duzan",
+    "Agatha"
+   ],
+   [
+    "Zhao",
+    "Hao"
+   ],
+   [
+    "Croce",
+    "Francesco"
+   ],
+   [
+    "Kolter",
+    "Zico"
+   ],
+   [
+    "Flammarion",
+    "Nicolas"
+   ],
+   [
+    "Andriushchenko",
+    "Maksym"
+   ]
+  ],
+  "year": 2025,
+  "container": "Advances in Neural Information Processing Systems 38",
+  "title": "OS-Harm: A Benchmark for Measuring Safety of Computer Use Agents",
+  "volume": null,
+  "issue": null,
+  "pages": "50396-50427",
+  "article": null,
+  "doi": "10.52202/085713-1502",
+  "publisher": "Neural Information Processing Systems Foundation, Inc. (NeurIPS)"
+ },
+ "yadav2025": {
+  "type": "JOUR",
+  "authors": [
+   [
+    "Yadav",
+    "Anjali"
+   ],
+   [
+    "Garg",
+    "Tanya"
+   ],
+   [
+    "Klemen",
+    "Matej"
+   ],
+   [
+    "Ulčar",
+    "Matej"
+   ],
+   [
+    "Agarwal",
+    "Basant"
+   ],
+   [
+    "Robnik-Šikonja",
+    "M."
+   ]
+  ],
+  "year": 2025,
+  "container": "IEEE Transactions on Affective Computing",
+  "title": "From Translation to Generative LLMs: Classification of Code-Mixed Affective Tasks",
+  "volume": "16",
+  "issue": "3",
+  "pages": "2090-2101",
+  "article": null,
+  "doi": "10.1109/taffc.2025.3553399",
+  "publisher": "Institute of Electrical and Electronics Engineers (IEEE)"
+ },
+ "coucke2018": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Coucke",
+    "Alice"
+   ],
+   [
+    "Saade",
+    "Alaa"
+   ],
+   [
+    "Ball",
+    "Adrien"
+   ],
+   [
+    "Bluche",
+    "Théodore"
+   ],
+   [
+    "Caulier",
+    "Alexandre"
+   ],
+   [
+    "Leroy",
+    "David"
+   ],
+   [
+    "Doumouro",
+    "Clément"
+   ],
+   [
+    "Gisselbrecht",
+    "Thibault"
+   ],
+   [
+    "Caltagirone",
+    "Francesco"
+   ],
+   [
+    "Lavril",
+    "Thibaut"
+   ],
+   [
+    "Primet",
+    "Maël"
+   ],
+   [
+    "Dureau",
+    "Joseph"
+   ]
+  ],
+  "year": 2018,
+  "title": "Snips Voice Platform: an embedded Spoken Language Understanding system for private-by-design voice interfaces",
+  "container": null,
+  "arxiv": "1805.10190",
+  "doi": "10.48550/arXiv.1805.10190"
+ },
+ "hui2024": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Hui",
+    "Binyuan"
+   ],
+   [
+    "Yang",
+    "Jian"
+   ],
+   [
+    "Cui",
+    "Zeyu"
+   ],
+   [
+    "Yang",
+    "Jiaxi"
+   ],
+   [
+    "Liu",
+    "Dayiheng"
+   ],
+   [
+    "Zhang",
+    "Lei"
+   ],
+   [
+    "Liu",
+    "Tianyu"
+   ],
+   [
+    "Zhang",
+    "Jiajun"
+   ],
+   [
+    "Yu",
+    "Bowen"
+   ],
+   [
+    "Lu",
+    "Keming"
+   ],
+   [
+    "Dang",
+    "Kai"
+   ],
+   [
+    "Fan",
+    "Yang"
+   ],
+   [
+    "Zhang",
+    "Yichang"
+   ],
+   [
+    "Yang",
+    "An"
+   ],
+   [
+    "Men",
+    "Rui"
+   ],
+   [
+    "Huang",
+    "Fei"
+   ],
+   [
+    "Zheng",
+    "Bo"
+   ],
+   [
+    "Miao",
+    "Yibo"
+   ],
+   [
+    "Quan",
+    "Shanghaoran"
+   ],
+   [
+    "Feng",
+    "Yunlong"
+   ],
+   [
+    "Ren",
+    "Xingzhang"
+   ],
+   [
+    "Ren",
+    "Xuancheng"
+   ],
+   [
+    "Zhou",
+    "Jingren"
+   ],
+   [
+    "Lin",
+    "Junyang"
+   ]
+  ],
+  "year": 2024,
+  "title": "Qwen2.5-Coder Technical Report",
+  "container": null,
+  "arxiv": "2409.12186",
+  "doi": "10.48550/arXiv.2409.12186"
+ },
+ "chen2023": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Chen",
+    "Lingjiao"
+   ],
+   [
+    "Zaharia",
+    "Matei"
+   ],
+   [
+    "Zou",
+    "James"
+   ]
+  ],
+  "year": 2023,
+  "title": "FrugalGPT: How to Use Large Language Models While Reducing Cost and Improving Performance",
+  "container": null,
+  "arxiv": "2305.05176",
+  "doi": "10.48550/arXiv.2305.05176"
+ },
+ "schick2023": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Schick",
+    "Timo"
+   ],
+   [
+    "Dwivedi-Yu",
+    "Jane"
+   ],
+   [
+    "Dessì",
+    "Roberto"
+   ],
+   [
+    "Raileanu",
+    "Roberta"
+   ],
+   [
+    "Lomeli",
+    "Maria"
+   ],
+   [
+    "Zettlemoyer",
+    "Luke"
+   ],
+   [
+    "Cancedda",
+    "Nicola"
+   ],
+   [
+    "Scialom",
+    "Thomas"
+   ]
+  ],
+  "year": 2023,
+  "title": "Toolformer: Language Models Can Teach Themselves to Use Tools",
+  "container": "Advances in Neural Information Processing Systems 36 (NeurIPS 2023)",
+  "arxiv": "2302.04761",
+  "doi": "10.48550/arXiv.2302.04761"
+ },
+ "yao2023": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Yao",
+    "Shunyu"
+   ],
+   [
+    "Zhao",
+    "Jeffrey"
+   ],
+   [
+    "Yu",
+    "Dian"
+   ],
+   [
+    "Du",
+    "Nan"
+   ],
+   [
+    "Shafran",
+    "Izhak"
+   ],
+   [
+    "Narasimhan",
+    "Karthik"
+   ],
+   [
+    "Cao",
+    "Yuan"
+   ]
+  ],
+  "year": 2023,
+  "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+  "container": "International Conference on Learning Representations (ICLR 2023)",
+  "arxiv": "2210.03629",
+  "doi": "10.48550/arXiv.2210.03629"
+ },
+ "xie2024": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Xie",
+    "Tianbao"
+   ],
+   [
+    "Zhang",
+    "Danyang"
+   ],
+   [
+    "Chen",
+    "Jixuan"
+   ],
+   [
+    "Li",
+    "Xiaochuan"
+   ],
+   [
+    "Zhao",
+    "Siheng"
+   ],
+   [
+    "Cao",
+    "Ruisheng"
+   ],
+   [
+    "Hua",
+    "Toh Jing"
+   ],
+   [
+    "Cheng",
+    "Zhoujun"
+   ],
+   [
+    "Shin",
+    "Dongchan"
+   ],
+   [
+    "Lei",
+    "Fangyu"
+   ],
+   [
+    "Liu",
+    "Yitao"
+   ],
+   [
+    "Xu",
+    "Yiheng"
+   ],
+   [
+    "Zhou",
+    "Shuyan"
+   ],
+   [
+    "Savarese",
+    "Silvio"
+   ],
+   [
+    "Xiong",
+    "Caiming"
+   ],
+   [
+    "Zhong",
+    "Victor"
+   ],
+   [
+    "Yu",
+    "Tao"
+   ]
+  ],
+  "year": 2024,
+  "title": "OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments",
+  "container": "Advances in Neural Information Processing Systems 37 (NeurIPS 2024)",
+  "arxiv": "2404.07972",
+  "doi": "10.48550/arXiv.2404.07972"
+ },
+ "zhang2024": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Zhang",
+    "Chaoyun"
+   ],
+   [
+    "Li",
+    "Liqun"
+   ],
+   [
+    "He",
+    "Shilin"
+   ],
+   [
+    "Zhang",
+    "Xu"
+   ],
+   [
+    "Qiao",
+    "Bo"
+   ],
+   [
+    "Qin",
+    "Si"
+   ],
+   [
+    "Ma",
+    "Minghua"
+   ],
+   [
+    "Kang",
+    "Yu"
+   ],
+   [
+    "Lin",
+    "Qingwei"
+   ],
+   [
+    "Rajmohan",
+    "Saravan"
+   ],
+   [
+    "Zhang",
+    "Dongmei"
+   ],
+   [
+    "Zhang",
+    "Qi"
+   ]
+  ],
+  "year": 2024,
+  "title": "UFO: A UI-Focused Agent for Windows OS Interaction",
+  "container": null,
+  "arxiv": "2402.07939",
+  "doi": "10.48550/arXiv.2402.07939"
+ },
+ "ruan2024": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Ruan",
+    "Yangjun"
+   ],
+   [
+    "Dong",
+    "Honghua"
+   ],
+   [
+    "Wang",
+    "Andrew"
+   ],
+   [
+    "Pitis",
+    "Silviu"
+   ],
+   [
+    "Zhou",
+    "Yongchao"
+   ],
+   [
+    "Ba",
+    "Jimmy"
+   ],
+   [
+    "Dubois",
+    "Yann"
+   ],
+   [
+    "Maddison",
+    "Chris J."
+   ],
+   [
+    "Hashimoto",
+    "Tatsunori"
+   ]
+  ],
+  "year": 2024,
+  "title": "Identifying the Risks of LM Agents with an LM-Emulated Sandbox",
+  "container": "International Conference on Learning Representations (ICLR 2024)",
+  "arxiv": "2309.15817",
+  "doi": "10.48550/arXiv.2309.15817"
+ },
+ "belinkov2018": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Belinkov",
+    "Yonatan"
+   ],
+   [
+    "Bisk",
+    "Yonatan"
+   ]
+  ],
+  "year": 2018,
+  "title": "Synthetic and Natural Noise Both Break Neural Machine Translation",
+  "container": "International Conference on Learning Representations (ICLR 2018)",
+  "arxiv": "1711.02173",
+  "doi": "10.48550/arXiv.1711.02173"
+ },
+ "roark2020": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Roark",
+    "Brian"
+   ],
+   [
+    "Wolf-Sonkin",
+    "Lawrence"
+   ],
+   [
+    "Kirov",
+    "Christo"
+   ],
+   [
+    "Mielke",
+    "Sabrina J."
+   ],
+   [
+    "Johny",
+    "Cibu"
+   ],
+   [
+    "Demirsahin",
+    "Isin"
+   ],
+   [
+    "Hall",
+    "Keith"
+   ]
+  ],
+  "year": 2020,
+  "title": "Processing South Asian Languages Written in the Latin Script: the Dakshina Dataset",
+  "container": "Proceedings of the Twelfth Language Resources and Evaluation Conference (LREC 2020), pp. 2413-2423",
+  "arxiv": "2007.01176",
+  "doi": "10.48550/arXiv.2007.01176"
+ },
+ "banerjee2018": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Banerjee",
+    "Suman"
+   ],
+   [
+    "Moghe",
+    "Nikita"
+   ],
+   [
+    "Arora",
+    "Siddhartha"
+   ],
+   [
+    "Khapra",
+    "Mitesh M."
+   ]
+  ],
+  "year": 2018,
+  "title": "A Dataset for Building Code-Mixed Goal Oriented Conversation Systems",
+  "container": "Proceedings of the 27th International Conference on Computational Linguistics (COLING 2018), pp. 3766-3780",
+  "arxiv": "1806.05997",
+  "doi": "10.48550/arXiv.1806.05997"
+ },
+ "aguilar2020": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Aguilar",
+    "Gustavo"
+   ],
+   [
+    "Kar",
+    "Sudipta"
+   ],
+   [
+    "Solorio",
+    "Thamar"
+   ]
+  ],
+  "year": 2020,
+  "title": "LinCE: A Centralized Benchmark for Linguistic Code-switching Evaluation",
+  "container": "Proceedings of the Twelfth Language Resources and Evaluation Conference (LREC 2020)",
+  "arxiv": "2005.04322",
+  "doi": "10.48550/arXiv.2005.04322"
+ },
+ "brown2020": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Brown",
+    "Tom B."
+   ],
+   [
+    "Mann",
+    "Benjamin"
+   ],
+   [
+    "Ryder",
+    "Nick"
+   ],
+   [
+    "Subbiah",
+    "Melanie"
+   ],
+   [
+    "Kaplan",
+    "Jared"
+   ],
+   [
+    "Dhariwal",
+    "Prafulla"
+   ],
+   [
+    "Neelakantan",
+    "Arvind"
+   ],
+   [
+    "Shyam",
+    "Pranav"
+   ],
+   [
+    "Sastry",
+    "Girish"
+   ],
+   [
+    "Askell",
+    "Amanda"
+   ],
+   [
+    "Agarwal",
+    "Sandhini"
+   ],
+   [
+    "Herbert-Voss",
+    "Ariel"
+   ],
+   [
+    "Krueger",
+    "Gretchen"
+   ],
+   [
+    "Henighan",
+    "Tom"
+   ],
+   [
+    "Child",
+    "Rewon"
+   ],
+   [
+    "Ramesh",
+    "Aditya"
+   ],
+   [
+    "Ziegler",
+    "Daniel M."
+   ],
+   [
+    "Wu",
+    "Jeffrey"
+   ],
+   [
+    "Winter",
+    "Clemens"
+   ],
+   [
+    "Hesse",
+    "Christopher"
+   ],
+   [
+    "Chen",
+    "Mark"
+   ],
+   [
+    "Sigler",
+    "Eric"
+   ],
+   [
+    "Litwin",
+    "Mateusz"
+   ],
+   [
+    "Gray",
+    "Scott"
+   ],
+   [
+    "Chess",
+    "Benjamin"
+   ],
+   [
+    "Clark",
+    "Jack"
+   ],
+   [
+    "Berner",
+    "Christopher"
+   ],
+   [
+    "McCandlish",
+    "Sam"
+   ],
+   [
+    "Radford",
+    "Alec"
+   ],
+   [
+    "Sutskever",
+    "Ilya"
+   ],
+   [
+    "Amodei",
+    "Dario"
+   ]
+  ],
+  "year": 2020,
+  "title": "Language Models are Few-Shot Learners",
+  "container": "Advances in Neural Information Processing Systems 33 (NeurIPS 2020)",
+  "arxiv": "2005.14165",
+  "doi": "10.48550/arXiv.2005.14165"
+ },
+ "zhang2024safety": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Zhang",
+    "Zhexin"
+   ],
+   [
+    "Cui",
+    "Shiyao"
+   ],
+   [
+    "Lu",
+    "Yida"
+   ],
+   [
+    "Zhou",
+    "Jingzhuo"
+   ],
+   [
+    "Yang",
+    "Junxiao"
+   ],
+   [
+    "Wang",
+    "Hongning"
+   ],
+   [
+    "Huang",
+    "Minlie"
+   ]
+  ],
+  "year": 2024,
+  "title": "Agent-SafetyBench: Evaluating the Safety of LLM Agents",
+  "container": null,
+  "arxiv": "2412.14470",
+  "doi": "10.48550/arXiv.2412.14470"
+ },
+ "khanuja2021": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Khanuja",
+    "Simran"
+   ],
+   [
+    "Bansal",
+    "Diksha"
+   ],
+   [
+    "Mehtani",
+    "Sarvesh"
+   ],
+   [
+    "Khosla",
+    "Savya"
+   ],
+   [
+    "Dey",
+    "Atreyee"
+   ],
+   [
+    "Gopalan",
+    "Balaji"
+   ],
+   [
+    "Margam",
+    "Dilip Kumar"
+   ],
+   [
+    "Aggarwal",
+    "Pooja"
+   ],
+   [
+    "Nagipogu",
+    "Rajiv Teja"
+   ],
+   [
+    "Dave",
+    "Shachi"
+   ],
+   [
+    "Gupta",
+    "Shruti"
+   ],
+   [
+    "Gali",
+    "Subhash Chandra Bose"
+   ],
+   [
+    "Subramanian",
+    "Vish"
+   ],
+   [
+    "Talukdar",
+    "Partha"
+   ]
+  ],
+  "year": 2021,
+  "title": "MuRIL: Multilingual Representations for Indian Languages",
+  "container": null,
+  "arxiv": "2103.10730",
+  "doi": "10.48550/arXiv.2103.10730"
+ },
+ "qwen2024": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Yang",
+    "An"
+   ],
+   [
+    "Yang",
+    "Baosong"
+   ],
+   [
+    "Zhang",
+    "Beichen"
+   ],
+   [
+    "Hui",
+    "Binyuan"
+   ],
+   [
+    "Zheng",
+    "Bo"
+   ],
+   [
+    "Yu",
+    "Bowen"
+   ],
+   [
+    "Li",
+    "Chengyuan"
+   ],
+   [
+    "Liu",
+    "Dayiheng"
+   ],
+   [
+    "Huang",
+    "Fei"
+   ],
+   [
+    "Wei",
+    "Haoran"
+   ],
+   [
+    "Lin",
+    "Huan"
+   ],
+   [
+    "Yang",
+    "Jian"
+   ],
+   [
+    "Tu",
+    "Jianhong"
+   ],
+   [
+    "Zhang",
+    "Jianwei"
+   ],
+   [
+    "Yang",
+    "Jianxin"
+   ],
+   [
+    "Yang",
+    "Jiaxi"
+   ],
+   [
+    "Zhou",
+    "Jingren"
+   ],
+   [
+    "Lin",
+    "Junyang"
+   ],
+   [
+    "Dang",
+    "Kai"
+   ],
+   [
+    "Lu",
+    "Keming"
+   ],
+   [
+    "Bao",
+    "Keqin"
+   ],
+   [
+    "Yang",
+    "Kexin"
+   ],
+   [
+    "Yu",
+    "Le"
+   ],
+   [
+    "Li",
+    "Mei"
+   ],
+   [
+    "Xue",
+    "Mingfeng"
+   ],
+   [
+    "Zhang",
+    "Pei"
+   ],
+   [
+    "Zhu",
+    "Qin"
+   ],
+   [
+    "Men",
+    "Rui"
+   ],
+   [
+    "Lin",
+    "Runji"
+   ],
+   [
+    "Li",
+    "Tianhao"
+   ],
+   [
+    "Tang",
+    "Tianyi"
+   ],
+   [
+    "Xia",
+    "Tingyu"
+   ],
+   [
+    "Ren",
+    "Xingzhang"
+   ],
+   [
+    "Ren",
+    "Xuancheng"
+   ],
+   [
+    "Fan",
+    "Yang"
+   ],
+   [
+    "Su",
+    "Yang"
+   ],
+   [
+    "Zhang",
+    "Yichang"
+   ],
+   [
+    "Wan",
+    "Yu"
+   ],
+   [
+    "Liu",
+    "Yuqiong"
+   ],
+   [
+    "Cui",
+    "Zeyu"
+   ],
+   [
+    "Zhang",
+    "Zhenru"
+   ],
+   [
+    "Qiu",
+    "Zihan"
+   ]
+  ],
+  "year": 2024,
+  "title": "Qwen2.5 Technical Report",
+  "container": null,
+  "arxiv": "2412.15115",
+  "doi": "10.48550/arXiv.2412.15115"
+ },
+ "grattafiori2024": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Grattafiori",
+    "Aaron"
+   ],
+   [
+    "Dubey",
+    "Abhimanyu"
+   ],
+   [
+    "Jauhri",
+    "Abhinav"
+   ],
+   [
+    "Pandey",
+    "Abhinav"
+   ],
+   [
+    "Kadian",
+    "Abhishek"
+   ],
+   [
+    "Al-Dahle",
+    "Ahmad"
+   ],
+   [
+    "Letman",
+    "Aiesha"
+   ],
+   [
+    "Mathur",
+    "Akhil"
+   ],
+   [
+    "Schelten",
+    "Alan"
+   ],
+   [
+    "Vaughan",
+    "Alex"
+   ],
+   [
+    "Yang",
+    "Amy"
+   ],
+   [
+    "Fan",
+    "Angela"
+   ],
+   [
+    "Goyal",
+    "Anirudh"
+   ],
+   [
+    "Hartshorn",
+    "Anthony"
+   ],
+   [
+    "Yang",
+    "Aobo"
+   ],
+   [
+    "Mitra",
+    "Archi"
+   ],
+   [
+    "Sravankumar",
+    "Archie"
+   ],
+   [
+    "Korenev",
+    "Artem"
+   ],
+   [
+    "Hinsvark",
+    "Arthur"
+   ],
+   [
+    "Rao",
+    "Arun"
+   ],
+   [
+    "Zhang",
+    "Aston"
+   ],
+   [
+    "Rodriguez",
+    "Aurelien"
+   ],
+   [
+    "Gregerson",
+    "Austen"
+   ],
+   [
+    "Spataru",
+    "Ava"
+   ],
+   [
+    "Roziere",
+    "Baptiste"
+   ],
+   [
+    "Biron",
+    "Bethany"
+   ],
+   [
+    "Tang",
+    "Binh"
+   ],
+   [
+    "Chern",
+    "Bobbie"
+   ],
+   [
+    "Caucheteux",
+    "Charlotte"
+   ],
+   [
+    "Nayak",
+    "Chaya"
+   ],
+   [
+    "Bi",
+    "Chloe"
+   ],
+   [
+    "Marra",
+    "Chris"
+   ],
+   [
+    "McConnell",
+    "Chris"
+   ],
+   [
+    "Keller",
+    "Christian"
+   ],
+   [
+    "Touret",
+    "Christophe"
+   ],
+   [
+    "Wu",
+    "Chunyang"
+   ],
+   [
+    "Wong",
+    "Corinne"
+   ],
+   [
+    "Ferrer",
+    "Cristian Canton"
+   ],
+   [
+    "Nikolaidis",
+    "Cyrus"
+   ],
+   [
+    "Allonsius",
+    "Damien"
+   ],
+   [
+    "Song",
+    "Daniel"
+   ],
+   [
+    "Pintz",
+    "Danielle"
+   ],
+   [
+    "Livshits",
+    "Danny"
+   ],
+   [
+    "Wyatt",
+    "Danny"
+   ],
+   [
+    "Esiobu",
+    "David"
+   ],
+   [
+    "Choudhary",
+    "Dhruv"
+   ],
+   [
+    "Mahajan",
+    "Dhruv"
+   ],
+   [
+    "Garcia-Olano",
+    "Diego"
+   ],
+   [
+    "Perino",
+    "Diego"
+   ],
+   [
+    "Hupkes",
+    "Dieuwke"
+   ],
+   [
+    "Lakomkin",
+    "Egor"
+   ],
+   [
+    "AlBadawy",
+    "Ehab"
+   ],
+   [
+    "Lobanova",
+    "Elina"
+   ],
+   [
+    "Dinan",
+    "Emily"
+   ],
+   [
+    "Smith",
+    "Eric Michael"
+   ],
+   [
+    "Radenovic",
+    "Filip"
+   ],
+   [
+    "Guzmán",
+    "Francisco"
+   ],
+   [
+    "Zhang",
+    "Frank"
+   ],
+   [
+    "Synnaeve",
+    "Gabriel"
+   ],
+   [
+    "Lee",
+    "Gabrielle"
+   ],
+   [
+    "Anderson",
+    "Georgia Lewis"
+   ],
+   [
+    "Thattai",
+    "Govind"
+   ],
+   [
+    "Nail",
+    "Graeme"
+   ],
+   [
+    "Mialon",
+    "Gregoire"
+   ],
+   [
+    "Pang",
+    "Guan"
+   ],
+   [
+    "Cucurell",
+    "Guillem"
+   ],
+   [
+    "Nguyen",
+    "Hailey"
+   ],
+   [
+    "Korevaar",
+    "Hannah"
+   ],
+   [
+    "Xu",
+    "Hu"
+   ],
+   [
+    "Touvron",
+    "Hugo"
+   ],
+   [
+    "Zarov",
+    "Iliyan"
+   ],
+   [
+    "Ibarra",
+    "Imanol Arrieta"
+   ],
+   [
+    "Kloumann",
+    "Isabel"
+   ],
+   [
+    "Misra",
+    "Ishan"
+   ],
+   [
+    "Evtimov",
+    "Ivan"
+   ],
+   [
+    "Zhang",
+    "Jack"
+   ],
+   [
+    "Copet",
+    "Jade"
+   ],
+   [
+    "Lee",
+    "Jaewon"
+   ],
+   [
+    "Geffert",
+    "Jan"
+   ],
+   [
+    "Vranes",
+    "Jana"
+   ],
+   [
+    "Park",
+    "Jason"
+   ],
+   [
+    "Mahadeokar",
+    "Jay"
+   ],
+   [
+    "Shah",
+    "Jeet"
+   ],
+   [
+    "Linde",
+    "Jelmer van der"
+   ],
+   [
+    "Billock",
+    "Jennifer"
+   ],
+   [
+    "Hong",
+    "Jenny"
+   ],
+   [
+    "Lee",
+    "Jenya"
+   ],
+   [
+    "Fu",
+    "Jeremy"
+   ],
+   [
+    "Chi",
+    "Jianfeng"
+   ],
+   [
+    "Huang",
+    "Jianyu"
+   ],
+   [
+    "Liu",
+    "Jiawen"
+   ],
+   [
+    "Wang",
+    "Jie"
+   ],
+   [
+    "Yu",
+    "Jiecao"
+   ],
+   [
+    "Bitton",
+    "Joanna"
+   ],
+   [
+    "Spisak",
+    "Joe"
+   ],
+   [
+    "Park",
+    "Jongsoo"
+   ],
+   [
+    "Rocca",
+    "Joseph"
+   ],
+   [
+    "Johnstun",
+    "Joshua"
+   ],
+   [
+    "Saxe",
+    "Joshua"
+   ],
+   [
+    "Jia",
+    "Junteng"
+   ],
+   [
+    "Alwala",
+    "Kalyan Vasuden"
+   ],
+   [
+    "Prasad",
+    "Karthik"
+   ],
+   [
+    "Upasani",
+    "Kartikeya"
+   ],
+   [
+    "Plawiak",
+    "Kate"
+   ],
+   [
+    "Li",
+    "Ke"
+   ],
+   [
+    "Heafield",
+    "Kenneth"
+   ],
+   [
+    "Stone",
+    "Kevin"
+   ],
+   [
+    "El-Arini",
+    "Khalid"
+   ],
+   [
+    "Iyer",
+    "Krithika"
+   ],
+   [
+    "Malik",
+    "Kshitiz"
+   ],
+   [
+    "Chiu",
+    "Kuenley"
+   ],
+   [
+    "Bhalla",
+    "Kunal"
+   ],
+   [
+    "Lakhotia",
+    "Kushal"
+   ],
+   [
+    "Rantala-Yeary",
+    "Lauren"
+   ],
+   [
+    "Maaten",
+    "Laurens van der"
+   ],
+   [
+    "Chen",
+    "Lawrence"
+   ],
+   [
+    "Tan",
+    "Liang"
+   ],
+   [
+    "Jenkins",
+    "Liz"
+   ],
+   [
+    "Martin",
+    "Louis"
+   ],
+   [
+    "Madaan",
+    "Lovish"
+   ],
+   [
+    "Malo",
+    "Lubo"
+   ],
+   [
+    "Blecher",
+    "Lukas"
+   ],
+   [
+    "Landzaat",
+    "Lukas"
+   ],
+   [
+    "Oliveira",
+    "Luke de"
+   ],
+   [
+    "Muzzi",
+    "Madeline"
+   ],
+   [
+    "Pasupuleti",
+    "Mahesh"
+   ],
+   [
+    "Singh",
+    "Mannat"
+   ],
+   [
+    "Paluri",
+    "Manohar"
+   ],
+   [
+    "Kardas",
+    "Marcin"
+   ],
+   [
+    "Tsimpoukelli",
+    "Maria"
+   ],
+   [
+    "Oldham",
+    "Mathew"
+   ],
+   [
+    "Rita",
+    "Mathieu"
+   ],
+   [
+    "Pavlova",
+    "Maya"
+   ],
+   [
+    "Kambadur",
+    "Melanie"
+   ],
+   [
+    "Lewis",
+    "Mike"
+   ],
+   [
+    "Si",
+    "Min"
+   ],
+   [
+    "Singh",
+    "Mitesh Kumar"
+   ],
+   [
+    "Hassan",
+    "Mona"
+   ],
+   [
+    "Goyal",
+    "Naman"
+   ],
+   [
+    "Torabi",
+    "Narjes"
+   ],
+   [
+    "Bashlykov",
+    "Nikolay"
+   ],
+   [
+    "Bogoychev",
+    "Nikolay"
+   ],
+   [
+    "Chatterji",
+    "Niladri"
+   ],
+   [
+    "Zhang",
+    "Ning"
+   ],
+   [
+    "Duchenne",
+    "Olivier"
+   ],
+   [
+    "Çelebi",
+    "Onur"
+   ],
+   [
+    "Alrassy",
+    "Patrick"
+   ],
+   [
+    "Zhang",
+    "Pengchuan"
+   ],
+   [
+    "Li",
+    "Pengwei"
+   ],
+   [
+    "Vasic",
+    "Petar"
+   ],
+   [
+    "Weng",
+    "Peter"
+   ],
+   [
+    "Bhargava",
+    "Prajjwal"
+   ],
+   [
+    "Dubal",
+    "Pratik"
+   ],
+   [
+    "Krishnan",
+    "Praveen"
+   ],
+   [
+    "Koura",
+    "Punit Singh"
+   ],
+   [
+    "Xu",
+    "Puxin"
+   ],
+   [
+    "He",
+    "Qing"
+   ],
+   [
+    "Dong",
+    "Qingxiao"
+   ],
+   [
+    "Srinivasan",
+    "Ragavan"
+   ],
+   [
+    "Ganapathy",
+    "Raj"
+   ],
+   [
+    "Calderer",
+    "Ramon"
+   ],
+   [
+    "Cabral",
+    "Ricardo Silveira"
+   ],
+   [
+    "Stojnic",
+    "Robert"
+   ],
+   [
+    "Raileanu",
+    "Roberta"
+   ],
+   [
+    "Maheswari",
+    "Rohan"
+   ],
+   [
+    "Girdhar",
+    "Rohit"
+   ],
+   [
+    "Patel",
+    "Rohit"
+   ],
+   [
+    "Sauvestre",
+    "Romain"
+   ],
+   [
+    "Polidoro",
+    "Ronnie"
+   ],
+   [
+    "Sumbaly",
+    "Roshan"
+   ],
+   [
+    "Taylor",
+    "Ross"
+   ],
+   [
+    "Silva",
+    "Ruan"
+   ],
+   [
+    "Hou",
+    "Rui"
+   ],
+   [
+    "Wang",
+    "Rui"
+   ],
+   [
+    "Hosseini",
+    "Saghar"
+   ],
+   [
+    "Chennabasappa",
+    "Sahana"
+   ],
+   [
+    "Singh",
+    "Sanjay"
+   ],
+   [
+    "Bell",
+    "Sean"
+   ],
+   [
+    "Kim",
+    "Seohyun Sonia"
+   ],
+   [
+    "Edunov",
+    "Sergey"
+   ],
+   [
+    "Nie",
+    "Shaoliang"
+   ],
+   [
+    "Narang",
+    "Sharan"
+   ],
+   [
+    "Raparthy",
+    "Sharath"
+   ],
+   [
+    "Shen",
+    "Sheng"
+   ],
+   [
+    "Wan",
+    "Shengye"
+   ],
+   [
+    "Bhosale",
+    "Shruti"
+   ],
+   [
+    "Zhang",
+    "Shun"
+   ],
+   [
+    "Vandenhende",
+    "Simon"
+   ],
+   [
+    "Batra",
+    "Soumya"
+   ],
+   [
+    "Whitman",
+    "Spencer"
+   ],
+   [
+    "Sootla",
+    "Sten"
+   ],
+   [
+    "Collot",
+    "Stephane"
+   ],
+   [
+    "Gururangan",
+    "Suchin"
+   ],
+   [
+    "Borodinsky",
+    "Sydney"
+   ],
+   [
+    "Herman",
+    "Tamar"
+   ],
+   [
+    "Fowler",
+    "Tara"
+   ],
+   [
+    "Sheasha",
+    "Tarek"
+   ],
+   [
+    "Georgiou",
+    "Thomas"
+   ],
+   [
+    "Scialom",
+    "Thomas"
+   ],
+   [
+    "Speckbacher",
+    "Tobias"
+   ],
+   [
+    "Mihaylov",
+    "Todor"
+   ],
+   [
+    "Xiao",
+    "Tong"
+   ],
+   [
+    "Karn",
+    "Ujjwal"
+   ],
+   [
+    "Goswami",
+    "Vedanuj"
+   ],
+   [
+    "Gupta",
+    "Vibhor"
+   ],
+   [
+    "Ramanathan",
+    "Vignesh"
+   ],
+   [
+    "Kerkez",
+    "Viktor"
+   ],
+   [
+    "Gonguet",
+    "Vincent"
+   ],
+   [
+    "Do",
+    "Virginie"
+   ],
+   [
+    "Vogeti",
+    "Vish"
+   ],
+   [
+    "Albiero",
+    "Vítor"
+   ],
+   [
+    "Petrovic",
+    "Vladan"
+   ],
+   [
+    "Chu",
+    "Weiwei"
+   ],
+   [
+    "Xiong",
+    "Wenhan"
+   ],
+   [
+    "Fu",
+    "Wenyin"
+   ],
+   [
+    "Meers",
+    "Whitney"
+   ],
+   [
+    "Martinet",
+    "Xavier"
+   ],
+   [
+    "Wang",
+    "Xiaodong"
+   ],
+   [
+    "Wang",
+    "Xiaofang"
+   ],
+   [
+    "Tan",
+    "Xiaoqing Ellen"
+   ],
+   [
+    "Xia",
+    "Xide"
+   ],
+   [
+    "Xie",
+    "Xinfeng"
+   ],
+   [
+    "Jia",
+    "Xuchao"
+   ],
+   [
+    "Wang",
+    "Xuewei"
+   ],
+   [
+    "Goldschlag",
+    "Yaelle"
+   ],
+   [
+    "Gaur",
+    "Yashesh"
+   ],
+   [
+    "Babaei",
+    "Yasmine"
+   ],
+   [
+    "Wen",
+    "Yi"
+   ],
+   [
+    "Song",
+    "Yiwen"
+   ],
+   [
+    "Zhang",
+    "Yuchen"
+   ],
+   [
+    "Li",
+    "Yue"
+   ],
+   [
+    "Mao",
+    "Yuning"
+   ],
+   [
+    "Coudert",
+    "Zacharie Delpierre"
+   ],
+   [
+    "Yan",
+    "Zheng"
+   ],
+   [
+    "Chen",
+    "Zhengxing"
+   ],
+   [
+    "Papakipos",
+    "Zoe"
+   ],
+   [
+    "Singh",
+    "Aaditya"
+   ],
+   [
+    "Srivastava",
+    "Aayushi"
+   ],
+   [
+    "Jain",
+    "Abha"
+   ],
+   [
+    "Kelsey",
+    "Adam"
+   ],
+   [
+    "Shajnfeld",
+    "Adam"
+   ],
+   [
+    "Gangidi",
+    "Adithya"
+   ],
+   [
+    "Victoria",
+    "Adolfo"
+   ],
+   [
+    "Goldstand",
+    "Ahuva"
+   ],
+   [
+    "Menon",
+    "Ajay"
+   ],
+   [
+    "Sharma",
+    "Ajay"
+   ],
+   [
+    "Boesenberg",
+    "Alex"
+   ],
+   [
+    "Baevski",
+    "Alexei"
+   ],
+   [
+    "Feinstein",
+    "Allie"
+   ],
+   [
+    "Kallet",
+    "Amanda"
+   ],
+   [
+    "Sangani",
+    "Amit"
+   ],
+   [
+    "Teo",
+    "Amos"
+   ],
+   [
+    "Yunus",
+    "Anam"
+   ],
+   [
+    "Lupu",
+    "Andrei"
+   ],
+   [
+    "Alvarado",
+    "Andres"
+   ],
+   [
+    "Caples",
+    "Andrew"
+   ],
+   [
+    "Gu",
+    "Andrew"
+   ],
+   [
+    "Ho",
+    "Andrew"
+   ],
+   [
+    "Poulton",
+    "Andrew"
+   ],
+   [
+    "Ryan",
+    "Andrew"
+   ],
+   [
+    "Ramchandani",
+    "Ankit"
+   ],
+   [
+    "Dong",
+    "Annie"
+   ],
+   [
+    "Franco",
+    "Annie"
+   ],
+   [
+    "Goyal",
+    "Anuj"
+   ],
+   [
+    "Saraf",
+    "Aparajita"
+   ],
+   [
+    "Chowdhury",
+    "Arkabandhu"
+   ],
+   [
+    "Gabriel",
+    "Ashley"
+   ],
+   [
+    "Bharambe",
+    "Ashwin"
+   ],
+   [
+    "Eisenman",
+    "Assaf"
+   ],
+   [
+    "Yazdan",
+    "Azadeh"
+   ],
+   [
+    "James",
+    "Beau"
+   ],
+   [
+    "Maurer",
+    "Ben"
+   ],
+   [
+    "Leonhardi",
+    "Benjamin"
+   ],
+   [
+    "Huang",
+    "Bernie"
+   ],
+   [
+    "Loyd",
+    "Beth"
+   ],
+   [
+    "Paola",
+    "Beto De"
+   ],
+   [
+    "Paranjape",
+    "Bhargavi"
+   ],
+   [
+    "Liu",
+    "Bing"
+   ],
+   [
+    "Wu",
+    "Bo"
+   ],
+   [
+    "Ni",
+    "Boyu"
+   ],
+   [
+    "Hancock",
+    "Braden"
+   ],
+   [
+    "Wasti",
+    "Bram"
+   ],
+   [
+    "Spence",
+    "Brandon"
+   ],
+   [
+    "Stojkovic",
+    "Brani"
+   ],
+   [
+    "Gamido",
+    "Brian"
+   ],
+   [
+    "Montalvo",
+    "Britt"
+   ],
+   [
+    "Parker",
+    "Carl"
+   ],
+   [
+    "Burton",
+    "Carly"
+   ],
+   [
+    "Mejia",
+    "Catalina"
+   ],
+   [
+    "Liu",
+    "Ce"
+   ],
+   [
+    "Wang",
+    "Changhan"
+   ],
+   [
+    "Kim",
+    "Changkyu"
+   ],
+   [
+    "Zhou",
+    "Chao"
+   ],
+   [
+    "Hu",
+    "Chester"
+   ],
+   [
+    "Chu",
+    "Ching-Hsiang"
+   ],
+   [
+    "Cai",
+    "Chris"
+   ],
+   [
+    "Tindal",
+    "Chris"
+   ],
+   [
+    "Feichtenhofer",
+    "Christoph"
+   ],
+   [
+    "Gao",
+    "Cynthia"
+   ],
+   [
+    "Civin",
+    "Damon"
+   ],
+   [
+    "Beaty",
+    "Dana"
+   ],
+   [
+    "Kreymer",
+    "Daniel"
+   ],
+   [
+    "Li",
+    "Daniel"
+   ],
+   [
+    "Adkins",
+    "David"
+   ],
+   [
+    "Xu",
+    "David"
+   ],
+   [
+    "Testuggine",
+    "Davide"
+   ],
+   [
+    "David",
+    "Delia"
+   ],
+   [
+    "Parikh",
+    "Devi"
+   ],
+   [
+    "Liskovich",
+    "Diana"
+   ],
+   [
+    "Foss",
+    "Didem"
+   ],
+   [
+    "Wang",
+    "Dingkang"
+   ],
+   [
+    "Le",
+    "Duc"
+   ],
+   [
+    "Holland",
+    "Dustin"
+   ],
+   [
+    "Dowling",
+    "Edward"
+   ],
+   [
+    "Jamil",
+    "Eissa"
+   ],
+   [
+    "Montgomery",
+    "Elaine"
+   ],
+   [
+    "Presani",
+    "Eleonora"
+   ],
+   [
+    "Hahn",
+    "Emily"
+   ],
+   [
+    "Wood",
+    "Emily"
+   ],
+   [
+    "Le",
+    "Eric-Tuan"
+   ],
+   [
+    "Brinkman",
+    "Erik"
+   ],
+   [
+    "Arcaute",
+    "Esteban"
+   ],
+   [
+    "Dunbar",
+    "Evan"
+   ],
+   [
+    "Smothers",
+    "Evan"
+   ],
+   [
+    "Sun",
+    "Fei"
+   ],
+   [
+    "Kreuk",
+    "Felix"
+   ],
+   [
+    "Tian",
+    "Feng"
+   ],
+   [
+    "Kokkinos",
+    "Filippos"
+   ],
+   [
+    "Ozgenel",
+    "Firat"
+   ],
+   [
+    "Caggioni",
+    "Francesco"
+   ],
+   [
+    "Kanayet",
+    "Frank"
+   ],
+   [
+    "Seide",
+    "Frank"
+   ],
+   [
+    "Florez",
+    "Gabriela Medina"
+   ],
+   [
+    "Schwarz",
+    "Gabriella"
+   ],
+   [
+    "Badeer",
+    "Gada"
+   ],
+   [
+    "Swee",
+    "Georgia"
+   ],
+   [
+    "Halpern",
+    "Gil"
+   ],
+   [
+    "Herman",
+    "Grant"
+   ],
+   [
+    "Sizov",
+    "Grigory"
+   ],
+   [
+    "Guangyi",
+    ""
+   ],
+   [
+    "Zhang",
+    ""
+   ],
+   [
+    "Lakshminarayanan",
+    "Guna"
+   ],
+   [
+    "Inan",
+    "Hakan"
+   ],
+   [
+    "Shojanazeri",
+    "Hamid"
+   ],
+   [
+    "Zou",
+    "Han"
+   ],
+   [
+    "Wang",
+    "Hannah"
+   ],
+   [
+    "Zha",
+    "Hanwen"
+   ],
+   [
+    "Habeeb",
+    "Haroun"
+   ],
+   [
+    "Rudolph",
+    "Harrison"
+   ],
+   [
+    "Suk",
+    "Helen"
+   ],
+   [
+    "Aspegren",
+    "Henry"
+   ],
+   [
+    "Goldman",
+    "Hunter"
+   ],
+   [
+    "Zhan",
+    "Hongyuan"
+   ],
+   [
+    "Damlaj",
+    "Ibrahim"
+   ],
+   [
+    "Molybog",
+    "Igor"
+   ],
+   [
+    "Tufanov",
+    "Igor"
+   ],
+   [
+    "Leontiadis",
+    "Ilias"
+   ],
+   [
+    "Veliche",
+    "Irina-Elena"
+   ],
+   [
+    "Gat",
+    "Itai"
+   ],
+   [
+    "Weissman",
+    "Jake"
+   ],
+   [
+    "Geboski",
+    "James"
+   ],
+   [
+    "Kohli",
+    "James"
+   ],
+   [
+    "Lam",
+    "Janice"
+   ],
+   [
+    "Asher",
+    "Japhet"
+   ],
+   [
+    "Gaya",
+    "Jean-Baptiste"
+   ],
+   [
+    "Marcus",
+    "Jeff"
+   ],
+   [
+    "Tang",
+    "Jeff"
+   ],
+   [
+    "Chan",
+    "Jennifer"
+   ],
+   [
+    "Zhen",
+    "Jenny"
+   ],
+   [
+    "Reizenstein",
+    "Jeremy"
+   ],
+   [
+    "Teboul",
+    "Jeremy"
+   ],
+   [
+    "Zhong",
+    "Jessica"
+   ],
+   [
+    "Jin",
+    "Jian"
+   ],
+   [
+    "Yang",
+    "Jingyi"
+   ],
+   [
+    "Cummings",
+    "Joe"
+   ],
+   [
+    "Carvill",
+    "Jon"
+   ],
+   [
+    "Shepard",
+    "Jon"
+   ],
+   [
+    "McPhie",
+    "Jonathan"
+   ],
+   [
+    "Torres",
+    "Jonathan"
+   ],
+   [
+    "Ginsburg",
+    "Josh"
+   ],
+   [
+    "Wang",
+    "Junjie"
+   ],
+   [
+    "Wu",
+    "Kai"
+   ],
+   [
+    "U",
+    "Kam Hou"
+   ],
+   [
+    "Saxena",
+    "Karan"
+   ],
+   [
+    "Khandelwal",
+    "Kartikay"
+   ],
+   [
+    "Zand",
+    "Katayoun"
+   ],
+   [
+    "Matosich",
+    "Kathy"
+   ],
+   [
+    "Veeraraghavan",
+    "Kaushik"
+   ],
+   [
+    "Michelena",
+    "Kelly"
+   ],
+   [
+    "Li",
+    "Keqian"
+   ],
+   [
+    "Jagadeesh",
+    "Kiran"
+   ],
+   [
+    "Huang",
+    "Kun"
+   ],
+   [
+    "Chawla",
+    "Kunal"
+   ],
+   [
+    "Huang",
+    "Kyle"
+   ],
+   [
+    "Chen",
+    "Lailin"
+   ],
+   [
+    "Garg",
+    "Lakshya"
+   ],
+   [
+    "A",
+    "Lavender"
+   ],
+   [
+    "Silva",
+    "Leandro"
+   ],
+   [
+    "Bell",
+    "Lee"
+   ],
+   [
+    "Zhang",
+    "Lei"
+   ],
+   [
+    "Guo",
+    "Liangpeng"
+   ],
+   [
+    "Yu",
+    "Licheng"
+   ],
+   [
+    "Moshkovich",
+    "Liron"
+   ],
+   [
+    "Wehrstedt",
+    "Luca"
+   ],
+   [
+    "Khabsa",
+    "Madian"
+   ],
+   [
+    "Avalani",
+    "Manav"
+   ],
+   [
+    "Bhatt",
+    "Manish"
+   ],
+   [
+    "Mankus",
+    "Martynas"
+   ],
+   [
+    "Hasson",
+    "Matan"
+   ],
+   [
+    "Lennie",
+    "Matthew"
+   ],
+   [
+    "Reso",
+    "Matthias"
+   ],
+   [
+    "Groshev",
+    "Maxim"
+   ],
+   [
+    "Naumov",
+    "Maxim"
+   ],
+   [
+    "Lathi",
+    "Maya"
+   ],
+   [
+    "Keneally",
+    "Meghan"
+   ],
+   [
+    "Liu",
+    "Miao"
+   ],
+   [
+    "Seltzer",
+    "Michael L."
+   ],
+   [
+    "Valko",
+    "Michal"
+   ],
+   [
+    "Restrepo",
+    "Michelle"
+   ],
+   [
+    "Patel",
+    "Mihir"
+   ],
+   [
+    "Vyatskov",
+    "Mik"
+   ],
+   [
+    "Samvelyan",
+    "Mikayel"
+   ],
+   [
+    "Clark",
+    "Mike"
+   ],
+   [
+    "Macey",
+    "Mike"
+   ],
+   [
+    "Wang",
+    "Mike"
+   ],
+   [
+    "Hermoso",
+    "Miquel Jubert"
+   ],
+   [
+    "Metanat",
+    "Mo"
+   ],
+   [
+    "Rastegari",
+    "Mohammad"
+   ],
+   [
+    "Bansal",
+    "Munish"
+   ],
+   [
+    "Santhanam",
+    "Nandhini"
+   ],
+   [
+    "Parks",
+    "Natascha"
+   ],
+   [
+    "White",
+    "Natasha"
+   ],
+   [
+    "Bawa",
+    "Navyata"
+   ],
+   [
+    "Singhal",
+    "Nayan"
+   ],
+   [
+    "Egebo",
+    "Nick"
+   ],
+   [
+    "Usunier",
+    "Nicolas"
+   ],
+   [
+    "Mehta",
+    "Nikhil"
+   ],
+   [
+    "Laptev",
+    "Nikolay Pavlovich"
+   ],
+   [
+    "Dong",
+    "Ning"
+   ],
+   [
+    "Cheng",
+    "Norman"
+   ],
+   [
+    "Chernoguz",
+    "Oleg"
+   ],
+   [
+    "Hart",
+    "Olivia"
+   ],
+   [
+    "Salpekar",
+    "Omkar"
+   ],
+   [
+    "Kalinli",
+    "Ozlem"
+   ],
+   [
+    "Kent",
+    "Parkin"
+   ],
+   [
+    "Parekh",
+    "Parth"
+   ],
+   [
+    "Saab",
+    "Paul"
+   ],
+   [
+    "Balaji",
+    "Pavan"
+   ],
+   [
+    "Rittner",
+    "Pedro"
+   ],
+   [
+    "Bontrager",
+    "Philip"
+   ],
+   [
+    "Roux",
+    "Pierre"
+   ],
+   [
+    "Dollar",
+    "Piotr"
+   ],
+   [
+    "Zvyagina",
+    "Polina"
+   ],
+   [
+    "Ratanchandani",
+    "Prashant"
+   ],
+   [
+    "Yuvraj",
+    "Pritish"
+   ],
+   [
+    "Liang",
+    "Qian"
+   ],
+   [
+    "Alao",
+    "Rachad"
+   ],
+   [
+    "Rodriguez",
+    "Rachel"
+   ],
+   [
+    "Ayub",
+    "Rafi"
+   ],
+   [
+    "Murthy",
+    "Raghotham"
+   ],
+   [
+    "Nayani",
+    "Raghu"
+   ],
+   [
+    "Mitra",
+    "Rahul"
+   ],
+   [
+    "Parthasarathy",
+    "Rangaprabhu"
+   ],
+   [
+    "Li",
+    "Raymond"
+   ],
+   [
+    "Hogan",
+    "Rebekkah"
+   ],
+   [
+    "Battey",
+    "Robin"
+   ],
+   [
+    "Wang",
+    "Rocky"
+   ],
+   [
+    "Howes",
+    "Russ"
+   ],
+   [
+    "Rinott",
+    "Ruty"
+   ],
+   [
+    "Mehta",
+    "Sachin"
+   ],
+   [
+    "Siby",
+    "Sachin"
+   ],
+   [
+    "Bondu",
+    "Sai Jayesh"
+   ],
+   [
+    "Datta",
+    "Samyak"
+   ],
+   [
+    "Chugh",
+    "Sara"
+   ],
+   [
+    "Hunt",
+    "Sara"
+   ],
+   [
+    "Dhillon",
+    "Sargun"
+   ],
+   [
+    "Sidorov",
+    "Sasha"
+   ],
+   [
+    "Pan",
+    "Satadru"
+   ],
+   [
+    "Mahajan",
+    "Saurabh"
+   ],
+   [
+    "Verma",
+    "Saurabh"
+   ],
+   [
+    "Yamamoto",
+    "Seiji"
+   ],
+   [
+    "Ramaswamy",
+    "Sharadh"
+   ],
+   [
+    "Lindsay",
+    "Shaun"
+   ],
+   [
+    "Lindsay",
+    "Shaun"
+   ],
+   [
+    "Feng",
+    "Sheng"
+   ],
+   [
+    "Lin",
+    "Shenghao"
+   ],
+   [
+    "Zha",
+    "Shengxin Cindy"
+   ],
+   [
+    "Patil",
+    "Shishir"
+   ],
+   [
+    "Shankar",
+    "Shiva"
+   ],
+   [
+    "Zhang",
+    "Shuqiang"
+   ],
+   [
+    "Zhang",
+    "Shuqiang"
+   ],
+   [
+    "Wang",
+    "Sinong"
+   ],
+   [
+    "Agarwal",
+    "Sneha"
+   ],
+   [
+    "Sajuyigbe",
+    "Soji"
+   ],
+   [
+    "Chintala",
+    "Soumith"
+   ],
+   [
+    "Max",
+    "Stephanie"
+   ],
+   [
+    "Chen",
+    "Stephen"
+   ],
+   [
+    "Kehoe",
+    "Steve"
+   ],
+   [
+    "Satterfield",
+    "Steve"
+   ],
+   [
+    "Govindaprasad",
+    "Sudarshan"
+   ],
+   [
+    "Gupta",
+    "Sumit"
+   ],
+   [
+    "Deng",
+    "Summer"
+   ],
+   [
+    "Cho",
+    "Sungmin"
+   ],
+   [
+    "Virk",
+    "Sunny"
+   ],
+   [
+    "Subramanian",
+    "Suraj"
+   ],
+   [
+    "Choudhury",
+    "Sy"
+   ],
+   [
+    "Goldman",
+    "Sydney"
+   ],
+   [
+    "Remez",
+    "Tal"
+   ],
+   [
+    "Glaser",
+    "Tamar"
+   ],
+   [
+    "Best",
+    "Tamara"
+   ],
+   [
+    "Koehler",
+    "Thilo"
+   ],
+   [
+    "Robinson",
+    "Thomas"
+   ],
+   [
+    "Li",
+    "Tianhe"
+   ],
+   [
+    "Zhang",
+    "Tianjun"
+   ],
+   [
+    "Matthews",
+    "Tim"
+   ],
+   [
+    "Chou",
+    "Timothy"
+   ],
+   [
+    "Shaked",
+    "Tzook"
+   ],
+   [
+    "Vontimitta",
+    "Varun"
+   ],
+   [
+    "Ajayi",
+    "Victoria"
+   ],
+   [
+    "Montanez",
+    "Victoria"
+   ],
+   [
+    "Mohan",
+    "Vijai"
+   ],
+   [
+    "Kumar",
+    "Vinay Satish"
+   ],
+   [
+    "Mangla",
+    "Vishal"
+   ],
+   [
+    "Ionescu",
+    "Vlad"
+   ],
+   [
+    "Poenaru",
+    "Vlad"
+   ],
+   [
+    "Mihailescu",
+    "Vlad Tiberiu"
+   ],
+   [
+    "Ivanov",
+    "Vladimir"
+   ],
+   [
+    "Li",
+    "Wei"
+   ],
+   [
+    "Wang",
+    "Wenchen"
+   ],
+   [
+    "Jiang",
+    "Wenwen"
+   ],
+   [
+    "Bouaziz",
+    "Wes"
+   ],
+   [
+    "Constable",
+    "Will"
+   ],
+   [
+    "Tang",
+    "Xiaocheng"
+   ],
+   [
+    "Wu",
+    "Xiaojian"
+   ],
+   [
+    "Wang",
+    "Xiaolan"
+   ],
+   [
+    "Wu",
+    "Xilun"
+   ],
+   [
+    "Gao",
+    "Xinbo"
+   ],
+   [
+    "Kleinman",
+    "Yaniv"
+   ],
+   [
+    "Chen",
+    "Yanjun"
+   ],
+   [
+    "Hu",
+    "Ye"
+   ],
+   [
+    "Jia",
+    "Ye"
+   ],
+   [
+    "Qi",
+    "Ye"
+   ],
+   [
+    "Li",
+    "Yenda"
+   ],
+   [
+    "Zhang",
+    "Yilin"
+   ],
+   [
+    "Zhang",
+    "Ying"
+   ],
+   [
+    "Adi",
+    "Yossi"
+   ],
+   [
+    "Nam",
+    "Youngjin"
+   ],
+   [
+    "Yu",
+    ""
+   ],
+   [
+    "Wang",
+    ""
+   ],
+   [
+    "Zhao",
+    "Yu"
+   ],
+   [
+    "Hao",
+    "Yuchen"
+   ],
+   [
+    "Qian",
+    "Yundi"
+   ],
+   [
+    "Li",
+    "Yunlu"
+   ],
+   [
+    "He",
+    "Yuzi"
+   ],
+   [
+    "Rait",
+    "Zach"
+   ],
+   [
+    "DeVito",
+    "Zachary"
+   ],
+   [
+    "Rosnbrick",
+    "Zef"
+   ],
+   [
+    "Wen",
+    "Zhaoduo"
+   ],
+   [
+    "Yang",
+    "Zhenyu"
+   ],
+   [
+    "Zhao",
+    "Zhiwei"
+   ],
+   [
+    "Ma",
+    "Zhiyu"
+   ]
+  ],
+  "year": 2024,
+  "title": "The Llama 3 Herd of Models",
+  "container": null,
+  "arxiv": "2407.21783",
+  "doi": "10.48550/arXiv.2407.21783"
+ },
+ "agarwal2022": {
+  "type": "GEN",
+  "authors": [
+   [
+    "Agarwal",
+    "Anmol"
+   ],
+   [
+    "Gupta",
+    "Jigar"
+   ],
+   [
+    "Goel",
+    "Rahul"
+   ],
+   [
+    "Upadhyay",
+    "Shyam"
+   ],
+   [
+    "Joshi",
+    "Pankaj"
+   ],
+   [
+    "Aravamudhan",
+    "Rengarajan"
+   ]
+  ],
+  "year": 2022,
+  "title": "CST5: Data Augmentation for Code-Switched Semantic Parsing",
+  "container": null,
+  "arxiv": "2211.07514",
+  "doi": "10.48550/arXiv.2211.07514"
+ },
+ "elkan2001": {
+  "type": "CONF",
+  "authors": [
+   [
+    "Elkan",
+    "Charles"
+   ]
+  ],
+  "year": 2001,
+  "title": "The foundations of cost-sensitive learning",
+  "container": "Proceedings of the Seventeenth International Joint Conference on Artificial Intelligence (IJCAI 2001)",
+  "pages": "973-978",
+  "doi": null,
+  "url": null
+ }
+}

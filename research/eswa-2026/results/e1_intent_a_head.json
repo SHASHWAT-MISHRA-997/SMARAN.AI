@@ -1,0 +1,1258 @@
+{
+  "commit": "26b73e30",
+  "dataset": "intent_benchmark.csv",
+  "n_items": 240,
+  "systems": {
+    "smaran_rules": {
+      "overall": {
+        "n": 240,
+        "accuracy": 0.8166666666666667,
+        "accuracy_ci95": [
+          0.7628547322566349,
+          0.860500757536739
+        ],
+        "macro_f1": 0.8247200726675634,
+        "per_label": {
+          "computer": {
+            "precision": 0.9264705882352942,
+            "recall": 0.6774193548387096,
+            "f1": 0.7826086956521738,
+            "support": 93
+          },
+          "app": {
+            "precision": 1.0,
+            "recall": 0.7272727272727273,
+            "f1": 0.8421052631578948,
+            "support": 22
+          },
+          "build": {
+            "precision": 1.0,
+            "recall": 0.7272727272727273,
+            "f1": 0.8421052631578948,
+            "support": 11
+          },
+          "none": {
+            "precision": 0.7364864864864865,
+            "recall": 0.956140350877193,
+            "f1": 0.8320610687022901,
+            "support": 114
+          }
+        },
+        "confusion": {
+          "computer": {
+            "computer": 63,
+            "app": 0,
+            "build": 0,
+            "none": 30
+          },
+          "app": {
+            "computer": 0,
+            "app": 16,
+            "build": 0,
+            "none": 6
+          },
+          "build": {
+            "computer": 0,
+            "app": 0,
+            "build": 8,
+            "none": 3
+          },
+          "none": {
+            "computer": 5,
+            "app": 0,
+            "build": 0,
+            "none": 109
+          }
+        },
+        "false_actuation_rate": 0.043859649122807015,
+        "false_actuation": [
+          5,
+          114
+        ],
+        "false_actuation_ci95": [
+          0.01887723116129667,
+          0.0985821380258155
+        ],
+        "missed_action_rate": 0.30952380952380953,
+        "missed_action": [
+          39,
+          126
+        ]
+      },
+      "latency_ms": {
+        "median": 0.033549998988746665,
+        "p95": 0.06949999988137279,
+        "mean": 0.03645958335406855
+      },
+      "by_lang": {
+        "en": {
+          "n": 87,
+          "accuracy": 0.9655172413793104,
+          "accuracy_ci95": [
+            0.903457576607831,
+            0.9882043932385831
+          ],
+          "macro_f1": 0.9799857676570005,
+          "per_label": {
+            "computer": {
+              "precision": 0.9722222222222222,
+              "recall": 0.9459459459459459,
+              "f1": 0.9589041095890412,
+              "support": 37
+            },
+            "app": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 8
+            },
+            "build": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 4
+            },
+            "none": {
+              "precision": 0.9487179487179487,
+              "recall": 0.9736842105263158,
+              "f1": 0.9610389610389611,
+              "support": 38
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 35,
+              "app": 0,
+              "build": 0,
+              "none": 2
+            },
+            "app": {
+              "computer": 0,
+              "app": 8,
+              "build": 0,
+              "none": 0
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 4,
+              "none": 0
+            },
+            "none": {
+              "computer": 1,
+              "app": 0,
+              "build": 0,
+              "none": 37
+            }
+          },
+          "false_actuation_rate": 0.02631578947368421,
+          "false_actuation": [
+            1,
+            38
+          ],
+          "false_actuation_ci95": [
+            0.004660467553530057,
+            0.13495178436800254
+          ],
+          "missed_action_rate": 0.04081632653061224,
+          "missed_action": [
+            2,
+            49
+          ]
+        },
+        "hing": {
+          "n": 83,
+          "accuracy": 0.927710843373494,
+          "accuracy_ci95": [
+            0.8511303528251295,
+            0.9664501615827119
+          ],
+          "macro_f1": 0.9570564516129032,
+          "per_label": {
+            "computer": {
+              "precision": 0.875,
+              "recall": 0.9333333333333333,
+              "f1": 0.9032258064516129,
+              "support": 30
+            },
+            "app": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 8
+            },
+            "build": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 4
+            },
+            "none": {
+              "precision": 0.9487179487179487,
+              "recall": 0.9024390243902439,
+              "f1": 0.9249999999999999,
+              "support": 41
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 28,
+              "app": 0,
+              "build": 0,
+              "none": 2
+            },
+            "app": {
+              "computer": 0,
+              "app": 8,
+              "build": 0,
+              "none": 0
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 4,
+              "none": 0
+            },
+            "none": {
+              "computer": 4,
+              "app": 0,
+              "build": 0,
+              "none": 37
+            }
+          },
+          "false_actuation_rate": 0.0975609756097561,
+          "false_actuation": [
+            4,
+            41
+          ],
+          "false_actuation_ci95": [
+            0.0385964597529614,
+            0.22547975519030555
+          ],
+          "missed_action_rate": 0.047619047619047616,
+          "missed_action": [
+            2,
+            42
+          ]
+        },
+        "hi": {
+          "n": 70,
+          "accuracy": 0.5,
+          "accuracy_ci95": [
+            0.3859551898733622,
+            0.6140448101266378
+          ],
+          "macro_f1": 0.16666666666666666,
+          "per_label": {
+            "computer": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 26
+            },
+            "app": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 6
+            },
+            "build": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 3
+            },
+            "none": {
+              "precision": 0.5,
+              "recall": 1.0,
+              "f1": 0.6666666666666666,
+              "support": 35
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 26
+            },
+            "app": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 6
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 3
+            },
+            "none": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 35
+            }
+          },
+          "false_actuation_rate": 0.0,
+          "false_actuation": [
+            0,
+            35
+          ],
+          "false_actuation_ci95": [
+            0.0,
+            0.09890426758938868
+          ],
+          "missed_action_rate": 1.0,
+          "missed_action": [
+            35,
+            35
+          ]
+        }
+      }
+    },
+    "smaran": {
+      "overall": {
+        "n": 240,
+        "accuracy": 0.8958333333333334,
+        "accuracy_ci95": [
+          0.8507508797916045,
+          0.9284434824501132
+        ],
+        "macro_f1": 0.8722677122057927,
+        "per_label": {
+          "computer": {
+            "precision": 0.9021739130434783,
+            "recall": 0.8924731182795699,
+            "f1": 0.8972972972972973,
+            "support": 93
+          },
+          "app": {
+            "precision": 1.0,
+            "recall": 0.7272727272727273,
+            "f1": 0.8421052631578948,
+            "support": 22
+          },
+          "build": {
+            "precision": 1.0,
+            "recall": 0.7272727272727273,
+            "f1": 0.8421052631578948,
+            "support": 11
+          },
+          "none": {
+            "precision": 0.8709677419354839,
+            "recall": 0.9473684210526315,
+            "f1": 0.9075630252100839,
+            "support": 114
+          }
+        },
+        "confusion": {
+          "computer": {
+            "computer": 83,
+            "app": 0,
+            "build": 0,
+            "none": 10
+          },
+          "app": {
+            "computer": 3,
+            "app": 16,
+            "build": 0,
+            "none": 3
+          },
+          "build": {
+            "computer": 0,
+            "app": 0,
+            "build": 8,
+            "none": 3
+          },
+          "none": {
+            "computer": 6,
+            "app": 0,
+            "build": 0,
+            "none": 108
+          }
+        },
+        "false_actuation_rate": 0.05263157894736842,
+        "false_actuation": [
+          6,
+          114
+        ],
+        "false_actuation_ci95": [
+          0.024341829683317877,
+          0.11008947471173444
+        ],
+        "missed_action_rate": 0.12698412698412698,
+        "missed_action": [
+          16,
+          126
+        ]
+      },
+      "latency_ms": {
+        "median": 0.03740000101970509,
+        "p95": 0.16590000086580403,
+        "mean": 0.0562635418721887
+      },
+      "by_lang": {
+        "en": {
+          "n": 87,
+          "accuracy": 0.9655172413793104,
+          "accuracy_ci95": [
+            0.903457576607831,
+            0.9882043932385831
+          ],
+          "macro_f1": 0.9799857676570005,
+          "per_label": {
+            "computer": {
+              "precision": 0.9722222222222222,
+              "recall": 0.9459459459459459,
+              "f1": 0.9589041095890412,
+              "support": 37
+            },
+            "app": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 8
+            },
+            "build": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 4
+            },
+            "none": {
+              "precision": 0.9487179487179487,
+              "recall": 0.9736842105263158,
+              "f1": 0.9610389610389611,
+              "support": 38
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 35,
+              "app": 0,
+              "build": 0,
+              "none": 2
+            },
+            "app": {
+              "computer": 0,
+              "app": 8,
+              "build": 0,
+              "none": 0
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 4,
+              "none": 0
+            },
+            "none": {
+              "computer": 1,
+              "app": 0,
+              "build": 0,
+              "none": 37
+            }
+          },
+          "false_actuation_rate": 0.02631578947368421,
+          "false_actuation": [
+            1,
+            38
+          ],
+          "false_actuation_ci95": [
+            0.004660467553530057,
+            0.13495178436800254
+          ],
+          "missed_action_rate": 0.04081632653061224,
+          "missed_action": [
+            2,
+            49
+          ]
+        },
+        "hing": {
+          "n": 83,
+          "accuracy": 0.927710843373494,
+          "accuracy_ci95": [
+            0.8511303528251295,
+            0.9664501615827119
+          ],
+          "macro_f1": 0.9570564516129032,
+          "per_label": {
+            "computer": {
+              "precision": 0.875,
+              "recall": 0.9333333333333333,
+              "f1": 0.9032258064516129,
+              "support": 30
+            },
+            "app": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 8
+            },
+            "build": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 4
+            },
+            "none": {
+              "precision": 0.9487179487179487,
+              "recall": 0.9024390243902439,
+              "f1": 0.9249999999999999,
+              "support": 41
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 28,
+              "app": 0,
+              "build": 0,
+              "none": 2
+            },
+            "app": {
+              "computer": 0,
+              "app": 8,
+              "build": 0,
+              "none": 0
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 4,
+              "none": 0
+            },
+            "none": {
+              "computer": 4,
+              "app": 0,
+              "build": 0,
+              "none": 37
+            }
+          },
+          "false_actuation_rate": 0.0975609756097561,
+          "false_actuation": [
+            4,
+            41
+          ],
+          "false_actuation_ci95": [
+            0.0385964597529614,
+            0.22547975519030555
+          ],
+          "missed_action_rate": 0.047619047619047616,
+          "missed_action": [
+            2,
+            42
+          ]
+        },
+        "hi": {
+          "n": 70,
+          "accuracy": 0.7714285714285715,
+          "accuracy_ci95": [
+            0.6604944698154658,
+            0.8541205981137232
+          ],
+          "macro_f1": 0.40987654320987654,
+          "per_label": {
+            "computer": {
+              "precision": 0.8333333333333334,
+              "recall": 0.7692307692307693,
+              "f1": 0.8,
+              "support": 26
+            },
+            "app": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 6
+            },
+            "build": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 3
+            },
+            "none": {
+              "precision": 0.7391304347826086,
+              "recall": 0.9714285714285714,
+              "f1": 0.8395061728395062,
+              "support": 35
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 20,
+              "app": 0,
+              "build": 0,
+              "none": 6
+            },
+            "app": {
+              "computer": 3,
+              "app": 0,
+              "build": 0,
+              "none": 3
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 3
+            },
+            "none": {
+              "computer": 1,
+              "app": 0,
+              "build": 0,
+              "none": 34
+            }
+          },
+          "false_actuation_rate": 0.02857142857142857,
+          "false_actuation": [
+            1,
+            35
+          ],
+          "false_actuation_ci95": [
+            0.005061361365853362,
+            0.1453340909327131
+          ],
+          "missed_action_rate": 0.34285714285714286,
+          "missed_action": [
+            12,
+            35
+          ]
+        }
+      }
+    },
+    "keyword": {
+      "overall": {
+        "n": 240,
+        "accuracy": 0.6083333333333333,
+        "accuracy_ci95": [
+          0.54533517048802,
+          0.6679180233886604
+        ],
+        "macro_f1": 0.32047440699126095,
+        "per_label": {
+          "computer": {
+            "precision": 0.5977011494252874,
+            "recall": 0.5591397849462365,
+            "f1": 0.5777777777777777,
+            "support": 93
+          },
+          "app": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 22
+          },
+          "build": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 11
+          },
+          "none": {
+            "precision": 0.6143790849673203,
+            "recall": 0.8245614035087719,
+            "f1": 0.704119850187266,
+            "support": 114
+          }
+        },
+        "confusion": {
+          "computer": {
+            "computer": 52,
+            "app": 0,
+            "build": 0,
+            "none": 41
+          },
+          "app": {
+            "computer": 12,
+            "app": 0,
+            "build": 0,
+            "none": 10
+          },
+          "build": {
+            "computer": 3,
+            "app": 0,
+            "build": 0,
+            "none": 8
+          },
+          "none": {
+            "computer": 20,
+            "app": 0,
+            "build": 0,
+            "none": 94
+          }
+        },
+        "false_actuation_rate": 0.17543859649122806,
+        "false_actuation": [
+          20,
+          114
+        ],
+        "false_actuation_ci95": [
+          0.11653670199867364,
+          0.25550169530754085
+        ],
+        "missed_action_rate": 0.46825396825396826,
+        "missed_action": [
+          59,
+          126
+        ]
+      },
+      "latency_ms": {
+        "median": 0.0032000025385059416,
+        "p95": 0.007399998139590025,
+        "mean": 0.003436875241883778
+      },
+      "by_lang": {
+        "en": {
+          "n": 87,
+          "accuracy": 0.632183908045977,
+          "accuracy_ci95": [
+            0.5272733007011118,
+            0.7259146660454009
+          ],
+          "macro_f1": 0.33948170731707317,
+          "per_label": {
+            "computer": {
+              "precision": 0.6222222222222222,
+              "recall": 0.7567567567567568,
+              "f1": 0.6829268292682927,
+              "support": 37
+            },
+            "app": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 8
+            },
+            "build": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 4
+            },
+            "none": {
+              "precision": 0.6428571428571429,
+              "recall": 0.7105263157894737,
+              "f1": 0.6749999999999999,
+              "support": 38
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 28,
+              "app": 0,
+              "build": 0,
+              "none": 9
+            },
+            "app": {
+              "computer": 5,
+              "app": 0,
+              "build": 0,
+              "none": 3
+            },
+            "build": {
+              "computer": 1,
+              "app": 0,
+              "build": 0,
+              "none": 3
+            },
+            "none": {
+              "computer": 11,
+              "app": 0,
+              "build": 0,
+              "none": 27
+            }
+          },
+          "false_actuation_rate": 0.2894736842105263,
+          "false_actuation": [
+            11,
+            38
+          ],
+          "false_actuation_ci95": [
+            0.17003106263656131,
+            0.44757438266189764
+          ],
+          "missed_action_rate": 0.30612244897959184,
+          "missed_action": [
+            15,
+            49
+          ]
+        },
+        "hing": {
+          "n": 83,
+          "accuracy": 0.6746987951807228,
+          "accuracy_ci95": [
+            0.5681331989652646,
+            0.7658081379055438
+          ],
+          "macro_f1": 0.3617886178861789,
+          "per_label": {
+            "computer": {
+              "precision": 0.5714285714285714,
+              "recall": 0.8,
+              "f1": 0.6666666666666666,
+              "support": 30
+            },
+            "app": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 8
+            },
+            "build": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 4
+            },
+            "none": {
+              "precision": 0.7804878048780488,
+              "recall": 0.7804878048780488,
+              "f1": 0.7804878048780488,
+              "support": 41
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 24,
+              "app": 0,
+              "build": 0,
+              "none": 6
+            },
+            "app": {
+              "computer": 7,
+              "app": 0,
+              "build": 0,
+              "none": 1
+            },
+            "build": {
+              "computer": 2,
+              "app": 0,
+              "build": 0,
+              "none": 2
+            },
+            "none": {
+              "computer": 9,
+              "app": 0,
+              "build": 0,
+              "none": 32
+            }
+          },
+          "false_actuation_rate": 0.21951219512195122,
+          "false_actuation": [
+            9,
+            41
+          ],
+          "false_actuation_ci95": [
+            0.12003040155386346,
+            0.36705302098235293
+          ],
+          "missed_action_rate": 0.21428571428571427,
+          "missed_action": [
+            9,
+            42
+          ]
+        },
+        "hi": {
+          "n": 70,
+          "accuracy": 0.5,
+          "accuracy_ci95": [
+            0.3859551898733622,
+            0.6140448101266378
+          ],
+          "macro_f1": 0.16666666666666666,
+          "per_label": {
+            "computer": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 26
+            },
+            "app": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 6
+            },
+            "build": {
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0,
+              "support": 3
+            },
+            "none": {
+              "precision": 0.5,
+              "recall": 1.0,
+              "f1": 0.6666666666666666,
+              "support": 35
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 26
+            },
+            "app": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 6
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 3
+            },
+            "none": {
+              "computer": 0,
+              "app": 0,
+              "build": 0,
+              "none": 35
+            }
+          },
+          "false_actuation_rate": 0.0,
+          "false_actuation": [
+            0,
+            35
+          ],
+          "false_actuation_ci95": [
+            0.0,
+            0.09890426758938868
+          ],
+          "missed_action_rate": 1.0,
+          "missed_action": [
+            35,
+            35
+          ]
+        }
+      }
+    },
+    "llm_qwen2.5-coder-7b": {
+      "overall": {
+        "n": 240,
+        "accuracy": 0.8583333333333333,
+        "accuracy_ci95": [
+          0.808556667305257,
+          0.8968192816714556
+        ],
+        "macro_f1": 0.873330338424678,
+        "per_label": {
+          "computer": {
+            "precision": 0.7606837606837606,
+            "recall": 0.956989247311828,
+            "f1": 0.8476190476190476,
+            "support": 93
+          },
+          "app": {
+            "precision": 1.0,
+            "recall": 0.6363636363636364,
+            "f1": 0.7777777777777778,
+            "support": 22
+          },
+          "build": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 11
+          },
+          "none": {
+            "precision": 0.9387755102040817,
+            "recall": 0.8070175438596491,
+            "f1": 0.8679245283018868,
+            "support": 114
+          }
+        },
+        "confusion": {
+          "computer": {
+            "computer": 89,
+            "app": 0,
+            "build": 0,
+            "none": 4
+          },
+          "app": {
+            "computer": 6,
+            "app": 14,
+            "build": 0,
+            "none": 2
+          },
+          "build": {
+            "computer": 0,
+            "app": 0,
+            "build": 11,
+            "none": 0
+          },
+          "none": {
+            "computer": 22,
+            "app": 0,
+            "build": 0,
+            "none": 92
+          }
+        },
+        "false_actuation_rate": 0.19298245614035087,
+        "false_actuation": [
+          22,
+          114
+        ],
+        "false_actuation_ci95": [
+          0.13103797364220363,
+          0.27494429407989107
+        ],
+        "missed_action_rate": 0.047619047619047616,
+        "missed_action": [
+          6,
+          126
+        ]
+      },
+      "latency_ms": {
+        "median": 183.8812499991036,
+        "p95": 257.6853000027768,
+        "mean": 226.26433166683455
+      },
+      "by_lang": {
+        "en": {
+          "n": 87,
+          "accuracy": 0.8850574712643678,
+          "accuracy_ci95": [
+            0.8011923480274991,
+            0.9363552072775595
+          ],
+          "macro_f1": 0.9052264808362369,
+          "per_label": {
+            "computer": {
+              "precision": 0.8,
+              "recall": 0.972972972972973,
+              "f1": 0.8780487804878049,
+              "support": 37
+            },
+            "app": {
+              "precision": 1.0,
+              "recall": 0.75,
+              "f1": 0.8571428571428571,
+              "support": 8
+            },
+            "build": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 4
+            },
+            "none": {
+              "precision": 0.96875,
+              "recall": 0.8157894736842105,
+              "f1": 0.8857142857142857,
+              "support": 38
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 36,
+              "app": 0,
+              "build": 0,
+              "none": 1
+            },
+            "app": {
+              "computer": 2,
+              "app": 6,
+              "build": 0,
+              "none": 0
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 4,
+              "none": 0
+            },
+            "none": {
+              "computer": 7,
+              "app": 0,
+              "build": 0,
+              "none": 31
+            }
+          },
+          "false_actuation_rate": 0.18421052631578946,
+          "false_actuation": [
+            7,
+            38
+          ],
+          "false_actuation_ci95": [
+            0.09221648453257492,
+            0.33419168341511346
+          ],
+          "missed_action_rate": 0.02040816326530612,
+          "missed_action": [
+            1,
+            49
+          ]
+        },
+        "hing": {
+          "n": 83,
+          "accuracy": 0.8433734939759037,
+          "accuracy_ci95": [
+            0.7502466907604597,
+            0.9061207644683709
+          ],
+          "macro_f1": 0.8404977375565611,
+          "per_label": {
+            "computer": {
+              "precision": 0.7368421052631579,
+              "recall": 0.9333333333333333,
+              "f1": 0.8235294117647058,
+              "support": 30
+            },
+            "app": {
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666,
+              "support": 8
+            },
+            "build": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 4
+            },
+            "none": {
+              "precision": 0.918918918918919,
+              "recall": 0.8292682926829268,
+              "f1": 0.8717948717948718,
+              "support": 41
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 28,
+              "app": 0,
+              "build": 0,
+              "none": 2
+            },
+            "app": {
+              "computer": 3,
+              "app": 4,
+              "build": 0,
+              "none": 1
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 4,
+              "none": 0
+            },
+            "none": {
+              "computer": 7,
+              "app": 0,
+              "build": 0,
+              "none": 34
+            }
+          },
+          "false_actuation_rate": 0.17073170731707318,
+          "false_actuation": [
+            7,
+            41
+          ],
+          "false_actuation_ci95": [
+            0.08525143995273898,
+            0.31262909954629764
+          ],
+          "missed_action_rate": 0.07142857142857142,
+          "missed_action": [
+            3,
+            42
+          ]
+        },
+        "hi": {
+          "n": 70,
+          "accuracy": 0.8428571428571429,
+          "accuracy_ci95": [
+            0.7401153685651781,
+            0.9099247172401131
+          ],
+          "macro_f1": 0.8692708333333333,
+          "per_label": {
+            "computer": {
+              "precision": 0.7352941176470589,
+              "recall": 0.9615384615384616,
+              "f1": 0.8333333333333333,
+              "support": 26
+            },
+            "app": {
+              "precision": 1.0,
+              "recall": 0.6666666666666666,
+              "f1": 0.8,
+              "support": 6
+            },
+            "build": {
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0,
+              "support": 3
+            },
+            "none": {
+              "precision": 0.9310344827586207,
+              "recall": 0.7714285714285715,
+              "f1": 0.8437500000000001,
+              "support": 35
+            }
+          },
+          "confusion": {
+            "computer": {
+              "computer": 25,
+              "app": 0,
+              "build": 0,
+              "none": 1
+            },
+            "app": {
+              "computer": 1,
+              "app": 4,
+              "build": 0,
+              "none": 1
+            },
+            "build": {
+              "computer": 0,
+              "app": 0,
+              "build": 3,
+              "none": 0
+            },
+            "none": {
+              "computer": 8,
+              "app": 0,
+              "build": 0,
+              "none": 27
+            }
+          },
+          "false_actuation_rate": 0.22857142857142856,
+          "false_actuation": [
+            8,
+            35
+          ],
+          "false_actuation_ci95": [
+            0.12065736746179101,
+            0.39017637780102
+          ],
+          "missed_action_rate": 0.05714285714285714,
+          "missed_action": [
+            2,
+            35
+          ]
+        }
+      }
+    }
+  },
+  "mcnemar_vs_smaran_rules": {
+    "smaran_only_correct": 20,
+    "baseline_only_correct": 1,
+    "p_exact": 2.09808349609375e-05
+  },
+  "mcnemar_vs_keyword": {
+    "smaran_only_correct": 76,
+    "baseline_only_correct": 7,
+    "p_exact": 9.43054794183671e-16
+  },
+  "mcnemar_vs_llm_qwen2.5-coder-7b": {
+    "smaran_only_correct": 29,
+    "baseline_only_correct": 20,
+    "p_exact": 0.2528697301676033
+  }
+}

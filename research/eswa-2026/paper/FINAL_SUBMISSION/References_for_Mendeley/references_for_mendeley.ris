@@ -1,0 +1,1470 @@
+TY  - UNPB
+AU  - Agarwal, Anmol
+AU  - Gupta, Jigar
+AU  - Goel, Rahul
+AU  - Upadhyay, Shyam
+AU  - Joshi, Pankaj
+AU  - Aravamudhan, Rengarajan
+TI  - CST5: Data Augmentation for Code-Switched Semantic Parsing
+PY  - 2022
+DO  - 10.48550/arXiv.2211.07514
+UR  - https://doi.org/10.48550/arXiv.2211.07514
+N1  - arXiv:2211.07514
+ER  - 
+
+TY  - CPAPER
+AU  - Aguilar, Gustavo
+AU  - Kar, Sudipta
+AU  - Solorio, Thamar
+TI  - LinCE: A Centralized Benchmark for Linguistic Code-switching Evaluation
+PY  - 2020
+T2  - Proceedings of the Twelfth Language Resources and Evaluation Conference (LREC 2020)
+DO  - 10.48550/arXiv.2005.04322
+UR  - https://doi.org/10.48550/arXiv.2005.04322
+N1  - arXiv:2005.04322
+ER  - 
+
+TY  - CPAPER
+AU  - Bali, Kalika
+AU  - Sharma, Jatin
+AU  - Choudhury, Monojit
+AU  - Vyas, Yogarshi
+TI  - "I am borrowing ya mixing ?" An Analysis of English-Hindi Code Mixing in Facebook
+PY  - 2014
+T2  - Proceedings of the First Workshop on Computational Approaches to Code Switching
+SP  - 116
+EP  - 126
+DO  - 10.3115/v1/w14-3914
+UR  - https://doi.org/10.3115/v1/w14-3914
+ER  - 
+
+TY  - CPAPER
+AU  - Banerjee, Suman
+AU  - Moghe, Nikita
+AU  - Arora, Siddhartha
+AU  - Khapra, Mitesh M.
+TI  - A Dataset for Building Code-Mixed Goal Oriented Conversation Systems
+PY  - 2018
+T2  - Proceedings of the 27th International Conference on Computational Linguistics (COLING 2018)
+SP  - 3766
+EP  - 3780
+DO  - 10.48550/arXiv.1806.05997
+UR  - https://doi.org/10.48550/arXiv.1806.05997
+N1  - arXiv:1806.05997
+ER  - 
+
+TY  - CPAPER
+AU  - Belinkov, Yonatan
+AU  - Bisk, Yonatan
+TI  - Synthetic and Natural Noise Both Break Neural Machine Translation
+PY  - 2018
+T2  - International Conference on Learning Representations (ICLR 2018)
+DO  - 10.48550/arXiv.1711.02173
+UR  - https://doi.org/10.48550/arXiv.1711.02173
+N1  - arXiv:1711.02173
+ER  - 
+
+TY  - CPAPER
+AU  - Brown, Tom B.
+AU  - Mann, Benjamin
+AU  - Ryder, Nick
+AU  - Subbiah, Melanie
+AU  - Kaplan, Jared
+AU  - Dhariwal, Prafulla
+AU  - Neelakantan, Arvind
+AU  - Shyam, Pranav
+AU  - Sastry, Girish
+AU  - Askell, Amanda
+AU  - Agarwal, Sandhini
+AU  - Herbert-Voss, Ariel
+AU  - Krueger, Gretchen
+AU  - Henighan, Tom
+AU  - Child, Rewon
+AU  - Ramesh, Aditya
+AU  - Ziegler, Daniel M.
+AU  - Wu, Jeffrey
+AU  - Winter, Clemens
+AU  - Hesse, Christopher
+AU  - Chen, Mark
+AU  - Sigler, Eric
+AU  - Litwin, Mateusz
+AU  - Gray, Scott
+AU  - Chess, Benjamin
+AU  - Clark, Jack
+AU  - Berner, Christopher
+AU  - McCandlish, Sam
+AU  - Radford, Alec
+AU  - Sutskever, Ilya
+AU  - Amodei, Dario
+TI  - Language Models are Few-Shot Learners
+PY  - 2020
+T2  - Advances in Neural Information Processing Systems 33 (NeurIPS 2020)
+DO  - 10.48550/arXiv.2005.14165
+UR  - https://doi.org/10.48550/arXiv.2005.14165
+N1  - arXiv:2005.14165
+ER  - 
+
+TY  - CPAPER
+AU  - Casanueva, Iñigo
+AU  - Temčinas, Tadas
+AU  - Gerz, Daniela
+AU  - Henderson, Matthew
+AU  - Vulić, Ivan
+TI  - Efficient Intent Detection with Dual Sentence Encoders
+PY  - 2020
+T2  - Proceedings of the 2nd Workshop on Natural Language Processing for Conversational AI
+SP  - 38
+EP  - 45
+DO  - 10.18653/v1/2020.nlp4convai-1.5
+UR  - https://doi.org/10.18653/v1/2020.nlp4convai-1.5
+ER  - 
+
+TY  - JOUR
+AU  - Chahine, Khaled
+TI  - Separating intent from execution: A defense-in-depth security architecture for LLM-based multi-agent systems
+PY  - 2027
+JO  - Expert Systems with Applications
+VL  - 332
+SP  - 133781
+DO  - 10.1016/j.eswa.2026.133781
+UR  - https://doi.org/10.1016/j.eswa.2026.133781
+ER  - 
+
+TY  - UNPB
+AU  - Chen, Lingjiao
+AU  - Zaharia, Matei
+AU  - Zou, James
+TI  - FrugalGPT: How to Use Large Language Models While Reducing Cost and Improving Performance
+PY  - 2023
+DO  - 10.48550/arXiv.2305.05176
+UR  - https://doi.org/10.48550/arXiv.2305.05176
+N1  - arXiv:2305.05176
+ER  - 
+
+TY  - CPAPER
+AU  - Chiticariu, Laura
+AU  - Li, Yunyao
+AU  - Reiss, Frederick R.
+TI  - Rule-Based Information Extraction is Dead! Long Live Rule-Based Information Extraction Systems!
+PY  - 2013
+T2  - Proceedings of the 2013 Conference on Empirical Methods in Natural Language Processing
+SP  - 827
+EP  - 832
+DO  - 10.18653/v1/d13-1079
+UR  - https://doi.org/10.18653/v1/d13-1079
+ER  - 
+
+TY  - JOUR
+AU  - Chow, C.
+TI  - On optimum recognition error and reject tradeoff
+PY  - 1970
+JO  - IEEE Transactions on Information Theory
+VL  - 16
+IS  - 1
+SP  - 41
+EP  - 46
+DO  - 10.1109/tit.1970.1054406
+UR  - https://doi.org/10.1109/tit.1970.1054406
+ER  - 
+
+TY  - UNPB
+AU  - Coucke, Alice
+AU  - Saade, Alaa
+AU  - Ball, Adrien
+AU  - Bluche, Théodore
+AU  - Caulier, Alexandre
+AU  - Leroy, David
+AU  - Doumouro, Clément
+AU  - Gisselbrecht, Thibault
+AU  - Caltagirone, Francesco
+AU  - Lavril, Thibaut
+AU  - Primet, Maël
+AU  - Dureau, Joseph
+TI  - Snips Voice Platform: an embedded Spoken Language Understanding system for private-by-design voice interfaces
+PY  - 2018
+DO  - 10.48550/arXiv.1805.10190
+UR  - https://doi.org/10.48550/arXiv.1805.10190
+N1  - arXiv:1805.10190
+ER  - 
+
+TY  - JOUR
+AU  - Dietterich, Thomas G.
+TI  - Approximate Statistical Tests for Comparing Supervised Classification Learning Algorithms
+PY  - 1998
+JO  - Neural Computation
+VL  - 10
+IS  - 7
+SP  - 1895
+EP  - 1923
+DO  - 10.1162/089976698300017197
+UR  - https://doi.org/10.1162/089976698300017197
+ER  - 
+
+TY  - CPAPER
+AU  - Doğruöz, A. Seza
+AU  - Sitaram, Sunayana
+AU  - Bullock, Barbara E.
+AU  - Toribio, Almeida Jacqueline
+TI  - A Survey of Code-switching: Linguistic and Social Perspectives for Language Technologies
+PY  - 2021
+T2  - Proceedings of the 59th Annual Meeting of the Association for Computational Linguistics and the 11th International Joint Conference on Natural Language Processing (Volume 1: Long Papers)
+SP  - 1654
+EP  - 1666
+DO  - 10.18653/v1/2021.acl-long.131
+UR  - https://doi.org/10.18653/v1/2021.acl-long.131
+ER  - 
+
+TY  - JOUR
+AU  - Efron, B.
+TI  - Bootstrap Methods: Another Look at the Jackknife
+PY  - 1979
+JO  - The Annals of Statistics
+VL  - 7
+IS  - 1
+SP  - 1
+EP  - 26
+DO  - 10.1214/aos/1176344552
+UR  - https://doi.org/10.1214/aos/1176344552
+ER  - 
+
+TY  - CPAPER
+AU  - Elkan, Charles
+TI  - The foundations of cost-sensitive learning
+PY  - 2001
+T2  - Proceedings of the Seventeenth International Joint Conference on Artificial Intelligence (IJCAI 2001)
+SP  - 973
+EP  - 978
+ER  - 
+
+TY  - JOUR
+AU  - Firdaus, Mauajama
+AU  - Ekbal, Asif
+AU  - Cambria, Erik
+TI  - Multitask learning for multilingual intent detection and slot filling in dialogue systems
+PY  - 2023
+JO  - Information Fusion
+VL  - 91
+SP  - 299
+EP  - 315
+DO  - 10.1016/j.inffus.2022.09.029
+UR  - https://doi.org/10.1016/j.inffus.2022.09.029
+ER  - 
+
+TY  - CPAPER
+AU  - FitzGerald, Jack
+AU  - Hench, Christopher
+AU  - Peris, Charith
+AU  - Mackie, Scott
+AU  - Rottmann, Kay
+AU  - Sanchez, Ana
+AU  - Nash, Aaron
+AU  - Urbach, Liam
+AU  - Kakarala, Vishesh
+AU  - Singh, Richa
+AU  - Ranganath, Swetha
+AU  - Crist, Laurie
+AU  - Britan, Misha
+AU  - Leeuwis, Wouter
+AU  - Tur, Gokhan
+AU  - Natarajan, Prem
+TI  - MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages
+PY  - 2023
+T2  - Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)
+SP  - 4277
+EP  - 4302
+DO  - 10.18653/v1/2023.acl-long.235
+UR  - https://doi.org/10.18653/v1/2023.acl-long.235
+ER  - 
+
+TY  - UNPB
+AU  - Grattafiori, Aaron
+AU  - Dubey, Abhimanyu
+AU  - Jauhri, Abhinav
+AU  - Pandey, Abhinav
+AU  - Kadian, Abhishek
+AU  - Al-Dahle, Ahmad
+AU  - Letman, Aiesha
+AU  - Mathur, Akhil
+AU  - Schelten, Alan
+AU  - Vaughan, Alex
+AU  - Yang, Amy
+AU  - Fan, Angela
+AU  - Goyal, Anirudh
+AU  - Hartshorn, Anthony
+AU  - Yang, Aobo
+AU  - Mitra, Archi
+AU  - Sravankumar, Archie
+AU  - Korenev, Artem
+AU  - Hinsvark, Arthur
+AU  - Rao, Arun
+AU  - Zhang, Aston
+AU  - Rodriguez, Aurelien
+AU  - Gregerson, Austen
+AU  - Spataru, Ava
+AU  - Roziere, Baptiste
+AU  - Biron, Bethany
+AU  - Tang, Binh
+AU  - Chern, Bobbie
+AU  - Caucheteux, Charlotte
+AU  - Nayak, Chaya
+AU  - Bi, Chloe
+AU  - Marra, Chris
+AU  - McConnell, Chris
+AU  - Keller, Christian
+AU  - Touret, Christophe
+AU  - Wu, Chunyang
+AU  - Wong, Corinne
+AU  - Ferrer, Cristian Canton
+AU  - Nikolaidis, Cyrus
+AU  - Allonsius, Damien
+AU  - Song, Daniel
+AU  - Pintz, Danielle
+AU  - Livshits, Danny
+AU  - Wyatt, Danny
+AU  - Esiobu, David
+AU  - Choudhary, Dhruv
+AU  - Mahajan, Dhruv
+AU  - Garcia-Olano, Diego
+AU  - Perino, Diego
+AU  - Hupkes, Dieuwke
+AU  - Lakomkin, Egor
+AU  - AlBadawy, Ehab
+AU  - Lobanova, Elina
+AU  - Dinan, Emily
+AU  - Smith, Eric Michael
+AU  - Radenovic, Filip
+AU  - Guzmán, Francisco
+AU  - Zhang, Frank
+AU  - Synnaeve, Gabriel
+AU  - Lee, Gabrielle
+AU  - Anderson, Georgia Lewis
+AU  - Thattai, Govind
+AU  - Nail, Graeme
+AU  - Mialon, Gregoire
+AU  - Pang, Guan
+AU  - Cucurell, Guillem
+AU  - Nguyen, Hailey
+AU  - Korevaar, Hannah
+AU  - Xu, Hu
+AU  - Touvron, Hugo
+AU  - Zarov, Iliyan
+AU  - Ibarra, Imanol Arrieta
+AU  - Kloumann, Isabel
+AU  - Misra, Ishan
+AU  - Evtimov, Ivan
+AU  - Zhang, Jack
+AU  - Copet, Jade
+AU  - Lee, Jaewon
+AU  - Geffert, Jan
+AU  - Vranes, Jana
+AU  - Park, Jason
+AU  - Mahadeokar, Jay
+AU  - Shah, Jeet
+AU  - Linde, Jelmer van der
+AU  - Billock, Jennifer
+AU  - Hong, Jenny
+AU  - Lee, Jenya
+AU  - Fu, Jeremy
+AU  - Chi, Jianfeng
+AU  - Huang, Jianyu
+AU  - Liu, Jiawen
+AU  - Wang, Jie
+AU  - Yu, Jiecao
+AU  - Bitton, Joanna
+AU  - Spisak, Joe
+AU  - Park, Jongsoo
+AU  - Rocca, Joseph
+AU  - Johnstun, Joshua
+AU  - Saxe, Joshua
+AU  - Jia, Junteng
+AU  - Alwala, Kalyan Vasuden
+AU  - Prasad, Karthik
+AU  - Upasani, Kartikeya
+AU  - Plawiak, Kate
+AU  - Li, Ke
+AU  - Heafield, Kenneth
+AU  - Stone, Kevin
+AU  - El-Arini, Khalid
+AU  - Iyer, Krithika
+AU  - Malik, Kshitiz
+AU  - Chiu, Kuenley
+AU  - Bhalla, Kunal
+AU  - Lakhotia, Kushal
+AU  - Rantala-Yeary, Lauren
+AU  - Maaten, Laurens van der
+AU  - Chen, Lawrence
+AU  - Tan, Liang
+AU  - Jenkins, Liz
+AU  - Martin, Louis
+AU  - Madaan, Lovish
+AU  - Malo, Lubo
+AU  - Blecher, Lukas
+AU  - Landzaat, Lukas
+AU  - Oliveira, Luke de
+AU  - Muzzi, Madeline
+AU  - Pasupuleti, Mahesh
+AU  - Singh, Mannat
+AU  - Paluri, Manohar
+AU  - Kardas, Marcin
+AU  - Tsimpoukelli, Maria
+AU  - Oldham, Mathew
+AU  - Rita, Mathieu
+AU  - Pavlova, Maya
+AU  - Kambadur, Melanie
+AU  - Lewis, Mike
+AU  - Si, Min
+AU  - Singh, Mitesh Kumar
+AU  - Hassan, Mona
+AU  - Goyal, Naman
+AU  - Torabi, Narjes
+AU  - Bashlykov, Nikolay
+AU  - Bogoychev, Nikolay
+AU  - Chatterji, Niladri
+AU  - Zhang, Ning
+AU  - Duchenne, Olivier
+AU  - Çelebi, Onur
+AU  - Alrassy, Patrick
+AU  - Zhang, Pengchuan
+AU  - Li, Pengwei
+AU  - Vasic, Petar
+AU  - Weng, Peter
+AU  - Bhargava, Prajjwal
+AU  - Dubal, Pratik
+AU  - Krishnan, Praveen
+AU  - Koura, Punit Singh
+AU  - Xu, Puxin
+AU  - He, Qing
+AU  - Dong, Qingxiao
+AU  - Srinivasan, Ragavan
+AU  - Ganapathy, Raj
+AU  - Calderer, Ramon
+AU  - Cabral, Ricardo Silveira
+AU  - Stojnic, Robert
+AU  - Raileanu, Roberta
+AU  - Maheswari, Rohan
+AU  - Girdhar, Rohit
+AU  - Patel, Rohit
+AU  - Sauvestre, Romain
+AU  - Polidoro, Ronnie
+AU  - Sumbaly, Roshan
+AU  - Taylor, Ross
+AU  - Silva, Ruan
+AU  - Hou, Rui
+AU  - Wang, Rui
+AU  - Hosseini, Saghar
+AU  - Chennabasappa, Sahana
+AU  - Singh, Sanjay
+AU  - Bell, Sean
+AU  - Kim, Seohyun Sonia
+AU  - Edunov, Sergey
+AU  - Nie, Shaoliang
+AU  - Narang, Sharan
+AU  - Raparthy, Sharath
+AU  - Shen, Sheng
+AU  - Wan, Shengye
+AU  - Bhosale, Shruti
+AU  - Zhang, Shun
+AU  - Vandenhende, Simon
+AU  - Batra, Soumya
+AU  - Whitman, Spencer
+AU  - Sootla, Sten
+AU  - Collot, Stephane
+AU  - Gururangan, Suchin
+AU  - Borodinsky, Sydney
+AU  - Herman, Tamar
+AU  - Fowler, Tara
+AU  - Sheasha, Tarek
+AU  - Georgiou, Thomas
+AU  - Scialom, Thomas
+AU  - Speckbacher, Tobias
+AU  - Mihaylov, Todor
+AU  - Xiao, Tong
+AU  - Karn, Ujjwal
+AU  - Goswami, Vedanuj
+AU  - Gupta, Vibhor
+AU  - Ramanathan, Vignesh
+AU  - Kerkez, Viktor
+AU  - Gonguet, Vincent
+AU  - Do, Virginie
+AU  - Vogeti, Vish
+AU  - Albiero, Vítor
+AU  - Petrovic, Vladan
+AU  - Chu, Weiwei
+AU  - Xiong, Wenhan
+AU  - Fu, Wenyin
+AU  - Meers, Whitney
+AU  - Martinet, Xavier
+AU  - Wang, Xiaodong
+AU  - Wang, Xiaofang
+AU  - Tan, Xiaoqing Ellen
+AU  - Xia, Xide
+AU  - Xie, Xinfeng
+AU  - Jia, Xuchao
+AU  - Wang, Xuewei
+AU  - Goldschlag, Yaelle
+AU  - Gaur, Yashesh
+AU  - Babaei, Yasmine
+AU  - Wen, Yi
+AU  - Song, Yiwen
+AU  - Zhang, Yuchen
+AU  - Li, Yue
+AU  - Mao, Yuning
+AU  - Coudert, Zacharie Delpierre
+AU  - Yan, Zheng
+AU  - Chen, Zhengxing
+AU  - Papakipos, Zoe
+AU  - Singh, Aaditya
+AU  - Srivastava, Aayushi
+AU  - Jain, Abha
+AU  - Kelsey, Adam
+AU  - Shajnfeld, Adam
+AU  - Gangidi, Adithya
+AU  - Victoria, Adolfo
+AU  - Goldstand, Ahuva
+AU  - Menon, Ajay
+AU  - Sharma, Ajay
+AU  - Boesenberg, Alex
+AU  - Baevski, Alexei
+AU  - Feinstein, Allie
+AU  - Kallet, Amanda
+AU  - Sangani, Amit
+AU  - Teo, Amos
+AU  - Yunus, Anam
+AU  - Lupu, Andrei
+AU  - Alvarado, Andres
+AU  - Caples, Andrew
+AU  - Gu, Andrew
+AU  - Ho, Andrew
+AU  - Poulton, Andrew
+AU  - Ryan, Andrew
+AU  - Ramchandani, Ankit
+AU  - Dong, Annie
+AU  - Franco, Annie
+AU  - Goyal, Anuj
+AU  - Saraf, Aparajita
+AU  - Chowdhury, Arkabandhu
+AU  - Gabriel, Ashley
+AU  - Bharambe, Ashwin
+AU  - Eisenman, Assaf
+AU  - Yazdan, Azadeh
+AU  - James, Beau
+AU  - Maurer, Ben
+AU  - Leonhardi, Benjamin
+AU  - Huang, Bernie
+AU  - Loyd, Beth
+AU  - Paola, Beto De
+AU  - Paranjape, Bhargavi
+AU  - Liu, Bing
+AU  - Wu, Bo
+AU  - Ni, Boyu
+AU  - Hancock, Braden
+AU  - Wasti, Bram
+AU  - Spence, Brandon
+AU  - Stojkovic, Brani
+AU  - Gamido, Brian
+AU  - Montalvo, Britt
+AU  - Parker, Carl
+AU  - Burton, Carly
+AU  - Mejia, Catalina
+AU  - Liu, Ce
+AU  - Wang, Changhan
+AU  - Kim, Changkyu
+AU  - Zhou, Chao
+AU  - Hu, Chester
+AU  - Chu, Ching-Hsiang
+AU  - Cai, Chris
+AU  - Tindal, Chris
+AU  - Feichtenhofer, Christoph
+AU  - Gao, Cynthia
+AU  - Civin, Damon
+AU  - Beaty, Dana
+AU  - Kreymer, Daniel
+AU  - Li, Daniel
+AU  - Adkins, David
+AU  - Xu, David
+AU  - Testuggine, Davide
+AU  - David, Delia
+AU  - Parikh, Devi
+AU  - Liskovich, Diana
+AU  - Foss, Didem
+AU  - Wang, Dingkang
+AU  - Le, Duc
+AU  - Holland, Dustin
+AU  - Dowling, Edward
+AU  - Jamil, Eissa
+AU  - Montgomery, Elaine
+AU  - Presani, Eleonora
+AU  - Hahn, Emily
+AU  - Wood, Emily
+AU  - Le, Eric-Tuan
+AU  - Brinkman, Erik
+AU  - Arcaute, Esteban
+AU  - Dunbar, Evan
+AU  - Smothers, Evan
+AU  - Sun, Fei
+AU  - Kreuk, Felix
+AU  - Tian, Feng
+AU  - Kokkinos, Filippos
+AU  - Ozgenel, Firat
+AU  - Caggioni, Francesco
+AU  - Kanayet, Frank
+AU  - Seide, Frank
+AU  - Florez, Gabriela Medina
+AU  - Schwarz, Gabriella
+AU  - Badeer, Gada
+AU  - Swee, Georgia
+AU  - Halpern, Gil
+AU  - Herman, Grant
+AU  - Sizov, Grigory
+AU  - Guangyi
+AU  - Zhang
+AU  - Lakshminarayanan, Guna
+AU  - Inan, Hakan
+AU  - Shojanazeri, Hamid
+AU  - Zou, Han
+AU  - Wang, Hannah
+AU  - Zha, Hanwen
+AU  - Habeeb, Haroun
+AU  - Rudolph, Harrison
+AU  - Suk, Helen
+AU  - Aspegren, Henry
+AU  - Goldman, Hunter
+AU  - Zhan, Hongyuan
+AU  - Damlaj, Ibrahim
+AU  - Molybog, Igor
+AU  - Tufanov, Igor
+AU  - Leontiadis, Ilias
+AU  - Veliche, Irina-Elena
+AU  - Gat, Itai
+AU  - Weissman, Jake
+AU  - Geboski, James
+AU  - Kohli, James
+AU  - Lam, Janice
+AU  - Asher, Japhet
+AU  - Gaya, Jean-Baptiste
+AU  - Marcus, Jeff
+AU  - Tang, Jeff
+AU  - Chan, Jennifer
+AU  - Zhen, Jenny
+AU  - Reizenstein, Jeremy
+AU  - Teboul, Jeremy
+AU  - Zhong, Jessica
+AU  - Jin, Jian
+AU  - Yang, Jingyi
+AU  - Cummings, Joe
+AU  - Carvill, Jon
+AU  - Shepard, Jon
+AU  - McPhie, Jonathan
+AU  - Torres, Jonathan
+AU  - Ginsburg, Josh
+AU  - Wang, Junjie
+AU  - Wu, Kai
+AU  - U, Kam Hou
+AU  - Saxena, Karan
+AU  - Khandelwal, Kartikay
+AU  - Zand, Katayoun
+AU  - Matosich, Kathy
+AU  - Veeraraghavan, Kaushik
+AU  - Michelena, Kelly
+AU  - Li, Keqian
+AU  - Jagadeesh, Kiran
+AU  - Huang, Kun
+AU  - Chawla, Kunal
+AU  - Huang, Kyle
+AU  - Chen, Lailin
+AU  - Garg, Lakshya
+AU  - A, Lavender
+AU  - Silva, Leandro
+AU  - Bell, Lee
+AU  - Zhang, Lei
+AU  - Guo, Liangpeng
+AU  - Yu, Licheng
+AU  - Moshkovich, Liron
+AU  - Wehrstedt, Luca
+AU  - Khabsa, Madian
+AU  - Avalani, Manav
+AU  - Bhatt, Manish
+AU  - Mankus, Martynas
+AU  - Hasson, Matan
+AU  - Lennie, Matthew
+AU  - Reso, Matthias
+AU  - Groshev, Maxim
+AU  - Naumov, Maxim
+AU  - Lathi, Maya
+AU  - Keneally, Meghan
+AU  - Liu, Miao
+AU  - Seltzer, Michael L.
+AU  - Valko, Michal
+AU  - Restrepo, Michelle
+AU  - Patel, Mihir
+AU  - Vyatskov, Mik
+AU  - Samvelyan, Mikayel
+AU  - Clark, Mike
+AU  - Macey, Mike
+AU  - Wang, Mike
+AU  - Hermoso, Miquel Jubert
+AU  - Metanat, Mo
+AU  - Rastegari, Mohammad
+AU  - Bansal, Munish
+AU  - Santhanam, Nandhini
+AU  - Parks, Natascha
+AU  - White, Natasha
+AU  - Bawa, Navyata
+AU  - Singhal, Nayan
+AU  - Egebo, Nick
+AU  - Usunier, Nicolas
+AU  - Mehta, Nikhil
+AU  - Laptev, Nikolay Pavlovich
+AU  - Dong, Ning
+AU  - Cheng, Norman
+AU  - Chernoguz, Oleg
+AU  - Hart, Olivia
+AU  - Salpekar, Omkar
+AU  - Kalinli, Ozlem
+AU  - Kent, Parkin
+AU  - Parekh, Parth
+AU  - Saab, Paul
+AU  - Balaji, Pavan
+AU  - Rittner, Pedro
+AU  - Bontrager, Philip
+AU  - Roux, Pierre
+AU  - Dollar, Piotr
+AU  - Zvyagina, Polina
+AU  - Ratanchandani, Prashant
+AU  - Yuvraj, Pritish
+AU  - Liang, Qian
+AU  - Alao, Rachad
+AU  - Rodriguez, Rachel
+AU  - Ayub, Rafi
+AU  - Murthy, Raghotham
+AU  - Nayani, Raghu
+AU  - Mitra, Rahul
+AU  - Parthasarathy, Rangaprabhu
+AU  - Li, Raymond
+AU  - Hogan, Rebekkah
+AU  - Battey, Robin
+AU  - Wang, Rocky
+AU  - Howes, Russ
+AU  - Rinott, Ruty
+AU  - Mehta, Sachin
+AU  - Siby, Sachin
+AU  - Bondu, Sai Jayesh
+AU  - Datta, Samyak
+AU  - Chugh, Sara
+AU  - Hunt, Sara
+AU  - Dhillon, Sargun
+AU  - Sidorov, Sasha
+AU  - Pan, Satadru
+AU  - Mahajan, Saurabh
+AU  - Verma, Saurabh
+AU  - Yamamoto, Seiji
+AU  - Ramaswamy, Sharadh
+AU  - Lindsay, Shaun
+AU  - Lindsay, Shaun
+AU  - Feng, Sheng
+AU  - Lin, Shenghao
+AU  - Zha, Shengxin Cindy
+AU  - Patil, Shishir
+AU  - Shankar, Shiva
+AU  - Zhang, Shuqiang
+AU  - Zhang, Shuqiang
+AU  - Wang, Sinong
+AU  - Agarwal, Sneha
+AU  - Sajuyigbe, Soji
+AU  - Chintala, Soumith
+AU  - Max, Stephanie
+AU  - Chen, Stephen
+AU  - Kehoe, Steve
+AU  - Satterfield, Steve
+AU  - Govindaprasad, Sudarshan
+AU  - Gupta, Sumit
+AU  - Deng, Summer
+AU  - Cho, Sungmin
+AU  - Virk, Sunny
+AU  - Subramanian, Suraj
+AU  - Choudhury, Sy
+AU  - Goldman, Sydney
+AU  - Remez, Tal
+AU  - Glaser, Tamar
+AU  - Best, Tamara
+AU  - Koehler, Thilo
+AU  - Robinson, Thomas
+AU  - Li, Tianhe
+AU  - Zhang, Tianjun
+AU  - Matthews, Tim
+AU  - Chou, Timothy
+AU  - Shaked, Tzook
+AU  - Vontimitta, Varun
+AU  - Ajayi, Victoria
+AU  - Montanez, Victoria
+AU  - Mohan, Vijai
+AU  - Kumar, Vinay Satish
+AU  - Mangla, Vishal
+AU  - Ionescu, Vlad
+AU  - Poenaru, Vlad
+AU  - Mihailescu, Vlad Tiberiu
+AU  - Ivanov, Vladimir
+AU  - Li, Wei
+AU  - Wang, Wenchen
+AU  - Jiang, Wenwen
+AU  - Bouaziz, Wes
+AU  - Constable, Will
+AU  - Tang, Xiaocheng
+AU  - Wu, Xiaojian
+AU  - Wang, Xiaolan
+AU  - Wu, Xilun
+AU  - Gao, Xinbo
+AU  - Kleinman, Yaniv
+AU  - Chen, Yanjun
+AU  - Hu, Ye
+AU  - Jia, Ye
+AU  - Qi, Ye
+AU  - Li, Yenda
+AU  - Zhang, Yilin
+AU  - Zhang, Ying
+AU  - Adi, Yossi
+AU  - Nam, Youngjin
+AU  - Yu
+AU  - Wang
+AU  - Zhao, Yu
+AU  - Hao, Yuchen
+AU  - Qian, Yundi
+AU  - Li, Yunlu
+AU  - He, Yuzi
+AU  - Rait, Zach
+AU  - DeVito, Zachary
+AU  - Rosnbrick, Zef
+AU  - Wen, Zhaoduo
+AU  - Yang, Zhenyu
+AU  - Zhao, Zhiwei
+AU  - Ma, Zhiyu
+TI  - The Llama 3 Herd of Models
+PY  - 2024
+DO  - 10.48550/arXiv.2407.21783
+UR  - https://doi.org/10.48550/arXiv.2407.21783
+N1  - arXiv:2407.21783
+ER  - 
+
+TY  - CPAPER
+AU  - Greshake, Kai
+AU  - Abdelnabi, Sahar
+AU  - Mishra, Shailesh
+AU  - Endres, Christoph
+AU  - Holz, Thorsten
+AU  - Fritz, Mario
+TI  - Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection
+PY  - 2023
+T2  - Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security
+SP  - 79
+EP  - 90
+DO  - 10.1145/3605764.3623985
+UR  - https://doi.org/10.1145/3605764.3623985
+ER  - 
+
+TY  - JOUR
+AU  - Hoy, Matthew B.
+TI  - Alexa, Siri, Cortana, and More: An Introduction to Voice Assistants
+PY  - 2018
+JO  - Medical Reference Services Quarterly
+VL  - 37
+IS  - 1
+SP  - 81
+EP  - 88
+DO  - 10.1080/02763869.2018.1404391
+UR  - https://doi.org/10.1080/02763869.2018.1404391
+ER  - 
+
+TY  - UNPB
+AU  - Hui, Binyuan
+AU  - Yang, Jian
+AU  - Cui, Zeyu
+AU  - Yang, Jiaxi
+AU  - Liu, Dayiheng
+AU  - Zhang, Lei
+AU  - Liu, Tianyu
+AU  - Zhang, Jiajun
+AU  - Yu, Bowen
+AU  - Lu, Keming
+AU  - Dang, Kai
+AU  - Fan, Yang
+AU  - Zhang, Yichang
+AU  - Yang, An
+AU  - Men, Rui
+AU  - Huang, Fei
+AU  - Zheng, Bo
+AU  - Miao, Yibo
+AU  - Quan, Shanghaoran
+AU  - Feng, Yunlong
+AU  - Ren, Xingzhang
+AU  - Ren, Xuancheng
+AU  - Zhou, Jingren
+AU  - Lin, Junyang
+TI  - Qwen2.5-Coder Technical Report
+PY  - 2024
+DO  - 10.48550/arXiv.2409.12186
+UR  - https://doi.org/10.48550/arXiv.2409.12186
+N1  - arXiv:2409.12186
+ER  - 
+
+TY  - CPAPER
+AU  - Jayarao, Pratik
+AU  - Srivastava, Aman
+TI  - Intent Detection for code-mix utterances in task oriented dialogue systems
+PY  - 2018
+T2  - 2018 International Conference on Electrical, Electronics, Communication, Computer, and Optimization Techniques (ICEECCOT)
+SP  - 583
+EP  - 587
+DO  - 10.1109/iceeccot43722.2018.9001577
+UR  - https://doi.org/10.1109/iceeccot43722.2018.9001577
+ER  - 
+
+TY  - JOUR
+AU  - Ji, Ziwei
+AU  - Lee, Nayeon
+AU  - Frieske, Rita
+AU  - Yu, Tiezheng
+AU  - Su, Dan
+AU  - Xu, Yan
+AU  - Ishii, Etsuko
+AU  - Bang, Ye Jin
+AU  - Madotto, Andrea
+AU  - Fung, Pascale
+TI  - Survey of Hallucination in Natural Language Generation
+PY  - 2023
+JO  - ACM Computing Surveys
+VL  - 55
+IS  - 12
+SP  - 1
+EP  - 38
+DO  - 10.1145/3571730
+UR  - https://doi.org/10.1145/3571730
+ER  - 
+
+TY  - UNPB
+AU  - Khanuja, Simran
+AU  - Bansal, Diksha
+AU  - Mehtani, Sarvesh
+AU  - Khosla, Savya
+AU  - Dey, Atreyee
+AU  - Gopalan, Balaji
+AU  - Margam, Dilip Kumar
+AU  - Aggarwal, Pooja
+AU  - Nagipogu, Rajiv Teja
+AU  - Dave, Shachi
+AU  - Gupta, Shruti
+AU  - Gali, Subhash Chandra Bose
+AU  - Subramanian, Vish
+AU  - Talukdar, Partha
+TI  - MuRIL: Multilingual Representations for Indian Languages
+PY  - 2021
+DO  - 10.48550/arXiv.2103.10730
+UR  - https://doi.org/10.48550/arXiv.2103.10730
+N1  - arXiv:2103.10730
+ER  - 
+
+TY  - CPAPER
+AU  - Khanuja, Simran
+AU  - Dandapat, Sandipan
+AU  - Srinivasan, Anirudh
+AU  - Sitaram, Sunayana
+AU  - Choudhury, Monojit
+TI  - GLUECoS: An Evaluation Benchmark for Code-Switched NLP
+PY  - 2020
+T2  - Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics
+SP  - 3575
+EP  - 3585
+DO  - 10.18653/v1/2020.acl-main.329
+UR  - https://doi.org/10.18653/v1/2020.acl-main.329
+ER  - 
+
+TY  - JOUR
+AU  - Kirov, Christo
+AU  - Johny, Cibu
+AU  - Katanova, Anna
+AU  - Gutkin, Alexander
+AU  - Roark, Brian
+TI  - Context-aware Transliteration of Romanized South Asian Languages
+PY  - 2024
+JO  - Computational Linguistics
+VL  - 50
+IS  - 2
+SP  - 475
+EP  - 534
+DO  - 10.1162/coli_a_00510
+UR  - https://doi.org/10.1162/coli_a_00510
+ER  - 
+
+TY  - JOUR
+AU  - Kocoń, Jan
+AU  - Cichecki, Igor
+AU  - Kaszyca, Oliwier
+AU  - Kochanek, Mateusz
+AU  - Szydło, Dominika
+AU  - Baran, Joanna
+AU  - Bielaniewicz, Julita
+AU  - Gruza, Marcin
+AU  - Janz, Arkadiusz
+AU  - Kanclerz, Kamil
+AU  - Kocoń, Anna
+AU  - Koptyra, Bartłomiej
+AU  - Mieleszczenko-Kowszewicz, Wiktoria
+AU  - Miłkowski, Piotr
+AU  - Oleksy, Marcin
+AU  - Piasecki, Maciej
+AU  - Radliński, Łukasz
+AU  - Wojtasik, Konrad
+AU  - Woźniak, Stanisław
+AU  - Kazienko, Przemysław
+TI  - ChatGPT: Jack of all trades, master of none
+PY  - 2023
+JO  - Information Fusion
+VL  - 99
+SP  - 101861
+DO  - 10.1016/j.inffus.2023.101861
+UR  - https://doi.org/10.1016/j.inffus.2023.101861
+ER  - 
+
+TY  - CPAPER
+AU  - Kuntz, Thomas
+AU  - Duzan, Agatha
+AU  - Zhao, Hao
+AU  - Croce, Francesco
+AU  - Kolter, Zico
+AU  - Flammarion, Nicolas
+AU  - Andriushchenko, Maksym
+TI  - OS-Harm: A Benchmark for Measuring Safety of Computer Use Agents
+PY  - 2025
+T2  - Advances in Neural Information Processing Systems 38
+SP  - 50396
+EP  - 50427
+DO  - 10.52202/085713-1502
+UR  - https://doi.org/10.52202/085713-1502
+ER  - 
+
+TY  - CPAPER
+AU  - Larson, Stefan
+AU  - Mahendran, Anish
+AU  - Peper, Joseph J.
+AU  - Clarke, Christopher
+AU  - Lee, Andrew
+AU  - Hill, Parker
+AU  - Kummerfeld, Jonathan K.
+AU  - Leach, Kevin
+AU  - Laurenzano, Michael A.
+AU  - Tang, Lingjia
+AU  - Mars, Jason
+TI  - An Evaluation Dataset for Intent Classification and Out-of-Scope Prediction
+PY  - 2019
+T2  - Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing and the 9th International Joint Conference on Natural Language Processing (EMNLP-IJCNLP)
+SP  - 1311
+EP  - 1316
+DO  - 10.18653/v1/d19-1131
+UR  - https://doi.org/10.18653/v1/d19-1131
+ER  - 
+
+TY  - JOUR
+AU  - Lau, Josephine
+AU  - Zimmerman, Benjamin
+AU  - Schaub, Florian
+TI  - Alexa, Are You Listening?: Privacy Perceptions, Concerns and Privacy-seeking Behaviors with Smart Speakers
+PY  - 2018
+JO  - Proceedings of the ACM on Human-Computer Interaction
+VL  - 2
+IS  - CSCW
+SP  - 1
+EP  - 31
+DO  - 10.1145/3274371
+UR  - https://doi.org/10.1145/3274371
+ER  - 
+
+TY  - CHAP
+AU  - Liu, Xingkun
+AU  - Eshghi, Arash
+AU  - Swietojanski, Pawel
+AU  - Rieser, Verena
+TI  - Benchmarking Natural Language Understanding Services for Building Conversational Agents
+PY  - 2021
+T2  - Increasing Naturalness and Flexibility in Spoken Dialogue Interaction, Lecture Notes in Electrical Engineering
+SP  - 165
+EP  - 183
+DO  - 10.1007/978-981-15-9323-9_15
+UR  - https://doi.org/10.1007/978-981-15-9323-9_15
+ER  - 
+
+TY  - JOUR
+AU  - Madhu, Hiren
+AU  - Satapara, Shrey
+AU  - Modha, Sandip
+AU  - Mandl, Thomas
+AU  - Majumder, Prasenjit
+TI  - Detecting offensive speech in conversational code-mixed dialogue on social media: A contextual dataset and benchmark experiments
+PY  - 2023
+JO  - Expert Systems with Applications
+VL  - 215
+SP  - 119342
+DO  - 10.1016/j.eswa.2022.119342
+UR  - https://doi.org/10.1016/j.eswa.2022.119342
+ER  - 
+
+TY  - JOUR
+AU  - McNemar, Quinn
+TI  - Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages
+PY  - 1947
+JO  - Psychometrika
+VL  - 12
+IS  - 2
+SP  - 153
+EP  - 157
+DO  - 10.1007/bf02295996
+UR  - https://doi.org/10.1007/bf02295996
+ER  - 
+
+TY  - JOUR
+AU  - Narasimhan, Bhuvana
+AU  - Sproat, Richard
+AU  - Kiraz, George
+TI  - Schwa-Deletion in Hindi Text-to-Speech Synthesis
+PY  - 2004
+JO  - International Journal of Speech Technology
+VL  - 7
+IS  - 4
+SP  - 319
+EP  - 333
+DO  - 10.1023/b:ijst.0000037075.71599.62
+UR  - https://doi.org/10.1023/b:ijst.0000037075.71599.62
+ER  - 
+
+TY  - CPAPER
+AU  - Pradhan, Alisha
+AU  - Mehta, Kanika
+AU  - Findlater, Leah
+TI  - "Accessibility Came by Accident": Use of Voice-Controlled Intelligent Personal Assistants by People with Disabilities
+PY  - 2018
+T2  - Proceedings of the 2018 CHI Conference on Human Factors in Computing Systems
+SP  - 1
+EP  - 13
+DO  - 10.1145/3173574.3174033
+UR  - https://doi.org/10.1145/3173574.3174033
+ER  - 
+
+TY  - CPAPER
+AU  - Pruthi, Danish
+AU  - Dhingra, Bhuwan
+AU  - Lipton, Zachary C.
+TI  - Combating Adversarial Misspellings with Robust Word Recognition
+PY  - 2019
+T2  - Proceedings of the 57th Annual Meeting of the Association for Computational Linguistics
+SP  - 5582
+EP  - 5591
+DO  - 10.18653/v1/p19-1561
+UR  - https://doi.org/10.18653/v1/p19-1561
+ER  - 
+
+TY  - CPAPER
+AU  - Roark, Brian
+AU  - Wolf-Sonkin, Lawrence
+AU  - Kirov, Christo
+AU  - Mielke, Sabrina J.
+AU  - Johny, Cibu
+AU  - Demirsahin, Isin
+AU  - Hall, Keith
+TI  - Processing South Asian Languages Written in the Latin Script: the Dakshina Dataset
+PY  - 2020
+T2  - Proceedings of the Twelfth Language Resources and Evaluation Conference (LREC 2020)
+SP  - 2413
+EP  - 2423
+DO  - 10.48550/arXiv.2007.01176
+UR  - https://doi.org/10.48550/arXiv.2007.01176
+N1  - arXiv:2007.01176
+ER  - 
+
+TY  - CPAPER
+AU  - Ruan, Yangjun
+AU  - Dong, Honghua
+AU  - Wang, Andrew
+AU  - Pitis, Silviu
+AU  - Zhou, Yongchao
+AU  - Ba, Jimmy
+AU  - Dubois, Yann
+AU  - Maddison, Chris J.
+AU  - Hashimoto, Tatsunori
+TI  - Identifying the Risks of LM Agents with an LM-Emulated Sandbox
+PY  - 2024
+T2  - International Conference on Learning Representations (ICLR 2024)
+DO  - 10.48550/arXiv.2309.15817
+UR  - https://doi.org/10.48550/arXiv.2309.15817
+N1  - arXiv:2309.15817
+ER  - 
+
+TY  - CPAPER
+AU  - Schick, Timo
+AU  - Dwivedi-Yu, Jane
+AU  - Dessì, Roberto
+AU  - Raileanu, Roberta
+AU  - Lomeli, Maria
+AU  - Zettlemoyer, Luke
+AU  - Cancedda, Nicola
+AU  - Scialom, Thomas
+TI  - Toolformer: Language Models Can Teach Themselves to Use Tools
+PY  - 2023
+T2  - Advances in Neural Information Processing Systems 36 (NeurIPS 2023)
+DO  - 10.48550/arXiv.2302.04761
+UR  - https://doi.org/10.48550/arXiv.2302.04761
+N1  - arXiv:2302.04761
+ER  - 
+
+TY  - CPAPER
+AU  - Schuster, Sebastian
+AU  - Gupta, Sonal
+AU  - Shah, Rushin
+AU  - Lewis, Mike
+TI  - Cross-lingual Transfer Learning for Multilingual Task Oriented Dialog
+PY  - 2019
+T2  - Proceedings of the 2019 Conference of the North American Chapter of the Association for Computational Linguistics: Human Language Technologies, Volume 1 (Long and Short Papers)
+SP  - 3795
+EP  - 3805
+DO  - 10.18653/v1/n19-1380
+UR  - https://doi.org/10.18653/v1/n19-1380
+ER  - 
+
+TY  - CPAPER
+AU  - Viola, P.
+AU  - Jones, M.
+TI  - Rapid object detection using a boosted cascade of simple features
+PY  - 2001
+T2  - Proceedings of the 2001 IEEE Computer Society Conference on Computer Vision and Pattern Recognition. CVPR 2001
+VL  - 1
+SP  - I
+EP  - 511 to I
+DO  - 10.1109/cvpr.2001.990517
+UR  - https://doi.org/10.1109/cvpr.2001.990517
+ER  - 
+
+TY  - JOUR
+AU  - Wang, Lei
+AU  - Ma, Chen
+AU  - Feng, Xueyang
+AU  - Zhang, Zeyu
+AU  - Yang, Hao
+AU  - Zhang, Jingsen
+AU  - Chen, Zhiyuan
+AU  - Tang, Jiakai
+AU  - Chen, Xu
+AU  - Lin, Yankai
+AU  - Zhao, Wayne Xin
+AU  - Wei, Zhewei
+AU  - Wen, Jirong
+TI  - A survey on large language model based autonomous agents
+PY  - 2024
+JO  - Frontiers of Computer Science
+VL  - 18
+IS  - 6
+SP  - 186345
+DO  - 10.1007/s11704-024-40231-1
+UR  - https://doi.org/10.1007/s11704-024-40231-1
+ER  - 
+
+TY  - JOUR
+AU  - Weld, Henry
+AU  - Huang, Xiaoqi
+AU  - Long, Siqu
+AU  - Poon, Josiah
+AU  - Han, Soyeon Caren
+TI  - A Survey of Joint Intent Detection and Slot Filling Models in Natural Language Understanding
+PY  - 2023
+JO  - ACM Computing Surveys
+VL  - 55
+IS  - 8
+SP  - 1
+EP  - 38
+DO  - 10.1145/3547138
+UR  - https://doi.org/10.1145/3547138
+ER  - 
+
+TY  - JOUR
+AU  - Wilson, Edwin B.
+TI  - Probable Inference, the Law of Succession, and Statistical Inference
+PY  - 1927
+JO  - Journal of the American Statistical Association
+VL  - 22
+IS  - 158
+SP  - 209
+EP  - 212
+DO  - 10.1080/01621459.1927.10502953
+UR  - https://doi.org/10.1080/01621459.1927.10502953
+ER  - 
+
+TY  - CPAPER
+AU  - Xie, Tianbao
+AU  - Zhang, Danyang
+AU  - Chen, Jixuan
+AU  - Li, Xiaochuan
+AU  - Zhao, Siheng
+AU  - Cao, Ruisheng
+AU  - Hua, Toh Jing
+AU  - Cheng, Zhoujun
+AU  - Shin, Dongchan
+AU  - Lei, Fangyu
+AU  - Liu, Yitao
+AU  - Xu, Yiheng
+AU  - Zhou, Shuyan
+AU  - Savarese, Silvio
+AU  - Xiong, Caiming
+AU  - Zhong, Victor
+AU  - Yu, Tao
+TI  - OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments
+PY  - 2024
+T2  - Advances in Neural Information Processing Systems 37 (NeurIPS 2024)
+DO  - 10.48550/arXiv.2404.07972
+UR  - https://doi.org/10.48550/arXiv.2404.07972
+N1  - arXiv:2404.07972
+ER  - 
+
+TY  - JOUR
+AU  - Yadav, Anjali
+AU  - Garg, Tanya
+AU  - Klemen, Matej
+AU  - Ulčar, Matej
+AU  - Agarwal, Basant
+AU  - Robnik-Šikonja, M.
+TI  - From Translation to Generative LLMs: Classification of Code-Mixed Affective Tasks
+PY  - 2025
+JO  - IEEE Transactions on Affective Computing
+VL  - 16
+IS  - 3
+SP  - 2090
+EP  - 2101
+DO  - 10.1109/taffc.2025.3553399
+UR  - https://doi.org/10.1109/taffc.2025.3553399
+ER  - 
+
+TY  - UNPB
+AU  - Yang, An
+AU  - Yang, Baosong
+AU  - Zhang, Beichen
+AU  - Hui, Binyuan
+AU  - Zheng, Bo
+AU  - Yu, Bowen
+AU  - Li, Chengyuan
+AU  - Liu, Dayiheng
+AU  - Huang, Fei
+AU  - Wei, Haoran
+AU  - Lin, Huan
+AU  - Yang, Jian
+AU  - Tu, Jianhong
+AU  - Zhang, Jianwei
+AU  - Yang, Jianxin
+AU  - Yang, Jiaxi
+AU  - Zhou, Jingren
+AU  - Lin, Junyang
+AU  - Dang, Kai
+AU  - Lu, Keming
+AU  - Bao, Keqin
+AU  - Yang, Kexin
+AU  - Yu, Le
+AU  - Li, Mei
+AU  - Xue, Mingfeng
+AU  - Zhang, Pei
+AU  - Zhu, Qin
+AU  - Men, Rui
+AU  - Lin, Runji
+AU  - Li, Tianhao
+AU  - Tang, Tianyi
+AU  - Xia, Tingyu
+AU  - Ren, Xingzhang
+AU  - Ren, Xuancheng
+AU  - Fan, Yang
+AU  - Su, Yang
+AU  - Zhang, Yichang
+AU  - Wan, Yu
+AU  - Liu, Yuqiong
+AU  - Cui, Zeyu
+AU  - Zhang, Zhenru
+AU  - Qiu, Zihan
+TI  - Qwen2.5 Technical Report
+PY  - 2024
+DO  - 10.48550/arXiv.2412.15115
+UR  - https://doi.org/10.48550/arXiv.2412.15115
+N1  - arXiv:2412.15115
+ER  - 
+
+TY  - JOUR
+AU  - Yang, Shun
+AU  - Du, YaJun
+AU  - Liu, Jia
+AU  - Li, XianYong
+AU  - Chen, XiaoLiang
+AU  - Gao, HongMei
+AU  - Xie, ChunZhi
+AU  - Li, YanLi
+TI  - Few-shot multi-domain text intent classification with Dynamic Balance Domain Adaptation Meta-learning
+PY  - 2024
+JO  - Expert Systems with Applications
+VL  - 255
+SP  - 124429
+DO  - 10.1016/j.eswa.2024.124429
+UR  - https://doi.org/10.1016/j.eswa.2024.124429
+ER  - 
+
+TY  - CPAPER
+AU  - Yao, Shunyu
+AU  - Zhao, Jeffrey
+AU  - Yu, Dian
+AU  - Du, Nan
+AU  - Shafran, Izhak
+AU  - Narasimhan, Karthik
+AU  - Cao, Yuan
+TI  - ReAct: Synergizing Reasoning and Acting in Language Models
+PY  - 2023
+T2  - International Conference on Learning Representations (ICLR 2023)
+DO  - 10.48550/arXiv.2210.03629
+UR  - https://doi.org/10.48550/arXiv.2210.03629
+N1  - arXiv:2210.03629
+ER  - 
+
+TY  - JOUR
+AU  - Yoo, Jinsol
+AU  - Cho, Youngho
+TI  - ICSA: Intelligent chatbot security assistant using Text-CNN and multi-phase real-time defense against SNS phishing attacks
+PY  - 2022
+JO  - Expert Systems with Applications
+VL  - 207
+SP  - 117893
+DO  - 10.1016/j.eswa.2022.117893
+UR  - https://doi.org/10.1016/j.eswa.2022.117893
+ER  - 
+
+TY  - UNPB
+AU  - Zhang, Chaoyun
+AU  - Li, Liqun
+AU  - He, Shilin
+AU  - Zhang, Xu
+AU  - Qiao, Bo
+AU  - Qin, Si
+AU  - Ma, Minghua
+AU  - Kang, Yu
+AU  - Lin, Qingwei
+AU  - Rajmohan, Saravan
+AU  - Zhang, Dongmei
+AU  - Zhang, Qi
+TI  - UFO: A UI-Focused Agent for Windows OS Interaction
+PY  - 2024
+DO  - 10.48550/arXiv.2402.07939
+UR  - https://doi.org/10.48550/arXiv.2402.07939
+N1  - arXiv:2402.07939
+ER  - 
+
+TY  - UNPB
+AU  - Zhang, Zhexin
+AU  - Cui, Shiyao
+AU  - Lu, Yida
+AU  - Zhou, Jingzhuo
+AU  - Yang, Junxiao
+AU  - Wang, Hongning
+AU  - Huang, Minlie
+TI  - Agent-SafetyBench: Evaluating the Safety of LLM Agents
+PY  - 2024
+DO  - 10.48550/arXiv.2412.14470
+UR  - https://doi.org/10.48550/arXiv.2412.14470
+N1  - arXiv:2412.14470
+ER  - 

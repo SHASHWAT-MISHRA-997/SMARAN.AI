@@ -1,0 +1,6 @@
+a {'rules_no_norm': (0.817, 5, 39, 0), 'rules': (0.896, 6, 16, 3), 'llm_zero': (0.858, 22, 6, 6), 'cascade_fallback': (0.879, 25, 1, 3), 'cascade_agree': (0.887, 3, 21, 3)}
+b {'rules_no_norm': (0.825, 1, 41, 0), 'rules': (0.896, 2, 19, 4), 'llm_zero': (0.863, 26, 2, 5), 'cascade_fallback': (0.875, 26, 0, 4), 'cascade_agree': (0.887, 2, 21, 4)}
+fewshot {'accuracy': 0.8833333333333333, 'fa': 26, 'ma': 1, 'wa': 1}
+noise 0.1 {'rules': (0.867, 2), 'llm_zero': (0.846, 25), 'cascade_agree': (0.854, 1)}
+noise 0.2 {'rules': (0.804, 2), 'llm_zero': (0.842, 30), 'cascade_agree': (0.792, 2)}
+noise 0.3 {'rules': (0.75, 2), 'llm_zero': (0.829, 28), 'cascade_agree': (0.738, 2)}

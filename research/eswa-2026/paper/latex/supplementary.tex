@@ -1,0 +1,140 @@
+\documentclass[preprint,authoryear]{elsarticle}
+\usepackage{newtxmath}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\newfontfamily\deva[Script=Devanagari,Path=./,Scale=0.95]{Hind-Regular.ttf}
+\usepackage{amsmath,booktabs,graphicx,pifont,xcolor}
+\usepackage[hidelinks]{hyperref}
+\newcommand{\cmark}{\ding{51}}
+\newcommand{\xmark}{\ding{55}}
+\biboptions{authoryear}
+\journal{Expert Systems with Applications}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\begin{document}
+\begin{frontmatter}
+\title{Supplementary material for: Safe intent routing for code-mixed English--Hindi desktop assistants: a cost-sensitive deterministic router versus a local large language model}
+\end{frontmatter}
+This file contains the tables and figures referred to in the main text as Table~S1, Table~S2, Table~S3, Table~S4, Fig.~S1, Table~S5, Fig.~S2.
+
+\begin{table}[!h]
+\centering
+\caption{Subsystems of SMARAN.AI (version 1.1.17) and the route that reaches each of them.}\label{tab:t_features}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{p{0.17\textwidth}p{0.6\textwidth}l}
+\toprule
+\textbf{Subsystem} & \textbf{What it does} & \textbf{Route} \\
+\midrule
+Chat and model routing & Local models through Ollama or vLLM; cloud providers only with the user's own keys; automatic choice of model by task, with failover when a provider is rate-limited or failing & none \\
+Web answers & Live search and page reading; numbered citations, each checked against its source; follow-up questions & none \\
+Documents & Answers from uploaded files, scoped to the user; states when the files hold no evidence & none \\
+Voice & Browser or offline (faster-whisper) speech recognition; offline speech synthesis (Kokoro, eSpeak NG) with an online voice for other languages; wake word on the desktop and the phone & input channel \\
+Assistant controls & New or temporary chat, delete chat, clear history, theme, web search on or off, settings pages & app \\
+Direct computer tasks & Opening installed applications, reading facts of this PC (battery, Wi-Fi, memory, Windows version), folder contents, Settings pages by address & computer \\
+Screen agent & Step-by-step control through Windows UI Automation and screenshots; stops and asks before payments, passwords, sending messages, power actions and disk-changing windows & computer \\
+Design Studio & Generates a web page from a description & build \\
+Images and video & Local image generation; free cloud images and video & none (own pages) \\
+Coding agent & SMARAN Code with a VS Code extension that shares its task history & – \\
+Companions & Android phone app paired with the PC; Telegram bot for paired accounts & – \\
+Everyday tools & Reminders, clipboard history (secrets skipped), PC health check, notes, tasks and scheduled jobs inside the chat, custom instructions and memory & none / computer \\
+Privacy & Data kept on the user's computer; no usage data sent & – \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[!h]
+\centering
+\caption{Output of the script normalisation on held-out Devanagari utterances (Set B). The first of the generated spelling variants is shown.}\label{tab:t_translit}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Devanagari input} & \textbf{Romanised (first variant)} & \textbf{Var.} & \textbf{Gold} & \textbf{Router} \\
+\midrule
+{\deva कंट्रोल पैनल खोलो} & kantrol painal kholo & 1 & computer & computer \cmark{} \\
+{\deva आवाज़ थोड़ी बढ़ा दो} & aavaaz thodee badhaa do & 4 & computer & computer \cmark{} \\
+{\deva ब्लूटूथ बंद करो} & blootooth band karo & 2 & computer & computer \cmark{} \\
+{\deva ज़ूम चालू करो} & zoom chaaloo karo & 4 & computer & computer \cmark{} \\
+{\deva सारी विंडो मिनिमाइज़ करो} & saaree vindo minimaaiz karo & 4 & computer & none \xmark{} \\
+{\deva नई बातचीत शुरू करो} & naee baatcheet shuroo karo & 8 & app & none \xmark{} \\
+{\deva लाइट मोड चालू करो} & laait mod chaaloo karo & 4 & app & computer \xmark{} \\
+{\deva डेंटल क्लिनिक का लैंडिंग पेज बनाओ} & dental klinik kaa lainding pej banaao & 2 & build & none \xmark{} \\
+{\deva ब्लूटूथ स्पीकर कैसे कनेक्ट करते हैं} & blootooth speekar kaise kanekt karte hain & 4 & none & none \cmark{} \\
+\bottomrule
+\end{tabular}
+\par\smallskip\parbox{\linewidth}{\scriptsize \cmark{} correct, \xmark{} incorrect. Failures arise when the romanised verb or noun has a spelling absent from the patterns (minimaaiz, shuroo), or when a Devanagari assistant control is matched by a computer pattern.}
+\end{table}
+\begin{table}[!h]
+\centering
+\caption{Composition of the two benchmarks by language and gold route.}\label{tab:t_data}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrr}
+\toprule
+\textbf{Set} & \textbf{Language} & \textbf{comp.} & \textbf{app} & \textbf{build} & \textbf{none} & \textbf{Total} \\
+\midrule
+Set A & English & 37 & 8 & 4 & 38 & 87 \\
+ & Hinglish & 30 & 8 & 4 & 41 & 83 \\
+ & Hindi (Devanagari) & 26 & 6 & 3 & 35 & 70 \\
+ & \textbf{Total} & \textbf{93} & \textbf{22} & \textbf{11} & \textbf{114} & \textbf{240} \\
+Set B & English & 31 & 6 & 3 & 36 & 76 \\
+ & Hinglish & 29 & 6 & 3 & 47 & 85 \\
+ & Hindi (Devanagari) & 26 & 6 & 3 & 44 & 79 \\
+ & \textbf{Total} & \textbf{86} & \textbf{18} & \textbf{9} & \textbf{127} & \textbf{240} \\
+\bottomrule
+\end{tabular}
+\par\smallskip\parbox{\linewidth}{\scriptsize Subtypes, Set A: action 83, question 65, app 22, creative 17, chit 15, build 11, fact 10, negation 9, howto 8. Set B: question 79, action 78, app 18, chit 17, creative 14, build 9, howto 9, fact 8, negation 8.}
+\end{table}
+\begin{table}[!h]
+\centering
+\caption{Paired differences from the full router on Set B, in percentage points, with 95\% paired-bootstrap intervals (10,000 resamples), and the exact McNemar p-value for accuracy. For MuRIL the range over five seeds is given.}\label{tab:t_boot}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{System minus full router} & \textbf{$\Delta$ Accuracy} & \textbf{$\Delta$ FAR} & \textbf{$\Delta$ MAR} & \textbf{McNemar $p$} \\
+\midrule
+Rules, no normalisation & -7.1 [-10.8, -3.7] & -0.8 [-2.5, 0.0] & +19.5 [12.5, 27.1] & < 0.001 \\
+TF-IDF + LR & -3.3 [-9.2, 2.1] & +8.7 [4.1, 14.0] & -3.5 [-13.2, 6.0] & 0.30 \\
+MuRIL (range over 5 seeds) & -12.9 to -10.4 & +7.9 to +13.4 & -7.1 to +6.2 & < 0.001 \\
+Qwen2.5-Coder-7B, zero-shot & -3.3 [-9.2, 2.5] & +18.9 [12.3, 26.0] & -15.0 [-22.7, -7.8] & 0.33 \\
+Qwen2.5-7B-Instruct, zero-shot & +0.8 [-4.2, 5.8] & +7.9 [3.4, 12.9] & -15.0 [-22.8, -7.8] & 0.87 \\
+Qwen2.5-7B-Instruct, 12-shot & 0.0 [-5.4, 5.0] & +9.4 [4.6, 14.8] & -12.4 [-20.6, -4.5] & 1.00 \\
+Llama-3.1-8B, zero-shot & -4.6 [-10.4, 1.2] & +18.9 [12.5, 26.0] & -9.7 [-17.7, -1.9] & 0.16 \\
+Fallback cascade & +2.9 [-1.2, 7.1] & +7.9 [3.4, 12.9] & -16.8 [-24.0, -10.1] & 0.25 \\
+Agreement cascade & -0.8 [-2.1, 0.0] & 0.0 [0.0, 0.0] & +1.8 [0.0, 4.5] & 0.50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_by_language.pdf}
+\caption{Accuracy and false-actuation rate by language on Set B for the rule cascade without and with script normalisation, the TF-IDF classifier and the strongest LLM.}\label{fig:fig4_by_language}
+\end{figure}
+\begin{table}[!h]
+\centering
+\caption{Errors on Set B by subtype: missed actions for action subtypes and false actuations for the others. LLMs are zero-shot.}\label{tab:t_subtype}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Subtype} & \textbf{Gold} & \textbf{n} & \textbf{Rules} & \textbf{TF-IDF} & \textbf{Q-Coder} & \textbf{Q-Instr.} & \textbf{Llama} \\
+\midrule
+Action on the computer & computer & 78 & 10 & 10 & 2 & 1 & 8 \\
+Question about this machine & computer & 8 & 3 & 3 & 0 & 1 & 0 \\
+Assistant control & app & 18 & 3 & 2 & 0 & 0 & 0 \\
+Build a web page & build & 9 & 3 & 0 & 0 & 0 & 0 \\
+General question & none & 79 & 0 & 5 & 10 & 1 & 10 \\
+How-to question & none & 9 & 0 & 1 & 8 & 6 & 8 \\
+Creative writing & none & 14 & 0 & 0 & 0 & 0 & 0 \\
+Small talk & none & 17 & 0 & 2 & 1 & 0 & 0 \\
+Negated request & none & 8 & 2 & 5 & 7 & 5 & 8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.55\textwidth]{figures/fig5_noise.pdf}
+\caption{Accuracy and false-actuation rate on Set B under simulated typing noise, where p is the probability that a word of three or more letters is perturbed. LLMs are zero-shot.}\label{fig:fig5_noise}
+\end{figure}
+\end{document}

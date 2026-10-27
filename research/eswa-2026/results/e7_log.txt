@@ -1,0 +1,10 @@
+massive_en-US coder acc=0.736
+massive_en-US qwen acc=0.790
+massive_en-US llama acc=0.774
+massive_en-US full router acc=0.613 far=0.043 mar=0.644
+massive_hi-IN coder acc=0.726
+massive_hi-IN qwen acc=0.746
+massive_hi-IN llama acc=0.728
+massive_hi-IN full router acc=0.501 far=0.051 mar=0.835
+hinglish_top coder acc=0.856
+hinglish_top qwen acc=0.860

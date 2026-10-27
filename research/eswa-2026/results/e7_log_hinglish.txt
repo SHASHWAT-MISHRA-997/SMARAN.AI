@@ -1,0 +1,5 @@
+hinglish_top coder acc=0.856
+hinglish_top qwen acc=0.860
+hinglish_top llama acc=0.848
+hinglish_top full router acc=0.535 far=0.036 mar=0.835
+exit 0

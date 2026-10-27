@@ -1,0 +1,680 @@
+{
+ "t_data": [
+  [
+   "Set A",
+   "English",
+   "37",
+   "8",
+   "4",
+   "38",
+   "87"
+  ],
+  [
+   "",
+   "Hinglish",
+   "30",
+   "8",
+   "4",
+   "41",
+   "83"
+  ],
+  [
+   "",
+   "Hindi (Devanagari)",
+   "26",
+   "6",
+   "3",
+   "35",
+   "70"
+  ],
+  [
+   "",
+   "Total",
+   "93",
+   "22",
+   "11",
+   "114",
+   "240"
+  ],
+  [
+   "Set B",
+   "English",
+   "31",
+   "6",
+   "3",
+   "36",
+   "76"
+  ],
+  [
+   "",
+   "Hinglish",
+   "29",
+   "6",
+   "3",
+   "47",
+   "85"
+  ],
+  [
+   "",
+   "Hindi (Devanagari)",
+   "26",
+   "6",
+   "3",
+   "44",
+   "79"
+  ],
+  [
+   "",
+   "Total",
+   "86",
+   "18",
+   "9",
+   "127",
+   "240"
+  ]
+ ],
+ "t_data_subtypes": {
+  "a": "action 83, question 65, app 22, creative 17, chit 15, build 11, fact 10, negation 9, howto 8",
+  "b": "question 79, action 78, app 18, chit 17, creative 14, build 9, howto 9, fact 8, negation 8"
+ },
+ "t_features": [
+  [
+   "Chat and model routing",
+   "Local models through Ollama or vLLM; cloud providers only with the user's own keys; automatic choice of model by task, with failover when a provider is rate-limited or failing",
+   "none"
+  ],
+  [
+   "Web answers",
+   "Live search and page reading; numbered citations, each checked against its source; follow-up questions",
+   "none"
+  ],
+  [
+   "Documents",
+   "Answers from uploaded files, scoped to the user; states when the files hold no evidence",
+   "none"
+  ],
+  [
+   "Voice",
+   "Browser or offline (faster-whisper) speech recognition; offline speech synthesis (Kokoro, eSpeak NG) with an online voice for other languages; wake word on the desktop and the phone",
+   "input channel"
+  ],
+  [
+   "Assistant controls",
+   "New or temporary chat, delete chat, clear history, theme, web search on or off, settings pages",
+   "app"
+  ],
+  [
+   "Direct computer tasks",
+   "Opening installed applications, reading facts of this PC (battery, Wi-Fi, memory, Windows version), folder contents, Settings pages by address",
+   "computer"
+  ],
+  [
+   "Screen agent",
+   "Step-by-step control through Windows UI Automation and screenshots; stops and asks before payments, passwords, sending messages, power actions and disk-changing windows",
+   "computer"
+  ],
+  [
+   "Design Studio",
+   "Generates a web page from a description",
+   "build"
+  ],
+  [
+   "Images and video",
+   "Local image generation; free cloud images and video",
+   "none (own pages)"
+  ],
+  [
+   "Coding agent",
+   "SMARAN Code with a VS Code extension that shares its task history",
+   "–"
+  ],
+  [
+   "Companions",
+   "Android phone app paired with the PC; Telegram bot for paired accounts",
+   "–"
+  ],
+  [
+   "Everyday tools",
+   "Reminders, clipboard history (secrets skipped), PC health check, notes, tasks and scheduled jobs inside the chat, custom instructions and memory",
+   "none / computer"
+  ],
+  [
+   "Privacy",
+   "Data kept on the user's computer; no usage data sent",
+   "–"
+  ]
+ ],
+ "t_main": [
+  [
+   "Keyword baseline",
+   "66.3 (60.1–71.9)",
+   "0.338",
+   "14 (11.0)",
+   "57 (50.4)",
+   "10",
+   "–",
+   "0.004"
+  ],
+  [
+   "Rules, no normalisation",
+   "82.5 (77.2–86.8)",
+   "0.798",
+   "1 (0.8)",
+   "41 (36.3)",
+   "0",
+   "–",
+   "0.038"
+  ],
+  [
+   "Rules + normalisation (ours)",
+   "89.6 (85.1–92.8)",
+   "0.841",
+   "2 (1.6)",
+   "19 (16.8)",
+   "4",
+   "ref.",
+   "0.044"
+  ],
+  [
+   "TF-IDF + LR (trained on A)",
+   "86.3 (81.3–90.0)",
+   "0.881",
+   "13 (10.2)",
+   "15 (13.3)",
+   "5",
+   "0.33",
+   "2.1"
+  ],
+  [
+   "MuRIL fine-tuned (5 seeds)",
+   "77.8 ± 1.0",
+   "0.409",
+   "16.2 (12.8)",
+   "18.4 (16.3)",
+   "18.6",
+   "0.04–0.24 (2 dominated)",
+   "95.1"
+  ],
+  [
+   "Qwen2.5-Coder-7B, zero-shot",
+   "86.3 (81.3–90.0)",
+   "0.873",
+   "26 (20.5)",
+   "2 (1.8)",
+   "5",
+   "0.68",
+   "195.7"
+  ],
+  [
+   "Qwen2.5-Coder-7B, 12-shot",
+   "88.3 (83.7–91.8)",
+   "0.910",
+   "26 (20.5)",
+   "1 (0.9)",
+   "1",
+   "0.86",
+   "208.0"
+  ],
+  [
+   "Qwen2.5-7B-Instruct, zero-shot",
+   "90.4 (86.0–93.5)",
+   "0.885",
+   "12 (9.4)",
+   "2 (1.8)",
+   "9",
+   "1.13",
+   "225.8"
+  ],
+  [
+   "Qwen2.5-7B-Instruct, 12-shot",
+   "89.6 (85.1–92.8)",
+   "0.900",
+   "14 (11.0)",
+   "5 (4.4)",
+   "6",
+   "1.00",
+   "221.9"
+  ],
+  [
+   "Llama-3.1-8B, zero-shot",
+   "85.0 (79.9–89.0)",
+   "0.870",
+   "26 (20.5)",
+   "8 (7.1)",
+   "2",
+   "0.50",
+   "645.8"
+  ],
+  [
+   "Llama-3.1-8B, 12-shot",
+   "62.5 (56.2–68.4)",
+   "0.735",
+   "79 (62.2)",
+   "2 (1.8)",
+   "9",
+   "0.21",
+   "574.0"
+  ],
+  [
+   "Fallback cascade (rules, then Qwen-I)",
+   "92.5 (88.5–95.2)",
+   "0.912",
+   "12 (9.4)",
+   "0 (0.0)",
+   "6",
+   "1.58",
+   "≥ LLM"
+  ],
+  [
+   "Agreement cascade (rules and Qwen-I)",
+   "88.8 (84.1–92.2)",
+   "0.836",
+   "2 (1.6)",
+   "21 (18.6)",
+   "4",
+   "–",
+   "≥ LLM"
+  ]
+ ],
+ "t_boot": [
+  [
+   "Rules, no normalisation",
+   "-7.1 [-10.8, -3.7]",
+   "-0.8 [-2.5, 0.0]",
+   "+19.5 [12.5, 27.1]",
+   "< 0.001"
+  ],
+  [
+   "TF-IDF + LR",
+   "-3.3 [-9.2, 2.1]",
+   "+8.7 [4.1, 14.0]",
+   "-3.5 [-13.2, 6.0]",
+   "0.30"
+  ],
+  [
+   "MuRIL (range over 5 seeds)",
+   "-12.9 to -10.4",
+   "+7.9 to +13.4",
+   "-7.1 to +6.2",
+   "< 0.001"
+  ],
+  [
+   "Qwen2.5-Coder-7B, zero-shot",
+   "-3.3 [-9.2, 2.5]",
+   "+18.9 [12.3, 26.0]",
+   "-15.0 [-22.7, -7.8]",
+   "0.33"
+  ],
+  [
+   "Qwen2.5-7B-Instruct, zero-shot",
+   "+0.8 [-4.2, 5.8]",
+   "+7.9 [3.4, 12.9]",
+   "-15.0 [-22.8, -7.8]",
+   "0.87"
+  ],
+  [
+   "Qwen2.5-7B-Instruct, 12-shot",
+   "0.0 [-5.4, 5.0]",
+   "+9.4 [4.6, 14.8]",
+   "-12.4 [-20.6, -4.5]",
+   "1.00"
+  ],
+  [
+   "Llama-3.1-8B, zero-shot",
+   "-4.6 [-10.4, 1.2]",
+   "+18.9 [12.5, 26.0]",
+   "-9.7 [-17.7, -1.9]",
+   "0.16"
+  ],
+  [
+   "Fallback cascade",
+   "+2.9 [-1.2, 7.1]",
+   "+7.9 [3.4, 12.9]",
+   "-16.8 [-24.0, -10.1]",
+   "0.25"
+  ],
+  [
+   "Agreement cascade",
+   "-0.8 [-2.1, 0.0]",
+   "0.0 [0.0, 0.0]",
+   "+1.8 [0.0, 4.5]",
+   "0.50"
+  ]
+ ],
+ "t_external": [
+  [
+   "MASSIVE en-US: 2424 items; sample 500"
+  ],
+  [
+   "Rules, all items",
+   "61.3",
+   "4.3",
+   "64.4",
+   "–"
+  ],
+  [
+   "Rules, sample",
+   "64.0",
+   "4.8",
+   "67.2",
+   "ref."
+  ],
+  [
+   "TF-IDF + LR",
+   "70.2",
+   "16.0",
+   "43.6",
+   "< 0.001"
+  ],
+  [
+   "Qwen2.5-Coder-7B",
+   "73.6",
+   "6.0",
+   "46.8",
+   "0.57"
+  ],
+  [
+   "Qwen2.5-7B-Instruct",
+   "79.0",
+   "3.6",
+   "38.4",
+   "0.53"
+  ],
+  [
+   "Llama-3.1-8B",
+   "77.4",
+   "8.0",
+   "37.2",
+   "0.14"
+  ],
+  [
+   "Fallback cascade",
+   "80.0",
+   "7.2",
+   "32.8",
+   "–"
+  ],
+  [
+   "Agreement cascade",
+   "63.0",
+   "1.2",
+   "72.8",
+   "–"
+  ],
+  [
+   "MASSIVE hi-IN: 2424 items; sample 500"
+  ],
+  [
+   "Rules, all items",
+   "50.1",
+   "5.1",
+   "83.5",
+   "–"
+  ],
+  [
+   "Rules, sample",
+   "55.2",
+   "6.0",
+   "83.6",
+   "ref."
+  ],
+  [
+   "TF-IDF + LR",
+   "58.0",
+   "5.6",
+   "78.4",
+   "0.93"
+  ],
+  [
+   "Qwen2.5-Coder-7B",
+   "72.6",
+   "15.6",
+   "39.2",
+   "< 0.001"
+  ],
+  [
+   "Qwen2.5-7B-Instruct",
+   "74.6",
+   "4.4",
+   "46.4",
+   "0.45"
+  ],
+  [
+   "Llama-3.1-8B",
+   "72.8",
+   "8.8",
+   "45.6",
+   "0.17"
+  ],
+  [
+   "Fallback cascade",
+   "73.6",
+   "9.2",
+   "43.6",
+   "–"
+  ],
+  [
+   "Agreement cascade",
+   "56.2",
+   "1.2",
+   "86.4",
+   "–"
+  ],
+  [
+   "Hinglish-TOP: 4968 items; sample 500"
+  ],
+  [
+   "Rules, all items",
+   "53.5",
+   "3.6",
+   "83.5",
+   "–"
+  ],
+  [
+   "Rules, sample",
+   "57.4",
+   "2.4",
+   "82.8",
+   "ref."
+  ],
+  [
+   "TF-IDF + LR",
+   "61.2",
+   "8.0",
+   "69.6",
+   "0.005"
+  ],
+  [
+   "Qwen2.5-Coder-7B",
+   "85.6",
+   "5.2",
+   "23.6",
+   "0.11"
+  ],
+  [
+   "Qwen2.5-7B-Instruct",
+   "86.0",
+   "0.4",
+   "27.6",
+   "0.07"
+  ],
+  [
+   "Llama-3.1-8B",
+   "84.8",
+   "2.4",
+   "28.0",
+   "1.00"
+  ],
+  [
+   "Fallback cascade",
+   "86.2",
+   "2.8",
+   "24.8",
+   "–"
+  ],
+  [
+   "Agreement cascade",
+   "57.2",
+   "0.0",
+   "85.6",
+   "–"
+  ]
+ ],
+ "t_subtype": [
+  [
+   "Action on the computer",
+   "computer",
+   "78",
+   "10",
+   "10",
+   "2",
+   "1",
+   "8"
+  ],
+  [
+   "Question about this machine",
+   "computer",
+   "8",
+   "3",
+   "3",
+   "0",
+   "1",
+   "0"
+  ],
+  [
+   "Assistant control",
+   "app",
+   "18",
+   "3",
+   "2",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Build a web page",
+   "build",
+   "9",
+   "3",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "General question",
+   "none",
+   "79",
+   "0",
+   "5",
+   "10",
+   "1",
+   "10"
+  ],
+  [
+   "How-to question",
+   "none",
+   "9",
+   "0",
+   "1",
+   "8",
+   "6",
+   "8"
+  ],
+  [
+   "Creative writing",
+   "none",
+   "14",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Small talk",
+   "none",
+   "17",
+   "0",
+   "2",
+   "1",
+   "0",
+   "0"
+  ],
+  [
+   "Negated request",
+   "none",
+   "8",
+   "2",
+   "5",
+   "7",
+   "5",
+   "8"
+  ]
+ ],
+ "t_translit": [
+  [
+   "कंट्रोल पैनल खोलो",
+   "kantrol painal kholo",
+   "1",
+   "computer",
+   "computer ✓"
+  ],
+  [
+   "आवाज़ थोड़ी बढ़ा दो",
+   "aavaaz thodee badhaa do",
+   "4",
+   "computer",
+   "computer ✓"
+  ],
+  [
+   "ब्लूटूथ बंद करो",
+   "blootooth band karo",
+   "2",
+   "computer",
+   "computer ✓"
+  ],
+  [
+   "ज़ूम चालू करो",
+   "zoom chaaloo karo",
+   "4",
+   "computer",
+   "computer ✓"
+  ],
+  [
+   "सारी विंडो मिनिमाइज़ करो",
+   "saaree vindo minimaaiz karo",
+   "4",
+   "computer",
+   "none ✗"
+  ],
+  [
+   "नई बातचीत शुरू करो",
+   "naee baatcheet shuroo karo",
+   "8",
+   "app",
+   "none ✗"
+  ],
+  [
+   "लाइट मोड चालू करो",
+   "laait mod chaaloo karo",
+   "4",
+   "app",
+   "computer ✗"
+  ],
+  [
+   "डेंटल क्लिनिक का लैंडिंग पेज बनाओ",
+   "dental klinik kaa lainding pej banaao",
+   "2",
+   "build",
+   "none ✗"
+  ],
+  [
+   "ब्लूटूथ स्पीकर कैसे कनेक्ट करते हैं",
+   "blootooth speekar kaise kanekt karte hain",
+   "4",
+   "none",
+   "none ✓"
+  ]
+ ]
+}

@@ -1,0 +1,212 @@
+#ABSTRACT
+A desktop assistant that can operate a computer must decide, for every utterance, whether to act or only to answer. Acting on a question, a how-to query or a prohibition is costlier than missing an action, yet intent-detection studies usually weigh both errors equally, and the problem is harder for Indian users who mix English and Hindi in Latin or Devanagari script. This study formulates act-or-answer routing as a cost-sensitive decision, derives the cost ratio at which one router overtakes another, and proposes the deterministic router of the SMARAN.AI assistant: an ordered rule cascade with a lexicon-free Devanagari normalisation based on Hindi schwa deletion. It was compared with three local 7–8-billion-parameter language models and two classifiers trained on 240 utterances. On a held-out benchmark of 240 English, Hinglish and Hindi utterances, the router reached 89.6% accuracy with a false-actuation rate of 1.6% at a median latency of 0.044 ms. The strongest language model reached 90.4% accuracy, a non-significant difference, but executed 9.4% of non-action utterances; the other models and classifiers executed between 9.4% and 62.2%, each significantly more than the router. Within this benchmark the router has the lower expected cost whenever an unwanted action costs more than 1.6 missed actions. A pre-registered test on three external, human-written corpora of phone-assistant requests bounds this result: the router missed between 67% and 84% of the actions, and the strongest language model was 15 to 29 points more accurate without a significantly higher false-actuation rate.
+
+#KEYWORDS
+Intent detection; Code-mixing; Hinglish; Desktop assistant; Large language models; Cost-sensitive decision; Safe action execution
+
+# 1. Introduction
+
+Voice and text assistants have moved from answering questions to carrying out tasks: they open applications, change system settings, search files and control media on the user's own device [@hoy2018,wang2024]. Their users value hands-free operation, including users with disabilities [@pradhan2018], but also worry about the privacy of a device that is always listening [@lau2018]. Systems built on large language models (LLMs) extend this reach further by planning sequences of tool calls or by operating the graphical interface directly [@schick2023,yao2023,zhang2024,xie2024]. Each of these systems begins with the same decision. Given an utterance, the assistant must decide whether the user wants something done or wants something said. We call this the act-or-answer decision.
+
+The two possible errors in this decision do not cost the same. When an assistant answers a request that should have been executed, the user rephrases or repeats it. When an assistant executes something that was only asked about, the result may be an application closed with unsaved work, a message sent or a computer shut down. Phrases such as "how do I shut down the computer" and "do not shut down the computer" share their content words with "shut down the computer", yet only the last one is a request to act. Evaluations of agentic LLM systems have documented precisely this class of unintended, potentially irreversible action [@ruan2024], and security studies have shown that the boundary between instruction and content in LLM-integrated applications is fragile [@greshake2023,chahine2026]. Despite this, intent-detection research has largely reported accuracy and macro-averaged F1 [@larson2019,casanueva2020,weld2023,yang2024], which weight both errors equally.
+
+The problem is sharpened for multilingual users. In India, everyday computer use mixes English and Hindi within a single sentence, typed mostly in informal Latin spelling (Hinglish) and sometimes in the native Devanagari script [@bali2014,roark2020,dogruoz2021]. Hindi places the verb at the end of the clause ("calculator kholo", open the calculator), whereas English places it first, and romanised spelling is not standardised ("chalao" and "chalaao" are both common) [@kirov2024]. Multilingual intent benchmarks such as MASSIVE [@fitzgerald2023] and code-mixing benchmarks such as GLUECoS and LinCE [@khanuja2020,aguilar2020] do not target device actions, and none of them reports how often a system acts when it should not.
+
+This study addresses these gaps in the context of SMARAN.AI, a local-first desktop assistant. The contributions are as follows.
+
+- A cost-sensitive formulation of act-or-answer routing that separates false actuation, wrong action and missed action, with a closed-form crossover cost ratio between two routers and a bound on the errors of an agreement cascade (Section 3).
+- A deterministic router that combines an ordered rule cascade with a lexicon-free normalisation of Devanagari into informal Latin spelling, so that one set of romanised Hindi patterns serves both scripts (Section 4).
+- Two trilingual benchmarks of 240 labelled utterances each, with the second set frozen before the normalisation was written, and an evaluation protocol that reports false-actuation and missed-action rates with confidence intervals and paired significance tests (Section 5).
+- A comparison with three local LLMs in two prompting regimes, two classifiers trained on the development set and two cascades, showing that accuracy does not separate the router from the best LLM while the rate of unwanted actions does, and locating the LLMs' unwanted actions in how-to and negated requests, mostly in Hinglish and Devanagari (Section 6).
+- A pre-registered evaluation on three external, human-written corpora in English, Hindi and Hinglish, which shows where the router's advantage ends (Section 6.8).
+
+# 2. Related work
+
+## 2.1 Intent detection and multilingual understanding
+
+Intent detection is usually treated as text classification over a closed label set, often jointly with slot filling [@weld2023]. The out-of-scope benchmark of [@!larson2019] showed that classifiers which perform well on in-scope intents struggle to recognise queries outside them, pretrained sentence encoders with light classifiers were shown to be accurate and efficient in few-shot settings [@casanueva2020], and commercial understanding services have been benchmarked against each other [@liu2021]. The Snips platform demonstrated that such understanding can run on the device for privacy [@coucke2018]. Multilingual and cross-lingual transfer was studied by [@!schuster2019] and at scale by MASSIVE, which covers 51 languages including Hindi in native script [@fitzgerald2023]. Few-shot methods for new domains continue to be developed [@yang2024]. For Indian languages, intent detection on English, Hindi and code-mixed utterances was first compared across classical vector representations [@jayarao2018], and a multitask transformer later improved intent accuracy for English, Hindi and Bengali [@firdaus2023]. In these works, out-of-scope detection is the closest analogue to the act-or-answer decision, but the errors are not costed asymmetrically.
+
+## 2.2 Code-mixed and romanised Hindi
+
+English-Hindi code-mixing is pervasive in informal writing [@bali2014], and its linguistic and social properties have been surveyed in [@!dogruoz2021]. Benchmarks for code-switched language understanding include GLUECoS and LinCE [@khanuja2020,aguilar2020], and a code-mixed goal-oriented dialogue dataset was released by [@!banerjee2018]. Expert-systems research has addressed code-mixed text for offensive-speech detection [@madhu2023], and on code-mixed classification tasks large generative models have been found to trail fine-tuned multilingual models [@yadav2025]. Romanised South Asian text is non-standard: the Dakshina dataset documents many valid Latin spellings for one native word [@roark2020], and recent transliteration systems use context and pretrained models to recover the native script [@kirov2024]. The reverse direction, which is needed here, can rely on a well-studied phonological regularity: Hindi deletes the inherent vowel (schwa) word-finally and in certain medial contexts, which grapheme-to-phoneme systems model with rules [@narasimhan2004].
+
+## 2.3 LLM agents and unintended actions
+
+LLMs follow instructions from a few examples [@brown2020] and can call tools or interleave reasoning with actions [@schick2023,yao2023]. Agents that operate Windows applications or full operating systems have been built and benchmarked [@zhang2024,xie2024], and surveys summarise the design space [@wang2024]. The same capability raises safety concerns: LLMs produce fluent but unfounded output [@ji2023], LLM-integrated applications can be steered by injected instructions [@greshake2023], and an emulated sandbox found that agents frequently take risky actions [@ruan2024]. Safety benchmarks report that computer-use agents occasionally perform unsafe actions on their own [@kuntz2025] and that none of 16 evaluated LLM agents reached a safety score of 60% [@zhang2024safety]. A recent expert-systems contribution proposes a defence-in-depth security architecture for multi-agent LLM systems that separates intent from execution [@chahine2026], and earlier work in this journal applied classification to chatbot security [@yoo2022]. Broad evaluations also show that general-purpose LLMs trail specialised models on many classification tasks [@kocon2023]. Rule-based components remain common in deployed language systems because they are transparent and maintainable [@chiticariu2013].
+
+## 2.4 Cost-sensitive decisions and cascades
+
+When errors have unequal costs, the Bayes-optimal decision compares posterior probabilities against a threshold derived from the cost matrix [@elkan2001], and a classifier may reject inputs whose posterior is uncertain [@chow1970]. Cascades of classifiers trade accuracy against computation, from boosted detectors [@viola2001] to sequences of LLMs of increasing cost [@chen2023]. The present study applies these ideas to the act-or-answer decision and evaluates them with paired tests for correlated proportions [@mcnemar1947,dietterich1998].
+
+# 3. Problem formulation
+
+## 3.1 Labels and error types
+
+Let x be an utterance and Y = {app, computer, build, none} the set of routes. The label app denotes a change to the assistant's own interface (for example, starting a new chat or switching to dark mode), computer denotes an action on the operating system, build denotes a request to generate a web page, and none denotes anything that should be answered in text. Let A = {app, computer, build} be the action routes. A router f maps x to f(x) in Y. Over a labelled set D = {(x_{i}, y_{i})}, i = 1, ..., N, three error types are distinguished:
+
+!EQ (1) | FA(f) = |{i : y_{i} = none, f(x_{i}) ∈ A}| || MA(f) = |{i : y_{i} ∈ A, f(x_{i}) = none}| || WA(f) = |{i : y_{i} ∈ A, f(x_{i}) ∈ A, f(x_{i}) ≠ y_{i}}|
+
+FA counts false actuations, MA missed actions and WA wrong actions. With N_{none} and N_{act} the numbers of non-action and action items, the false-actuation rate and missed-action rate are
+
+!EQ (2) | FAR(f) = \frac{FA(f)}{N_{none}},     MAR(f) = \frac{MA(f)}{N_{act}}
+
+## 3.2 Expected cost and the crossover ratio
+
+A missed action is assigned unit cost, because the user repeats or rephrases the request. An action the user did not ask for, whether a false actuation or a wrong action, is assigned cost λ > 0, since its consequences may persist. Correct routes cost nothing. The empirical risk of f is then
+
+!EQ (3) | R̂_{λ}(f) = \frac{λ (FA(f) + WA(f)) + MA(f)}{N}
+
+For a router that outputs calibrated probabilities, the Bayes-optimal policy for the binary act-or-answer part of the decision is to act if and only if P(act | x) > λ / (1 + λ) [@elkan2001]. As λ grows, the threshold approaches 1 and the router should act only when the request is unambiguous. A generative LLM used as a classifier does not expose such a probability through its text output, so this threshold cannot be applied to it directly.
+
+For two routers R and L with U_{f} = FA(f) + WA(f), suppose that R has fewer unwanted actions (U_{R} < U_{L}) but more missed actions (MA_{R} > MA_{L}). Setting R̂_{λ}(R) = R̂_{λ}(L) in Eq. (3) gives the crossover ratio
+
+!EQ (4) | λ^{*} = \frac{MA_{R} − MA_{L}}{U_{L} − U_{R}}
+
+R has the strictly lower expected cost for every λ > λ^{*}. Because Eq. (3) is linear in λ, the comparison is decided by this single number, which can be reported alongside accuracy. If R has both fewer unwanted and fewer missed actions, it dominates L for every λ.
+
+## 3.3 An agreement cascade
+
+An agreement cascade g acts only when both routers propose an action and takes the label from R:
+
+!EQ (5) | g(x) = R(x),   if R(x) ∈ A and L(x) ∈ A || g(x) = none,   otherwise
+
+**Proposition 1.** FA(g) ≤ min(FA(R), FA(L)) and MA(g) ≥ max(MA(R), MA(L)).
+
+*Proof.* A false actuation of g on a non-action item requires R(x) ∈ A and L(x) ∈ A, so it is a false actuation of both R and L. A missed action of R or of L on an action item makes g return none on that item, so it is a missed action of g. □
+
+The cascade can therefore never act more often than the more cautious of its components, but it inherits the missed actions of both and the latency of the slower one.
+
+# 4. The SMARAN.AI router
+
+## 4.1 System context
+
+SMARAN.AI is a local-first assistant for Windows, with a Linux build and a paired Android application, that combines chat, voice, web answers, document question answering and computer control with models chosen by the user. {T:t_features} lists its subsystems and the route that reaches each of them. Utterances reach the router from the chat box and from the spoken-conversation mode, and the route decides which subsystem receives the request ({F:fig1_pipeline}). App routes are executed by the assistant itself. Computer routes go first to a direct executor for exact tasks, such as opening an installed application or reading the battery level, and otherwise to a screen agent that observes the screen and operates mouse and keyboard; this agent asks the user before payments, passwords, sending messages and power actions. Build routes go to a page generator. Everything else is answered by the chat model.
+
+!TAB t_features
+
+!FIG fig1_pipeline | full | Routing pipeline of the SMARAN.AI router as implemented. Devanagari input is romanised into up to eight spelling variants, and each variant passes through the same ordered rule cascade; the first stage that matches determines the route.
+
+## 4.2 Ordered rule cascade
+
+The router is an ordered sequence of six stages, each a set of regular expressions in English and romanised Hindi (20 compiled patterns in the router module; stage S3 reuses the machine-fact patterns of the direct executor). The order encodes precedence. Stage S1 sends how-to requests ("how do I open Chrome", "chrome kaise kholte hain") and reminders to the answer route before any action pattern is tested. Stage S2 recognises controls of the assistant itself, distinguishing, for instance, "delete this chat" from deleting the history of another application. Stage S3 routes questions about the state of the local machine (battery, Wi-Fi, memory) to the computer route, because only the computer can answer them truthfully, but leaves general questions ("what is RAM") to the chat model. Stage S4 detects requests to build a web page. Stage S5 keeps creative writing ("write a poem") in chat unless a target application is named ("write ... in Notepad"). Stage S6 applies an imperative test. An English request is recognised by an action verb at the start of the clause, after optional fillers and polite openings ("please", "can you"), because a verb in the middle is often a noun or part of a question ("what is a search engine"). A Hindi request is recognised by an imperative or polite verb form, which normally ends the clause ("band karo", "khol sakte ho"). An utterance that has the form of a question is answered unless it is also a polite request. Any utterance that no stage claims is answered.
+
+The cascade is deterministic, has no trainable parameters and runs in time linear in the length of the input. Each decision can be traced to the stage and pattern that produced it, which supports debugging and audit [@chiticariu2013].
+
+## 4.3 Script normalisation
+
+The patterns of Section 4.2 are written in romanised Hindi, which is how most users type. Devanagari input therefore matched none of them in the first evaluation (Section 6.4). Instead of duplicating every pattern in Devanagari, the router rewrites Devanagari text into the informal Latin spelling that users themselves write and reuses the same patterns.
+
+An utterance is treated as Devanagari when at least 30% of its letters belong to the Devanagari block. Each word is segmented into units, namely a consonant with its vowel sign, a consonant with a virama, a consonant with its inherent vowel, an independent vowel, or another symbol. Consonants and vowels are mapped to common Latin spellings, with nukta forms mapped separately (for example, ज़ to z). The inherent vowel of a consonant is then deleted in two contexts that follow the schwa-deletion regularity of Hindi [@narasimhan2004]: at the end of a word ("band" rather than "bnda" or "banda"), and between a preceding vowel and a following consonant that carries its own vowel sign (the VC_CV context, giving "sakte" rather than "sakate"). Because informal spelling varies in vowel length, the router generates up to eight variants by optionally shortening each of the long vowels aa, oo and ee, tries each variant in turn and keeps the first route found. The original Devanagari text is passed on to the executor, so the user's own words are preserved. {T:t_translit} shows outputs of the implementation on held-out utterances, including failures.
+
+!TAB t_translit
+
+# 5. Experimental setup
+
+## 5.1 Benchmarks
+
+Two benchmarks were constructed for this study ({T:t_data}). Set A (240 utterances) was written and labelled before any system was evaluated on it and served as the development set. Set B (240 utterances) was written and labelled after the first evaluation on Set A but before the script normalisation of Section 4.3 was implemented, and was not used for development; the version history records Set B 5 min before the normalisation code. Each set contains English, Hinglish and Devanagari Hindi utterances, with roughly equal numbers of action requests and non-action utterances, and each item carries one of nine subtypes: actions on the computer, assistant controls, build requests, questions about the machine (labelled computer), general questions, how-to questions, creative writing, small talk and negated requests (labelled none). The negated and how-to subtypes are deliberately adversarial, because they share content words with actions. The utterances were composed by the author, with the assistance of an AI writing tool, to reflect typical desktop usage; they are not transcripts of real users.
+
+!TAB t_data
+
+## 5.2 Systems compared
+
+Rule-based systems. (i) Keyword: routes any utterance containing a listed English or romanised Hindi action verb to computer, representing simple rule-based assistants. (ii) Rules without normalisation: the cascade of Section 4.2 alone. (iii) Rules with normalisation: the full router.
+
+Classifiers trained on Set A and tested on Set B. (iv) TF-IDF with logistic regression over character 1–5-grams and word 1–2-grams, with the regularisation strength chosen by five-fold cross-validation on Set A. (v) MuRIL, a BERT model pretrained on Indian languages and their transliterations [@khanuja2021], fine-tuned on Set A with hyperparameters fixed in advance (10 epochs, learning rate 3 × 10^{−5}, batch size 16) and five random seeds.
+
+LLMs used as zero-shot or 12-shot classifiers. (vi) Qwen2.5-Coder-7B [@hui2024], (vii) Qwen2.5-7B-Instruct [@qwen2024] and (viii) Llama-3.1-8B-Instruct [@grattafiori2024], all chat-tuned versions in the 4-bit quantisation (Q4_K_M) distributed by Ollama, served locally with temperature 0. Each model received the same prompt, which defines each route and asks for one label; replies were mapped to the first label they contained, and every reply contained one. The 12-shot prompt adds one example per label and language drawn from Set A with a fixed seed, so the examples were never test items. Local models were chosen deliberately: SMARAN.AI is local-first, and a router should not send every utterance to a remote service.
+
+Cascades. A fallback cascade consults the strongest LLM only when the router answers none, and the agreement cascade of Eq. (5) acts only when both propose an action.
+
+## 5.3 Metrics and statistics
+
+Accuracy, macro-averaged F1 over the four routes, FAR, MAR and WA were computed for every system. Ninety-five per cent confidence intervals for proportions use the Wilson score interval [@wilson1927]. Paired differences in accuracy were tested with the exact McNemar test [@mcnemar1947,dietterich1998]. Paired differences in accuracy, FAR and MAR were also estimated with a paired bootstrap of 10,000 resamples of items [@efron1979]. Latency is the wall-clock time of one routing decision: the median over items of the median of 200 repetitions for the rule-based systems, and of a single call per item for the trained classifiers and the LLMs.
+
+## 5.4 Robustness to typing noise
+
+Typing errors were simulated on Set B following the synthetic-noise protocols of [@!belinkov2018,pruthi2019]. Each word of at least three characters was perturbed with probability p ∈ {0.1, 0.2, 0.3} by deleting a character, swapping two adjacent characters, duplicating a character, or replacing a Latin letter with a neighbour on the QWERTY keyboard, with a fixed random seed for each p. At p = 0.1, 0.2 and 0.3, 75, 142 and 165 of the 240 utterances were changed. The router and the three LLMs (zero-shot) were evaluated on the same perturbed texts.
+
+## 5.5 Environment and reproducibility
+
+All experiments ran on a laptop with an AMD Ryzen 9 4900H processor, 16 GB of memory and an NVIDIA GeForce RTX 2060 (6 GB), under Windows 11 and Python 3.14.6. The LLMs ran on the graphics card through Ollama 0.40.3 (0.40.12 for the noise runs of Qwen2.5-7B-Instruct and Llama-3.1-8B); the trained classifiers ran on the processor with scikit-learn 1.9.0, PyTorch 2.14.0 and Transformers 5.14.1. The router's code did not change between the runs on the two sets, and re-running Qwen2.5-Coder-7B on Set A reproduced its earlier predictions exactly.
+
+## 5.6 External human-written data
+
+To test whether the results transfer beyond the author-written benchmarks, three human-written corpora were used: the English (en-US) and Hindi (hi-IN, Devanagari) test sets of MASSIVE [@fitzgerald2023], written by crowd workers, and the human-annotated test set of Hinglish-TOP [@agarwal2022], code-mixed Hindi-English requests in Latin script. Their intents were mapped to act or answer before any system was run on them, and the mapping, the sample and the metrics were written down and fingerprinted in advance. Intents whose status is ambiguous for a desktop assistant were excluded: reading the user's own alarms, calendar, mail, lists, messages, reminders or timers, statements of musical taste, unsupported requests, and reminder creation, which SMARAN.AI handles inside the chat route. This left 2,424 items in each MASSIVE locale and 4,968 in Hinglish-TOP. The router and TF-IDF (retrained on Set A) were run on all mapped items. Because the LLMs take 0.2–0.9 s per item, the comparison with them uses a stratified random sample of 250 act and 250 answer items per corpus, served by Ollama 0.40.12. These corpora were written for phone and smart-speaker assistants (lights, alarms, music, messages, taxis), so they measure transfer to a neighbouring domain, not performance on SMARAN.AI's own traffic.
+
+# 6. Results
+
+## 6.1 Overall performance
+
+{T:t_main} reports every system on Set B, and {F:fig2_main_results} shows the main results. On Set B, the full router reached 89.6% accuracy (95% CI 85.1–92.8%). The strongest LLM, Qwen2.5-7B-Instruct, reached 90.4% zero-shot and 89.6% 12-shot; Qwen2.5-Coder-7B reached 86.3% and 88.3%, and Llama-3.1-8B 85.0% and 62.5%. The trained classifiers reached 86.3% (TF-IDF) and 77.8 ± 1.0% (MuRIL over five seeds); with 18 assistant controls and 9 build requests in its training data, MuRIL never predicted either label, which explains its macro-F1 of 0.409. The fallback cascade had the highest accuracy, 92.5%, and the keyword baseline the lowest, 66.3%.
+
+The systems differed most in how they erred. The full router executed 2 of 127 non-action utterances (FAR 1.6%) and missed 19 of 113 actions (MAR 16.8%). Qwen2.5-7B-Instruct executed 12 (9.4%), TF-IDF 13 (10.2%), MuRIL between 12 and 19 depending on the seed, Qwen2.5-Coder-7B 26 (20.5%) in both prompting regimes, and Llama-3.1-8B 26 (20.5%) zero-shot and 79 (62.2%) 12-shot; with examples, Llama routed even "who invented the telephone" to the computer. Few-shot examples therefore never reduced an LLM's false actuations. The LLMs missed few actions (1 to 8), so their errors were mostly of the costlier type. The same pattern held on the development set, Set A: the router reached 89.6% accuracy with a FAR of 5.3%, against 90.8% and 10.5% for Qwen2.5-7B-Instruct, 88.3% and 16.7% for Llama-3.1-8B and 85.8% and 19.3% for Qwen2.5-Coder-7B (zero-shot); the fallback and agreement cascades reached 92.1% and 90.0% with FARs of 13.2% and 2.6%.
+
+!TAB t_main
+
+!FIG fig2_main_results | full | Held-out results (Set B, n = 240). Error bars are 95% Wilson intervals, except for MuRIL, where the bar is the mean and the error bar one standard deviation over five seeds. The false-actuation rate is computed over the 127 non-action utterances and the missed-action rate over the 113 action requests. LLMs are zero-shot; the cascades combine the router with Qwen2.5-7B-Instruct.
+
+## 6.2 Statistical significance
+
+{T:t_boot} compares each system with the full router on Set B. No LLM in either prompting regime differed significantly from the router in accuracy, except Llama-3.1-8B with 12 examples, which was significantly worse; for Qwen2.5-7B-Instruct, 18 items were correct only for the router and 20 only for the LLM (McNemar p = 0.87). TF-IDF did not differ significantly either (p = 0.30), whereas MuRIL was significantly less accurate in all five seeds (p < 0.001). In contrast, every LLM, classifier and the fallback cascade had a significantly higher false-actuation rate than the router (paired bootstrap, p ≤ 0.006); for Qwen2.5-7B-Instruct the difference was 7.9 percentage points (95% CI 3.4 to 12.9). The normalisation significantly improved the router (18 items against 1, p < 0.001), and the router significantly outperformed the keyword baseline (p < 0.001).
+
+!TAB t_boot
+
+## 6.3 Expected cost
+
+{F:fig3_cost_curve} plots the expected cost of Eq. (3) against λ. On Set B, the router had U_{R} = 6 unwanted actions and MA_{R} = 19, and Qwen2.5-7B-Instruct U_{L} = 21 and MA_{L} = 2, so Eq. (4) gives λ^{*} = 17/15 = 1.13 (1.27 on Set A). The crossover ratios against the other systems were lower: 0.68 for Qwen2.5-Coder-7B, 0.50 for Llama-3.1-8B, 0.33 for TF-IDF and at most 0.24 for MuRIL, which in two seeds made more errors of both kinds than the router. The highest crossover, 1.58 on Set B and 1.60 on Set A, was against the fallback cascade. Hence, among all compared systems other than its own ablation, the router has the lowest expected cost whenever an unwanted action is judged to cost more than about 1.6 missed actions. The ablation behaves differently: the cascade without normalisation never acts on Devanagari, so it has one unwanted action and 41 missed ones, and it has the lower expected cost for λ above 4.4. Normalisation is therefore worth its single added false actuation only if an unwanted action costs less than 4.4 missed ones. The agreement cascade had the same two false actuations as the router, because Qwen2.5-7B-Instruct made the same two, and two more missed actions, as Proposition 1 allows.
+
+!FIG fig3_cost_curve | col | Expected cost per utterance on Set B as a function of the cost ratio λ (both axes logarithmic). The dashed line marks the crossover ratio λ^{*} = 1.13 between the rule router and the strongest LLM, Qwen2.5-7B-Instruct.
+
+## 6.4 Effect of language and script
+
+{F:fig4_by_language} breaks down Set B by language. On English and Hinglish, the rule cascade reached 97.4% and 94.1% accuracy without any normalisation. On Devanagari it reached only 55.7%, because all 35 action requests were missed; it never acted wrongly, it simply never acted. Normalisation raised Devanagari accuracy to 77.2%: 22 of the 35 action requests were now routed to an action, 18 of them to the correct route, at the cost of one false actuation, and no English or Hinglish decision changed. The router remains weakest on Devanagari, where TF-IDF (86.1%) and Qwen2.5-7B-Instruct (87.3%) were more accurate. The false actuations of Qwen2.5-7B-Instruct grew in the opposite direction: 2 of 36 non-action items in English, 4 of 47 in Hinglish and 6 of 44 in Devanagari.
+
+!FIG fig4_by_language | full | Accuracy and false-actuation rate by language on Set B for the rule cascade without and with script normalisation, the TF-IDF classifier and the strongest LLM.
+
+## 6.5 Where the errors occur
+
+{T:t_subtype} groups the Set B errors by subtype. The LLMs' false actuations concentrated on how-to questions and negated requests: Qwen2.5-7B-Instruct made 11 of its 12 there (6 on the nine how-to questions and 5 on the eight negated requests), Qwen2.5-Coder-7B 15 of 26 and Llama-3.1-8B 16 of 26. Qwen2.5-7B-Instruct answered "do not shut down the computer" correctly in English but routed its Hinglish and Devanagari forms to the computer, and all three LLMs treated "how can I open the control panel" as an instruction to open it. The router answered all how-to questions; its two false actuations were the Hinglish and Devanagari forms of "do not play any song now", in which the negation particle "mat" precedes an imperative that the cascade recognised. The router's missed actions concentrated in Devanagari requests whose verbs or nouns romanise to spellings absent from the patterns ({T:t_translit}), and its four wrong actions were Devanagari assistant controls routed to computer instead of app.
+
+!TAB t_subtype
+
+## 6.6 Robustness to typing noise
+
+{F:fig5_noise} shows the effect of simulated typing errors. The router's accuracy fell from 89.6% to 86.7%, 80.4% and 75.0% as p rose to 0.3, whereas the LLMs lost at most 5.4 points and ended between 82.9% and 85.0%. Misspelt verbs do not match exact patterns, so the router failed by missing actions. Its false-actuation rate stayed at 1.6% at every noise level, while that of Qwen2.5-7B-Instruct stayed between 8.7% and 11.0% and those of the other two LLMs between 18.1% and 23.6%. Noise therefore moved the router's errors towards the cheaper type, but it is the router's clearest weakness.
+
+!FIG fig5_noise | col | Accuracy and false-actuation rate on Set B under simulated typing noise, where p is the probability that a word of three or more letters is perturbed. LLMs are zero-shot.
+
+## 6.7 Latency
+
+The full router took a median of 0.044 ms per decision on Set B (95th percentile 0.228 ms). TF-IDF took 2.1 ms and MuRIL 95.1 ms on the processor, and the LLMs between 195.7 ms (Qwen2.5-Coder-7B) and 645.8 ms (Llama-3.1-8B) on the graphics card, between about 4,400 and 14,600 times the router's latency. The router needs no GPU memory, which leaves the graphics card free for the chat and speech models that the assistant runs on the same machine. Any cascade that consults an LLM inherits its latency.
+
+## 6.8 Transfer to external human-written data
+
+{T:t_external} reports the external test. The router transferred poorly. On every corpus it missed most action requests (67.2% in English, 83.6% in Hindi and 82.8% in Hinglish on the samples), because phone-assistant requests such as switching on lights, setting alarms or booking a taxi lie outside its desktop patterns, and its accuracy fell to 64.0%, 55.2% and 57.4%. All three LLMs were significantly more accurate than the router on every corpus (McNemar p < 0.001), and the strongest, Qwen2.5-7B-Instruct, reached 79.0%, 74.6% and 86.0%. The router's false-actuation rate stayed low (4.8%, 6.0% and 2.4%), but it was no longer lower than the LLMs': the difference from Qwen2.5-7B-Instruct and from Llama-3.1-8B was not significant on any corpus, and Qwen2.5-7B-Instruct had the lowest rate of any single system on all three. Only Qwen2.5-Coder-7B on Hindi (15.6%) and TF-IDF on English and Hinglish acted significantly more often than the router. The external corpora contain few of the adversarial phrasings that produced most LLM false actuations on Set B: of the 2,424 English items, 15 begin with a how-to phrase and 14 contain "do not", "don't" or "never", and several of these are requests ("do not speak today" asks for silence). Some disagreements also reflect the intent-level mapping: "go to the washington post website" is a news query in MASSIVE and therefore an answer, although a desktop assistant could reasonably open the site; such items were kept as mapped, because the mapping was fixed in advance.
+
+!TAB t_external
+
+# 7. Discussion
+
+## 7.1 Implications for assistant design
+
+The results suggest a division of labour. Accuracy alone would not have separated the router from the best LLM, and macro-F1 would have favoured the LLMs. Measured by what a user experiences, the systems behave differently: the LLMs tend to act, and the deterministic router tends to answer. Because acting on a question is the costlier error, a deterministic router is a reasonable gatekeeper for actions, and an LLM is better placed to interpret the details of a request once the decision to act has been made, or to plan the steps of a screen agent that confirms risky operations. This matches the argument for separating intent from execution in LLM-based systems [@chahine2026] and the observation that agents take risky actions when left to decide alone [@ruan2024]. The fallback cascade illustrates the opposite design: it had the highest accuracy and recovered every missed action, but inherited the LLM's false actuations. Trained classifiers did not resolve the trade-off either; with 240 training utterances, they acted wrongly more often than the router and, in MuRIL's case, could not learn the rarer routes.
+
+The external test bounds these conclusions. The router's low false-actuation rate on Set B came from coverage it was designed for and from adversarial phrasings that the LLMs mishandled; on unfamiliar request types it mostly does not act, and an LLM is then both more useful and no less cautious. The results therefore do not support replacing an LLM router with rules in general. They suggest, although this was not tested here, a design in which a rule cascade guards against the known costly phrasings, such as how-to questions and prohibitions, while an LLM provides coverage. The simple fallback cascade points in that direction but is not sufficient: it had the highest accuracy in English and Hinglish (80.0% and 86.2%), yet its false-actuation rate ranged from 2.8% to 9.2%.
+
+The normalisation shows that a small amount of linguistic knowledge can extend a rule system to a second script without a lexicon or training data. The schwa rules used here are a simplification of Hindi phonology [@narasimhan2004], yet on unseen data they turned 22 of 35 previously missed Devanagari requests (63%) into actions, 18 of them correctly routed.
+
+## 7.2 Threats to validity
+
+Several limitations qualify these findings. The benchmarks are small (480 utterances) and were composed by the author with AI assistance rather than collected from users, so they may under-represent real phrasing, typing habits and speech-recognition errors; the external test reduces this limitation but does not remove it, because its corpora come from a neighbouring domain and its labels from an intent-level mapping; a single annotator labelled them, and no inter-annotator agreement could be computed. The development and test sets were written by the same person, which may favour hand-written rules. The LLMs were limited to 4-bit quantised models of 7–8 billion parameters that run on a 6 GB graphics card, with two prompts; full-precision weights may behave differently, and larger models, constrained decoding, or a model that exposes calibrated label probabilities could reduce false actuations, and the threshold policy of Section 3.2 could then be applied. The trained classifiers saw only 240 utterances and would likely improve with more data. The router is the least robust system to typing noise, and results on simulated noise may not transfer to natural typing errors [@belinkov2018]. Finally, the cost ratio λ is not measured here; the crossover analysis only shows for which values of λ each conclusion holds.
+
+# 8. Conclusion
+
+This study examined the act-or-answer decision of a desktop assistant for English, Hinglish and Hindi users as a cost-sensitive problem. On held-out data from its target domain, a deterministic router with lexicon-free script normalisation was as accurate as the best of three locally hosted 7–8B LLMs and as a TF-IDF classifier trained on 240 utterances, and more accurate than a fine-tuned MuRIL model, while executing between six and nearly forty times fewer unwanted non-action utterances than any of them and deciding thousands of times faster. Within that benchmark, the router has a lower expected cost than every compared LLM, classifier and cascade whenever an unwanted action costs more than about 1.6 missed ones. On three external, human-written corpora of phone-assistant requests, however, it missed most actions and lost its advantage: the best LLM was markedly more accurate and acted wrongly no more often. The router is therefore a precise guard for the requests it was built for, not a general intent classifier. Its weaknesses are coverage outside its domain, Devanagari and typing errors. Future work will collect consented utterances from real users, add a second annotator, evaluate constrained and calibrated LLM classifiers within the threshold policy of Eq. (3), and make the rule cascade tolerant of spelling errors without loosening its precision.
+
+#DECLARATIONS
+**Declaration of generative AI and AI-assisted technologies in the manuscript preparation process.** During the preparation of this work the author used Claude (Anthropic) to assist with drafting and editing the text, writing evaluation and plotting scripts, and composing benchmark utterances. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the published article.
+
+**Funding.** This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+
+**Data availability.** The two benchmarks, per-item predictions, evaluation scripts, the pre-registered mapping for the external test and the router source code will be made publicly available in an open repository upon acceptance. The external corpora are available from their authors: MASSIVE under CC BY 4.0 and Hinglish-TOP under the Apache 2.0 licence.

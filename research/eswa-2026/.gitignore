@@ -1,0 +1,8 @@
+.venv/
+paper/node_modules/
+paper/package-lock.json
+tools/
+external/massive/*.tar.gz
+external/hinglish_top/repo.zip
+paper/prev_*.png
+paper/preview_p*.png

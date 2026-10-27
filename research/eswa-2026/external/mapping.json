@@ -1,0 +1,37 @@
+{
+  "massive": {
+    "ACT": ["alarm_set", "alarm_remove", "audio_volume_down", "audio_volume_mute", "audio_volume_up",
+            "calendar_set", "calendar_remove", "email_sendemail", "email_addcontact",
+            "iot_cleaning", "iot_coffee", "iot_hue_lightchange", "iot_hue_lightdim", "iot_hue_lightoff",
+            "iot_hue_lighton", "iot_hue_lightup", "iot_wemo_off", "iot_wemo_on",
+            "lists_createoradd", "lists_remove", "music_settings",
+            "play_audiobook", "play_game", "play_music", "play_podcasts", "play_radio",
+            "social_post", "takeaway_order", "transport_taxi", "transport_ticket"],
+    "ANSWER": ["cooking_recipe", "datetime_convert", "general_greet", "general_joke", "general_quirky",
+               "news_query", "qa_currency", "qa_definition", "qa_factoid", "qa_maths", "qa_stock",
+               "recommendation_events", "recommendation_locations", "recommendation_movies",
+               "takeaway_query", "transport_query", "transport_traffic", "weather_query"],
+    "EXCLUDED": ["alarm_query", "audio_volume_other", "calendar_query", "datetime_query", "email_query",
+                 "email_querycontact", "lists_query", "music_query", "music_likeness", "music_dislikeness",
+                 "social_query"]
+  },
+  "hinglish_top": {
+    "ACT": ["IN:CREATE_ALARM", "IN:DELETE_ALARM", "IN:UPDATE_ALARM", "IN:SILENCE_ALARM", "IN:SNOOZE_ALARM",
+            "IN:CREATE_TIMER", "IN:DELETE_TIMER", "IN:PAUSE_TIMER", "IN:RESUME_TIMER", "IN:RESTART_TIMER",
+            "IN:ADD_TIME_TIMER", "IN:SUBTRACT_TIME_TIMER", "IN:UPDATE_TIMER",
+            "IN:SEND_MESSAGE", "IN:REACT_MESSAGE", "IN:IGNORE_MESSAGE",
+            "IN:PLAY_MUSIC", "IN:SKIP_TRACK_MUSIC", "IN:PREVIOUS_TRACK_MUSIC", "IN:REPLAY_MUSIC", "IN:STOP_MUSIC",
+            "IN:PAUSE_MUSIC", "IN:LOOP_MUSIC", "IN:START_SHUFFLE_MUSIC", "IN:CREATE_PLAYLIST_MUSIC",
+            "IN:ADD_TO_PLAYLIST_MUSIC", "IN:REMOVE_FROM_PLAYLIST_MUSIC", "IN:SET_DEFAULT_PROVIDER_MUSIC"],
+    "ANSWER": ["IN:GET_WEATHER", "IN:GET_SUNSET", "IN:GET_SUNRISE", "IN:GET_INFO_TRAFFIC", "IN:GET_INFO_ROAD_CONDITION",
+               "IN:GET_INFO_ROUTE", "IN:GET_EVENT", "IN:GET_EVENT_ORGANIZER", "IN:GET_ESTIMATED_DURATION",
+               "IN:GET_ESTIMATED_ARRIVAL", "IN:GET_ESTIMATED_DEPARTURE", "IN:GET_DISTANCE", "IN:GET_DIRECTIONS",
+               "IN:GET_LOCATION"],
+    "EXCLUDED": ["IN:GET_ALARM", "IN:GET_REMINDER", "IN:GET_REMINDER_DATE_TIME", "IN:GET_REMINDER_AMOUNT",
+                 "IN:GET_REMINDER_LOCATION", "IN:GET_TIMER", "IN:GET_MESSAGE", "IN:CREATE_REMINDER",
+                 "IN:DELETE_REMINDER", "IN:UPDATE_REMINDER", "IN:UPDATE_REMINDER_DATE_TIME", "IN:UPDATE_REMINDER_TODO",
+                 "IN:HELP_REMINDER", "IN:LIKE_MUSIC", "IN:DISLIKE_MUSIC", "IN:UPDATE_DIRECTIONS",
+                 "IN:UNSUPPORTED_NAVIGATION", "IN:UNSUPPORTED_TIMER", "IN:UNSUPPORTED_WEATHER", "IN:UNSUPPORTED_ALARM",
+                 "IN:UNSUPPORTED_MUSIC", "IN:UNSUPPORTED_EVENT"]
+  }
+}

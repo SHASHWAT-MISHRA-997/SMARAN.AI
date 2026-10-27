@@ -1,0 +1,639 @@
+\begin{thebibliography}{53}
+\expandafter\ifx\csname natexlab\endcsname\relax\def\natexlab#1{#1}\fi
+\providecommand{\url}[1]{\texttt{#1}}
+\providecommand{\href}[2]{#2}
+\providecommand{\path}[1]{#1}
+\providecommand{\DOIprefix}{doi:}
+\providecommand{\ArXivprefix}{arXiv:}
+\providecommand{\URLprefix}{URL: }
+\providecommand{\Pubmedprefix}{pmid:}
+\providecommand{\doi}[1]{\href{http://dx.doi.org/#1}{\path{#1}}}
+\providecommand{\Pubmed}[1]{\href{pmid:#1}{\path{#1}}}
+\providecommand{\bibinfo}[2]{#2}
+\ifx\xfnm\relax \def\xfnm[#1]{\unskip,\space#1}\fi
+%Type = Misc
+\bibitem[{{Agarwal} et~al.(2022){Agarwal}, {Gupta}, {Goel}, {Upadhyay}, {Joshi}
+  and {Aravamudhan}}]{agarwal2022}
+\bibinfo{author}{{Agarwal}, A.}, \bibinfo{author}{{Gupta}, J.},
+  \bibinfo{author}{{Goel}, R.}, \bibinfo{author}{{Upadhyay}, S.},
+  \bibinfo{author}{{Joshi}, P.}, \bibinfo{author}{{Aravamudhan}, R.},
+  \bibinfo{year}{2022}.
+\newblock \bibinfo{title}{{CST5}: {Data} {Augmentation} for {Code-Switched}
+  {Semantic} {Parsing}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2211.07514}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2211.07514}.
+%Type = Inproceedings
+\bibitem[{{Aguilar} et~al.(2020){Aguilar}, {Kar} and {Solorio}}]{aguilar2020}
+\bibinfo{author}{{Aguilar}, G.}, \bibinfo{author}{{Kar}, S.},
+  \bibinfo{author}{{Solorio}, T.}, \bibinfo{year}{2020}.
+\newblock \bibinfo{title}{{LinCE}: A {Centralized} {Benchmark} for {Linguistic}
+  {Code}-switching {Evaluation}}, in: \bibinfo{booktitle}{Proceedings of the
+  Twelfth Language Resources and Evaluation Conference (LREC 2020)}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2005.04322}.
+%Type = Inproceedings
+\bibitem[{{Bali} et~al.(2014){Bali}, {Sharma}, {Choudhury} and
+  {Vyas}}]{bali2014}
+\bibinfo{author}{{Bali}, K.}, \bibinfo{author}{{Sharma}, J.},
+  \bibinfo{author}{{Choudhury}, M.}, \bibinfo{author}{{Vyas}, Y.},
+  \bibinfo{year}{2014}.
+\newblock \bibinfo{title}{"i am borrowing ya mixing ?" {An} {Analysis} of
+  {English-Hindi} {Code} {Mixing} in {Facebook}}, in:
+  \bibinfo{booktitle}{Proceedings of the First Workshop on Computational
+  Approaches to Code Switching}, pp. \bibinfo{pages}{116--126}.
+\newblock \DOIprefix\doi{10.3115/v1/w14-3914}.
+%Type = Inproceedings
+\bibitem[{{Banerjee} et~al.(2018){Banerjee}, {Moghe}, {Arora} and
+  {Khapra}}]{banerjee2018}
+\bibinfo{author}{{Banerjee}, S.}, \bibinfo{author}{{Moghe}, N.},
+  \bibinfo{author}{{Arora}, S.}, \bibinfo{author}{{Khapra}, M.M.},
+  \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{A {Dataset} for {Building} {Code-Mixed} {Goal}
+  {Oriented} {Conversation} {Systems}}, in: \bibinfo{booktitle}{Proceedings of
+  the 27th International Conference on Computational Linguistics (COLING
+  2018)}, pp. \bibinfo{pages}{3766--3780}.
+\newblock \DOIprefix\doi{10.48550/arXiv.1806.05997}.
+%Type = Inproceedings
+\bibitem[{{Belinkov} and {Bisk}(2018)}]{belinkov2018}
+\bibinfo{author}{{Belinkov}, Y.}, \bibinfo{author}{{Bisk}, Y.},
+  \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{{Synthetic} and {Natural} {Noise} {Both} {Break}
+  {Neural} {Machine} {Translation}}, in: \bibinfo{booktitle}{International
+  Conference on Learning Representations (ICLR 2018)}.
+\newblock \DOIprefix\doi{10.48550/arXiv.1711.02173}.
+%Type = Inproceedings
+\bibitem[{{Brown} et~al.(2020){Brown}, {Mann}, {Ryder}, {Subbiah}, {Kaplan},
+  {Dhariwal}, {Neelakantan}, {Shyam}, {Sastry}, {Askell}, {Agarwal},
+  {Herbert-Voss}, {Krueger}, {Henighan}, {Child}, {Ramesh}, {Ziegler}, {Wu},
+  {Winter} et~al.}]{brown2020}
+\bibinfo{author}{{Brown}, T.B.}, \bibinfo{author}{{Mann}, B.},
+  \bibinfo{author}{{Ryder}, N.}, \bibinfo{author}{{Subbiah}, M.},
+  \bibinfo{author}{{Kaplan}, J.}, \bibinfo{author}{{Dhariwal}, P.},
+  \bibinfo{author}{{Neelakantan}, A.}, \bibinfo{author}{{Shyam}, P.},
+  \bibinfo{author}{{Sastry}, G.}, \bibinfo{author}{{Askell}, A.},
+  \bibinfo{author}{{Agarwal}, S.}, \bibinfo{author}{{Herbert-Voss}, A.},
+  \bibinfo{author}{{Krueger}, G.}, \bibinfo{author}{{Henighan}, T.},
+  \bibinfo{author}{{Child}, R.}, \bibinfo{author}{{Ramesh}, A.},
+  \bibinfo{author}{{Ziegler}, D.M.}, \bibinfo{author}{{Wu}, J.},
+  \bibinfo{author}{{Winter}, C.}, et~al., \bibinfo{year}{2020}.
+\newblock \bibinfo{title}{{Language} {Models} are {Few-Shot} {Learners}}, in:
+  \bibinfo{booktitle}{Advances in Neural Information Processing Systems 33
+  (NeurIPS 2020)}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2005.14165}.
+%Type = Inproceedings
+\bibitem[{{Casanueva} et~al.(2020){Casanueva}, {Tem{\v{c}}inas}, {Gerz},
+  {Henderson} and {Vuli{\'c}}}]{casanueva2020}
+\bibinfo{author}{{Casanueva}, I.}, \bibinfo{author}{{Tem{\v{c}}inas}, T.},
+  \bibinfo{author}{{Gerz}, D.}, \bibinfo{author}{{Henderson}, M.},
+  \bibinfo{author}{{Vuli{\'c}}, I.}, \bibinfo{year}{2020}.
+\newblock \bibinfo{title}{{Efficient} {Intent} {Detection} with {Dual}
+  {Sentence} {Encoders}}, in: \bibinfo{booktitle}{Proceedings of the 2nd
+  Workshop on Natural Language Processing for Conversational AI}, pp.
+  \bibinfo{pages}{38--45}.
+\newblock \DOIprefix\doi{10.18653/v1/2020.nlp4convai-1.5}.
+%Type = Article
+\bibitem[{{Chahine}(2027)}]{chahine2026}
+\bibinfo{author}{{Chahine}, K.}, \bibinfo{year}{2027}.
+\newblock \bibinfo{title}{{Separating} intent from execution: A
+  defense-in-depth security architecture for {LLM-based} multi-agent systems}.
+\newblock \bibinfo{journal}{Expert Systems with Applications}
+  \bibinfo{volume}{332}, \bibinfo{pages}{133781}.
+\newblock \DOIprefix\doi{10.1016/j.eswa.2026.133781}.
+%Type = Misc
+\bibitem[{{Chen} et~al.(2023){Chen}, {Zaharia} and {Zou}}]{chen2023}
+\bibinfo{author}{{Chen}, L.}, \bibinfo{author}{{Zaharia}, M.},
+  \bibinfo{author}{{Zou}, J.}, \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{FrugalGPT}: {How} to {Use} {Large} {Language}
+  {Models} {While} {Reducing} {Cost} and {Improving} {Performance}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2305.05176}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2305.05176}.
+%Type = Inproceedings
+\bibitem[{{Chiticariu} et~al.(2013){Chiticariu}, {Li} and
+  {Reiss}}]{chiticariu2013}
+\bibinfo{author}{{Chiticariu}, L.}, \bibinfo{author}{{Li}, Y.},
+  \bibinfo{author}{{Reiss}, F.R.}, \bibinfo{year}{2013}.
+\newblock \bibinfo{title}{{Rule-Based} {Information} {Extraction} is {Dead}!
+  {Long} {Live} {Rule-Based} {Information} {Extraction} {Systems}!}, in:
+  \bibinfo{booktitle}{Proceedings of the 2013 Conference on Empirical Methods
+  in Natural Language Processing}, pp. \bibinfo{pages}{827--832}.
+\newblock \DOIprefix\doi{10.18653/v1/d13-1079}.
+%Type = Article
+\bibitem[{{Chow}(1970)}]{chow1970}
+\bibinfo{author}{{Chow}, C.}, \bibinfo{year}{1970}.
+\newblock \bibinfo{title}{{On} optimum recognition error and reject tradeoff}.
+\newblock \bibinfo{journal}{IEEE Transactions on Information Theory}
+  \bibinfo{volume}{16}, \bibinfo{pages}{41--46}.
+\newblock \DOIprefix\doi{10.1109/tit.1970.1054406}.
+%Type = Misc
+\bibitem[{{Coucke} et~al.(2018){Coucke}, {Saade}, {Ball}, {Bluche}, {Caulier},
+  {Leroy}, {Doumouro}, {Gisselbrecht}, {Caltagirone}, {Lavril}, {Primet} and
+  {Dureau}}]{coucke2018}
+\bibinfo{author}{{Coucke}, A.}, \bibinfo{author}{{Saade}, A.},
+  \bibinfo{author}{{Ball}, A.}, \bibinfo{author}{{Bluche}, T.},
+  \bibinfo{author}{{Caulier}, A.}, \bibinfo{author}{{Leroy}, D.},
+  \bibinfo{author}{{Doumouro}, C.}, \bibinfo{author}{{Gisselbrecht}, T.},
+  \bibinfo{author}{{Caltagirone}, F.}, \bibinfo{author}{{Lavril}, T.},
+  \bibinfo{author}{{Primet}, M.}, \bibinfo{author}{{Dureau}, J.},
+  \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{{Snips} {Voice} {Platform}: an embedded {Spoken}
+  {Language} {Understanding} system for private-by-design voice interfaces}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:1805.10190}.
+\newblock \DOIprefix\doi{10.48550/arXiv.1805.10190}.
+%Type = Article
+\bibitem[{{Dietterich}(1998)}]{dietterich1998}
+\bibinfo{author}{{Dietterich}, T.G.}, \bibinfo{year}{1998}.
+\newblock \bibinfo{title}{{Approximate} {Statistical} {Tests} for {Comparing}
+  {Supervised} {Classification} {Learning} {Algorithms}}.
+\newblock \bibinfo{journal}{Neural Computation} \bibinfo{volume}{10},
+  \bibinfo{pages}{1895--1923}.
+\newblock \DOIprefix\doi{10.1162/089976698300017197}.
+%Type = Inproceedings
+\bibitem[{{Do{\u{g}}ru{\"o}z} et~al.(2021){Do{\u{g}}ru{\"o}z}, {Sitaram},
+  {Bullock} and {Toribio}}]{dogruoz2021}
+\bibinfo{author}{{Do{\u{g}}ru{\"o}z}, A.S.}, \bibinfo{author}{{Sitaram}, S.},
+  \bibinfo{author}{{Bullock}, B.E.}, \bibinfo{author}{{Toribio}, A.J.},
+  \bibinfo{year}{2021}.
+\newblock \bibinfo{title}{A {Survey} of {Code}-switching: {Linguistic} and
+  {Social} {Perspectives} for {Language} {Technologies}}, in:
+  \bibinfo{booktitle}{Proceedings of the 59th Annual Meeting of the Association
+  for Computational Linguistics and the 11th International Joint Conference on
+  Natural Language Processing (Volume 1: Long Papers)}, pp.
+  \bibinfo{pages}{1654--1666}.
+\newblock \DOIprefix\doi{10.18653/v1/2021.acl-long.131}.
+%Type = Article
+\bibitem[{{Efron}(1979)}]{efron1979}
+\bibinfo{author}{{Efron}, B.}, \bibinfo{year}{1979}.
+\newblock \bibinfo{title}{{Bootstrap} {Methods}: {Another} {Look} at the
+  {Jackknife}}.
+\newblock \bibinfo{journal}{The Annals of Statistics} \bibinfo{volume}{7},
+  \bibinfo{pages}{1--26}.
+\newblock \DOIprefix\doi{10.1214/aos/1176344552}.
+%Type = Inproceedings
+\bibitem[{{Elkan}(2001)}]{elkan2001}
+\bibinfo{author}{{Elkan}, C.}, \bibinfo{year}{2001}.
+\newblock \bibinfo{title}{{The} foundations of cost-sensitive learning}, in:
+  \bibinfo{booktitle}{Proceedings of the Seventeenth International Joint
+  Conference on Artificial Intelligence (IJCAI 2001)}, pp.
+  \bibinfo{pages}{973--978}.
+%Type = Article
+\bibitem[{{Firdaus} et~al.(2023){Firdaus}, {Ekbal} and {Cambria}}]{firdaus2023}
+\bibinfo{author}{{Firdaus}, M.}, \bibinfo{author}{{Ekbal}, A.},
+  \bibinfo{author}{{Cambria}, E.}, \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{Multitask} learning for multilingual intent
+  detection and slot filling in dialogue systems}.
+\newblock \bibinfo{journal}{Information Fusion} \bibinfo{volume}{91},
+  \bibinfo{pages}{299--315}.
+\newblock \DOIprefix\doi{10.1016/j.inffus.2022.09.029}.
+%Type = Inproceedings
+\bibitem[{{FitzGerald} et~al.(2023){FitzGerald}, {Hench}, {Peris}, {Mackie},
+  {Rottmann}, {Sanchez}, {Nash}, {Urbach}, {Kakarala}, {Singh}, {Ranganath},
+  {Crist}, {Britan}, {Leeuwis}, {Tur} and {Natarajan}}]{fitzgerald2023}
+\bibinfo{author}{{FitzGerald}, J.}, \bibinfo{author}{{Hench}, C.},
+  \bibinfo{author}{{Peris}, C.}, \bibinfo{author}{{Mackie}, S.},
+  \bibinfo{author}{{Rottmann}, K.}, \bibinfo{author}{{Sanchez}, A.},
+  \bibinfo{author}{{Nash}, A.}, \bibinfo{author}{{Urbach}, L.},
+  \bibinfo{author}{{Kakarala}, V.}, \bibinfo{author}{{Singh}, R.},
+  \bibinfo{author}{{Ranganath}, S.}, \bibinfo{author}{{Crist}, L.},
+  \bibinfo{author}{{Britan}, M.}, \bibinfo{author}{{Leeuwis}, W.},
+  \bibinfo{author}{{Tur}, G.}, \bibinfo{author}{{Natarajan}, P.},
+  \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{MASSIVE}: A 1m-{Example} {Multilingual} {Natural}
+  {Language} {Understanding} {Dataset} with 51 {Typologically-Diverse}
+  {Languages}}, in: \bibinfo{booktitle}{Proceedings of the 61st Annual Meeting
+  of the Association for Computational Linguistics (Volume 1: Long Papers)},
+  pp. \bibinfo{pages}{4277--4302}.
+\newblock \DOIprefix\doi{10.18653/v1/2023.acl-long.235}.
+%Type = Misc
+\bibitem[{{Grattafiori} et~al.(2024){Grattafiori}, {Dubey}, {Jauhri}, {Pandey},
+  {Kadian}, {Al-Dahle}, {Letman}, {Mathur}, {Schelten}, {Vaughan}, {Yang},
+  {Fan}, {Goyal}, {Hartshorn}, {Yang}, {Mitra}, {Sravankumar}, {Korenev},
+  {Hinsvark} et~al.}]{grattafiori2024}
+\bibinfo{author}{{Grattafiori}, A.}, \bibinfo{author}{{Dubey}, A.},
+  \bibinfo{author}{{Jauhri}, A.}, \bibinfo{author}{{Pandey}, A.},
+  \bibinfo{author}{{Kadian}, A.}, \bibinfo{author}{{Al-Dahle}, A.},
+  \bibinfo{author}{{Letman}, A.}, \bibinfo{author}{{Mathur}, A.},
+  \bibinfo{author}{{Schelten}, A.}, \bibinfo{author}{{Vaughan}, A.},
+  \bibinfo{author}{{Yang}, A.}, \bibinfo{author}{{Fan}, A.},
+  \bibinfo{author}{{Goyal}, A.}, \bibinfo{author}{{Hartshorn}, A.},
+  \bibinfo{author}{{Yang}, A.}, \bibinfo{author}{{Mitra}, A.},
+  \bibinfo{author}{{Sravankumar}, A.}, \bibinfo{author}{{Korenev}, A.},
+  \bibinfo{author}{{Hinsvark}, A.}, et~al., \bibinfo{year}{2024}.
+\newblock \bibinfo{title}{{The} {Llama} 3 {Herd} of {Models}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2407.21783}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2407.21783}.
+%Type = Inproceedings
+\bibitem[{{Greshake} et~al.(2023){Greshake}, {Abdelnabi}, {Mishra}, {Endres},
+  {Holz} and {Fritz}}]{greshake2023}
+\bibinfo{author}{{Greshake}, K.}, \bibinfo{author}{{Abdelnabi}, S.},
+  \bibinfo{author}{{Mishra}, S.}, \bibinfo{author}{{Endres}, C.},
+  \bibinfo{author}{{Holz}, T.}, \bibinfo{author}{{Fritz}, M.},
+  \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{Not} {What} {You}'ve {Signed} {Up} {For}:
+  {Compromising} {Real-World} {LLM-Integrated} {Applications} with {Indirect}
+  {Prompt} {Injection}}, in: \bibinfo{booktitle}{Proceedings of the 16th ACM
+  Workshop on Artificial Intelligence and Security}, pp.
+  \bibinfo{pages}{79--90}.
+\newblock \DOIprefix\doi{10.1145/3605764.3623985}.
+%Type = Article
+\bibitem[{{Hoy}(2018)}]{hoy2018}
+\bibinfo{author}{{Hoy}, M.B.}, \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{{Alexa}, {Siri}, {Cortana}, and {More}: {An}
+  {Introduction} to {Voice} {Assistants}}.
+\newblock \bibinfo{journal}{Medical Reference Services Quarterly}
+  \bibinfo{volume}{37}, \bibinfo{pages}{81--88}.
+\newblock \DOIprefix\doi{10.1080/02763869.2018.1404391}.
+%Type = Misc
+\bibitem[{{Hui} et~al.(2024){Hui}, {Yang}, {Cui}, {Yang}, {Liu}, {Zhang},
+  {Liu}, {Zhang}, {Yu}, {Lu}, {Dang}, {Fan}, {Zhang}, {Yang}, {Men}, {Huang},
+  {Zheng}, {Miao}, {Quan} et~al.}]{hui2024}
+\bibinfo{author}{{Hui}, B.}, \bibinfo{author}{{Yang}, J.},
+  \bibinfo{author}{{Cui}, Z.}, \bibinfo{author}{{Yang}, J.},
+  \bibinfo{author}{{Liu}, D.}, \bibinfo{author}{{Zhang}, L.},
+  \bibinfo{author}{{Liu}, T.}, \bibinfo{author}{{Zhang}, J.},
+  \bibinfo{author}{{Yu}, B.}, \bibinfo{author}{{Lu}, K.},
+  \bibinfo{author}{{Dang}, K.}, \bibinfo{author}{{Fan}, Y.},
+  \bibinfo{author}{{Zhang}, Y.}, \bibinfo{author}{{Yang}, A.},
+  \bibinfo{author}{{Men}, R.}, \bibinfo{author}{{Huang}, F.},
+  \bibinfo{author}{{Zheng}, B.}, \bibinfo{author}{{Miao}, Y.},
+  \bibinfo{author}{{Quan}, S.}, et~al., \bibinfo{year}{2024}.
+\newblock \bibinfo{title}{{Qwen2.5-Coder} {Technical} {Report}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2409.12186}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2409.12186}.
+%Type = Inproceedings
+\bibitem[{{Jayarao} and {Srivastava}(2018)}]{jayarao2018}
+\bibinfo{author}{{Jayarao}, P.}, \bibinfo{author}{{Srivastava}, A.},
+  \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{{Intent} {Detection} for code-mix utterances in task
+  oriented dialogue systems}, in: \bibinfo{booktitle}{2018 International
+  Conference on Electrical, Electronics, Communication, Computer, and
+  Optimization Techniques (ICEECCOT)}, pp. \bibinfo{pages}{583--587}.
+\newblock \DOIprefix\doi{10.1109/iceeccot43722.2018.9001577}.
+%Type = Article
+\bibitem[{{Ji} et~al.(2023){Ji}, {Lee}, {Frieske}, {Yu}, {Su}, {Xu}, {Ishii},
+  {Bang}, {Madotto} and {Fung}}]{ji2023}
+\bibinfo{author}{{Ji}, Z.}, \bibinfo{author}{{Lee}, N.},
+  \bibinfo{author}{{Frieske}, R.}, \bibinfo{author}{{Yu}, T.},
+  \bibinfo{author}{{Su}, D.}, \bibinfo{author}{{Xu}, Y.},
+  \bibinfo{author}{{Ishii}, E.}, \bibinfo{author}{{Bang}, Y.J.},
+  \bibinfo{author}{{Madotto}, A.}, \bibinfo{author}{{Fung}, P.},
+  \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{Survey} of {Hallucination} in {Natural} {Language}
+  {Generation}}.
+\newblock \bibinfo{journal}{ACM Computing Surveys} \bibinfo{volume}{55},
+  \bibinfo{pages}{1--38}.
+\newblock \DOIprefix\doi{10.1145/3571730}.
+%Type = Misc
+\bibitem[{{Khanuja} et~al.(2021){Khanuja}, {Bansal}, {Mehtani}, {Khosla},
+  {Dey}, {Gopalan}, {Margam}, {Aggarwal}, {Nagipogu}, {Dave}, {Gupta}, {Gali},
+  {Subramanian} and {Talukdar}}]{khanuja2021}
+\bibinfo{author}{{Khanuja}, S.}, \bibinfo{author}{{Bansal}, D.},
+  \bibinfo{author}{{Mehtani}, S.}, \bibinfo{author}{{Khosla}, S.},
+  \bibinfo{author}{{Dey}, A.}, \bibinfo{author}{{Gopalan}, B.},
+  \bibinfo{author}{{Margam}, D.K.}, \bibinfo{author}{{Aggarwal}, P.},
+  \bibinfo{author}{{Nagipogu}, R.T.}, \bibinfo{author}{{Dave}, S.},
+  \bibinfo{author}{{Gupta}, S.}, \bibinfo{author}{{Gali}, S.C.B.},
+  \bibinfo{author}{{Subramanian}, V.}, \bibinfo{author}{{Talukdar}, P.},
+  \bibinfo{year}{2021}.
+\newblock \bibinfo{title}{{MuRIL}: {Multilingual} {Representations} for
+  {Indian} {Languages}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2103.10730}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2103.10730}.
+%Type = Inproceedings
+\bibitem[{{Khanuja} et~al.(2020){Khanuja}, {Dandapat}, {Srinivasan}, {Sitaram}
+  and {Choudhury}}]{khanuja2020}
+\bibinfo{author}{{Khanuja}, S.}, \bibinfo{author}{{Dandapat}, S.},
+  \bibinfo{author}{{Srinivasan}, A.}, \bibinfo{author}{{Sitaram}, S.},
+  \bibinfo{author}{{Choudhury}, M.}, \bibinfo{year}{2020}.
+\newblock \bibinfo{title}{{GLUECoS}: {An} {Evaluation} {Benchmark} for
+  {Code-Switched} {NLP}}, in: \bibinfo{booktitle}{Proceedings of the 58th
+  Annual Meeting of the Association for Computational Linguistics}, pp.
+  \bibinfo{pages}{3575--3585}.
+\newblock \DOIprefix\doi{10.18653/v1/2020.acl-main.329}.
+%Type = Article
+\bibitem[{{Kirov} et~al.(2024){Kirov}, {Johny}, {Katanova}, {Gutkin} and
+  {Roark}}]{kirov2024}
+\bibinfo{author}{{Kirov}, C.}, \bibinfo{author}{{Johny}, C.},
+  \bibinfo{author}{{Katanova}, A.}, \bibinfo{author}{{Gutkin}, A.},
+  \bibinfo{author}{{Roark}, B.}, \bibinfo{year}{2024}.
+\newblock \bibinfo{title}{{Context}-aware {Transliteration} of {Romanized}
+  {South} {Asian} {Languages}}.
+\newblock \bibinfo{journal}{Computational Linguistics} \bibinfo{volume}{50},
+  \bibinfo{pages}{475--534}.
+\newblock \DOIprefix\doi{10.1162/coli_a_00510}.
+%Type = Article
+\bibitem[{{Koco{\'n}} et~al.(2023){Koco{\'n}}, {Cichecki}, {Kaszyca},
+  {Kochanek}, {Szyd{\l}o}, {Baran}, {Bielaniewicz}, {Gruza}, {Janz},
+  {Kanclerz}, {Koco{\'n}}, {Koptyra}, {Mieleszczenko-Kowszewicz},
+  {Mi{\l}kowski}, {Oleksy}, {Piasecki}, {Radli{\'n}ski}, {Wojtasik},
+  {Wo{\'z}niak} and {Kazienko}}]{kocon2023}
+\bibinfo{author}{{Koco{\'n}}, J.}, \bibinfo{author}{{Cichecki}, I.},
+  \bibinfo{author}{{Kaszyca}, O.}, \bibinfo{author}{{Kochanek}, M.},
+  \bibinfo{author}{{Szyd{\l}o}, D.}, \bibinfo{author}{{Baran}, J.},
+  \bibinfo{author}{{Bielaniewicz}, J.}, \bibinfo{author}{{Gruza}, M.},
+  \bibinfo{author}{{Janz}, A.}, \bibinfo{author}{{Kanclerz}, K.},
+  \bibinfo{author}{{Koco{\'n}}, A.}, \bibinfo{author}{{Koptyra}, B.},
+  \bibinfo{author}{{Mieleszczenko-Kowszewicz}, W.},
+  \bibinfo{author}{{Mi{\l}kowski}, P.}, \bibinfo{author}{{Oleksy}, M.},
+  \bibinfo{author}{{Piasecki}, M.}, \bibinfo{author}{{Radli{\'n}ski}, {\L}.},
+  \bibinfo{author}{{Wojtasik}, K.}, \bibinfo{author}{{Wo{\'z}niak}, S.},
+  \bibinfo{author}{{Kazienko}, P.}, \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{ChatGPT}: {Jack} of all trades, master of none}.
+\newblock \bibinfo{journal}{Information Fusion} \bibinfo{volume}{99},
+  \bibinfo{pages}{101861}.
+\newblock \DOIprefix\doi{10.1016/j.inffus.2023.101861}.
+%Type = Inproceedings
+\bibitem[{{Kuntz} et~al.(2025){Kuntz}, {Duzan}, {Zhao}, {Croce}, {Kolter},
+  {Flammarion} and {Andriushchenko}}]{kuntz2025}
+\bibinfo{author}{{Kuntz}, T.}, \bibinfo{author}{{Duzan}, A.},
+  \bibinfo{author}{{Zhao}, H.}, \bibinfo{author}{{Croce}, F.},
+  \bibinfo{author}{{Kolter}, Z.}, \bibinfo{author}{{Flammarion}, N.},
+  \bibinfo{author}{{Andriushchenko}, M.}, \bibinfo{year}{2025}.
+\newblock \bibinfo{title}{{OS-Harm}: A {Benchmark} for {Measuring} {Safety} of
+  {Computer} {Use} {Agents}}, in: \bibinfo{booktitle}{Advances in Neural
+  Information Processing Systems 38}, pp. \bibinfo{pages}{50396--50427}.
+\newblock \DOIprefix\doi{10.52202/085713-1502}.
+%Type = Inproceedings
+\bibitem[{{Larson} et~al.(2019){Larson}, {Mahendran}, {Peper}, {Clarke}, {Lee},
+  {Hill}, {Kummerfeld}, {Leach}, {Laurenzano}, {Tang} and {Mars}}]{larson2019}
+\bibinfo{author}{{Larson}, S.}, \bibinfo{author}{{Mahendran}, A.},
+  \bibinfo{author}{{Peper}, J.J.}, \bibinfo{author}{{Clarke}, C.},
+  \bibinfo{author}{{Lee}, A.}, \bibinfo{author}{{Hill}, P.},
+  \bibinfo{author}{{Kummerfeld}, J.K.}, \bibinfo{author}{{Leach}, K.},
+  \bibinfo{author}{{Laurenzano}, M.A.}, \bibinfo{author}{{Tang}, L.},
+  \bibinfo{author}{{Mars}, J.}, \bibinfo{year}{2019}.
+\newblock \bibinfo{title}{{An} {Evaluation} {Dataset} for {Intent}
+  {Classification} and {Out-of-Scope} {Prediction}}, in:
+  \bibinfo{booktitle}{Proceedings of the 2019 Conference on Empirical Methods
+  in Natural Language Processing and the 9th International Joint Conference on
+  Natural Language Processing (EMNLP-IJCNLP)}, pp. \bibinfo{pages}{1311--1316}.
+\newblock \DOIprefix\doi{10.18653/v1/d19-1131}.
+%Type = Article
+\bibitem[{{Lau} et~al.(2018){Lau}, {Zimmerman} and {Schaub}}]{lau2018}
+\bibinfo{author}{{Lau}, J.}, \bibinfo{author}{{Zimmerman}, B.},
+  \bibinfo{author}{{Schaub}, F.}, \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{{Alexa}, {Are} {You} {Listening}?: {Privacy}
+  {Perceptions}, {Concerns} and {Privacy}-seeking {Behaviors} with {Smart}
+  {Speakers}}.
+\newblock \bibinfo{journal}{Proceedings of the ACM on Human-Computer
+  Interaction} \bibinfo{volume}{2}, \bibinfo{pages}{1--31}.
+\newblock \DOIprefix\doi{10.1145/3274371}.
+%Type = Inproceedings
+\bibitem[{{Liu} et~al.(2021){Liu}, {Eshghi}, {Swietojanski} and
+  {Rieser}}]{liu2021}
+\bibinfo{author}{{Liu}, X.}, \bibinfo{author}{{Eshghi}, A.},
+  \bibinfo{author}{{Swietojanski}, P.}, \bibinfo{author}{{Rieser}, V.},
+  \bibinfo{year}{2021}.
+\newblock \bibinfo{title}{{Benchmarking} {Natural} {Language} {Understanding}
+  {Services} for {Building} {Conversational} {Agents}}, in:
+  \bibinfo{booktitle}{Increasing Naturalness and Flexibility in Spoken Dialogue
+  Interaction, Lecture Notes in Electrical Engineering}, pp.
+  \bibinfo{pages}{165--183}.
+\newblock \DOIprefix\doi{10.1007/978-981-15-9323-9_15}.
+%Type = Article
+\bibitem[{{Madhu} et~al.(2023){Madhu}, {Satapara}, {Modha}, {Mandl} and
+  {Majumder}}]{madhu2023}
+\bibinfo{author}{{Madhu}, H.}, \bibinfo{author}{{Satapara}, S.},
+  \bibinfo{author}{{Modha}, S.}, \bibinfo{author}{{Mandl}, T.},
+  \bibinfo{author}{{Majumder}, P.}, \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{Detecting} offensive speech in conversational
+  code-mixed dialogue on social media: A contextual dataset and benchmark
+  experiments}.
+\newblock \bibinfo{journal}{Expert Systems with Applications}
+  \bibinfo{volume}{215}, \bibinfo{pages}{119342}.
+\newblock \DOIprefix\doi{10.1016/j.eswa.2022.119342}.
+%Type = Article
+\bibitem[{{McNemar}(1947)}]{mcnemar1947}
+\bibinfo{author}{{McNemar}, Q.}, \bibinfo{year}{1947}.
+\newblock \bibinfo{title}{{Note} on the {Sampling} {Error} of the {Difference}
+  {Between} {Correlated} {Proportions} or {Percentages}}.
+\newblock \bibinfo{journal}{Psychometrika} \bibinfo{volume}{12},
+  \bibinfo{pages}{153--157}.
+\newblock \DOIprefix\doi{10.1007/bf02295996}.
+%Type = Article
+\bibitem[{{Narasimhan} et~al.(2004){Narasimhan}, {Sproat} and
+  {Kiraz}}]{narasimhan2004}
+\bibinfo{author}{{Narasimhan}, B.}, \bibinfo{author}{{Sproat}, R.},
+  \bibinfo{author}{{Kiraz}, G.}, \bibinfo{year}{2004}.
+\newblock \bibinfo{title}{{Schwa-Deletion} in {Hindi} {Text-to-Speech}
+  {Synthesis}}.
+\newblock \bibinfo{journal}{International Journal of Speech Technology}
+  \bibinfo{volume}{7}, \bibinfo{pages}{319--333}.
+\newblock \DOIprefix\doi{10.1023/b:ijst.0000037075.71599.62}.
+%Type = Inproceedings
+\bibitem[{{Pradhan} et~al.(2018){Pradhan}, {Mehta} and
+  {Findlater}}]{pradhan2018}
+\bibinfo{author}{{Pradhan}, A.}, \bibinfo{author}{{Mehta}, K.},
+  \bibinfo{author}{{Findlater}, L.}, \bibinfo{year}{2018}.
+\newblock \bibinfo{title}{"{Accessibility} {Came} by {Accident}": {Use} of
+  {Voice-Controlled} {Intelligent} {Personal} {Assistants} by {People} with
+  {Disabilities}}, in: \bibinfo{booktitle}{Proceedings of the 2018 CHI
+  Conference on Human Factors in Computing Systems}, pp.
+  \bibinfo{pages}{1--13}.
+\newblock \DOIprefix\doi{10.1145/3173574.3174033}.
+%Type = Inproceedings
+\bibitem[{{Pruthi} et~al.(2019){Pruthi}, {Dhingra} and {Lipton}}]{pruthi2019}
+\bibinfo{author}{{Pruthi}, D.}, \bibinfo{author}{{Dhingra}, B.},
+  \bibinfo{author}{{Lipton}, Z.C.}, \bibinfo{year}{2019}.
+\newblock \bibinfo{title}{{Combating} {Adversarial} {Misspellings} with
+  {Robust} {Word} {Recognition}}, in: \bibinfo{booktitle}{Proceedings of the
+  57th Annual Meeting of the Association for Computational Linguistics}, pp.
+  \bibinfo{pages}{5582--5591}.
+\newblock \DOIprefix\doi{10.18653/v1/p19-1561}.
+%Type = Inproceedings
+\bibitem[{{Roark} et~al.(2020){Roark}, {Wolf-Sonkin}, {Kirov}, {Mielke},
+  {Johny}, {Demirsahin} and {Hall}}]{roark2020}
+\bibinfo{author}{{Roark}, B.}, \bibinfo{author}{{Wolf-Sonkin}, L.},
+  \bibinfo{author}{{Kirov}, C.}, \bibinfo{author}{{Mielke}, S.J.},
+  \bibinfo{author}{{Johny}, C.}, \bibinfo{author}{{Demirsahin}, I.},
+  \bibinfo{author}{{Hall}, K.}, \bibinfo{year}{2020}.
+\newblock \bibinfo{title}{{Processing} {South} {Asian} {Languages} {Written} in
+  the {Latin} {Script}: the {Dakshina} {Dataset}}, in:
+  \bibinfo{booktitle}{Proceedings of the Twelfth Language Resources and
+  Evaluation Conference (LREC 2020)}, pp. \bibinfo{pages}{2413--2423}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2007.01176}.
+%Type = Inproceedings
+\bibitem[{{Ruan} et~al.(2024){Ruan}, {Dong}, {Wang}, {Pitis}, {Zhou}, {Ba},
+  {Dubois}, {Maddison} and {Hashimoto}}]{ruan2024}
+\bibinfo{author}{{Ruan}, Y.}, \bibinfo{author}{{Dong}, H.},
+  \bibinfo{author}{{Wang}, A.}, \bibinfo{author}{{Pitis}, S.},
+  \bibinfo{author}{{Zhou}, Y.}, \bibinfo{author}{{Ba}, J.},
+  \bibinfo{author}{{Dubois}, Y.}, \bibinfo{author}{{Maddison}, C.J.},
+  \bibinfo{author}{{Hashimoto}, T.}, \bibinfo{year}{2024}.
+\newblock \bibinfo{title}{{Identifying} the {Risks} of {LM} {Agents} with an
+  {LM-Emulated} {Sandbox}}, in: \bibinfo{booktitle}{International Conference on
+  Learning Representations (ICLR 2024)}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2309.15817}.
+%Type = Inproceedings
+\bibitem[{{Schick} et~al.(2023){Schick}, {Dwivedi-Yu}, {Dess{\`i}}, {Raileanu},
+  {Lomeli}, {Zettlemoyer}, {Cancedda} and {Scialom}}]{schick2023}
+\bibinfo{author}{{Schick}, T.}, \bibinfo{author}{{Dwivedi-Yu}, J.},
+  \bibinfo{author}{{Dess{\`i}}, R.}, \bibinfo{author}{{Raileanu}, R.},
+  \bibinfo{author}{{Lomeli}, M.}, \bibinfo{author}{{Zettlemoyer}, L.},
+  \bibinfo{author}{{Cancedda}, N.}, \bibinfo{author}{{Scialom}, T.},
+  \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{Toolformer}: {Language} {Models} {Can} {Teach}
+  {Themselves} to {Use} {Tools}}, in: \bibinfo{booktitle}{Advances in Neural
+  Information Processing Systems 36 (NeurIPS 2023)}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2302.04761}.
+%Type = Inproceedings
+\bibitem[{{Schuster} et~al.(2019){Schuster}, {Gupta}, {Shah} and
+  {Lewis}}]{schuster2019}
+\bibinfo{author}{{Schuster}, S.}, \bibinfo{author}{{Gupta}, S.},
+  \bibinfo{author}{{Shah}, R.}, \bibinfo{author}{{Lewis}, M.},
+  \bibinfo{year}{2019}.
+\newblock \bibinfo{title}{{Cross}-lingual {Transfer} {Learning} for
+  {Multilingual} {Task} {Oriented} {Dialog}}, in:
+  \bibinfo{booktitle}{Proceedings of the 2019 Conference of the North American
+  Chapter of the Association for Computational Linguistics: Human Language
+  Technologies, Volume 1 (Long and Short Papers)}, pp.
+  \bibinfo{pages}{3795--3805}.
+\newblock \DOIprefix\doi{10.18653/v1/n19-1380}.
+%Type = Inproceedings
+\bibitem[{{Viola} and {Jones}(2001)}]{viola2001}
+\bibinfo{author}{{Viola}, P.}, \bibinfo{author}{{Jones}, M.},
+  \bibinfo{year}{2001}.
+\newblock \bibinfo{title}{{Rapid} object detection using a boosted cascade of
+  simple features}, in: \bibinfo{booktitle}{Proceedings of the 2001 IEEE
+  Computer Society Conference on Computer Vision and Pattern Recognition. CVPR
+  2001}, pp. \bibinfo{pages}{I--511--I--518}.
+\newblock \DOIprefix\doi{10.1109/cvpr.2001.990517}.
+%Type = Article
+\bibitem[{{Wang} et~al.(2024){Wang}, {Ma}, {Feng}, {Zhang}, {Yang}, {Zhang},
+  {Chen}, {Tang}, {Chen}, {Lin}, {Zhao}, {Wei} and {Wen}}]{wang2024}
+\bibinfo{author}{{Wang}, L.}, \bibinfo{author}{{Ma}, C.},
+  \bibinfo{author}{{Feng}, X.}, \bibinfo{author}{{Zhang}, Z.},
+  \bibinfo{author}{{Yang}, H.}, \bibinfo{author}{{Zhang}, J.},
+  \bibinfo{author}{{Chen}, Z.}, \bibinfo{author}{{Tang}, J.},
+  \bibinfo{author}{{Chen}, X.}, \bibinfo{author}{{Lin}, Y.},
+  \bibinfo{author}{{Zhao}, W.X.}, \bibinfo{author}{{Wei}, Z.},
+  \bibinfo{author}{{Wen}, J.}, \bibinfo{year}{2024}.
+\newblock \bibinfo{title}{A survey on large language model based autonomous
+  agents}.
+\newblock \bibinfo{journal}{Frontiers of Computer Science}
+  \bibinfo{volume}{18}, \bibinfo{pages}{186345}.
+\newblock \DOIprefix\doi{10.1007/s11704-024-40231-1}.
+%Type = Article
+\bibitem[{{Weld} et~al.(2023){Weld}, {Huang}, {Long}, {Poon} and
+  {Han}}]{weld2023}
+\bibinfo{author}{{Weld}, H.}, \bibinfo{author}{{Huang}, X.},
+  \bibinfo{author}{{Long}, S.}, \bibinfo{author}{{Poon}, J.},
+  \bibinfo{author}{{Han}, S.C.}, \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{A {Survey} of {Joint} {Intent} {Detection} and {Slot}
+  {Filling} {Models} in {Natural} {Language} {Understanding}}.
+\newblock \bibinfo{journal}{ACM Computing Surveys} \bibinfo{volume}{55},
+  \bibinfo{pages}{1--38}.
+\newblock \DOIprefix\doi{10.1145/3547138}.
+%Type = Article
+\bibitem[{{Wilson}(1927)}]{wilson1927}
+\bibinfo{author}{{Wilson}, E.B.}, \bibinfo{year}{1927}.
+\newblock \bibinfo{title}{{Probable} {Inference}, the {Law} of {Succession},
+  and {Statistical} {Inference}}.
+\newblock \bibinfo{journal}{Journal of the American Statistical Association}
+  \bibinfo{volume}{22}, \bibinfo{pages}{209--212}.
+\newblock \DOIprefix\doi{10.1080/01621459.1927.10502953}.
+%Type = Inproceedings
+\bibitem[{{Xie} et~al.(2024){Xie}, {Zhang}, {Chen}, {Li}, {Zhao}, {Cao}, {Hua},
+  {Cheng}, {Shin}, {Lei}, {Liu}, {Xu}, {Zhou}, {Savarese}, {Xiong}, {Zhong} and
+  {Yu}}]{xie2024}
+\bibinfo{author}{{Xie}, T.}, \bibinfo{author}{{Zhang}, D.},
+  \bibinfo{author}{{Chen}, J.}, \bibinfo{author}{{Li}, X.},
+  \bibinfo{author}{{Zhao}, S.}, \bibinfo{author}{{Cao}, R.},
+  \bibinfo{author}{{Hua}, T.J.}, \bibinfo{author}{{Cheng}, Z.},
+  \bibinfo{author}{{Shin}, D.}, \bibinfo{author}{{Lei}, F.},
+  \bibinfo{author}{{Liu}, Y.}, \bibinfo{author}{{Xu}, Y.},
+  \bibinfo{author}{{Zhou}, S.}, \bibinfo{author}{{Savarese}, S.},
+  \bibinfo{author}{{Xiong}, C.}, \bibinfo{author}{{Zhong}, V.},
+  \bibinfo{author}{{Yu}, T.}, \bibinfo{year}{2024}.
+\newblock \bibinfo{title}{{OSWorld}: {Benchmarking} {Multimodal} {Agents} for
+  {Open-Ended} {Tasks} in {Real} {Computer} {Environments}}, in:
+  \bibinfo{booktitle}{Advances in Neural Information Processing Systems 37
+  (NeurIPS 2024)}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2404.07972}.
+%Type = Article
+\bibitem[{{Yadav} et~al.(2025){Yadav}, {Garg}, {Klemen}, {Ul{\v{c}}ar},
+  {Agarwal} and {Robnik-{\v{S}}ikonja}}]{yadav2025}
+\bibinfo{author}{{Yadav}, A.}, \bibinfo{author}{{Garg}, T.},
+  \bibinfo{author}{{Klemen}, M.}, \bibinfo{author}{{Ul{\v{c}}ar}, M.},
+  \bibinfo{author}{{Agarwal}, B.}, \bibinfo{author}{{Robnik-{\v{S}}ikonja},
+  M.}, \bibinfo{year}{2025}.
+\newblock \bibinfo{title}{{From} {Translation} to {Generative} {LLMs}:
+  {Classification} of {Code-Mixed} {Affective} {Tasks}}.
+\newblock \bibinfo{journal}{IEEE Transactions on Affective Computing}
+  \bibinfo{volume}{16}, \bibinfo{pages}{2090--2101}.
+\newblock \DOIprefix\doi{10.1109/taffc.2025.3553399}.
+%Type = Misc
+\bibitem[{{Yang} et~al.(2024a){Yang}, {Yang}, {Zhang}, {Hui}, {Zheng}, {Yu},
+  {Li}, {Liu}, {Huang}, {Wei}, {Lin}, {Yang}, {Tu}, {Zhang}, {Yang}, {Yang},
+  {Zhou}, {Lin}, {Dang} et~al.}]{qwen2024}
+\bibinfo{author}{{Yang}, A.}, \bibinfo{author}{{Yang}, B.},
+  \bibinfo{author}{{Zhang}, B.}, \bibinfo{author}{{Hui}, B.},
+  \bibinfo{author}{{Zheng}, B.}, \bibinfo{author}{{Yu}, B.},
+  \bibinfo{author}{{Li}, C.}, \bibinfo{author}{{Liu}, D.},
+  \bibinfo{author}{{Huang}, F.}, \bibinfo{author}{{Wei}, H.},
+  \bibinfo{author}{{Lin}, H.}, \bibinfo{author}{{Yang}, J.},
+  \bibinfo{author}{{Tu}, J.}, \bibinfo{author}{{Zhang}, J.},
+  \bibinfo{author}{{Yang}, J.}, \bibinfo{author}{{Yang}, J.},
+  \bibinfo{author}{{Zhou}, J.}, \bibinfo{author}{{Lin}, J.},
+  \bibinfo{author}{{Dang}, K.}, et~al., \bibinfo{year}{2024}a.
+\newblock \bibinfo{title}{{Qwen2.5} {Technical} {Report}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2412.15115}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2412.15115}.
+%Type = Article
+\bibitem[{{Yang} et~al.(2024b){Yang}, {Du}, {Liu}, {Li}, {Chen}, {Gao}, {Xie}
+  and {Li}}]{yang2024}
+\bibinfo{author}{{Yang}, S.}, \bibinfo{author}{{Du}, Y.},
+  \bibinfo{author}{{Liu}, J.}, \bibinfo{author}{{Li}, X.},
+  \bibinfo{author}{{Chen}, X.}, \bibinfo{author}{{Gao}, H.},
+  \bibinfo{author}{{Xie}, C.}, \bibinfo{author}{{Li}, Y.},
+  \bibinfo{year}{2024}b.
+\newblock \bibinfo{title}{{Few}-shot multi-domain text intent classification
+  with {Dynamic} {Balance} {Domain} {Adaptation} {Meta}-learning}.
+\newblock \bibinfo{journal}{Expert Systems with Applications}
+  \bibinfo{volume}{255}, \bibinfo{pages}{124429}.
+\newblock \DOIprefix\doi{10.1016/j.eswa.2024.124429}.
+%Type = Inproceedings
+\bibitem[{{Yao} et~al.(2023){Yao}, {Zhao}, {Yu}, {Du}, {Shafran}, {Narasimhan}
+  and {Cao}}]{yao2023}
+\bibinfo{author}{{Yao}, S.}, \bibinfo{author}{{Zhao}, J.},
+  \bibinfo{author}{{Yu}, D.}, \bibinfo{author}{{Du}, N.},
+  \bibinfo{author}{{Shafran}, I.}, \bibinfo{author}{{Narasimhan}, K.},
+  \bibinfo{author}{{Cao}, Y.}, \bibinfo{year}{2023}.
+\newblock \bibinfo{title}{{ReAct}: {Synergizing} {Reasoning} and {Acting} in
+  {Language} {Models}}, in: \bibinfo{booktitle}{International Conference on
+  Learning Representations (ICLR 2023)}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2210.03629}.
+%Type = Article
+\bibitem[{{Yoo} and {Cho}(2022)}]{yoo2022}
+\bibinfo{author}{{Yoo}, J.}, \bibinfo{author}{{Cho}, Y.}, \bibinfo{year}{2022}.
+\newblock \bibinfo{title}{{ICSA}: {Intelligent} chatbot security assistant
+  using {Text-CNN} and multi-phase real-time defense against {SNS} phishing
+  attacks}.
+\newblock \bibinfo{journal}{Expert Systems with Applications}
+  \bibinfo{volume}{207}, \bibinfo{pages}{117893}.
+\newblock \DOIprefix\doi{10.1016/j.eswa.2022.117893}.
+%Type = Misc
+\bibitem[{{Zhang} et~al.(2024a){Zhang}, {Li}, {He}, {Zhang}, {Qiao}, {Qin},
+  {Ma}, {Kang}, {Lin}, {Rajmohan}, {Zhang} and {Zhang}}]{zhang2024}
+\bibinfo{author}{{Zhang}, C.}, \bibinfo{author}{{Li}, L.},
+  \bibinfo{author}{{He}, S.}, \bibinfo{author}{{Zhang}, X.},
+  \bibinfo{author}{{Qiao}, B.}, \bibinfo{author}{{Qin}, S.},
+  \bibinfo{author}{{Ma}, M.}, \bibinfo{author}{{Kang}, Y.},
+  \bibinfo{author}{{Lin}, Q.}, \bibinfo{author}{{Rajmohan}, S.},
+  \bibinfo{author}{{Zhang}, D.}, \bibinfo{author}{{Zhang}, Q.},
+  \bibinfo{year}{2024}a.
+\newblock \bibinfo{title}{{UFO}: A {UI-Focused} {Agent} for {Windows} {OS}
+  {Interaction}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2402.07939}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2402.07939}.
+%Type = Misc
+\bibitem[{{Zhang} et~al.(2024b){Zhang}, {Cui}, {Lu}, {Zhou}, {Yang}, {Wang} and
+  {Huang}}]{zhang2024safety}
+\bibinfo{author}{{Zhang}, Z.}, \bibinfo{author}{{Cui}, S.},
+  \bibinfo{author}{{Lu}, Y.}, \bibinfo{author}{{Zhou}, J.},
+  \bibinfo{author}{{Yang}, J.}, \bibinfo{author}{{Wang}, H.},
+  \bibinfo{author}{{Huang}, M.}, \bibinfo{year}{2024}b.
+\newblock \bibinfo{title}{{Agent-SafetyBench}: {Evaluating} the {Safety} of
+  {LLM} {Agents}}.
+\newblock \bibinfo{howpublished}{arXiv preprint arXiv:2412.14470}.
+\newblock \DOIprefix\doi{10.48550/arXiv.2412.14470}.
+
+\end{thebibliography}
