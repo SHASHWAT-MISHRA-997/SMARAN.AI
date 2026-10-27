@@ -4061,7 +4061,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     from app.content_policy import chat_refusal
     _refused = chat_refusal(chat_req.prompt)
     if _refused:
-        raise HTTPException(status_code=400, detail=_refused)
+        # "refusal" lets the chat show this as a reply, not as a failure.
+        return JSONResponse(status_code=400, content={"detail": _refused, "refusal": True})
 
     # Web Search and strict uploaded-file RAG are intentionally separate modes.
     # If an older frontend sends both flags, explicit Web ON wins so the live
@@ -4761,7 +4762,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
         from app.content_policy import refusal as _generation_refusal
         _why = _generation_refusal(chat_req.prompt)
         if _why:
-            raise HTTPException(status_code=400, detail=_why)
+            return JSONResponse(status_code=400, content={"detail": _why, "refusal": True})
     if (not wants_generation and not chat_req.cloud_provider
             and not _is_vision_model(selected_model)
             and any(kw in processing_prompt.lower() for kw in vision_keywords)):

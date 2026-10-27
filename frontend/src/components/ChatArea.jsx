@@ -1186,7 +1186,8 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                 // The paired computer was not asked, so there is nothing it measured.
                 if (noBackend()) return null;
                 // Something done (doIfAsked), not a model's answer: no model ran.
-                if (msg.isAction) return null;
+                // A refused request never reached a model either.
+                if (msg.isAction || msg.isRefusal) return null;
                 /* A saved reply with nothing measured - answered on the phone
                    while the computer was out of reach, then synced as text -
                    drew a full card of dashes. One line says what is known. */
@@ -4721,7 +4722,10 @@ const ChatArea = ({
 
       if (!res.ok) {
         const errorBody = await parseJsonResponse(res);
-        throw new Error(errorBody?.detail || `Server returned an error (${res.status})`);
+        const failure = new Error(errorBody?.detail || `Server returned an error (${res.status})`);
+        // A content-policy refusal is an answer, not a breakdown.
+        failure.refusal = errorBody?.refusal === true;
+        throw failure;
       }
 
       const reader = res.body.getReader();
@@ -4834,15 +4838,18 @@ const ChatArea = ({
         }
       }
     } catch (err) {
-      console.error(err);
-      window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'failed', message: 'Something went wrong' } }));
-      const errMsg = `Request failed: ${err.message || 'Unable to communicate with the AI model.'}`;
+      const refusal = err?.refusal === true;
+      if (!refusal) {
+        console.error(err);
+        window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'failed', message: 'Something went wrong' } }));
+      }
+      const errMsg = refusal ? err.message : `Request failed: ${err.message || 'Unable to communicate with the AI model.'}`;
       fullResponseText = errMsg;
       displayedResponse = errMsg;
       setMessages((prev) =>
         prev.map((msg) =>
           msg.id === assistantMessage.id
-            ? { ...msg, content: errMsg, isLoading: false }
+            ? { ...msg, content: errMsg, isLoading: false, ...(refusal ? { isRefusal: true } : {}) }
             : msg
         )
       );

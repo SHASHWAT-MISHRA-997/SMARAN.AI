@@ -97,6 +97,8 @@ def test_the_chat_route_refuses_before_anything_runs(store, monkeypatch):
     finally:
         app.dependency_overrides.pop(get_current_user, None)
     assert r.status_code == 400 and "Store edition" in r.json()["detail"]
+    # Marked so the chat shows it as a reply, not as "Request failed".
+    assert r.json()["refusal"] is True
 
 
 def test_the_store_rule_reaches_the_model():
