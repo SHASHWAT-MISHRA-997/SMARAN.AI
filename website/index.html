@@ -736,6 +736,16 @@
            style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <span>⚡ Download Installer (.exe)</span>
         </a>
+        <!-- The Store copy is updated by the Store and is signed by Microsoft, so
+             SmartScreen does not stop it. It leaves out the 3D/video characters
+             and the "Hey SMARAN" wake word (their licences do not allow it). -->
+        <a class="btn btn-ghost block no-lift" id="dlStore"
+           href="https://apps.microsoft.com/detail/9P5GW587VP6G"
+           target="_blank" rel="noopener"
+           style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px;">
+          <span>Get it from Microsoft Store</span>
+        </a>
+        <p class="dl-hint">The Store copy updates itself through the Store and is not blocked by SmartScreen. It has no 3D characters and no &ldquo;Hey SMARAN&rdquo; wake word.</p>
         <ul class="dl-list">
           <li>The smallest models in the hub ask for 4 GB of memory</li>
           <li>Disk depends entirely on which models you download</li>
