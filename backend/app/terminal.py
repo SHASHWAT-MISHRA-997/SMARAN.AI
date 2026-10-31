@@ -23,11 +23,14 @@ than assumed - a caller that forgets to say gets the careful branch.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+import re
 import shutil
 import sys
-from typing import AsyncIterator, Dict, Optional
+import uuid
+from typing import AsyncIterator, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +78,82 @@ def working_directory() -> str:
     return os.path.expanduser("~")
 
 
+# --- SSH profiles ---------------------------------------------------------------
+#
+# A saved host to run commands on instead of this computer. Key-based login
+# only (BatchMode): there is no prompt here to type a password into, and a
+# password saved by SMARAN would be one more secret on disk.
+
+_HOST = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._:\-\[\]]{0,252}$")
+_USER = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._\-]{0,63}$")
+
+
+def _profiles_path() -> str:
+    from app.config import settings
+    return os.path.join(settings.DATA_DIR, "ssh_profiles.json")
+
+
+def ssh_profiles() -> List[Dict]:
+    try:
+        with open(_profiles_path(), encoding="utf-8") as fh:
+            saved = json.load(fh)
+        return [p for p in saved if isinstance(p, dict) and p.get("id")]
+    except (OSError, ValueError):
+        return []
+
+
+def save_ssh_profile(profile: Dict) -> Dict:
+    """Check every field, because each becomes an argument to ssh."""
+    name = str(profile.get("name") or "").strip()[:60]
+    host = str(profile.get("host") or "").strip()
+    user = str(profile.get("user") or "").strip()
+    key = str(profile.get("key") or "").strip()
+    raw_port = profile.get("port")
+    try:
+        # Only a missing port means 22; an explicit 0 is a mistake to report.
+        port = 22 if raw_port in (None, "") else int(raw_port)
+    except (TypeError, ValueError):
+        port = 0
+    if not _HOST.match(host):
+        raise ValueError("Give a host name or IP address, like server.example.com or 192.168.1.20.")
+    if user and not _USER.match(user):
+        raise ValueError("The user name may use letters, digits, dot, dash and underscore.")
+    if not 1 <= port <= 65535:
+        raise ValueError("The port is a number from 1 to 65535.")
+    if key and not os.path.isfile(os.path.expanduser(key)):
+        raise ValueError("No key file at %s." % key)
+    saved = {"id": str(profile.get("id") or uuid.uuid4().hex[:12]), "name": name or host,
+             "host": host, "user": user, "port": port, "key": key}
+    profiles = [p for p in ssh_profiles() if p["id"] != saved["id"]] + [saved]
+    os.makedirs(os.path.dirname(_profiles_path()), exist_ok=True)
+    with open(_profiles_path(), "w", encoding="utf-8") as fh:
+        json.dump(profiles, fh, indent=2)
+    return saved
+
+
+def delete_ssh_profile(profile_id: str) -> None:
+    profiles = [p for p in ssh_profiles() if p["id"] != profile_id]
+    with open(_profiles_path(), "w", encoding="utf-8") as fh:
+        json.dump(profiles, fh, indent=2)
+
+
+def ssh_argv(profile: Dict, command: str) -> List[str]:
+    """ssh with the command as one argument after "--": nothing in it is an option here."""
+    ssh = shutil.which("ssh") or shutil.which("ssh.exe")
+    if not ssh:
+        raise RuntimeError("The SSH client is not installed. On Windows: Settings > System > "
+                           "Optional features > OpenSSH Client.")
+    if not _HOST.match(profile.get("host", "")) or (profile.get("user") and not _USER.match(profile["user"])):
+        raise ValueError("That saved host is not valid any more. Edit it and save again.")
+    target = "%s@%s" % (profile["user"], profile["host"]) if profile.get("user") else profile["host"]
+    argv = [ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-p", str(int(profile.get("port") or 22))]
+    if profile.get("key"):
+        argv += ["-i", os.path.expanduser(profile["key"])]
+    return argv + ["--", target, command]
+
+
 async def run(command: str, *, source: str, cwd: Optional[str] = None,
-              timeout: int = DEFAULT_TIMEOUT) -> AsyncIterator[Dict]:
+              timeout: int = DEFAULT_TIMEOUT, ssh_profile: Optional[str] = None) -> AsyncIterator[Dict]:
     """Run a command, yielding its output as it arrives.
 
     `source` must be "user" or "model". A model-issued command is refused
@@ -106,13 +183,26 @@ async def run(command: str, *, source: str, cwd: Optional[str] = None,
         yield {"type": "error", "text": "That folder does not exist: %s" % directory}
         return
 
-    shell = default_shell()
-    yield {"type": "start", "command": command, "cwd": directory,
-           "shell": os.path.basename(shell[0])}
+    if ssh_profile:
+        profile = next((p for p in ssh_profiles() if p["id"] == ssh_profile), None)
+        if not profile:
+            yield {"type": "error", "text": "That saved host is gone. Choose another."}
+            return
+        try:
+            argv = ssh_argv(profile, command)
+        except (RuntimeError, ValueError) as exc:
+            yield {"type": "error", "text": str(exc)}
+            return
+        yield {"type": "start", "command": command, "cwd": profile["name"], "shell": "ssh"}
+    else:
+        shell = default_shell()
+        argv = [*shell, command]
+        yield {"type": "start", "command": command, "cwd": directory,
+               "shell": os.path.basename(shell[0])}
 
     try:
         process = await asyncio.create_subprocess_exec(
-            *shell, command,
+            *argv,
             cwd=directory,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,

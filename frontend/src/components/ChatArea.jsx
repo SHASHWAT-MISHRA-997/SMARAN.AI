@@ -3283,12 +3283,25 @@ const ChatArea = ({
 
   useEffect(() => {
     setActiveModelDisplay(resolveDisplayName(selectedModel || 'qwen2.5-coder:7b'));
+    // A new pick starts clean; the last answer came from the old one.
+    setLastUsedModel('');
   }, [selectedModel]);
 
   useEffect(() => {
-    if (lastUsedModel && (lastUsedModel !== selectedModel || lastSource)) {
+    if (!lastUsedModel) return;
+    // On Auto, what answered is the useful fact. With a model picked, the
+    // pick stays on the chip: replacing it with whichever fallback answered
+    // read as the selection changing by itself. The fallback is named beside it.
+    if (!selectedModel || selectedModel === 'auto') {
       setActiveModelDisplay(resolveDisplayName(lastUsedModel, lastSource));
+      return;
     }
+    const chosen = resolveDisplayName(selectedModel);
+    const pickedId = selectedModel.startsWith('cloud:') ? selectedModel.split(':').slice(2).join(':') : selectedModel;
+    setActiveModelDisplay(lastUsedModel === pickedId || lastUsedModel === selectedModel
+      ? chosen
+      : `${chosen} (fallback: ${lastUsedModel})`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastUsedModel, lastSource]);
 
   // Poll model download status every 5s until ready

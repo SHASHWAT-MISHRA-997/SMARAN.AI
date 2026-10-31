@@ -39,6 +39,37 @@ const TerminalPanel = ({ isOpen, onClose }) => {
         // Nothing known yet. A neutral mark rather than a wrong one.
         : { prompt: '>', example: 'git status' };
   const [pending, setPending] = useState(null);
+  /* Where commands run: this computer, or a saved SSH host. Key-based login
+     only - there is nowhere here to type a password, and none is stored. */
+  const [profiles, setProfiles] = useState([]);
+  const [target, setTarget] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ name: '', user: '', host: '', port: '22', key: '' });
+  const [profileError, setProfileError] = useState('');
+  const loadProfiles = useCallback(() => fetch(`${API_BASE}/api/terminal/ssh-profiles`, { credentials: 'include' })
+    .then((r) => (r.ok ? r.json() : { profiles: [] }))
+    .then((d) => setProfiles(d.profiles || []))
+    .catch(() => setProfiles([])), []);
+  const saveProfile = async (event) => {
+    event.preventDefault();
+    setProfileError('');
+    const res = await fetch(`${API_BASE}/api/terminal/ssh-profiles`, {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft),
+    }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (!res?.ok) { setProfileError(data.detail || 'Not saved.'); return; }
+    await loadProfiles();
+    setTarget(data.profile.id);
+    setAdding(false);
+    setDraft({ name: '', user: '', host: '', port: '22', key: '' });
+  };
+  const removeProfile = async () => {
+    await fetch(`${API_BASE}/api/terminal/ssh-profiles/${target}`, { method: 'DELETE', credentials: 'include' }).catch(() => null);
+    setTarget('');
+    loadProfiles();
+  };
   // Up and down through what you have typed, like any other shell.
   const [history, setHistory] = useState([]);
   const [historyAt, setHistoryAt] = useState(-1);
@@ -54,8 +85,9 @@ const TerminalPanel = ({ isOpen, onClose }) => {
         if (res.ok) setContext(await res.json());
       } catch  { /* the header just stays quiet */ }
     })();
+    loadProfiles();
     inputRef.current?.focus();
-  }, [isOpen]);
+  }, [isOpen, loadProfiles]);
 
   useEffect(() => {
     // Follow the output, the way a terminal does.
@@ -74,7 +106,7 @@ const TerminalPanel = ({ isOpen, onClose }) => {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ command: trimmed, source }),
+        body: JSON.stringify({ command: trimmed, source, ssh_profile: target || undefined }),
       });
       if (!res.ok || !res.body) {
         const detail = await res.json().catch(() => null);
@@ -117,7 +149,7 @@ const TerminalPanel = ({ isOpen, onClose }) => {
       setRunning(false);
       inputRef.current?.focus();
     }
-  }, [running]);
+  }, [running, target]);
 
   const submit = (event) => {
     event.preventDefault();
@@ -140,14 +172,54 @@ const TerminalPanel = ({ isOpen, onClose }) => {
           <div className="min-w-0 flex-1">
             <p className="text-xs font-black text-zinc-900 dark:text-white">Terminal</p>
             <p className="truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
-              {context ? `${context.shell} · ${context.cwd}` : 'Asking where commands will run…'}
+              {target
+                ? `ssh · ${profiles.find((p) => p.id === target)?.name || ''}`
+                : context ? `${context.shell} · ${context.cwd}` : 'Asking where commands will run…'}
             </p>
           </div>
+          <select
+            aria-label="Run commands on"
+            value={adding ? '__add' : target}
+            onChange={(e) => {
+              if (e.target.value === '__add') { setAdding(true); return; }
+              setAdding(false);
+              setTarget(e.target.value);
+            }}
+            className="max-w-[40%] shrink rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[11px] font-bold text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+          >
+            <option value="">This computer</option>
+            {profiles.map((p) => <option key={p.id} value={p.id}>{p.name} (SSH)</option>)}
+            <option value="__add">+ Add an SSH host…</option>
+          </select>
+          {target && !adding && (
+            <button type="button" onClick={removeProfile} title="Forget this host"
+                    className="shrink-0 rounded-lg border border-zinc-300 px-2 py-1 text-[11px] font-bold text-zinc-500 dark:border-zinc-700">
+              Forget
+            </button>
+          )}
           <button type="button" onClick={onClose} aria-label="Close terminal"
             className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer transition">
             <X className="h-4 w-4" />
           </button>
         </header>
+
+        {adding && (
+          <form onSubmit={saveProfile} className="grid grid-cols-2 gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-3 text-[11px] dark:border-zinc-800 dark:bg-zinc-950 sm:grid-cols-5">
+            {[['name', 'Name (optional)'], ['user', 'User'], ['host', 'Host or IP'], ['port', 'Port'], ['key', 'Key file (optional)']].map(([field, label]) => (
+              <input key={field} aria-label={label} placeholder={label} value={draft[field]}
+                     onChange={(e) => setDraft((d) => ({ ...d, [field]: e.target.value }))}
+                     className="min-w-0 rounded-lg border border-zinc-300 bg-white px-2 py-1 font-mono dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
+            ))}
+            <p className="col-span-2 text-zinc-500 sm:col-span-4">
+              Logs in with your SSH key (ssh-agent or the key file) - no passwords. Each command runs as one ssh call.
+              {profileError && <span className="ml-1 text-rose-500">{profileError}</span>}
+            </p>
+            <div className="flex gap-2">
+              <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-1 font-bold text-white">Save</button>
+              <button type="button" onClick={() => setAdding(false)} className="rounded-lg border border-zinc-300 px-3 py-1 font-bold dark:border-zinc-700">Cancel</button>
+            </div>
+          </form>
+        )}
 
         {/* Terminal Screen Body */}
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[12px] leading-relaxed bg-[#0c0d10] text-zinc-200">

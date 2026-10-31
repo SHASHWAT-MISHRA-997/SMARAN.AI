@@ -465,65 +465,17 @@ def _paste_text(text: str) -> None:
     """Put the text in with one paste. Typed key by key, Notepad dropped
     letters ("The build passed." arrived as "The build ssed." on the owner's
     PC). Whatever was on the clipboard is put back afterwards."""
-    # Through user32/kernel32 directly: win32clipboard is not in the
-    # packaged app, and this needs nothing that is not already in Windows.
-    import ctypes
-    from ctypes import wintypes
-
-    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
-    CF_UNICODETEXT, GMEM_MOVEABLE = 13, 0x0002
-    user32.GetClipboardData.restype = wintypes.HANDLE
-    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
-    kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
-    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
-    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
-
-    def opened() -> bool:
-        for _ in range(10):
-            if user32.OpenClipboard(None):
-                return True
-            time.sleep(0.05)
-        return False
-
-    def read():
-        if not opened():
-            return None
-        try:
-            handle = user32.GetClipboardData(CF_UNICODETEXT)
-            if not handle:
-                return None
-            pointer = kernel32.GlobalLock(handle)
-            try:
-                return ctypes.wstring_at(pointer)
-            finally:
-                kernel32.GlobalUnlock(handle)
-        finally:
-            user32.CloseClipboard()
-
-    def write(value):
-        if not opened():
-            raise OSError("the clipboard is busy")
-        try:
-            user32.EmptyClipboard()
-            if value is None:
-                return
-            data = ctypes.create_unicode_buffer(value)
-            size = ctypes.sizeof(data)
-            handle = kernel32.GlobalAlloc(GMEM_MOVEABLE, size)
-            pointer = kernel32.GlobalLock(handle)
-            ctypes.memmove(pointer, data, size)
-            kernel32.GlobalUnlock(handle)
-            user32.SetClipboardData(CF_UNICODETEXT, handle)
-        finally:
-            user32.CloseClipboard()
-
-    previous = read()
-    write(text)
+    # The clipboard code lives in one place (app.clipboard_history): through
+    # user32/kernel32 directly, as win32clipboard is not in the packaged app.
+    from app import clipboard_history
+    # Not something the person copied: kept out of clipboard history.
+    clipboard_history.pause(3.0)
+    previous = clipboard_history.read_text(respect_private=False)
+    clipboard_history.write_text(text)
     time.sleep(0.1)
     _press_ctrl("v")
     time.sleep(0.4)
-    write(previous)
+    clipboard_history.write_text(previous)
 
 
 def _press_ctrl(letter: str) -> None:

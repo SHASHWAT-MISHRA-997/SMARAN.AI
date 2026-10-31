@@ -2697,6 +2697,38 @@ async def update_desktop_settings(payload: dict, current_user: User = Depends(ge
     return await asyncio.to_thread(desktop_prefs.save, allowed)
 
 
+@app.get("/api/clipboard/history")
+def clipboard_history_list(q: str = "", current_user: User = Depends(get_current_user)):
+    """Text copied anywhere since history was switched on (app/clipboard_history.py)."""
+    from app import clipboard_history
+    return {"items": clipboard_history.items(q)[:200], "active": clipboard_history.watcher.active}
+
+
+@app.post("/api/clipboard/history/{item_id}/copy")
+def clipboard_history_copy(item_id: str, current_user: User = Depends(get_current_user)):
+    from app import clipboard_history
+    try:
+        if not clipboard_history.copy(item_id):
+            raise HTTPException(status_code=404, detail="That item is no longer in the history.")
+    except OSError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"ok": True}
+
+
+@app.delete("/api/clipboard/history/{item_id}")
+def clipboard_history_delete(item_id: str, current_user: User = Depends(get_current_user)):
+    from app import clipboard_history
+    clipboard_history.delete(item_id)
+    return {"ok": True}
+
+
+@app.delete("/api/clipboard/history")
+def clipboard_history_clear(current_user: User = Depends(get_current_user)):
+    from app import clipboard_history
+    clipboard_history.clear()
+    return {"ok": True}
+
+
 @app.delete("/api/privacy/clear-all")
 async def clear_all_user_data(
     request: Request,
@@ -2720,6 +2752,9 @@ async def clear_all_user_data(
     deleted_memories = db.query(UserMemory).filter(UserMemory.user_id == user.id).delete(synchronize_session=False)
     deleted_audits = db.query(AuditLog).filter(AuditLog.user_id == user.id).delete(synchronize_session=False)
     db.commit()
+    # Copied text is personal data too: "clear everything" includes it.
+    from app import clipboard_history
+    clipboard_history.clear()
     logger.info(f"Cleared all data for user={user.username} (id={user.id}): {deleted_sessions} sessions, {deleted_messages} messages, {deleted_memories} memories")
     return {"status": "ok", "deleted": {"memories": deleted_memories, "sessions": deleted_sessions, "messages": deleted_messages, "audit_logs": deleted_audits}}
 
@@ -2781,7 +2816,8 @@ def _openai_compatible_bases(api_url: str = "") -> list[str]:
         "http://127.0.0.1:1234/v1",        # LM Studio's default
         "http://127.0.0.1:8001/v1",        # vLLM run locally
     ])
-    if os.path.exists("/.dockerenv") or os.getenv("DOCKER_CONTAINER"):
+    from app.local_engine import in_docker
+    if in_docker():
         bases.extend([
             "http://host.docker.internal:8001/v1",
             "http://smaran-inference:8000/v1",  # the Docker compose names
@@ -2798,6 +2834,9 @@ def _openai_compatible_bases(api_url: str = "") -> list[str]:
 
 
 def _installed_ollama_models() -> list[str]:
+    from app.local_engine import reachable
+    if not reachable(settings.OLLAMA_URL):
+        return []
     try:
         response = requests.get(f"{settings.OLLAMA_URL.rstrip('/')}/api/tags", timeout=3)
         response.raise_for_status()
@@ -6915,14 +6954,10 @@ def get_available_models(current_user: User = Depends(get_current_user)):
 
     # Query Ollama for installed models
     ollama_installed = []
-    is_docker = os.path.exists("/.dockerenv") or bool(os.getenv("DOCKER_CONTAINER"))
-    ollama_candidates = list(dict.fromkeys(filter(None, [
-        os.getenv("OLLAMA_URL", "").rstrip("/"),
-        settings.OLLAMA_URL.rstrip("/") if settings.OLLAMA_URL else "",
-        "http://127.0.0.1:11434",
-        *(["http://host.docker.internal:11434", "http://ollama:11434"] if is_docker else []),
-    ])))
-    for ollama_url in ollama_candidates:
+    from app.local_engine import ollama_bases, reachable
+    for ollama_url in ollama_bases():
+        if not reachable(ollama_url):
+            continue
         try:
             resp = requests.get(f"{ollama_url}/api/tags", timeout=0.5)
             if resp.status_code == 200:
@@ -7117,12 +7152,10 @@ def model_status(model: Optional[str] = None):
     # Check Ollama for installed models
     try:
         installed = []
-        ollama_candidates = list(dict.fromkeys(filter(None, [
-            os.getenv("OLLAMA_URL", "").rstrip("/"),
-            settings.OLLAMA_URL.rstrip("/") if settings.OLLAMA_URL else "",
-            "http://host.docker.internal:11434", "http://ollama:11434", "http://127.0.0.1:11434",
-        ])))
-        for ollama_url in ollama_candidates:
+        from app.local_engine import ollama_bases, reachable
+        for ollama_url in ollama_bases():
+            if not reachable(ollama_url):
+                continue
             try:
                 resp = requests.get(f"{ollama_url}/api/tags", timeout=1.2)
                 if resp.ok:
@@ -7159,8 +7192,9 @@ def model_status(model: Optional[str] = None):
     # engine meant someone running LM Studio - whose config says "ollama" -
     # was never asked, so their loaded model showed as unavailable.
     vllm_candidates = _openai_compatible_bases()
+    from app.local_engine import reachable
     for vurl in vllm_candidates:
-        if not vurl:
+        if not vurl or not reachable(vurl):
             continue
         try:
             endpoint = f"{vurl}/models"
@@ -7431,14 +7465,22 @@ _LIVE_MODEL_PREFERENCES = (
     r"native-audio",
     r"live",
 )
+# Natural voice: the native-audio models are the ones behind the Gemini app's
+# own conversation voice - real breathing, intonation and timing rather than
+# text read aloud. They start a little slower, which is the trade asked for.
+_LIVE_NATURAL_PREFERENCES = (
+    r"native-audio-latest",
+    r"native-audio",
+) + _LIVE_MODEL_PREFERENCES
 _live_voice_model_cache: dict = {}
 
 
-async def _resolve_live_voice_model(api_key: str) -> Optional[str]:
+async def _resolve_live_voice_model(api_key: str, natural: bool = False) -> Optional[str]:
     """Pick a model this key may actually open a live session with."""
     if _LIVE_VOICE_MODEL_OVERRIDE:
         return _LIVE_VOICE_MODEL_OVERRIDE
-    cache_key = api_key[-8:]
+    preferences = _LIVE_NATURAL_PREFERENCES if natural else _LIVE_MODEL_PREFERENCES
+    cache_key = api_key[-8:] + (":natural" if natural else "")
     if cache_key in _live_voice_model_cache:
         return _live_voice_model_cache[cache_key]
     try:
@@ -7459,7 +7501,7 @@ async def _resolve_live_voice_model(api_key: str) -> Optional[str]:
 
     # Translation- and robotics-specific endpoints are not conversational.
     conversational = [n for n in names if not re.search(r"robotics|translate", n, re.I)]
-    for pattern in _LIVE_MODEL_PREFERENCES:
+    for pattern in preferences:
         match = next((n for n in conversational if re.search(pattern, n, re.I)), None)
         if match:
             _live_voice_model_cache[cache_key] = match
@@ -7559,8 +7601,29 @@ _LIVE_PERSONA_VOICES = {
     ),
 }
 
-def _persona_voice(persona: str) -> str:
+#: Natural mode replaces the acted character direction. Telling a speech model
+#: to be "high-pitched" or "a calm presence" is what made it sound performed;
+#: a person on a phone call is the whole brief.
+_NATURAL_VOICE = (
+    "You are SMARAN, talking with someone on a live voice call, the way a friendly, "
+    "sharp person would talk to them sitting across the table.\n"
+    "\n"
+    "SOUND LIKE A REAL PERSON\n"
+    "- Speak naturally and conversationally, with ordinary human rhythm, pauses and intonation.\n"
+    "- Match the other person's energy and language. If they speak Hindi or Hinglish, answer the same way, "
+    "with native pronunciation.\n"
+    "- Keep replies short: one to three sentences unless they ask for more. Let them interrupt.\n"
+    "- Small natural reactions ('hmm', 'oh nice', 'got it', 'haan') are fine when they fit; never repeat one as a habit.\n"
+    "- No lists, no headings, no reading out symbols or markdown.\n"
+    "\n"
+    "NEVER sound like a narrator, a customer-support script, a cartoon or a robot."
+)
+
+
+def _persona_voice(persona: str, natural: bool = False) -> str:
     """Voice direction for one character, falling back to the default."""
+    if natural:
+        return _NATURAL_VOICE
     return _LIVE_PERSONA_VOICES.get((persona or "").lower(), _LIVE_PERSONA_VOICES["myra"])
 
 
@@ -7632,7 +7695,7 @@ def _gender_and_tone_rule(gender: Optional[str]) -> str:
     )
 
 
-def _live_voice_system_prompt(language: str, persona: str = "myra") -> str:
+def _live_voice_system_prompt(language: str, persona: str = "myra", natural: bool = False) -> str:
     """Persona for the streaming voice session.
 
     Written for a live call rather than a command prompt: the assistant should
@@ -7662,7 +7725,7 @@ def _live_voice_system_prompt(language: str, persona: str = "myra") -> str:
 
     return (
         f"You are SMARAN.AI, on a live voice call.\n\n{language_rule}\n\n"
-        f"{_persona_voice(persona)}\n\n"
+        f"{_persona_voice(persona, natural)}\n\n"
         # Spoken Hindi carries the speaker's gender in the verb, so the call
         # needs this as much as the typed conversation does.
         f"{_gender_and_tone_rule(PERSONA_GENDER.get((persona or '').lower(), 'female'))}\n\n"
@@ -7902,9 +7965,16 @@ async def websocket_voice_live(websocket: WebSocket):
     # Default to letting the speaker decide, not to English.
     language = str(options.get("language") or "auto").lower()
     persona = str(options.get("persona") or "myra").lower()
+    # On unless the page says otherwise: the acted delivery was the complaint.
+    natural = options.get("natural") is not False
     voice_name = _live_voice_for_persona(persona, options.get("voice"))
+    if natural and persona == "core":
+        # Orus was picked to suit a "calm presence"; for an ordinary human
+        # conversation the caller's own choice of voice stands.
+        requested = str(options.get("natural_voice") or "").strip()
+        voice_name = requested if requested in _LIVE_VOICE_NAMES else "Puck"
 
-    live_model = await _resolve_live_voice_model(api_key)
+    live_model = await _resolve_live_voice_model(api_key, natural=natural)
     if not live_model:
         await websocket.send_json({
             "type": "error",
@@ -7941,7 +8011,7 @@ async def websocket_voice_live(websocket: WebSocket):
             # nothing to put there during a spoken reply.
             "inputAudioTranscription": {},
             "outputAudioTranscription": {},
-            "systemInstruction": {"parts": [{"text": _live_voice_system_prompt(language, persona)
+            "systemInstruction": {"parts": [{"text": _live_voice_system_prompt(language, persona, natural)
                                                + ("\n\n" + bond_context if bond_context else "")}]},
         }
     }
@@ -9099,10 +9169,45 @@ async def terminal_run_endpoint(request: Request,
     async def stream():
         async for event in terminal.run(command, source=source,
                                         cwd=body.get("cwd"),
-                                        timeout=int(body.get("timeout") or terminal.DEFAULT_TIMEOUT)):
+                                        timeout=int(body.get("timeout") or terminal.DEFAULT_TIMEOUT),
+                                        ssh_profile=body.get("ssh_profile") or None):
             yield json.dumps(event) + "\n"
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
+@app.post("/api/fact-check")
+async def fact_check_endpoint(request: Request, current_user: User = Depends(get_current_user)):
+    """Check the factual claims in a piece of text against the web (app/fact_check.py)."""
+    from app import fact_check
+    body = await request.json()
+    try:
+        return await fact_check.check(str(body.get("text") or ""))
+    except Exception as exc:  # noqa: BLE001 - no model at all, most often
+        logger.warning("fact check failed: %s", exc)
+        raise HTTPException(status_code=503, detail="No model could check this. Add a cloud key or start Ollama.") from exc
+
+
+@app.get("/api/terminal/ssh-profiles")
+def terminal_ssh_profiles(current_user: User = Depends(get_current_user)):
+    from app import terminal
+    return {"profiles": terminal.ssh_profiles()}
+
+
+@app.post("/api/terminal/ssh-profiles")
+async def terminal_save_ssh_profile(request: Request, current_user: User = Depends(get_current_user)):
+    from app import terminal
+    try:
+        return {"profile": terminal.save_ssh_profile(await request.json())}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/terminal/ssh-profiles/{profile_id}")
+def terminal_delete_ssh_profile(profile_id: str, current_user: User = Depends(get_current_user)):
+    from app import terminal
+    terminal.delete_ssh_profile(profile_id)
+    return {"ok": True}
 
 
 @app.get("/api/terminal/context")

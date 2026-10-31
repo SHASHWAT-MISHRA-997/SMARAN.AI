@@ -630,6 +630,8 @@
         show(history.hidden ? 'history' : 'chat'));
     $('tabSetup').addEventListener('click', () =>
         show(setup.hidden ? 'setup' : 'chat'));
+    $('folder').addEventListener('click', () => vscode.postMessage({ type: 'pickFolder' }));
+
     $('newSession').addEventListener('click', () => {
         vscode.postMessage({ type: 'newSession' });
         show('chat');
@@ -1281,8 +1283,10 @@
                 break;
 
             case 'ready':
-                $('folder').textContent = message.folderName || message.folder || 'No folder open';
-                $('folder').title = message.folder || '';
+                $('folder').textContent = message.folderName || message.folder || 'Choose a folder…';
+                $('folder').title = message.folder
+                    ? `${message.folder} (click to change)`
+                    : 'Click to choose the folder the agent works in';
                 // "Ollama (on this machine) · qwen2.5-coder:3b" did not fit in
                 // the composer and was cut mid-word. The model is the part
                 // that changes; the full pair is on the tooltip.

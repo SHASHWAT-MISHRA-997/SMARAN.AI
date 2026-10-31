@@ -18,15 +18,59 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-OLLAMA_URLS = (
-    "http://127.0.0.1:11434",
-    "http://localhost:11434",
-    "http://host.docker.internal:11434",
-    "http://ollama:11434",
-)
+def in_docker() -> bool:
+    import os
+    return os.path.exists("/.dockerenv") or bool(os.getenv("DOCKER_CONTAINER"))
+
+
+def ollama_bases() -> list:
+    """Where Ollama may be listening, configured address first.
+
+    The one list every caller asks. The Docker names are tried only inside
+    Docker: on a Windows PC each one is a DNS lookup that fails after
+    seconds, and a request timeout does not cover the lookup - Settings took
+    19 s to open, and every model-status poll 10 s, while Ollama was off.
+    """
+    import os
+    from app.config import settings
+    bases = [os.getenv("OLLAMA_URL", ""), getattr(settings, "OLLAMA_URL", "") or "",
+             "http://127.0.0.1:11434"]
+    if in_docker():
+        bases += ["http://host.docker.internal:11434", "http://ollama:11434"]
+    return [b.rstrip("/") for b in dict.fromkeys(bases) if b]
+
+
+def reachable(base: str, timeout: float = 0.1) -> bool:
+    """Whether anything listens at a local address, answered in a blink.
+
+    On Windows a refused connection to 127.0.0.1 is not refused at once: the
+    stack retries the SYN and gives up after about 2 s. Every probe of a
+    server that is not running (Ollama, LM Studio, vLLM) cost that, several
+    per status check - the model chip and Settings waited 7 to 19 s. Locally
+    a listening port accepts in well under a millisecond, so a short connect
+    settles it. Addresses on other machines are left to the caller's timeout.
+    """
+    import socket
+    from urllib.parse import urlparse
+    parsed = urlparse(base)
+    host = parsed.hostname or ""
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        # A one-word name ("vllm", "ollama", "smaran-inference") is a Docker
+        # Compose service: outside Docker it never resolves, and the failed DNS
+        # lookup alone took 2.7 s. host.docker.internal likewise.
+        docker_only = "." not in host or host == "host.docker.internal"
+        return not docker_only or in_docker()
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 def _tags(base: str, timeout: float = 2.5) -> Optional[dict]:
+    if not reachable(base):
+        return None
     try:
         with urllib.request.urlopen(base + "/api/tags", timeout=timeout) as res:
             return json.loads(res.read().decode("utf-8", "replace"))
@@ -46,6 +90,8 @@ def _openai_served(timeout: float = 1.5) -> tuple[list, Optional[str]]:
         return [], None
 
     for base in _openai_compatible_bases():
+        if not reachable(base):
+            continue
         try:
             with urllib.request.urlopen(base + "/models", timeout=timeout) as res:
                 data = json.loads(res.read().decode("utf-8", "replace"))
@@ -67,7 +113,7 @@ def status() -> dict:
     installed = shutil.which("ollama") is not None
 
     reachable, models = None, []
-    for base in OLLAMA_URLS:
+    for base in ollama_bases():
         data = _tags(base)
         if data is not None:
             reachable = base

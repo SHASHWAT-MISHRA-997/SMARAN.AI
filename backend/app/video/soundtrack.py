@@ -64,6 +64,15 @@ def _cache_root() -> str:
     )
 
 
+#: Said in every state, so it reaches every caller rather than one screen -
+#: including the most common one, where the video packages are not installed.
+NOTE = (
+    "The video model itself is silent. This generates music from the "
+    "same prompt and lays it underneath; it does not watch the video, "
+    "so it will not line up with what happens on screen."
+)
+
+
 def status() -> dict:
     """Whether a soundtrack can be made, and what it would take."""
     try:
@@ -74,11 +83,14 @@ def status() -> dict:
             "installed": False,
             "can_install": False,
             "reason": (
-                "The video packages are not installed, and the soundtrack "
-                "model needs them."
+                "No soundtrack model is installed, and it needs the video "
+                "packages, which are not installed either. Once they are, %s "
+                "(about %.1f GB) is only fetched if you ask for it."
+                % (MODEL_ID, APPROX_DOWNLOAD_GB)
             ),
             "approx_download_gb": APPROX_DOWNLOAD_GB,
             "model": MODEL_ID,
+            "note": NOTE,
         }
 
     root = _cache_root()
@@ -97,12 +109,7 @@ def status() -> dict:
         ),
         "approx_download_gb": APPROX_DOWNLOAD_GB,
         "model": MODEL_ID,
-        # Said here so it reaches every caller rather than one screen.
-        "note": (
-            "The video model itself is silent. This generates music from the "
-            "same prompt and lays it underneath; it does not watch the video, "
-            "so it will not line up with what happens on screen."
-        ),
+        "note": NOTE,
     }
 
 

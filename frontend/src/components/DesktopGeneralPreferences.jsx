@@ -24,10 +24,85 @@ function Row({ title, children, note, control }) {
     <div className="flex items-start justify-between gap-4 border-t border-zinc-200 py-4 dark:border-zinc-800/80">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">{title}</p>
-        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{children}</p>
+        {/* A div: some rows hold an input or a list, which a <p> may not. */}
+        <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{children}</div>
         {note && <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-300">{note}</p>}
       </div>
       {control}
+    </div>
+  );
+}
+
+/* Click, then press a combination. Backspace turns it off. */
+function ShortcutBox({ value, disabled, onChange }) {
+  const [recording, setRecording] = useState(false);
+  return (
+    <input
+      readOnly
+      disabled={disabled}
+      value={recording ? 'Press the keys…' : (value || 'Off')}
+      onFocus={() => setRecording(true)}
+      onBlur={() => setRecording(false)}
+      onKeyDown={(e) => {
+        if (e.key === 'Tab') return;
+        e.preventDefault();
+        if (e.key === 'Escape') { e.currentTarget.blur(); return; }
+        if (e.key === 'Backspace' || e.key === 'Delete') { onChange(''); e.currentTarget.blur(); return; }
+        const combo = comboFromEvent(e);
+        if (combo) { onChange(combo.replace(/ \+ /g, '+')); e.currentTarget.blur(); }
+      }}
+      className="w-44 rounded-xl border border-zinc-300 bg-zinc-100 px-3 py-1.5 text-center font-mono text-xs font-bold dark:border-zinc-700 dark:bg-zinc-900"
+      title="Click, then press the new combination. Backspace turns it off."
+    />
+  );
+}
+
+/* What was copied, newest first: search it, copy an item again, or remove it. */
+function ClipboardHistory() {
+  const [items, setItems] = useState([]);
+  const [query, setQuery] = useState('');
+  const [note, setNote] = useState('');
+  const load = (q = query) => fetchWithAuth(`${API_BASE}/api/clipboard/history?q=${encodeURIComponent(q)}`)
+    .then((r) => (r.ok ? r.json() : { items: [] }))
+    .then((d) => setItems(d.items || []))
+    .catch(() => setItems([]));
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => load(), 3000);
+    return () => clearInterval(timer);
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const act = async (url, method, done) => {
+    const res = await fetchWithAuth(url, { method }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    setNote(res?.ok ? done : (data.detail || 'That did not work.'));
+    setTimeout(() => setNote(''), 2000);
+    load();
+  };
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex gap-2">
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search copied text"
+               className="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-zinc-100 px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900" />
+        <button type="button" disabled={!items.length}
+                onClick={() => act(`${API_BASE}/api/clipboard/history`, 'DELETE', 'History cleared.')}
+                className="rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-bold disabled:opacity-40 dark:border-zinc-700">
+          Clear all
+        </button>
+      </div>
+      {note && <p className="text-[11px] text-emerald-500">{note}</p>}
+      <ul className="max-h-72 space-y-1 overflow-y-auto">
+        {items.length === 0 && <li className="text-xs text-zinc-500">Nothing copied yet{query ? ' matches that' : ''}.</li>}
+        {items.map((item) => (
+          <li key={item.id} className="flex items-start gap-2 rounded-xl border border-zinc-200 p-2 dark:border-zinc-800">
+            <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs line-clamp-3">{item.text}</p>
+            <button type="button" onClick={() => act(`${API_BASE}/api/clipboard/history/${item.id}/copy`, 'POST', 'Copied - paste it anywhere.')}
+                    className="shrink-0 rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-bold text-white">Copy</button>
+            <button type="button" aria-label="Remove from history"
+                    onClick={() => act(`${API_BASE}/api/clipboard/history/${item.id}`, 'DELETE', 'Removed.')}
+                    className="shrink-0 rounded-lg border border-zinc-300 px-2 py-1 text-[11px] font-bold dark:border-zinc-700">✕</button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -73,7 +148,6 @@ const DesktopGeneralPreferences = () => {
   const [s, setS] = useState(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
-  const [recording, setRecording] = useState(false);
 
   useEffect(() => {
     fetchWithAuth(`${API_BASE}/api/desktop/settings`)
@@ -127,25 +201,30 @@ const DesktopGeneralPreferences = () => {
       <Row title="Quick Entry keyboard shortcut"
            note={!sup.quick_entry ? (s.platform === 'win32' ? onlyInstalled : 'Available on Windows.') : s.quick_entry_error}
            control={(
-             <input
-               readOnly
-               disabled={!sup.quick_entry && s.platform !== 'win32'}
-               value={recording ? 'Press the keys…' : (s.quick_entry_shortcut || 'Off')}
-               onFocus={() => setRecording(true)}
-               onBlur={() => setRecording(false)}
-               onKeyDown={(e) => {
-                 if (e.key === 'Tab') return;
-                 e.preventDefault();
-                 if (e.key === 'Escape') { e.currentTarget.blur(); return; }
-                 if (e.key === 'Backspace' || e.key === 'Delete') { update({ quick_entry_shortcut: '' }); e.currentTarget.blur(); return; }
-                 const combo = comboFromEvent(e);
-                 if (combo) { update({ quick_entry_shortcut: combo.replace(/ \+ /g, '+') }); e.currentTarget.blur(); }
-               }}
-               className="w-44 rounded-xl border border-zinc-300 bg-zinc-100 px-3 py-1.5 text-center font-mono text-xs font-bold dark:border-zinc-700 dark:bg-zinc-900"
-               title="Click, then press the new combination. Backspace turns it off."
-             />
+             <ShortcutBox value={s.quick_entry_shortcut} disabled={!sup.quick_entry && s.platform !== 'win32'}
+                          onChange={(combo) => update({ quick_entry_shortcut: combo })} />
            )}>
         Brings SMARAN to the front from any app. Click the box and press a new combination; Backspace turns it off.
+      </Row>
+
+      <Row title="Dictate into any app"
+           note={!sup.dictate ? (s.platform === 'win32' ? onlyInstalled : 'Available on Windows.')
+             : s.dictate_recording ? 'Listening now - press the shortcut again to write it.' : s.dictate_error}
+           control={(
+             <ShortcutBox value={s.dictate_shortcut} disabled={!sup.dictate}
+                          onChange={(combo) => update({ dictate_shortcut: combo })} />
+           )}>
+        Press the shortcut in any app, speak, press it again: the words are written where your cursor is. Hindi, Hinglish
+        and English are understood on this computer - nothing is uploaded. Off until you choose a shortcut, for example
+        Ctrl+Alt+D.
+      </Row>
+
+      <Row title="Clipboard history" note={!sup.clipboard_history ? 'Available on Windows.' : ''}
+           control={<Toggle label="Clipboard history" on={Boolean(s.clipboard_history)} disabled={!sup.clipboard_history}
+                            onChange={(v) => update({ clipboard_history: v })} />}>
+        Keeps the last 200 pieces of text you copy in any app, on this computer only, so you can copy them again.
+        Passwords from password managers that mark them private are never kept.
+        {s.clipboard_history && <ClipboardHistory />}
       </Row>
 
       <Row title="Keep computer awake" note={!sup.keep_awake ? 'Available on Windows.' : ''}
@@ -160,6 +239,13 @@ const DesktopGeneralPreferences = () => {
         {s.keep_running
           ? 'On: closing the window hides it to an icon in the notification area (near the clock). Dots, the Telegram bot and scheduled jobs keep working. Click the icon to open SMARAN; right-click it to quit.'
           : 'Off: closing the window quits SMARAN - Dots, the Telegram bot and scheduled jobs stop until you open it again.'}
+      </Row>
+
+      <Row title="Start in the notification area" note={!sup.keep_running ? 'Available in the installed Windows app.' : (!s.keep_running ? 'Needs Keep running when the window is closed.' : '')}
+           control={<Toggle label="Start in the notification area" on={Boolean(s.start_in_tray)} disabled={!sup.keep_running || !s.keep_running}
+                            onChange={(v) => update({ start_in_tray: v })} />}>
+        SMARAN opens as an icon near the clock instead of a window - handy with Run on startup, so Dots, dictation and
+        clipboard history are ready without a window in the way. Click the icon to open it.
       </Row>
 
       <ModelsFolder s={s} update={update} refresh={() => fetchWithAuth(`${API_BASE}/api/desktop/settings`)

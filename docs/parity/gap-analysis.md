@@ -1,0 +1,146 @@
+# SMARAN.AI parity gap analysis: OpenDots, Clicky, Genspark
+
+Researched 1 November 2026. Status is judged from the code in this folder
+(`backend/app`, `frontend/src/components`, `vscode-extension/src`). "Have"
+means code exists for it; it does not mean it was run end to end for this
+report.
+
+Effort sizes: **S** about a day · **M** up to a week · **L** 2–3 weeks ·
+**XL** a month or more.
+
+## Licensing: what may be reused
+
+| Product | License | What we may do |
+|---|---|---|
+| OpenDots (CopilotKit/OpenDots) | MIT | We may port its code with the MIT notice added to `THIRD-PARTY-NOTICES.md`. It needs CopilotKit Intelligence (hosted, or self-hosted under a commercial license) for threads, so its UI and logic can be ported but that service cannot be shipped. |
+| Clicky (farzaa/clicky) | MIT | We may port its ideas and its Swift logic. It is macOS-only (ScreenCaptureKit, NSPanel), so on Windows it has to be rewritten, not copied. The author says new development is private, and HeyClicky itself is a closed product. |
+| Genspark | Proprietary | We may only build our own versions of its features. Its code, UI, names ("Super Agent", "Sparkpages", "AI Pods", …), branding and assets may not be copied. Feature names in SMARAN must be our own. |
+
+"Exactly the same as Genspark" is therefore not something we can ship
+legally. "Can do everything Genspark lets people do" is a valid goal.
+
+---
+
+## 1. OpenDots
+
+| Feature | SMARAN status | Where / note | Effort |
+|---|---|---|---|
+| Named agents with role, instructions and allowed tools | **Partial** | `backend/app/dots.py` and `frontend/src/components/DotsView.jsx` give each dot a goal, rules, a schedule and approvals. These dots are modelled on ChatGPT dots, not OpenDots: there is no per-dot tool allowlist and no "specialist" roles. | M |
+| Spaces and Pages: a document library with an editor, slash commands, subpages and autosave | **Missing** | `CollectionManager.jsx` and `rag/` hold RAG collections, not editable pages. | L |
+| A conversation per page and per specialist | **Missing** | Depends on Pages. | M |
+| Text and voice calls with an avatar, captions, mute and minimise | **Have** | `HackerVoiceAssistant.jsx`, `voice_local/`, the Gemini Live websocket in `main.py`, and `PipCompanion.jsx`. | — |
+| A computer per dot (browser profile, files, terminal, human takeover) | **Partial** | `live_browser.py`, `computer_agent.py`, `terminal.py` and `LiveBrowser.jsx` exist. There is no isolated computer per dot and no takeover button. | L |
+| Public-web research with saved sources | **Have** | `web_search.py` and `answer_engine.py`. | — |
+| Approval card before a draft is saved | **Have** | Dots queue requests; the Code agent has approvals (`agent/safety.py`). | — |
+| MCP tools, with per-tool approve and run | **Have** | `mcp/` and `ExtensionsHub.jsx`. | — |
+| Composio app connections (email, calendar, …) | **Partial** | `office/messaging.py` handles Gmail through the desktop; `mcp/oauth.py` exists. There is no Composio. | M |
+| Slack: mention a dot to start a thread | **Partial** | Slack appears in `agent/integrations.py`. There is no Slack bot gateway; only Telegram exists (`gateway/telegram_bot.py`). | M |
+| Recurring schedules with pause, retry and "Interrupted" state | **Have** | `agent/scheduler.py` and `ScheduledTasksView.jsx`. | — |
+| User-managed memory | **Have** | `MemoryPreferences.jsx`, `conversation_memory.py`, `agent/memory.py`. | — |
+| Automatic learning: skills reviewed, then published | **Partial** | `agent/skill_creator.py` exists. There is no review-then-publish flow per dot. | M |
+| Light, dark and system themes | **Have** | `AppearancePreferences.jsx`. | — |
+
+## 2. Clicky / HeyClicky
+
+| Feature | SMARAN status | Where / note | Effort |
+|---|---|---|---|
+| Global push-to-talk hotkey | **Partial** | `desktop_prefs.py` has a quick-entry hotkey that brings the window forward; it does not record while held. There is also a wake word (`pc_wake.py`), but its model is missing from the Store build according to the user's log. | M |
+| Screenshot taken with every question (screen awareness) | **Have** | `screen_vision.py`, the `ask_screen` endpoint, and Vision in calls. | — |
+| Buddy follows the cursor in a transparent full-screen overlay | **Missing** | `DesktopPet.jsx` lives inside the app window, not over other apps. A native always-on-top click-through overlay window is needed. | L |
+| AI points at UI elements (`[POINT:x,y]`) and the cursor moves there, across monitors | **Missing** | `ui_tree.py` and `computer_agent.py` can find elements but nothing draws a pointer. | L |
+| Streaming speech-to-text and natural TTS | **Have** | faster-whisper and Kokoro locally; Gemini Live in the cloud. | — |
+| Tray or menu-bar app with no main window | **Partial** | `tray_icon.py` exists; the app is still window-first. | S |
+| Keys kept in a proxy, never in the binary | **Have, done differently** | Keys are the user's own, stored locally (`secret_store.py`). | — |
+| HeyClicky: connect Notion, Gmail and Calendar by voice | **Partial** | Gmail is there; Notion and Calendar only through MCP. | M |
+
+## 3. Genspark
+
+Sources: Genspark's own site refused automated reading (HTTP 403), so this
+list comes from 2026 reviews and its App Store listing (links at the end).
+Check it against genspark.ai before relying on any single row.
+
+| Feature (Genspark's name) | SMARAN status | Where / note | Effort |
+|---|---|---|---|
+| Super Agent: plans steps, uses many tools, finishes in a sandbox | **Partial** | `agent/loop.py`, `orchestrator/` and `agent/sandbox.py` run locally. There is no cloud sandbox, so the PC must stay on. | L |
+| Custom Agent: your own agent variant | **Partial** | Dots and custom instructions; no agent builder. | M |
+| GenTeam: AI teammates with roles and a task board | **Missing** | `agent/subagent.py` exists; there is no team or board UI. | XL |
+| Skills library (100+ verified) | **Partial** | Plugins and skills exist in `ExtensionsHub.jsx`; the library is small. | L |
+| AI Slides: a deck on a live canvas, exported to PPTX, PDF or Google Slides | **Partial** | `python-pptx` is in requirements. `office/documents.py` drives Office through COM, so Office must be installed. There is no slide canvas editor and no fact-check step. | L |
+| AI Sheets: conversational spreadsheet with web data and charts | **Partial** | `openpyxl` is present and charts render in `ArtifactRenderer.jsx`. There is no spreadsheet UI. | L |
+| AI Docs | **Partial** | `python-docx` and COM Word. There is no in-app document editor (the same gap as OpenDots Pages). | L |
+| Genspark Code / AI Developer: apps from a prompt | **Have** | SMARAN Code, `site_builder.py`, and the VS Code extension. | — |
+| Genspark Design / AI Designer | **Have** | `SmaranDesignView.jsx`. | — |
+| AI Image | **Have** | `ImageStudio.jsx` and `imaging/`. | — |
+| AI Video | **Have** | `VideoStudio.jsx`, `video/` and `director/`. | — |
+| AI Music | **Partial** | `video/soundtrack.py` only. | M |
+| AI Pods: a podcast from a topic or URL, two hosts | **Missing** | Gemini TTS (`tts/gemini_tts.py`) supports multiple speakers, so this is mostly a pipeline. | M |
+| AI Meeting Notes: record, transcribe, summarise, auto-join | **Partial** | `plugins/meetily.py` integration; no auto-join. | M |
+| Call For Me: AI places real phone calls | **Missing** | Needs a telephony provider (Twilio or similar), paid numbers, and per-country consent and robocall law. | L |
+| Download For Me + AI Drive | **Missing** | There is no file-finding download agent and no Drive view (the matches for "download for" are model downloads). | M |
+| AI Browser and Chrome extension sidebar | **Partial** | `LiveBrowser.jsx` drives a browser; there is no browser extension. | L |
+| Deep Research | **Have** | `answer_engine.py`. | — |
+| Fact check / Verify Content | **Partial** | `rag/multi_agent_checker.py` checks answers against documents, not slides or web claims. | S |
+| Sparkpages: shareable research pages | **Partial** | `ShareConversation.jsx` shares a chat, not a generated page. | M |
+| Workflows triggered by schedule or new email | **Partial** | Schedules: yes. Email or webhook triggers: webhooks exist in `agent/scheduler.py`; no email trigger. | M |
+| Realtime Voice | **Have** | Gemini Live and the local call. | — |
+| GenMail: an email and calendar client | **Missing** | A whole product. | XL |
+| SecondBrain: knowledge from Gmail, Slack, Notion, CRMs | **Partial** | RAG over local files and MCP connectors; no connector sync. | L |
+| Hub: shared project files with instructions | **Partial** | Collections and workspace; no sharing. | M |
+| AgentBase: dashboards and CRMs from one sentence | **Partial** | Code and Design can build one; it isn't hosted or kept. | L |
+| GenTerminal: SSH terminal | **Partial** | `terminal.py` is local only, without SSH profiles. | S |
+| GenClipboard: clipboard history | **Missing** | Clipboard access exists; there is no history manager. | S |
+| Speakly: dictation into any app | **Partial** | Dictation works inside SMARAN only. Needs the global hotkey plus typing into the focused window. | M |
+| Genspark Claw: personal assistant (local or cloud) | **Have, local only** | Dots plus voice; no cloud mode. | — |
+| Team plan: org-wide skills and sharing | **Missing** | SMARAN has a single owner. | XL |
+
+---
+
+## Roadmap
+
+Each phase ships on its own as a Store update. Phases are ordered by value
+to users against effort, and later phases build on earlier ones.
+
+**Phase 1: make what exists reliable (1–2 weeks).** Build a 1.1.18 MSIX from
+this tree and test every page against the screenshots the user reported
+(voice, Images, Video, Live Browser, Plugins, Dots, Scheduled). Fix the
+missing wake-word model in the Store package. Record the demo video. Nothing
+new is worth adding on top of features that fail in the Store build.
+
+**Phase 2: quick wins (1–2 weeks).** Clipboard history (S), SSH profiles in the
+terminal (S), fact-check on generated content (S), and the tray-first mode
+(S). Add push-to-talk on the global hotkey (M), which also gives "dictate into
+any app" (M).
+
+**Phase 3: a Clicky-style on-screen buddy for Windows (3–4 weeks).** A
+transparent, click-through, always-on-top overlay window. Answers can point
+at UI elements using the coordinates `ui_tree.py` already finds, across
+multiple monitors. This is SMARAN's own design.
+
+**Phase 4: documents (4–6 weeks).** An in-app Pages editor with slash
+commands, subpages and autosave; this is the OpenDots port, MIT. On top of it
+come Docs, Slides (a canvas plus `python-pptx` export, so Office is no longer
+needed) and Sheets (a grid plus `openpyxl`), each with a chat on the side.
+
+**Phase 5: agents (4–6 weeks).** OpenDots-style specialists: a tool allowlist
+per dot, a review-then-publish skill flow, and a computer per dot with a
+takeover button. A Slack gateway next to Telegram. Email and webhook triggers
+for workflows.
+
+**Phase 6: media and reach (3–4 weeks).** Podcast generator with two hosts
+through Gemini multi-speaker TTS. Music generation through a licensed API.
+A download agent with a Drive view. Shareable research pages.
+
+**Phase 7: large products, each a separate decision.** Phone calls for you
+(telephony costs, consent law), an email client, teams with multiple users
+and sharing, and a cloud sandbox so agents keep running while the PC is off
+(needs servers, which means hosting costs and a privacy policy update).
+
+## Sources
+
+- [CopilotKit/OpenDots](https://github.com/CopilotKit/OpenDots)
+- [farzaa/clicky](https://github.com/farzaa/clicky)
+- [HeyClicky listing (neuronfeed)](https://neuronfeed.com/startups/heyclicky)
+- [Lindy: I tested Genspark AI's 2026 features](https://www.lindy.ai/blog/genspark-ai-features)
+- [Genspark on the App Store](https://apps.apple.com/us/app/genspark-ai-search-browser/id6739554054)
+- [88labs Genspark Super Agent review](https://88labs.ai/agents/genspark)
+- [aitrendtool Genspark review](https://aitrendtool.com/tools/genspark)

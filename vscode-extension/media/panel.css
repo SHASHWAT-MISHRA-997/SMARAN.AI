@@ -177,6 +177,19 @@ header {
     white-space: nowrap;
     text-overflow: ellipsis;
     max-width: 42%;
+    /* A button now (it opens the folder picker), dressed as the label it was. */
+    background: none;
+    border: 1px dashed transparent;
+    border-radius: 6px;
+    padding: 2px 6px;
+    cursor: pointer;
+    font-size: inherit;
+}
+
+#folder:hover,
+#folder:focus-visible {
+    color: var(--ink);
+    border-color: var(--ink-dim);
 }
 
 button.icon {

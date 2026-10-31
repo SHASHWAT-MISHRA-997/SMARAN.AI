@@ -316,7 +316,37 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
   const autoStart = useRef(Boolean(handed.current));
   const [selectedSystem, setSelectedSystem] = useState(DESIGN_SYSTEMS[0]);
   const [isSystemOpen, setIsSystemOpen] = useState(false);
-  const [selectedModel, setSelectedModel] = useState(() => localStorage.getItem('sm_selected_model') || '');
+  // Design keeps its own choice. It started from the chat's each time and
+  // never saved a pick, so the model chosen here was gone on the next visit.
+  const [selectedModel, setSelectedModel] = useState(() => {
+    try {
+      return localStorage.getItem('sm_design_model') || localStorage.getItem('sm_selected_model') || '';
+    } catch { return ''; }
+  });
+  useEffect(() => {
+    try { if (selectedModel) localStorage.setItem('sm_design_model', selectedModel); } catch { /* storage off */ }
+  }, [selectedModel]);
+  // Facts on the generated page, checked against the web (backend fact_check.py).
+  const [facts, setFacts] = useState(null);
+  const checkFacts = async (html) => {
+    let text = html;
+    try {
+      // Parsed, never rendered: no script in the page runs here.
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.querySelectorAll('script, style, noscript, svg').forEach((n) => n.remove());
+      text = (doc.body?.textContent || html).replace(/\s+/g, ' ').trim();
+    } catch { /* plain text */ }
+    setFacts({ loading: true });
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/fact-check`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setFacts(res.ok ? data : { error: data.detail || `HTTP ${res.status}` });
+    } catch (e) {
+      setFacts({ error: String(e?.message || e) });
+    }
+  };
   const [models, setModels] = useState([]);
   const [isModelOpen, setIsModelOpen] = useState(false);
   const [codeMode, setCodeMode] = useState(false);
@@ -942,6 +972,17 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     Download .html
                   </button>
                 )}
+                {!!result && !generating && (
+                  <button
+                    type="button"
+                    disabled={facts?.loading}
+                    onClick={() => checkFacts(firstCodeBlock(result)?.code || result)}
+                    title="Search the web for each fact on this page and mark what holds up"
+                    className="px-2.5 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+                  >
+                    {facts?.loading ? 'Checking facts…' : 'Check facts'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -950,6 +991,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     setGenerating(false);
                     setResult('');
                     setGenError('');
+                    setFacts(null);
                   }}
                   aria-label="Close result"
                   className="p-1 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
@@ -963,6 +1005,35 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
               <p role="alert" className="px-4 py-3 text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">
                 {genError}
               </p>
+            )}
+
+            {facts && !facts.loading && (
+              <div className="border-b border-zinc-200 dark:border-zinc-800 px-4 py-3 text-[12px]">
+                <div className="flex items-center justify-between">
+                  <p className="font-black text-zinc-800 dark:text-zinc-100">Fact check</p>
+                  <button type="button" onClick={() => setFacts(null)} aria-label="Close fact check"
+                          className="p-1 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white"><X className="w-3.5 h-3.5" /></button>
+                </div>
+                {facts.error && <p className="mt-1 text-rose-500">{facts.error}</p>}
+                {facts.note && <p className="mt-1 text-zinc-500">{facts.note}</p>}
+                <ul className="mt-1.5 space-y-1.5">
+                  {(facts.claims || []).map((c, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-black uppercase ${
+                        c.verdict === 'supported' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                          : c.verdict === 'contradicted' ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                          : 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-300'}`}>{c.verdict}</span>
+                      <span className="min-w-0 text-zinc-700 dark:text-zinc-300">
+                        {c.claim}
+                        {c.why && <span className="text-zinc-500"> — {c.why}</span>}
+                        {c.source?.url?.startsWith('http') && (
+                          <a href={c.source.url} target="_blank" rel="noopener noreferrer" className="ml-1 text-indigo-500 underline">source</a>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
 
             {/* Visual mode previews the HTML the model wrote; Code mode, and

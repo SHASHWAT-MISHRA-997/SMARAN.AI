@@ -32,6 +32,14 @@ DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "
             # Closing the window hides it to the tray instead of quitting, so
             # Dots, Telegram and scheduled jobs keep going (app/tray_icon.py).
             "keep_running": False,
+            # With keep_running: open as a tray icon, no window (desktop_app).
+            "start_in_tray": False,
+            # Dictate into any app (app/dictation.py). Off until chosen: it
+            # opens the microphone, and that is the owner's decision.
+            "dictate_shortcut": "",
+            # Remember text copied anywhere (app/clipboard_history.py). Off
+            # until switched on, for the same reason.
+            "clipboard_history": False,
             # Where downloaded models are kept (Hugging Face cache). "" = inside
             # the data folder. Read by desktop_app at start, so a change takes
             # effect after a restart. Models are many GB: local video alone
@@ -200,10 +208,24 @@ def _is_free(text: str) -> bool:
     return False
 
 
+def _bring_to_front() -> None:
+    try:
+        from app.host_window import bring_to_front
+        bring_to_front()
+    except Exception:  # noqa: BLE001
+        logger.info("Quick Entry could not bring the window forward", exc_info=True)
+
+
 class _Hotkey:
-    def __init__(self):
+    """A system-wide shortcut on a thread of its own. One class for every
+    shortcut SMARAN holds (Quick Entry, dictation): each gets its own id."""
+
+    def __init__(self, hotkey_id: int = 1, on_press=_bring_to_front, alternatives: bool = True):
         self._thread_id: Optional[int] = None
         self.error = ""
+        self._id = hotkey_id
+        self._on_press = on_press
+        self._alternatives = alternatives
 
     def set(self, text: str) -> None:
         self.stop()
@@ -217,11 +239,12 @@ class _Hotkey:
             from ctypes import wintypes
             user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
             self._thread_id = kernel32.GetCurrentThreadId()
-            if not user32.RegisterHotKey(None, 1, mods | 0x4000, key):   # 0x4000: no auto-repeat
+            if not user32.RegisterHotKey(None, self._id, mods | 0x4000, key):   # 0x4000: no auto-repeat
                 # Windows does not say which app holds it. On the owner's PC it
                 # was taken while the Claude desktop app (same default) ran. A
                 # bare "taken" left nothing to do, so offer one that is free now.
-                free = next((c for c in _ALTERNATIVES if c.lower() != text.lower() and _is_free(c)), "")
+                free = next((c for c in _ALTERNATIVES if c.lower() != text.lower() and _is_free(c)),
+                            "") if self._alternatives else ""
                 self.error = "Another app is already using %s." % text + (
                     " %s is free right now - click the box and press it." % free if free else "")
                 self._thread_id = None
@@ -233,11 +256,10 @@ class _Hotkey:
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
                 if msg.message == 0x0312:   # WM_HOTKEY
                     try:
-                        from app.host_window import bring_to_front
-                        bring_to_front()
+                        self._on_press()
                     except Exception:  # noqa: BLE001
-                        logger.info("Quick Entry could not bring the window forward", exc_info=True)
-            user32.UnregisterHotKey(None, 1)
+                        logger.info("Shortcut action failed", exc_info=True)
+            user32.UnregisterHotKey(None, self._id)
 
         threading.Thread(target=loop, name="quick-entry", daemon=True).start()
         ready.wait(3)
@@ -355,10 +377,14 @@ def _check_models_dir(path: str) -> str:
 def status() -> Dict:
     from app.updates import APP_VERSION
 
+    from app import clipboard_history, dictation
+
     prefs = load()
     saved_dir = prefs.get("models_dir") or default_models_dir()
     return {
         **prefs,
+        **dictation.status(),
+        "clipboard_history_active": clipboard_history.watcher.active,
         "models_dir_active": active_models_dir(),
         "models_dir_default": default_models_dir(),
         "models_dir_restart_needed": os.path.abspath(saved_dir) != active_models_dir(),
@@ -378,6 +404,8 @@ def status() -> Dict:
             "keep_awake": sys.platform == "win32",
             "keep_running": sys.platform == "win32" and installed(),
             "quick_entry": sys.platform == "win32" and installed(),
+            "dictate": sys.platform == "win32" and installed(),
+            "clipboard_history": sys.platform == "win32",
         },
     }
 
@@ -394,6 +422,13 @@ def save(update: Dict) -> Dict:
             errors.append(str(exc))
     if "keep_running" in update:
         prefs["keep_running"] = bool(update["keep_running"])
+        if not prefs["keep_running"]:
+            prefs["start_in_tray"] = False   # no tray to start in
+    if "start_in_tray" in update:
+        if update["start_in_tray"] and not prefs["keep_running"]:
+            errors.append("Turn on Keep running when the window is closed first.")
+        else:
+            prefs["start_in_tray"] = bool(update["start_in_tray"])
     if "keep_awake" in update:
         want = bool(update["keep_awake"])
         try:
@@ -409,6 +444,27 @@ def save(update: Dict) -> Dict:
             if installed():
                 hotkey.set(text)
             prefs["quick_entry_shortcut"] = text
+        except Exception as exc:  # noqa: BLE001
+            errors.append(str(exc))
+    if "dictate_shortcut" in update:
+        text = str(update["dictate_shortcut"] or "").strip()
+        try:
+            if text:
+                parse_hotkey(text)
+                if text.lower() == str(prefs.get("quick_entry_shortcut") or "").lower():
+                    raise ValueError("That is already the Quick Entry shortcut. Choose another combination.")
+            from app import dictation
+            if installed():
+                dictation.hotkey.set(text)
+            prefs["dictate_shortcut"] = text
+        except Exception as exc:  # noqa: BLE001
+            errors.append(str(exc))
+    if "clipboard_history" in update:
+        want = bool(update["clipboard_history"])
+        try:
+            from app import clipboard_history
+            clipboard_history.watcher.set(want)
+            prefs["clipboard_history"] = want
         except Exception as exc:  # noqa: BLE001
             errors.append(str(exc))
     if "models_dir" in update:
@@ -447,3 +503,15 @@ def apply_at_start() -> None:
             hotkey.set(prefs["quick_entry_shortcut"])
     except Exception:  # noqa: BLE001
         logger.info("Quick Entry shortcut not registered", exc_info=True)
+    try:
+        if installed() and prefs["dictate_shortcut"]:
+            from app import dictation
+            dictation.hotkey.set(prefs["dictate_shortcut"])
+    except Exception:  # noqa: BLE001
+        logger.info("Dictation shortcut not registered", exc_info=True)
+    try:
+        if prefs["clipboard_history"]:
+            from app import clipboard_history
+            clipboard_history.watcher.set(True)
+    except Exception:  # noqa: BLE001
+        logger.info("Clipboard history not started", exc_info=True)

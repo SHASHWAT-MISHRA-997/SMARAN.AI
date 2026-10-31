@@ -26,6 +26,17 @@ def ignore(directory, names):
     skip_frontend = normalized.endswith("/_internal")
     return [name for name in names if name in EXCLUDED or name == "__pycache__" or (skip_template and name == "default-docx-template") or (skip_frontend and name == "frontend_dist")]
 
+def _makeappx() -> Path:
+    """The newest installed SDK's x64 makeappx. One version was hard-coded,
+    and a machine with a newer SDK (10.0.26100) could not build at all."""
+    kits = Path(r"C:\Program Files (x86)\Windows Kits\10\bin")
+    found = sorted(kits.glob(r"10.*\x64\makeappx.exe"),
+                   key=lambda p: tuple(int(x) for x in p.parent.parent.name.split(".")))
+    if not found:
+        raise RuntimeError("makeappx.exe not found: install the Windows 10/11 SDK")
+    return found[-1]
+
+
 def main():
     if not (SOURCE / "SMARAN.AI.exe").is_file():
         raise RuntimeError("Run build_exe.py first")
@@ -54,7 +65,7 @@ def main():
     forbidden = [p for p in files if p.is_file() and (p.name in EXCLUDED or p.name.startswith(".env") or p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".jks", ".pfx", ".log"} or (p.suffix.lower() == ".pem" and p.relative_to(STAGE).as_posix() not in public_ca_files))]
     if forbidden:
         raise RuntimeError(f"Forbidden package files: {forbidden}")
-    sdk = Path(r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\makeappx.exe")
+    sdk = _makeappx()
     identity = ET.parse(STAGE / "AppxManifest.xml").getroot().find("{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity")
     version = identity.attrib["Version"]
     package = OUT / f"SMARAN.AI_{version}_x64_store.msix"

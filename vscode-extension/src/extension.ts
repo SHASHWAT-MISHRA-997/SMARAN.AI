@@ -44,7 +44,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     // Per workspace: the history that matters when you open a repository is
     // that repository's, not yesterday's work on something else.
-    const panel = new AgentPanel(context.extensionUri, keys, new SessionStore(context.workspaceState));
+    const panel = new AgentPanel(context.extensionUri, keys, new SessionStore(context.workspaceState), context.globalState);
 
     context.subscriptions.push(
         vscode.window.registerWebviewViewProvider(AgentPanel.viewId, panel, {

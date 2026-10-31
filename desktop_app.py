@@ -603,9 +603,8 @@ def _keep_running_on_close(window) -> None:
             state["tray"].remove()
         window.destroy()
 
-    def on_closing():
-        if state["quitting"] or not keep_running():
-            return True
+    def to_tray() -> bool:
+        """Show the tray icon. False when there is none, so nothing is hidden."""
         try:
             from app.tray_icon import Tray
             if state["tray"] is None:
@@ -614,11 +613,18 @@ def _keep_running_on_close(window) -> None:
                 "SMARAN is still running here: Dots, Telegram and scheduled jobs keep working. "
                 "Right-click this icon to open it or quit.")
             if not state["tray"].show(notice):
-                return True                     # no tray icon, no hiding: quit as before
+                return False
             state["told"] = True
+            return True
         except Exception:  # noqa: BLE001
             logger.info("Tray icon unavailable; closing quits.", exc_info=True)
+            return False
+
+    def on_closing():
+        if state["quitting"] or not keep_running():
             return True
+        if not to_tray():
+            return True                         # no tray icon, no hiding: quit as before
         window.hide()
         return False
 
@@ -626,6 +632,19 @@ def _keep_running_on_close(window) -> None:
         window.events.closing += on_closing
     except Exception:  # noqa: BLE001
         logger.info("Close handling unavailable; closing quits.", exc_info=True)
+    return to_tray
+
+
+def _start_in_tray() -> bool:
+    """Settings > General > Start in the notification area (needs Keep running)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        from app import desktop_prefs
+        prefs = desktop_prefs.load()
+        return bool(prefs.get("keep_running") and prefs.get("start_in_tray"))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _open_window(url: str) -> bool:
@@ -638,9 +657,10 @@ def _open_window(url: str) -> bool:
         import webview  # pywebview: native window, no browser chrome
 
         _grant_webview2_media_permissions(url)
+        hidden = _start_in_tray()
         window = webview.create_window(APP_NAME, url, width=1440, height=900,
                                        min_size=(260, 340), confirm_close=False,
-                                       js_api=_SignInBrowser())
+                                       js_api=_SignInBrowser(), hidden=hidden)
         # Hand the window to the backend, which runs in this same process, so
         # picture-in-picture can shrink and pin the real window rather than
         # only shrinking a panel inside the page. A panel floats over the page;
@@ -657,7 +677,11 @@ def _open_window(url: str) -> bool:
             register_window(window)
         except Exception:
             logger.info("Picture-in-picture is unavailable: the window could not be registered.")
-        _keep_running_on_close(window)
+        to_tray = _keep_running_on_close(window)
+        # Started hidden: the tray icon is the only way back, so it must exist.
+        # Without one the window is shown rather than lost.
+        if hidden and not (to_tray and to_tray()):
+            window.events.loaded += lambda: window.show()
         # Not private. pywebview's default is private_mode=True, which throws
         # away the WebView's cookies and storage when the window closes: every
         # launch signed the person out and forgot every setting kept in the

@@ -123,15 +123,12 @@ class OllamaEmbeddings:
             return self._resolved_url
         if time.time() < self._retry_after:
             return ""
-        candidates = []
-        if self.base_url:
-            candidates.append(self.base_url.rstrip('/'))
-        candidates.extend([
-            'http://host.docker.internal:11434',
-            'http://127.0.0.1:11434',
-            'http://ollama:11434',
-        ])
+        from app.local_engine import ollama_bases, reachable
+        candidates = [self.base_url.rstrip('/')] if self.base_url else []
+        candidates.extend(b for b in ollama_bases() if b not in candidates)
         for c in candidates:
+            if not reachable(c):
+                continue
             try:
                 resp = requests.get(f"{c}/api/tags", timeout=2)
                 if resp.status_code == 200:

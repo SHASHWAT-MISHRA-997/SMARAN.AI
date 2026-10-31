@@ -124,7 +124,18 @@ export class LiveVoiceSession {
       // are Gemini's names. It reads `gender`, and the page was not sending
       // one, so every local call fell back to the default no matter which
       // character was on screen.
-      this.socket.send(JSON.stringify({ type: 'start', language, voice, gender, persona }));
+      // The model picked in the chat header. The local call answered only
+      // through Ollama, so with no Ollama it failed every turn and hung up
+      // even with Gemini chosen; the server now answers with this one.
+      let model = '';
+      // Natural voice (Gemini's native-audio model, no acted persona) unless
+      // it has been switched off in Settings -> Voice.
+      let natural = true;
+      try {
+        model = localStorage.getItem('sm_selected_model') || '';
+        natural = localStorage.getItem('sm_voice_natural') !== 'false';
+      } catch { /* storage off */ }
+      this.socket.send(JSON.stringify({ type: 'start', language, voice, gender, persona, model, natural }));
     };
     this.socket.onmessage = (event) => this._handleServerMessage(event);
     this.socket.onerror = () => {

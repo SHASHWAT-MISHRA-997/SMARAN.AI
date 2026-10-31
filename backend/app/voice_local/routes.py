@@ -35,7 +35,10 @@ def _pick_model() -> str:
     import urllib.error
     import urllib.request
 
+    from app.local_engine import reachable
     try:
+        if not reachable(OLLAMA):
+            raise urllib.error.URLError("nothing is listening on %s" % OLLAMA)
         with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=4) as response:
             tags = json.loads(response.read().decode("utf-8"))
     except urllib.error.URLError as exc:
@@ -55,6 +58,54 @@ def _pick_model() -> str:
     # that is present wins unless there is only one.
     small = [n for n in names if any(s in n for s in (":1b", ":3b", "mini", "small"))]
     return (small or names)[0]
+
+
+def _parse_chosen(chosen: str) -> tuple:
+    """`cloud:gemini:gemini-2.5-flash` -> ("gemini", "gemini-2.5-flash").
+
+    The chat picker stores a cloud choice in that form; anything else (an
+    Ollama tag, "auto", nothing) is not a cloud choice.
+    """
+    parts = str(chosen or "").split(":", 2)
+    if len(parts) == 3 and parts[0] == "cloud" and parts[1] and parts[2]:
+        return parts[1], parts[2]
+    return "", ""
+
+
+async def _answer_in_cloud(prompt: str, history: list, chosen: str) -> str:
+    """Answer with the model picked in chat, else the best saved cloud key.
+
+    A call with no Ollama used to fail every turn and hang up, even with a
+    Gemini key saved and Gemini picked in the chat header.
+    """
+    from app.agent import models as backends
+    from app.agent.loop import _ask_best_cloud
+
+    messages = [{"role": "system", "content": SYSTEM}]
+    messages.extend(history[-6:])
+    messages.append({"role": "user", "content": prompt})
+
+    provider, model = _parse_chosen(chosen)
+    if provider:
+        try:
+            reply = await backends.complete(messages, model, provider, attempts=1, quick=True)
+            if reply:
+                return reply.strip()
+        except Exception as exc:  # noqa: BLE001 - the other saved keys may answer
+            logger.warning("voice: chosen model %s/%s failed: %s", provider, model, exc)
+    reply = await _ask_best_cloud(messages, task="chat")
+    if not reply:
+        raise RuntimeError(
+            "No model could answer. Start Ollama, or add a cloud key in "
+            "Model Hub -> Cloud Provider Keys."
+        )
+    return reply.strip()
+
+
+def _cloud_key_saved() -> bool:
+    import os
+    from app.agent.models import KEY_ENV
+    return any(os.getenv(env, "").strip() for env in KEY_ENV.values())
 
 
 async def _answer_locally(prompt: str, history: list) -> str:
@@ -122,8 +173,23 @@ async def local_voice(socket: WebSocket):
             kind = message.get("type")
 
             if kind == "start":
+                chosen = str(message.get("model") or "")
+                # Which brain answers, decided once per call: the cloud model
+                # picked in chat when there is one, otherwise Ollama, otherwise
+                # any saved cloud key. Checked again per turn only on failure.
+                use_cloud = {"on": bool(_parse_chosen(chosen)[0])}
+
                 async def answer(text: str) -> str:
-                    reply = await _answer_locally(text, history)
+                    if use_cloud["on"]:
+                        reply = await _answer_in_cloud(text, history, chosen)
+                    else:
+                        try:
+                            reply = await _answer_locally(text, history)
+                        except RuntimeError:
+                            if not _cloud_key_saved():
+                                raise
+                            use_cloud["on"] = True
+                            reply = await _answer_in_cloud(text, history, chosen)
                     history.append({"role": "user", "content": text})
                     history.append({"role": "assistant", "content": reply})
                     return reply
@@ -136,6 +202,12 @@ async def local_voice(socket: WebSocket):
                 )
                 # Checked before saying ready, so a missing Ollama is reported
                 # up front rather than after the first thing someone says.
+                if use_cloud["on"]:
+                    await send({"type": "ready", "engine": "local",
+                                "model": _parse_chosen(chosen)[1],
+                                "note": "Speech is heard and spoken on this machine; "
+                                        "the words go to the model picked in chat."})
+                    continue
                 try:
                     # Ollama does not add itself to Windows startup, so after
                     # a restart it is installed and idle. Start it rather than
@@ -148,7 +220,14 @@ async def local_voice(socket: WebSocket):
                                 "model": model,
                                 "note": "Running on this machine. Nothing is sent anywhere."})
                 except Exception as exc:
-                    await send({"type": "error", "message": str(exc)[:220]})
+                    if _cloud_key_saved():
+                        # No Ollama, but a cloud key: answer with that rather
+                        # than hanging up on the first sentence.
+                        use_cloud["on"] = True
+                        await send({"type": "ready", "engine": "local", "model": "cloud",
+                                    "note": "Ollama is not running, so a saved cloud model answers."})
+                    else:
+                        await send({"type": "error", "message": str(exc)[:220]})
 
             elif kind == "audio" and session:
                 try:
@@ -179,6 +258,12 @@ async def local_voice(socket: WebSocket):
 
     except WebSocketDisconnect:
         pass
+    except RuntimeError as exc:
+        # Starlette raises this, not WebSocketDisconnect, when the page has
+        # already closed the socket. A hang-up, not a failure worth a trace.
+        if "not connected" not in str(exc).lower():
+            logger.exception("local voice socket failed")
+            await send({"type": "error", "message": str(exc)[:200]})
     except Exception as exc:
         logger.exception("local voice socket failed")
         await send({"type": "error", "message": str(exc)[:200]})

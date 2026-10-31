@@ -126,6 +126,8 @@ export function retryDelayMs(message: string): number {
 
 const TIMEOUT_MS = 300_000;
 
+const TRANSIENT_NETWORK = new Set(['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ENETUNREACH', 'EAI_AGAIN', 'ECONNABORTED']);
+
 function post(url: string, payload: unknown, headers: Record<string, string>): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
         const target = new URL(url);
@@ -176,6 +178,16 @@ function post(url: string, payload: unknown, headers: Record<string, string>): P
             }
             if (error.code === 'ECONNREFUSED') {
                 reject(new Error(`Nothing is answering at ${target.hostname}:${target.port}. Start the model server there, or pick another provider in the Setup tab.`));
+                return;
+            }
+            // A dropped connection ("read ECONNRESET") is the provider or the
+            // network hanging up mid-request, not a bad request. Marked so the
+            // caller asks again instead of ending the run on the first one.
+            if (error.code && TRANSIENT_NETWORK.has(error.code)) {
+                reject(Object.assign(
+                    new Error(`The connection to ${target.hostname} dropped (${error.code}).`),
+                    { transient: true },
+                ));
                 return;
             }
             reject(error);
@@ -570,6 +582,10 @@ export async function complete(messages: Message[], choice: Choice, tools?: Nati
                 if (salvaged) return salvaged;
             }
             if (attempt < 3 && /returned reasoning without a final answer|Failed to parse tool call|tool_use_failed/.test((error as Error).message)) {
+                continue;
+            }
+            if (attempt < 4 && (error as Error & { transient?: boolean }).transient) {
+                await new Promise((r) => setTimeout(r, [2000, 5000, 10000][attempt - 1]));
                 continue;
             }
             if (attempt < 4 && status && RETRYABLE.has(status)) {

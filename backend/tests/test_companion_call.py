@@ -45,7 +45,7 @@ def test_call_gets_context_and_records_assembled_turns(monkeypatch):
     monkeypatch.setitem(sys.modules, "websockets", types.SimpleNamespace(connect=connect))
     monkeypatch.setenv("GEMINI_API_KEY", "test")
 
-    async def model(_key):
+    async def model(_key, natural=False):
         return "models/test-live"
 
     monkeypatch.setattr(main, "_resolve_live_voice_model", model)

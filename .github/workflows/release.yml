@@ -110,6 +110,28 @@ jobs:
           choco install innosetup --no-progress -y
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/SMARAN.AI.iss
 
+      # The Microsoft Store package, from the same executable. Built by hand
+      # until now, where a build without the Google secret in the environment
+      # would have shipped with Google sign-in switched off. The Store edition
+      # interface excludes the character assets (packaging/store/build_store.py).
+      - name: Build the Microsoft Store package
+        shell: pwsh
+        env:
+          VITE_STORE_BUILD: '1'
+        run: |
+          npm --prefix frontend run build -- --outDir ../build/microsoft-store/frontend --emptyOutDir
+          python packaging/store/build_store.py
+
+      # Not a public download: it is uploaded to Partner Center by the owner.
+      # A week is long enough to fetch it and short enough not to fill the
+      # account's Actions storage again.
+      - name: Keep the Store package for upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store-msix
+          path: build/microsoft-store/*.msix
+          retention-days: 7
+
       # A portable zip used to be packed here as a way round Smart App
       # Control. It is blocked the same way - unsigned is unsigned, zipped or
       # not - so it only offered a second download that failed the same way,

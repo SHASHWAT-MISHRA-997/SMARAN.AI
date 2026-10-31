@@ -25,6 +25,11 @@ function CallVoice() {
     localStorage.setItem('sm_voice_engine', value);
     setEngine(value);
   };
+  const [natural, setNatural] = useState(() => localStorage.getItem('sm_voice_natural') !== 'false');
+  const chooseNatural = (on) => {
+    localStorage.setItem('sm_voice_natural', String(on));
+    setNatural(on);
+  };
   const card = (on) => `p-3.5 rounded-2xl border text-left transition disabled:opacity-40 disabled:cursor-not-allowed ${
     on ? 'border-indigo-500 bg-indigo-500/10 font-bold' : 'border-line bg-sunken hover:border-line-strong'}`;
   const geminiReady = Boolean(live?.available);
@@ -57,6 +62,24 @@ function CallVoice() {
             ? `Gemini Live is off. ${live.reason || ''}`
             : 'Gemini Live is off: calls use This computer, and nothing you say is sent to Google.')}
       </p>
+      {engine === 'gemini' && (
+        <label className="flex items-center justify-between gap-4 cursor-pointer pt-1">
+          <div>
+            <div className="text-xs font-semibold text-ink">Natural human voice</div>
+            <div className="text-[11px] text-ink-muted">
+              Uses Gemini&apos;s native-audio model - the same kind of voice as the Gemini app - and talks like a person on
+              a call instead of a scripted character. Starts about a second slower.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={natural}
+            onChange={(e) => chooseNatural(e.target.checked)}
+            className="h-4 w-4 rounded accent-indigo-600 cursor-pointer shrink-0"
+            aria-label="Natural human voice"
+          />
+        </label>
+      )}
     </div>
   );
 }

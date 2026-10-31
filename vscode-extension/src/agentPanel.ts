@@ -19,6 +19,7 @@
  *   of what it did. A small model will write one file and say it wrote three.
  */
 
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
@@ -79,6 +80,8 @@ export class AgentPanel implements vscode.WebviewViewProvider {
         private readonly extensionUri: vscode.Uri,
         private readonly keys: Keys,
         private readonly sessions: SessionStore,
+        /** Holds the folder picked in the panel, for a window with none open. */
+        private readonly state?: vscode.Memento,
     ) {}
 
     resolveWebviewView(view: vscode.WebviewView): void {
@@ -215,6 +218,8 @@ export class AgentPanel implements vscode.WebviewViewProvider {
             }
 
             case 'attach': await this.attach(); break;
+
+            case 'pickFolder': await this.pickFolder(); break;
 
             case 'attachImage': {
                 /* A screenshot pasted into the composer. Held exactly as the
@@ -366,8 +371,41 @@ export class AgentPanel implements vscode.WebviewViewProvider {
 
     // ── state out ─────────────────────────────────────────────────────────
 
+    /**
+     * The folder picked in the panel wins, then the window's first folder.
+     * Picking one is the only way to point the agent at a project without
+     * reopening the window, and a window with nothing open still works.
+     */
     private folder(): string | undefined {
+        const picked = this.state?.get<string>('smaran.agentFolder');
+        if (picked && fs.existsSync(picked)) {
+            return picked;
+        }
         return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    }
+
+    /** Ask which folder the agent should work in. True when one was chosen. */
+    private async pickFolder(): Promise<boolean> {
+        const current = this.folder();
+        const picked = await vscode.window.showOpenDialog({
+            canSelectFiles: false,
+            canSelectFolders: true,
+            canSelectMany: false,
+            openLabel: 'Work in this folder',
+            title: 'Choose the folder SMARAN.AI should work in',
+            defaultUri: current ? vscode.Uri.file(current) : undefined,
+        });
+        if (!picked?.length) {
+            return false;
+        }
+        await this.state?.update('smaran.agentFolder', picked[0].fsPath);
+        // A new project is a new conversation: the old one's files are elsewhere.
+        this.session = undefined;
+        this.attachments = [];
+        this.post({ type: 'cleared' });
+        this.post({ type: 'attachments', files: [] });
+        await this.announce();
+        return true;
     }
 
     private post(message: unknown): void {
@@ -736,10 +774,12 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         if (!task.trim() || this.busy) {
             return;
         }
-        if (!this.folder()) {
+        // No folder yet: ask for one right here instead of sending the person
+        // off to File > Open Folder and back.
+        if (!this.folder() && !(await this.pickFolder())) {
             this.record({
-                kind: 'error', title: 'No folder open',
-                body: 'The agent works inside a project. Open a folder and try again.',
+                kind: 'error', title: 'No folder chosen',
+                body: 'The agent works inside a project. Click the folder name at the top of this panel to choose one.',
             });
             return;
         }
@@ -1028,7 +1068,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     <!-- The real mark. This was a gradient square standing in for a logo
          that has been in this folder the whole time. -->
     <img class="brand" src="${asset('smaran-logo.png')}" alt="SMARAN.AI">
-    <span id="folder" title="The folder the agent works in">—</span>
+    <button id="folder" type="button" class="folder-pick" title="Click to choose the folder the agent works in">—</button>
     <span class="spacer"></span>
     <button id="tabHistory" class="icon" title="Past conversations">History</button>
     <button id="tabSetup" class="icon" title="Model and keys">Setup</button>
