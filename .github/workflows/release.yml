@@ -114,7 +114,10 @@ jobs:
       # until now, where a build without the Google secret in the environment
       # would have shipped with Google sign-in switched off. The Store edition
       # interface excludes the character assets (packaging/store/build_store.py).
+      # Never in the way of the installer: if this fails, the release users
+      # update from still goes out, and the red step says why.
       - name: Build the Microsoft Store package
+        continue-on-error: true
         shell: pwsh
         env:
           VITE_STORE_BUILD: '1'
@@ -126,6 +129,7 @@ jobs:
       # A week is long enough to fetch it and short enough not to fill the
       # account's Actions storage again.
       - name: Keep the Store package for upload
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: microsoft-store-msix
