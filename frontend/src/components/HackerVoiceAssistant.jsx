@@ -30,6 +30,23 @@ import CyberFX from './CyberFX';
 import { isDesktopApp } from './RightPanel';
 import AvatarVideo, { AVATAR_CHARACTERS } from './AvatarVideo';
 import AvatarMMD, { MMD_CHARACTERS } from './AvatarMMD';
+import { PetAvatar, PET_FORMS } from './DesktopPet';
+
+/* SMARAN's own companions, drawn in SVG by the app (DesktopPet), as voice
+   characters. They carry no third-party rights, so unlike the MMD and video
+   characters they are in the Microsoft Store edition too. */
+const PET_CHARACTERS = Object.entries(PET_FORMS).map(([id, form]) => ({ id: `pet:${id}`, name: form.name }));
+const isPet = (id) => String(id || '').startsWith('pet:');
+
+/* Which voice direction a character gets: the anime companions have theirs;
+   the energy core and the pets speak as SMARAN itself. One rule, used for the
+   live voice, the ambience and the bond meter alike. */
+const personaFor = (showAvatar, avatarId) => (
+  !showAvatar || isPet(avatarId) ? 'core' : (avatarId === 'evelyn' ? 'myraa' : 'myra'));
+
+/* What the pet's face shows for what the call is doing (DesktopPet's states). */
+const petActivity = (speaking, thinking, listening) => (
+  speaking ? 'typing' : thinking ? 'review' : listening ? 'idle' : 'waiting');
 import CyberStage from './CyberStage';
 import { classifyTranscriptionFailure, pollFinalTranscript, silenceWindowMs, voiceOutcomeKind } from '../utils/voiceStatus';
 import { captionScrollTop, captionSplit } from '../utils/spokenProgress';
@@ -377,8 +394,10 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     // selected is moved back to a character that is still here.
     const known = saved === 'core'
       || MMD_CHARACTERS.some((c) => c.id === saved)
-      || AVATAR_CHARACTERS.some((c) => c.id === saved);
-    return import.meta.env.VITE_STORE_BUILD === '1' ? 'core' : known ? saved : 'anime-girl';
+      || AVATAR_CHARACTERS.some((c) => c.id === saved)
+      || PET_CHARACTERS.some((c) => c.id === saved);
+    if (import.meta.env.VITE_STORE_BUILD === '1') return isPet(saved) && known ? saved : 'core';
+    return known ? saved : 'anime-girl';
   });
   // Background ambience. Each character has its own synthesised room tone,
   // and it ducks while the assistant speaks so it never sits over words.
@@ -389,7 +408,9 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
 
 
 
-  const [showAvatar, setShowAvatar] = useState(() => import.meta.env.VITE_STORE_BUILD !== '1' && localStorage.getItem('sm_show_avatar') !== 'false');
+  // The Store edition has only the pets to show; anything else means the core.
+  const [showAvatar, setShowAvatar] = useState(() => localStorage.getItem('sm_show_avatar') !== 'false'
+    && (import.meta.env.VITE_STORE_BUILD !== '1' || isPet(localStorage.getItem('sm_avatar_id'))));
 
   // Start and switch the bed with the workspace and the chosen character.
   useEffect(() => {
@@ -400,7 +421,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
       return undefined;
     }
     if (!Ambience.isSupported()) return undefined;
-    const profile = showAvatar ? (avatarId === 'evelyn' ? 'myraa' : 'myra') : 'core';
+    const profile = personaFor(showAvatar, avatarId);
     const ambience = ambienceRef.current || new Ambience();
     ambienceRef.current = ambience;
     ambience.start(profile);
@@ -1723,7 +1744,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     setLiveActive(true);
     setVoiceIssue('');
     liveStartFailedRef.current = false;
-    const persona = showAvatar ? (avatarId === 'evelyn' ? 'myraa' : 'myra') : 'core';
+    const persona = personaFor(showAvatar, avatarId);
     const started = await session.start({
       apiBase: API_BASE,
       // Use the same explicit reply language as the input bar.
@@ -1802,7 +1823,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     await stopLiveSession();
     if (wasConnected) endedByUserRef.current = false;
     liveStartFailedRef.current = false;
-    localStorage.setItem('sm_voice_gender', next === 'core' ? 'male' : 'female');
+    localStorage.setItem('sm_voice_gender', next === 'core' || isPet(next) ? 'male' : 'female');
     setShowAvatar(next !== 'core');
     if (next !== 'core') setAvatarId(next);
   }, [stopLiveSession]);
@@ -2138,7 +2159,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               <span className="truncate">{currentVoiceStatus.label}</span>
             </p>
           </div>
-          {showAvatar && <BondMeter apiBase={API_BASE} persona={avatarId === 'evelyn' ? 'myraa' : 'myra'} refreshKey={`${isOpen}-${liveActive}`} />}
+          {showAvatar && !isPet(avatarId) && <BondMeter apiBase={API_BASE} persona={personaFor(showAvatar, avatarId)} refreshKey={`${isOpen}-${liveActive}`} />}
         </div>
 
         {/* Never squeezed: this side keeps its size and the title side gives way. */}
@@ -2175,6 +2196,11 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               {AVATAR_CHARACTERS.map((c) => (
                 <option key={c.id} value={c.id} className="bg-zinc-900 text-white font-bold">
                   ✨ {c.name}
+                </option>
+              ))}
+              {PET_CHARACTERS.map((c) => (
+                <option key={c.id} value={c.id} className="bg-zinc-900 text-white font-bold">
+                  🐾 {c.name}
                 </option>
               ))}
               <option value="core" className="bg-zinc-900 text-white font-bold">✦ Energy core</option>
@@ -2256,6 +2282,19 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
                 speechSource={speechBus?.node || null}
                 speechContext={speechBus?.context || null}
                 toneText={latestSpokenLine}
+              />
+            </div>
+          ) : isPet(avatarId) ? (
+            <div className="w-full h-full flex items-center justify-center">
+              <PetAvatar
+                pet={avatarId.slice(4)}
+                size={260}
+                activity={petActivity(
+                  voiceState === 'speaking' || liveState === 'speaking',
+                  voiceState === 'thinking' || liveState === 'connecting',
+                  voiceState === 'listening' || liveState === 'listening',
+                )}
+                className="drop-shadow-[0_0_40px_rgba(16,185,129,0.35)]"
               />
             </div>
           ) : MMD_CHARACTERS.some((c) => c.id === avatarId) ? (
