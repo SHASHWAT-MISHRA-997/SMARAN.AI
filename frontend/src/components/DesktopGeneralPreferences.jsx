@@ -219,6 +219,19 @@ const DesktopGeneralPreferences = () => {
         Ctrl+Alt+D.
       </Row>
 
+      <Row title="Ask about my screen"
+           note={!sup.buddy ? (s.platform === 'win32' ? onlyInstalled : 'Available on Windows.') : s.buddy_error}
+           control={(
+             <ShortcutBox value={s.buddy_shortcut} disabled={!sup.buddy}
+                          onChange={(combo) => update({ buddy_shortcut: combo })} />
+           )}>
+        Press the shortcut over any app and ask out loud - &ldquo;what does this error mean?&rdquo;, &ldquo;where is the
+        export button?&rdquo; - then press it again. Smaru appears beside the answer, says it, and points at the place
+        on screen it is about. Your question is understood on this computer; the screenshot goes to a model on this
+        computer if you have one that can see, otherwise to the cloud key in Settings. Off until you choose a shortcut,
+        for example Ctrl+Alt+A.
+      </Row>
+
       <Row title="Clipboard history" note={!sup.clipboard_history ? 'Available on Windows.' : ''}
            control={<Toggle label="Clipboard history" on={Boolean(s.clipboard_history)} disabled={!sup.clipboard_history}
                             onChange={(v) => update({ clipboard_history: v })} />}>

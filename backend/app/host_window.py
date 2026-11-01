@@ -263,6 +263,69 @@ def bring_to_front() -> Dict[str, Any]:
         return {"ok": False, "error": "Could not bring the window forward: %s" % str(exc)[:120]}
 
 
+# --- the screen buddy (app/screen_buddy.py) ------------------------------------
+#
+# A second, small window: Smaru and a speech bubble, above every other window,
+# beside the place on screen the answer is about - or near the mouse pointer
+# when it is about nothing in particular. Made the first time it is needed and
+# then moved, shown and hidden, rather than opened afresh each time.
+
+BUDDY_WIDTH = 380
+BUDDY_HEIGHT = 260
+_buddy: Optional[Any] = None
+
+
+def _cursor() -> tuple:
+    import ctypes
+    from ctypes import wintypes
+    point = wintypes.POINT()
+    _user32().GetCursorPos(ctypes.byref(point))
+    return point.x, point.y
+
+
+def buddy_position(point: Optional[tuple], screen: tuple, cursor: tuple) -> tuple:
+    """Top-left of the bubble: just below and right of the point it shows,
+    kept on screen. The page draws its arrow from that corner."""
+    x, y = point if point else (cursor[0], cursor[1])
+    left = min(max(0, x + 8), max(0, screen[0] - BUDDY_WIDTH))
+    top = min(max(0, y + 8), max(0, screen[1] - BUDDY_HEIGHT))
+    return int(left), int(top)
+
+
+def show_buddy(point: Optional[tuple] = None) -> bool:
+    """Show the buddy window, placed for `point` (screen pixels) if given."""
+    global _buddy
+    if not available() or sys.platform != "win32":
+        return False
+    user32 = _user32()
+    screen = (user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
+    left, top = buddy_position(point, screen, _cursor())
+    try:
+        if _buddy is None:
+            import webview
+            from urllib.parse import urlsplit
+            origin = "{0.scheme}://{0.netloc}".format(urlsplit(_window.get_current_url() or ""))
+            _buddy = webview.create_window(
+                "SMARAN.AI Buddy", origin + "/#buddy", width=BUDDY_WIDTH, height=BUDDY_HEIGHT,
+                x=left, y=top, frameless=True, on_top=True, resizable=False, focus=False,
+                background_color="#0b0b12")
+        else:
+            _buddy.move(left, top)
+            _buddy.show()
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.info("Buddy window could not be shown: %s", exc)
+        return False
+
+
+def hide_buddy() -> None:
+    if _buddy is not None:
+        try:
+            _buddy.hide()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def close_app(delay_seconds: float = 2.0) -> bool:
     """Shut the window so an installer can replace the files it is running from.
 

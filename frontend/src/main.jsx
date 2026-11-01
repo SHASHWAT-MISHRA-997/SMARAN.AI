@@ -34,11 +34,16 @@ if ('serviceWorker' in navigator) {
 }
 
 async function initApp() {
+  // The screen buddy's own small window (backend host_window.show_buddy)
+  // loads this same page at #buddy and shows only the buddy.
+  const view = window.location.hash === '#buddy'
+    ? React.createElement(React.lazy(() => import('./components/BuddyOverlay.jsx')))
+    : <App />;
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <ThemeProvider>
         <ErrorBoundary>
-          <App />
+          <React.Suspense fallback={null}>{view}</React.Suspense>
         </ErrorBoundary>
       </ThemeProvider>
     </React.StrictMode>

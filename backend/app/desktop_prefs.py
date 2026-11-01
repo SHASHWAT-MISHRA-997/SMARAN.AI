@@ -37,6 +37,9 @@ DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "
             # Dictate into any app (app/dictation.py). Off until chosen: it
             # opens the microphone, and that is the owner's decision.
             "dictate_shortcut": "",
+            # Ask about the screen (app/screen_buddy.py): off until chosen, for
+            # the same reason - it opens the microphone and reads the screen.
+            "buddy_shortcut": "",
             # Remember text copied anywhere (app/clipboard_history.py). Off
             # until switched on, for the same reason.
             "clipboard_history": False,
@@ -280,6 +283,21 @@ class _Hotkey:
 hotkey = _Hotkey()
 
 
+def _dictation_hotkey():
+    from app import dictation
+    return dictation.hotkey
+
+
+def _buddy_hotkey():
+    from app import screen_buddy
+    return screen_buddy.hotkey
+
+
+#: The shortcuts that switch a feature on, beside Quick Entry. Saved, checked
+#: for clashes and re-applied at start the same way, so a new one is a line here.
+_FEATURE_SHORTCUTS = {"dictate_shortcut": _dictation_hotkey, "buddy_shortcut": _buddy_hotkey}
+
+
 # --- the whole tab -------------------------------------------------------------
 
 def default_models_dir() -> str:
@@ -377,13 +395,15 @@ def _check_models_dir(path: str) -> str:
 def status() -> Dict:
     from app.updates import APP_VERSION
 
-    from app import clipboard_history, dictation
+    from app import clipboard_history, dictation, screen_buddy
 
     prefs = load()
     saved_dir = prefs.get("models_dir") or default_models_dir()
     return {
         **prefs,
         **dictation.status(),
+        "buddy_active": screen_buddy.hotkey.active,
+        "buddy_error": screen_buddy.hotkey.error,
         "clipboard_history_active": clipboard_history.watcher.active,
         "models_dir_active": active_models_dir(),
         "models_dir_default": default_models_dir(),
@@ -405,6 +425,7 @@ def status() -> Dict:
             "keep_running": sys.platform == "win32" and installed(),
             "quick_entry": sys.platform == "win32" and installed(),
             "dictate": sys.platform == "win32" and installed(),
+            "buddy": sys.platform == "win32" and installed(),
             "clipboard_history": sys.platform == "win32",
         },
     }
@@ -446,17 +467,21 @@ def save(update: Dict) -> Dict:
             prefs["quick_entry_shortcut"] = text
         except Exception as exc:  # noqa: BLE001
             errors.append(str(exc))
-    if "dictate_shortcut" in update:
-        text = str(update["dictate_shortcut"] or "").strip()
+    for name, hotkey_of in _FEATURE_SHORTCUTS.items():
+        if name not in update:
+            continue
+        text = str(update[name] or "").strip()
         try:
             if text:
                 parse_hotkey(text)
-                if text.lower() == str(prefs.get("quick_entry_shortcut") or "").lower():
-                    raise ValueError("That is already the Quick Entry shortcut. Choose another combination.")
-            from app import dictation
+                taken = [other for other in ("quick_entry_shortcut", *_FEATURE_SHORTCUTS)
+                         if other != name and text.lower() == str(prefs.get(other) or "").lower()]
+                if taken:
+                    raise ValueError("%s is already used by another SMARAN shortcut. Choose another combination."
+                                     % text)
             if installed():
-                dictation.hotkey.set(text)
-            prefs["dictate_shortcut"] = text
+                hotkey_of().set(text)
+            prefs[name] = text
         except Exception as exc:  # noqa: BLE001
             errors.append(str(exc))
     if "clipboard_history" in update:
@@ -503,12 +528,12 @@ def apply_at_start() -> None:
             hotkey.set(prefs["quick_entry_shortcut"])
     except Exception:  # noqa: BLE001
         logger.info("Quick Entry shortcut not registered", exc_info=True)
-    try:
-        if installed() and prefs["dictate_shortcut"]:
-            from app import dictation
-            dictation.hotkey.set(prefs["dictate_shortcut"])
-    except Exception:  # noqa: BLE001
-        logger.info("Dictation shortcut not registered", exc_info=True)
+    for name, hotkey_of in _FEATURE_SHORTCUTS.items():
+        try:
+            if installed() and prefs[name]:
+                hotkey_of().set(prefs[name])
+        except Exception:  # noqa: BLE001
+            logger.info("%s not registered", name, exc_info=True)
     try:
         if prefs["clipboard_history"]:
             from app import clipboard_history

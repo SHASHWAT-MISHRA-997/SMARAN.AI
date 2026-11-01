@@ -2697,6 +2697,28 @@ async def update_desktop_settings(payload: dict, current_user: User = Depends(ge
     return await asyncio.to_thread(desktop_prefs.save, allowed)
 
 
+@app.get("/api/buddy/state")
+def buddy_state(current_user: User = Depends(get_current_user)):
+    """What the screen buddy is showing (app/screen_buddy.py); the #buddy view polls it."""
+    from app import screen_buddy
+    return dict(screen_buddy.state)
+
+
+@app.post("/api/buddy/ask")
+async def buddy_ask(request: Request, current_user: User = Depends(get_current_user)):
+    """Ask about the screen in words - the same path the spoken question takes."""
+    from app import screen_buddy
+    body = await request.json()
+    return await asyncio.to_thread(screen_buddy.ask, str(body.get("question") or ""))
+
+
+@app.post("/api/buddy/dismiss")
+def buddy_dismiss(current_user: User = Depends(get_current_user)):
+    from app import screen_buddy
+    screen_buddy.dismiss()
+    return {"ok": True}
+
+
 @app.get("/api/clipboard/history")
 def clipboard_history_list(q: str = "", current_user: User = Depends(get_current_user)):
     """Text copied anywhere since history was switched on (app/clipboard_history.py)."""
