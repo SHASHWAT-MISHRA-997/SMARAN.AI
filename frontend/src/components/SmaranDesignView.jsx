@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { isChatProvider } from '../utils/providerKinds';
+import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import GenerationProgress, { htmlProgress } from './GenerationProgress';
 import { takeStudioPrompt } from '../utils/studioHandoff';
@@ -535,7 +535,13 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
          the sentence describing the system all sat unused in the object - so
          choosing Cyberpunk Neon over Minimal Clean changed one word of the
          prompt and the results looked much the same whichever was picked. */
-      const chosenModel = models.find((m) => m.id === selectedModel);
+      /* The pick, even when it is not in the ranked list on screen. That list
+         holds a few models per provider; a model chosen in Chat or earlier
+         (cloud:gemini:gemini-3.8-flash) was not in it, so only `model` was
+         sent, the backend - which reads `model` for local models only - fell
+         back to automatic routing, and a different model wrote the page. */
+      const listed = models.find((m) => m.id === selectedModel);
+      const chosenModel = listed?.provider ? listed : (parseCloudModel(selectedModel) || listed);
       const system = selectedSystem;
       const systemBrief =
         `Design system: ${system.name} - ${system.description}. `

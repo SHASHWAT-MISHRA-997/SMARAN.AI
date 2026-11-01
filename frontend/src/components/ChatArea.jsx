@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isChatProvider } from '../utils/providerKinds';
+import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import GenerationProgress from './GenerationProgress';
@@ -3206,9 +3206,9 @@ const ChatArea = ({
   const typewriterTimerRef = useRef(null);
 
   const getCloudRoutingPayload = () => {
-    if (!selectedModel?.startsWith('cloud:')) return {};
-    const [, provider, ...modelParts] = selectedModel.split(':');
-    const model = modelParts.join(':');
+    const picked = parseCloudModel(selectedModel);
+    if (!picked) return {};
+    const { provider, model } = picked;
     let apiKeys = {};
     let cachedModels = {};
     try { apiKeys = JSON.parse(localStorage.getItem('sm_cloud_api_keys') || '{}'); } catch  {}
@@ -3269,9 +3269,9 @@ const ChatArea = ({
     if (modelId === 'auto') {
       return 'AUTO · best model per task';
     }
-    if (modelId.startsWith('cloud:')) {
-      const [, provider, ...parts] = modelId.split(':');
-      return `Cloud API · ${provider.toUpperCase()} · ${parts.join(':')}`;
+    const cloud = parseCloudModel(modelId);
+    if (cloud) {
+      return `Cloud API · ${cloud.provider.toUpperCase()} · ${cloud.model}`;
     }
     const direct = displayMap[modelId];
     if (direct) return `LOCAL · ${direct}`;
@@ -3297,7 +3297,7 @@ const ChatArea = ({
       return;
     }
     const chosen = resolveDisplayName(selectedModel);
-    const pickedId = selectedModel.startsWith('cloud:') ? selectedModel.split(':').slice(2).join(':') : selectedModel;
+    const pickedId = parseCloudModel(selectedModel)?.model || selectedModel;
     setActiveModelDisplay(lastUsedModel === pickedId || lastUsedModel === selectedModel
       ? chosen
       : `${chosen} (fallback: ${lastUsedModel})`);
@@ -4183,12 +4183,9 @@ const ChatArea = ({
        for is used as chosen; otherwise the phone's own choice, as before. */
     let provider = standalone.getProvider();
     let model = standalone.getModel();
-    if (selectedModel?.startsWith('cloud:')) {
-      const [, chosenProvider, ...rest] = selectedModel.split(':');
-      if (standalone.loadKeys()[chosenProvider]) {
-        provider = chosenProvider;
-        model = rest.join(':');
-      }
+    const picked = parseCloudModel(selectedModel);
+    if (picked && standalone.loadKeys()[picked.provider]) {
+      ({ provider, model } = picked);
     }
     const key = standalone.loadKeys()[provider];
     const startedAt = performance.now();

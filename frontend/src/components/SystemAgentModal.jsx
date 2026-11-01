@@ -4,6 +4,7 @@ import {
   Play, ShieldCheck, Trash2, Wrench, X,
 } from 'lucide-react';
 import { API_BASE } from '../context/AuthContext';
+import { parseCloudModel } from '../utils/providerKinds';
 
 
 function storedJson(key, fallback) {
@@ -108,9 +109,9 @@ export default function SystemAgentModal({ isOpen, onClose, selectedModel = 'aut
   if (!isOpen) return null;
 
   function modelPayload() {
-    if (!selectedModel.startsWith('cloud:')) return { model: selectedModel, selected_model: selectedModel };
-    const [, provider, ...parts] = selectedModel.split(':');
-    const model = parts.join(':');
+    const picked = parseCloudModel(selectedModel);
+    if (!picked) return { model: selectedModel, selected_model: selectedModel };
+    const { provider, model } = picked;
     const keys = storedJson('sm_cloud_api_keys', {});
     return {
       model: selectedModel,
