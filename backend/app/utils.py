@@ -911,6 +911,39 @@ _GPU_LIVE_CACHE_SECONDS = 2
 _GPU_STATIC_CACHE_SECONDS = 60
 
 
+_nvml_state = {"ready": None}
+
+
+def _nvml_gpus() -> list:
+    """NVIDIA GPUs with live usage through NVML, or [] when it is unavailable."""
+    if _nvml_state["ready"] is False:
+        return []
+    try:
+        import pynvml
+        if not _nvml_state["ready"]:
+            pynvml.nvmlInit()
+            _nvml_state["ready"] = True
+        found = []
+        for index in range(pynvml.nvmlDeviceGetCount()):
+            handle = pynvml.nvmlDeviceGetHandleByIndex(index)
+            name = pynvml.nvmlDeviceGetName(handle)
+            memory = pynvml.nvmlDeviceGetMemoryInfo(handle)
+            found.append({
+                "index": index,
+                "name": name.decode() if isinstance(name, bytes) else str(name),
+                "vram_total_gb": round(memory.total / 1024 ** 3, 2),
+                "vram_used_gb": round(memory.used / 1024 ** 3, 2),
+                "temperature": float(pynvml.nvmlDeviceGetTemperature(handle, pynvml.NVML_TEMPERATURE_GPU)),
+                "usage": float(pynvml.nvmlDeviceGetUtilizationRates(handle).gpu),
+                "vendor": "nvidia",
+                "has_live_metrics": True,
+            })
+        return found
+    except Exception:  # noqa: BLE001 - no NVIDIA driver, or no pynvml: nvidia-smi or WMI decide
+        _nvml_state["ready"] = False
+        return []
+
+
 def _get_static_gpus():
     global _cached_gpu_info, _last_gpu_check
     now = time.time()
@@ -920,16 +953,21 @@ def _get_static_gpus():
         if now - _last_gpu_check < ttl:
             return _cached_gpu_info
 
-    gpus = []
     _last_gpu_check = now
 
-    # Try nvidia-smi first (gives live metrics)
+    # NVML first: the library nvidia-smi itself reads, in-process and in
+    # microseconds. Starting nvidia-smi took about 0.8 s, inside the request,
+    # every two seconds - the telemetry poll the whole window waits on jumped
+    # to 1.5 s each time the reading expired.
+    gpus = _nvml_gpus()
+
+    # Then nvidia-smi (gives live metrics) where NVML could not be loaded.
     try:
-        res = _run_hidden(
+        res = None if gpus else _run_hidden(
             ["nvidia-smi", "--query-gpu=index,name,memory.total,memory.used,temperature.gpu,utilization.gpu", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=2
         )
-        if res.returncode == 0 and res.stdout.strip():
+        if res is not None and res.returncode == 0 and res.stdout.strip():
             for line in res.stdout.strip().split("\n"):
                 parts = [p.strip() for p in line.split(",")]
                 if len(parts) >= 6:

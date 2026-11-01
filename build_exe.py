@@ -226,6 +226,12 @@ COLLECT_ALL = [
     # parts the app uses: torchvision stopped at "cannot import name
     # 'ImageEnhance' from 'PIL'".
     "PIL",
+    # PyMuPDF 2.0 activates its layout analyser on import, and that reads
+    # ONNX models and YAML configs from pymupdf/layout/resources. Without
+    # them the packaged backend stopped at import - "No such file ...
+    # layout_rf2.4.1+imf1.yaml" - and the app opened to nothing. A clean
+    # release runner installs 2.0, so every build from 1.1.18 on needs this.
+    "pymupdf",
 ]
 
 # Optional heavy dependencies that ChromaDB advertises but SMARAN.AI never uses:

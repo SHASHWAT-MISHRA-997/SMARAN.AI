@@ -2,26 +2,26 @@
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
-## Order matters: publisher name first
+## Order matters: publisher name first (Developed by and Published by: SHASHWAT MISHRA)
 
-`AppxManifest.xml` now says `<PublisherDisplayName>SRKM SOFTWARE</PublisherDisplayName>`.
+`AppxManifest.xml` now says `<PublisherDisplayName>SHASHWAT MISHRA</PublisherDisplayName>`.
 The Store rejects a package whose publisher display name differs from the
 account's, so change the account first:
 
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
-   **Publisher display name** → `SRKM SOFTWARE` → Save. (The name must be unused
+   **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
 2. Only then upload the 1.1.18 MSIX.
 
 If you cannot change the account name, set the manifest line back to
-`SMARAN.AI` before building, or the upload fails validation.
+`SMARAN.AI` (the current account name) before building, or the upload fails validation.
 
 ## Store listing → Properties
 
 | Field | Value |
 |---|---|
 | Developed by | `SHASHWAT MISHRA` |
-| Copyright and trademark info | `Copyright © 2026 SRKM SOFTWARE. All rights reserved.` |
+| Copyright and trademark info | `Copyright © 2026 SHASHWAT MISHRA. All rights reserved.` |
 | Additional license terms | leave as is |
 
 "Published by" is not a listing field: it shows the account's publisher

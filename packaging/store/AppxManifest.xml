@@ -7,7 +7,7 @@
   <Identity Name="SMARAN.AI.SMARAN.AI" Publisher="CN=C3A1413F-72CC-464E-8D96-4B190A91878E" Version="1.1.18.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>SMARAN.AI</DisplayName>
-    <PublisherDisplayName>SRKM SOFTWARE</PublisherDisplayName>
+    <PublisherDisplayName>SHASHWAT MISHRA</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Resources><Resource Language="en-us" /></Resources>
