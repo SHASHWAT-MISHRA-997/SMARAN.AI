@@ -77,7 +77,17 @@ def ask(question: str) -> Dict:
         if result.get("error"):
             _set(phase="error", error=result["error"])
         else:
-            text, point = split_point(result.get("answer", ""), width, height)
+            # The screenshot is in physical pixels; windows are placed in the
+            # scaled ones Windows reports. At 125% display scaling they differ
+            # by a quarter, and the arrow landed beside the thing it meant.
+            screen_w, screen_h = width, height
+            try:
+                from app import host_window
+                screen = host_window._screen()
+                screen_w, screen_h = screen["width"] or width, screen["height"] or height
+            except Exception:  # noqa: BLE001 - not Windows: the screenshot's own size
+                pass
+            text, point = split_point(result.get("answer", ""), screen_w, screen_h)
             _set(phase="answer", answer=text, point=point, model=result.get("model", ""))
     except Exception as exc:  # noqa: BLE001 - shown in the bubble, never raised into the hotkey loop
         logger.warning("screen buddy failed: %s", exc, exc_info=True)

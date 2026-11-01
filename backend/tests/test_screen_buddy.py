@@ -23,11 +23,21 @@ def test_ask_looks_at_the_screen_and_shows_the_answer(monkeypatch):
     monkeypatch.setattr("app.screen_vision.ask",
                         lambda q, png: {"answer": "That is the Save button. [POINT:100,500]", "model": "m"})
     monkeypatch.setattr(host_window, "show_buddy", lambda point=None: shown.append(point) or True)
+    monkeypatch.setattr(host_window, "_screen", lambda: {"width": 1000, "height": 800})
     result = screen_buddy.ask("what is this?")
     assert result["phase"] == "answer"
     assert result["answer"] == "That is the Save button."
     assert result["point"] == (100, 400)
     assert shown[-1] == (100, 400)
+
+
+def test_point_is_placed_in_scaled_screen_coordinates(monkeypatch):
+    """At 125% scaling a 2400x1500 screenshot is a 1920x1200 screen."""
+    monkeypatch.setattr(screen_buddy, "_screenshot", lambda: ("png", 2400, 1500))
+    monkeypatch.setattr("app.screen_vision.ask", lambda q, png: {"answer": "Here. [POINT:500,500]", "model": "m"})
+    monkeypatch.setattr(host_window, "show_buddy", lambda point=None: True)
+    monkeypatch.setattr(host_window, "_screen", lambda: {"width": 1920, "height": 1200})
+    assert screen_buddy.ask("where?")["point"] == (960, 600)
 
 
 def test_vision_problem_is_said_in_the_bubble(monkeypatch):

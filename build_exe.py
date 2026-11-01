@@ -281,6 +281,24 @@ def _ensure_frontend_built() -> None:
                    check=True, shell=os.name == "nt")
 
 
+def _remove_dir(path: Path, attempts: int = 6) -> None:
+    """Delete a build folder, waiting out a scanner holding a file in it.
+
+    rmtree(ignore_errors=True) failed silently while Windows Defender still
+    held files Vite had just written, and the next step stopped on "Cannot
+    create a file when that file already exists" - pointing at the wrong
+    thing. Retried here, then said plainly if it still cannot be removed.
+    """
+    import time
+    for attempt in range(attempts):
+        shutil.rmtree(path, ignore_errors=True)
+        if not path.exists():
+            return
+        time.sleep(0.5 * (attempt + 1))
+    raise RuntimeError("Could not remove %s - a program is holding a file in it. "
+                       "Close it (or wait for the antivirus scan) and build again." % path)
+
+
 def build(onefile: bool = False, output_root: str = ROOT, incremental: bool = False) -> int:
     _ensure_frontend_built()
     output = Path(output_root).resolve()
@@ -295,11 +313,11 @@ def build(onefile: bool = False, output_root: str = ROOT, incremental: bool = Fa
     web_snapshot = output / "build" / "frontend_dist"
     if not web_snapshot.resolve().is_relative_to(output):
         raise ValueError("Frontend snapshot escapes its output root")
-    shutil.rmtree(web_snapshot, ignore_errors=True)
+    _remove_dir(web_snapshot)
     shutil.copytree(FRONTEND_DIST, web_snapshot)
     # PyInstaller owns this scratch output. Existing dist artifacts remain
     # available until a replacement has built successfully.
-    shutil.rmtree(scratch, ignore_errors=True)
+    _remove_dir(scratch)
     corpus_dir = _ensure_nltk_data()
 
     sep = ";" if os.name == "nt" else ":"

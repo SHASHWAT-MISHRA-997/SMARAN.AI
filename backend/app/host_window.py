@@ -54,9 +54,15 @@ FLOAT_HEIGHT = 600
 EDGE_GAP = 24
 
 
-def register(window: Any) -> None:
-    global _window
+#: The address the app is served from, given with the window. The buddy
+#: window opens the same interface at #buddy.
+_base_url: str = ""
+
+
+def register(window: Any, url: str = "") -> None:
+    global _window, _base_url
     _window = window
+    _base_url = url
     logger.info("Desktop window registered for picture-in-picture")
 
 
@@ -273,6 +279,8 @@ def bring_to_front() -> Dict[str, Any]:
 BUDDY_WIDTH = 380
 BUDDY_HEIGHT = 260
 _buddy: Optional[Any] = None
+#: Set once the buddy window is on screen; until then it cannot be moved.
+_buddy_ready = threading.Event()
 
 
 def _cursor() -> tuple:
@@ -304,24 +312,60 @@ def show_buddy(point: Optional[tuple] = None) -> bool:
         if _buddy is None:
             import webview
             from urllib.parse import urlsplit
-            origin = "{0.scheme}://{0.netloc}".format(urlsplit(_window.get_current_url() or ""))
+            # The address the window was opened with: its current URL can be
+            # None while it loads, which opened the buddy at "://#buddy".
+            parts = urlsplit(_base_url or _window.get_current_url() or "")
+            if not (parts.scheme and parts.netloc):
+                raise RuntimeError("the app's address is not known yet")
+            origin = "{0.scheme}://{0.netloc}".format(parts)
+            _buddy_ready.clear()
             _buddy = webview.create_window(
                 "SMARAN.AI Buddy", origin + "/#buddy", width=BUDDY_WIDTH, height=BUDDY_HEIGHT,
                 x=left, y=top, frameless=True, on_top=True, resizable=False, focus=False,
                 background_color="#0b0b12")
-        else:
-            _buddy.move(left, top)
-            _buddy.show()
+            _buddy.events.shown += _buddy_ready.set
+            return True
+        # Made a moment ago and not on screen yet: wait for it; it was
+        # already put in place.
+        if not _buddy_ready.wait(8):
+            return True
+        # Moved and shown through the Windows API, not pywebview's move(),
+        # which passes None for the size and fails under Python 3.14 - the
+        # window stayed hidden after the first answer.
+        hwnd = _buddy_hwnd()
+        if not hwnd:
+            return False
+        SWP_SHOWWINDOW = 0x0040
+        user32.SetWindowPos(hwnd, _HWND_TOPMOST, left, top, 0, 0,
+                            _SWP_NOSIZE | _SWP_NOACTIVATE | SWP_SHOWWINDOW)
         return True
     except Exception as exc:  # noqa: BLE001
-        logger.info("Buddy window could not be shown: %s", exc)
+        logger.warning("Buddy window could not be shown: %s", exc, exc_info=True)
         return False
 
 
+def _buddy_hwnd() -> Optional[int]:
+    """This process's buddy window - not one of another SMARAN running beside it."""
+    import ctypes
+    import os
+    from ctypes import wintypes
+    user32 = _user32()
+    hwnd = user32.FindWindowExW(None, None, None, "SMARAN.AI Buddy")
+    while hwnd:
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value == os.getpid():
+            return hwnd
+        hwnd = user32.FindWindowExW(None, hwnd, None, "SMARAN.AI Buddy")
+    return None
+
+
 def hide_buddy() -> None:
-    if _buddy is not None:
+    if _buddy is not None and _buddy_ready.is_set():
         try:
-            _buddy.hide()
+            hwnd = _buddy_hwnd()
+            if hwnd:
+                _user32().ShowWindow(hwnd, 0)    # SW_HIDE
         except Exception:  # noqa: BLE001
             pass
 
