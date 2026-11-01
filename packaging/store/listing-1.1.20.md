@@ -1,4 +1,4 @@
-# Microsoft Store listing — 1.1.19
+# Microsoft Store listing — 1.1.20
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
@@ -11,7 +11,7 @@ account's, so change the account first:
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
    **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
-2. Only then upload the 1.1.19 MSIX.
+2. Only then upload the 1.1.20 MSIX.
 
 If you cannot change the account name, set the manifest line back to
 `SMARAN.AI` (the current account name) before building, or the upload fails validation.
@@ -30,7 +30,8 @@ display name from step 1.
 ## What's new in this version (replaces the old text completely)
 
 ```
-1.1.19
+1.1.20
+• New: ask about your screen - press a shortcut, ask out loud, and Smaru answers beside the place it is about.
 • Faster everywhere: Settings and model status open in about a second instead of up to 19.
 • Voice calls no longer hang up without Ollama - they answer with the model you picked, or any saved cloud key.
 • Natural human voice for Gemini Live calls (Settings > Voice).
