@@ -3756,6 +3756,35 @@ async def _provider_refusal(response) -> str:
     return ("HTTP %s - %s" % (response.status_code, message[:160])) if message else "HTTP %s" % response.status_code
 
 
+def _gemini_generation_config(model: str, section: str, task: str) -> dict:
+    """Gemini's generationConfig for a chat turn: room for the answer asked for.
+
+    Gemini counts its thinking against maxOutputTokens. A dashboard page on
+    3.8 Flash spent the whole 16,384 thinking and stopped before <body>, every
+    time ("The model stopped before it wrote the page body"). Long-form work
+    gets 32,768 - the most every current text model accepts (gemini-4-argon
+    stops there; the rest allow 65,536) - with thinking kept low so the
+    budget goes on the page. "-latest" aliases carry no number and are
+    always a current model.
+    """
+    from app import model_router as _mr
+    version = _mr._version(model)
+    if not version and model.lower().endswith("-latest"):
+        version = 3.5
+    long_form = section in ("design", "code")
+    config: dict = {"maxOutputTokens": 16384 if long_form else 8192}
+    if long_form and version >= 2.5:
+        config["maxOutputTokens"] = 32768
+        config["thinkingConfig"] = {"thinkingLevel": "low"} if version > 3.0 else {"thinkingBudget": 2048}
+    elif task in _QUICK_TASKS and "flash" in model.lower():
+        # Flash thinks before its first word by default: 8-9 s on a
+        # conversation or a web answer. Without it: 1.4 s. Gemini after 3.0
+        # ignores a zero budget and thinks anyway (286-310 thought tokens, 8 s,
+        # measured on 3.8 Flash); its "low" level is the least it allows: 4.9 s.
+        config["thinkingConfig"] = {"thinkingLevel": "low"} if version > 3.0 else {"thinkingBudget": 0}
+    return config
+
+
 def _cloud_body(model: str, messages: list, temperature: float, section: str, provider: str = "") -> dict:
     """An OpenAI-style request with room for the answer that was asked for.
 
@@ -5397,18 +5426,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                     elif provider == 'gemini':
                         system_text = "\n\n".join(str(m.get('content', '')) for m in messages_payload if m.get('role') == 'system')
                         contents = [{'role': 'model' if m.get('role') == 'assistant' else 'user', 'parts': [{'text': str(m.get('content', ''))}]} for m in messages_payload if m.get('role') in ('user', 'assistant')]
-                        payload = {'contents': contents, 'generationConfig': {'maxOutputTokens': 16384 if req_section in ('design', 'code') else 8192}}
-                        if route_task in _QUICK_TASKS and 'flash' in model.lower():
-                            # Flash thinks before its first word by default: 8-9 s on
-                            # a conversation or a web answer. Without it: 1.4 s.
-                            # Gemini after 3.0 ignores a zero budget and thinks anyway
-                            # (286-310 thought tokens, 8 s, measured on 3.8 Flash);
-                            # its "low" level is the least it allows: 4.9 s.
-                            from app import model_router as _mr
-                            if _mr._version(model) > 3.0:
-                                payload['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'low'}
-                            else:
-                                payload['generationConfig']['thinkingConfig'] = {'thinkingBudget': 0}
+                        payload = {'contents': contents, 'generationConfig': _gemini_generation_config(model, req_section, route_task)}
                         if system_text:
                             payload['system_instruction'] = {'parts': [{'text': system_text}]}
                         gemini_stop = ''
