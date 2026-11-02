@@ -27,10 +27,6 @@ _SKILLS_DIR = os.path.join(
 )
 
 
-def _ensure_skills_dir():
-    os.makedirs(_SKILLS_DIR, exist_ok=True)
-
-
 def _sanitize_name(name: str) -> str:
     """Turn a skill name into a safe filename."""
     safe = re.sub(r"[^\w\s-]", "", name.lower().strip())
@@ -107,16 +103,43 @@ class SkillCreator:
 
     def __init__(self, skills_dir: str = ""):
         self.skills_dir = skills_dir or _SKILLS_DIR
-        _ensure_skills_dir()
+        # Its own folder: only the default one used to be made, so a creator
+        # given another folder failed on its first save.
+        os.makedirs(self.skills_dir, exist_ok=True)
+
+    @property
+    def drafts_dir(self) -> str:
+        return os.path.join(self.skills_dir, "drafts")
+
+    def _draft_path(self, name: str) -> str:
+        safe = _sanitize_name(name)
+        if not safe:
+            raise ValueError("A skill needs a name.")
+        return os.path.join(self.drafts_dir, safe + ".json")
 
     def create_skill(self, name: str, description: str,
                      steps: List[str], triggers: List[str],
-                     tags: Optional[List[str]] = None) -> SkillDefinition:
-        """Create and save a new skill from agent experience."""
+                     tags: Optional[List[str]] = None, draft: bool = False) -> SkillDefinition:
+        """Create and save a new skill.
+
+        `draft`: a skill an agent wrote for itself waits for the person
+        (Plugins & Skills -> Skills to review) and is not used until it is
+        published. Learned skills go into every later agent prompt, so one
+        written because a web page steered the model must not take effect on
+        its own."""
         skill = SkillDefinition(
             name=name, description=description,
             steps=steps, triggers=triggers, tags=tags,
         )
+        if draft:
+            os.makedirs(self.drafts_dir, exist_ok=True)
+            path = self._draft_path(name)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({**skill.to_dict(), "drafted_at": time.time()}, f, ensure_ascii=False, indent=1)
+            skill.filepath = path
+            skill.draft = True
+            logger.info("Drafted skill for review: %s", name)
+            return skill
 
         # Save as markdown file
         filename = _sanitize_name(name) + ".md"
@@ -194,8 +217,42 @@ class SkillCreator:
         logger.info("Improved skill: %s → v%s", name, new_version)
         return improved
 
+    def drafts(self) -> List[Dict[str, Any]]:
+        """Skills waiting for the person's review, newest first."""
+        out = []
+        if os.path.isdir(self.drafts_dir):
+            for filename in os.listdir(self.drafts_dir):
+                if filename.endswith(".json"):
+                    try:
+                        with open(os.path.join(self.drafts_dir, filename), encoding="utf-8") as f:
+                            data = json.load(f)
+                        out.append({**data, "status": "draft"})
+                    except (OSError, ValueError):
+                        continue
+        return sorted(out, key=lambda d: d.get("drafted_at", 0), reverse=True)
+
+    def publish(self, name: str, steps: Optional[List[str]] = None, description: Optional[str] = None) -> SkillDefinition:
+        """A reviewed draft becomes a skill agents use - with the person's edits."""
+        path = self._draft_path(name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            raise KeyError(name)
+        skill = self.create_skill(data["name"], description if description is not None else data.get("description", ""),
+                                  steps if steps is not None else data.get("steps", []),
+                                  data.get("triggers", []), data.get("tags"))
+        os.remove(path)
+        return skill
+
+    def discard(self, name: str) -> None:
+        try:
+            os.remove(self._draft_path(name))
+        except FileNotFoundError:
+            raise KeyError(name)
+
     def list_skills(self) -> List[Dict[str, Any]]:
-        """List all auto-generated skills."""
+        """List the published skills (what agents are shown)."""
         skills = []
 
         # From files
@@ -212,6 +269,7 @@ class SkillCreator:
                         "description": desc or "",
                         "file": filepath,
                         "source": "auto",
+                        "status": "published",
                     })
                 except OSError:
                     continue
@@ -224,6 +282,7 @@ class SkillCreator:
         for skill in db_skills:
             if skill["name"] not in seen_names:
                 skill["source"] = "memory"
+                skill["status"] = "published"
                 skills.append(skill)
 
         return skills

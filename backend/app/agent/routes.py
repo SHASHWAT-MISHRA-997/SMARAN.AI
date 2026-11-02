@@ -339,15 +339,16 @@ class CreateSkillRequest(BaseModel):
 
 
 @router.get("/skills")
-async def list_skills():
+async def list_skills(_user=Depends(get_current_user_dep)):
     """List all autonomous and learned skills."""
     from app.agent.skill_creator import get_skill_creator
-    skills = get_skill_creator().list_skills()
-    return {"skills": skills, "total": len(skills)}
+    creator = get_skill_creator()
+    skills = creator.list_skills()
+    return {"skills": skills, "total": len(skills), "drafts": creator.drafts()}
 
 
 @router.post("/skills")
-async def create_skill(req: CreateSkillRequest):
+async def create_skill(req: CreateSkillRequest, _user=Depends(get_current_user_dep)):
     """Register a new autonomous skill."""
     from app.agent.skill_creator import get_skill_creator
     filepath = get_skill_creator().create_skill(
@@ -358,6 +359,33 @@ async def create_skill(req: CreateSkillRequest):
         tags=req.tags
     )
     return {"status": "created", "path": filepath, "name": req.name}
+
+
+class PublishSkill(BaseModel):
+    steps: Optional[List[str]] = None
+    description: Optional[str] = Field(None, max_length=1000)
+
+
+@router.post("/skills/{name}/publish")
+async def publish_skill(name: str, req: PublishSkill, _user=Depends(get_current_user_dep)):
+    """A draft an agent wrote, reviewed and (perhaps edited) by the person."""
+    from app.agent.skill_creator import get_skill_creator
+    steps = [s.strip()[:500] for s in (req.steps or []) if s.strip()][:30] if req.steps is not None else None
+    try:
+        skill = get_skill_creator().publish(name, steps=steps, description=req.description)
+    except (KeyError, ValueError):
+        raise HTTPException(status_code=404, detail="There is no draft skill with that name.")
+    return {"status": "published", "name": skill.name}
+
+
+@router.delete("/skills/drafts/{name}")
+async def discard_skill(name: str, _user=Depends(get_current_user_dep)):
+    from app.agent.skill_creator import get_skill_creator
+    try:
+        get_skill_creator().discard(name)
+    except (KeyError, ValueError):
+        raise HTTPException(status_code=404, detail="There is no draft skill with that name.")
+    return {"status": "discarded"}
 
 
 # ─────────────────────────────────────────────────────────────────────────────

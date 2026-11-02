@@ -335,8 +335,9 @@ def create_skill(workspace, name: str, description: str, steps: str) -> str:
         from app.agent.skill_creator import get_skill_creator
         creator = get_skill_creator()
         step_list = [s.strip() for s in steps.splitlines() if s.strip()]
-        skill = creator.create_skill(name, description, step_list, triggers=[name.lower()])
-        return f"Created autonomous skill '{name}' stored at {getattr(skill, 'filepath', '') or 'the skills folder'}."
+        creator.create_skill(name, description, step_list, triggers=[name.lower()], draft=True)
+        return (f"Saved '{name}' as a draft skill. The person reviews it in Plugins & Skills; it is not "
+                "used until they publish it.")
     except Exception as exc:
         return f"Failed to create skill: {exc}"
 

@@ -37,7 +37,7 @@ legally. "Can do everything Genspark lets people do" is a valid goal.
 | Slack: mention a dot to start a thread | **Partial** | Slack appears in `agent/integrations.py`. There is no Slack bot gateway; only Telegram exists (`gateway/telegram_bot.py`). | M |
 | Recurring schedules with pause, retry and "Interrupted" state | **Have** | `agent/scheduler.py` and `ScheduledTasksView.jsx`. | — |
 | User-managed memory | **Have** | `MemoryPreferences.jsx`, `conversation_memory.py`, `agent/memory.py`. | — |
-| Automatic learning: skills reviewed, then published | **Partial** | `agent/skill_creator.py` exists. There is no review-then-publish flow per dot. | M |
+| Automatic learning: skills reviewed, then published | **Have (1.1.26)** | `agent/skill_creator.py`: skills an agent writes are drafts; Plugins & Skills -> Skills your agents learned to edit, publish or discard (`LearnedSkills.jsx`). Only published skills reach an agent's prompt. | — |
 | Light, dark and system themes | **Have** | `AppearancePreferences.jsx`. | — |
 
 ## 2. Clicky / HeyClicky
@@ -97,7 +97,7 @@ Check it against genspark.ai before relying on any single row.
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.25): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25); skill review, per-dot computer, Slack, email/webhook triggers next. Phases 6-7 not started.
+Status on 2026-11-02 (1.1.26): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26); per-dot computer, Slack, email/webhook triggers next. Phases 6-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

@@ -398,7 +398,9 @@ async def run(task: str, model: str = "",
         from app.agent.skill_creator import get_skill_creator
         mem = get_memory()
         user_model = mem.get_user_model()
-        skill_context = get_skill_creator().get_skills_prompt(task)
+        # get_skills_prompt did not exist: this raised inside the try below,
+        # so learned skills never reached the agent at all.
+        skill_context = get_skill_creator().get_skills_prompt_context(task)
         past_memories = mem.search(task, limit=3)
         ctx = []
         if user_model:
@@ -483,7 +485,8 @@ async def run(task: str, model: str = "",
                         description=skill_candidate["description"],
                         steps=skill_candidate["steps"],
                         triggers=skill_candidate["triggers"],
-                        tags=skill_candidate.get("tags")
+                        tags=skill_candidate.get("tags"),
+                        draft=True,
                     )
                     yield {
                         "type": "skill_created",

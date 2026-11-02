@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp, loadLink } from '../utils/hostLink';
+import LearnedSkills from './LearnedSkills';
 
 /** No computer behind the phone, so nothing on this screen can run. */
 const noBackend = () => isNativeApp() && !loadLink()?.url;
@@ -507,6 +508,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
               )}
 
               {loadError && <p role="alert" className="mt-4 text-sm text-rose-500 dark:text-rose-300">{loadError} Use Refresh to try again.</p>}
+              {section === 'skill' && !noBackend() && <LearnedSkills />}
               <div className="relative mt-6 min-w-0 overflow-hidden">
                 <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
                 <input
