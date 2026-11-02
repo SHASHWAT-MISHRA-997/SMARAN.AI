@@ -477,6 +477,28 @@ def _paste_text(text: str) -> None:
     everyday.write_clipboard(previous or None)
 
 
+def _copy_selection() -> str:
+    """The text selected in the window in front ("" when none), read with one
+    Ctrl+C. The clipboard is put back as it was."""
+    import ctypes
+    from app import everyday
+    # The shortcut that asked is still held down: Ctrl+C with Alt still down
+    # is Ctrl+Alt+C to the app. Wait (up to a second) for the keys to lift.
+    user32 = ctypes.windll.user32
+    for _ in range(50):
+        if not any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C)):
+            break
+        time.sleep(0.02)
+    everyday.clipboard_history.pause(3.0)
+    previous = everyday.read_clipboard()
+    everyday.write_clipboard(None)
+    _press_ctrl("c")
+    time.sleep(0.25)
+    picked = everyday.read_clipboard() or ""
+    everyday.write_clipboard(previous or None)
+    return picked
+
+
 def _press_ctrl(letter: str) -> None:
     """Ctrl + a letter, as one chord, to the window in front."""
     import ctypes

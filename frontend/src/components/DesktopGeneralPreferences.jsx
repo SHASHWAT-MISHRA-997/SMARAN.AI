@@ -57,6 +57,54 @@ function ShortcutBox({ value, disabled, onChange }) {
   );
 }
 
+const DICTATION_STYLES = [
+  ['tidy', 'Tidy', 'Drops um, uh and stutters, and adds the capital and full stop - on this computer, nothing is uploaded.'],
+  ['as_spoken', 'Exactly as spoken', 'Writes exactly what was heard.'],
+  ['polished', 'Polished (AI)', 'Fixes grammar and filler words, keeping your own words. Sends the words (not the audio) to the cloud model in Settings; if none answers, they are tidied here instead.'],
+  ['formal', 'Formal (AI)', 'Rewrites it in a professional tone. Sends the words (not the audio) to the cloud model in Settings.'],
+  ['casual', 'Casual chat (AI)', 'A short, friendly chat message. Sends the words (not the audio) to the cloud model in Settings.'],
+  ['email', 'Email (AI)', 'Laid out as an email with a greeting and sign-off. Sends the words (not the audio) to the cloud model in Settings.'],
+];
+
+/* Words to recognise and spell your way, and snippets: say a trigger, get the saved text. */
+function DictationWords({ s, update, disabled }) {
+  const [words, setWords] = useState((s.dictation_words || []).join('\n'));
+  const [snippets, setSnippets] = useState(s.dictation_snippets || []);
+  const saveWords = () => update({ dictation_words: words.split('\n').map((w) => w.trim()).filter(Boolean) });
+  const saveSnippets = (next) => update({ dictation_snippets: next.filter((x) => x.say.trim() && x.text.trim()) });
+  const edit = (i, patch) => setSnippets((list) => list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const box = 'rounded-lg border border-zinc-300 bg-zinc-100 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900';
+  return (
+    <>
+      <Row title="Dictionary">
+        Names and words dictation should know and spell your way - one a line, like <b>SMARAN</b> or <b>Shashwat</b>. To fix
+        something it keeps mishearing, write <b>heard =&gt; written</b>, like <b>smaran ai =&gt; SMARAN.AI</b>.
+        <textarea value={words} disabled={disabled} rows={4} onChange={(e) => setWords(e.target.value)} onBlur={saveWords}
+                  aria-label="Dictionary" placeholder={'SMARAN\nsmaran ai => SMARAN.AI'}
+                  className={`mt-2 block w-full font-mono ${box}`} />
+      </Row>
+      <Row title="Snippets">
+        Say only the trigger while dictating and the saved text is written instead - an address, a sign-off, a link.
+        <div className="mt-2 space-y-1">
+          {snippets.map((x, i) => (
+            <div key={i} className="flex items-start gap-1">
+              <input value={x.say} disabled={disabled} placeholder="When I say…" aria-label="Snippet trigger"
+                     onChange={(e) => edit(i, { say: e.target.value })} onBlur={() => saveSnippets(snippets)} className={`w-32 ${box}`} />
+              <textarea value={x.text} disabled={disabled} rows={1} placeholder="…write this" aria-label="Snippet text"
+                        onChange={(e) => edit(i, { text: e.target.value })} onBlur={() => saveSnippets(snippets)} className={`flex-1 ${box}`} />
+              <button type="button" aria-label="Remove snippet" disabled={disabled}
+                      onClick={() => { const next = snippets.filter((_, j) => j !== i); setSnippets(next); saveSnippets(next); }}
+                      className="px-1 text-zinc-400 hover:text-rose-500">×</button>
+            </div>
+          ))}
+          <button type="button" disabled={disabled} onClick={() => setSnippets((list) => [...list, { say: '', text: '' }])}
+                  className="text-xs font-bold text-indigo-600 disabled:opacity-40 dark:text-indigo-300">+ Add a snippet</button>
+        </div>
+      </Row>
+    </>
+  );
+}
+
 /* What was copied, newest first: search it, copy an item again, or remove it. */
 function ClipboardHistory() {
   const [items, setItems] = useState([]);
@@ -218,6 +266,31 @@ const DesktopGeneralPreferences = () => {
         and English are understood on this computer - nothing is uploaded. Off until you choose a shortcut, for example
         Ctrl+Alt+D.
       </Row>
+
+      <Row title="How dictation writes" note={!sup.dictate ? 'Available in the installed Windows app.' : ''}
+           control={(
+             <select value={s.dictation_style || 'tidy'} disabled={!sup.dictate} aria-label="Dictation style"
+                     onChange={(e) => update({ dictation_style: e.target.value })}
+                     className="w-44 rounded-xl border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-xs font-bold dark:border-zinc-700 dark:bg-zinc-900">
+               {DICTATION_STYLES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+             </select>
+           )}>
+        {DICTATION_STYLES.find(([id]) => id === (s.dictation_style || 'tidy'))?.[2]}
+      </Row>
+
+      <Row title="Command mode: change selected text by voice"
+           note={!sup.dictate ? (s.platform === 'win32' ? onlyInstalled : 'Available on Windows.') : s.command_error}
+           control={(
+             <ShortcutBox value={s.command_shortcut} disabled={!sup.dictate}
+                          onChange={(combo) => update({ command_shortcut: combo })} />
+           )}>
+        Select text in any app, press the shortcut and say what to do - &ldquo;make this shorter&rdquo;, &ldquo;translate to
+        Hindi&rdquo;, &ldquo;turn it into bullet points&rdquo; - then press it again: the selection is replaced. With
+        nothing selected it writes what you asked for (&ldquo;a polite no to the meeting&rdquo;). Uses the cloud model in
+        Settings. Off until you choose a shortcut, for example Ctrl+Alt+E.
+      </Row>
+
+      <DictationWords s={s} update={update} disabled={!sup.dictate} />
 
       <Row title="Ask about my screen"
            note={!sup.buddy ? (s.platform === 'win32' ? onlyInstalled : 'Available on Windows.') : s.buddy_error}

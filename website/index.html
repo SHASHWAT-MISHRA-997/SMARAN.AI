@@ -49,7 +49,7 @@
       "description": "Desktop AI assistant that runs local LLM models on your own computer. Includes voice interaction, multimodal vision, document analysis, phone pairing, and Google Agents CLI integration.",
       "url": "https://smaran-ai.netlify.app/",
       "downloadUrl": "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest",
-      "softwareVersion": "1.1.29",
+      "softwareVersion": "1.1.30",
       "offers": {
         "@type": "Offer",
         "price": "0",
@@ -302,7 +302,7 @@
     </div>
     <div class="hud-panel">
       <h4>LIVE RELEASE</h4>
-      <div class="hud-meter"><span>Windows <em data-live-version>v1.1.29</em></span><i></i></div>
+      <div class="hud-meter"><span>Windows <em data-live-version>v1.1.30</em></span><i></i></div>
       <div class="hud-meter"><span>Linux <em>v1.1.17</em></span><i></i></div>
       <div class="hud-meter"><span>Android <em>v1.1.17</em></span><i></i></div>
     </div>
@@ -711,7 +711,7 @@
       <p>Every feature included, no card. Local models you download are yours to keep and cost nothing to run.</p>
       <div class="release-banner" style="margin-top: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 9999px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.25); font-size: 0.82rem; font-weight: 700; color: #ef4444; letter-spacing: 0.02em;">
         <span style="width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e;"></span>
-        <span>Latest Release: <strong id="liveReleaseVersion">v1.1.29</strong> (Stable)</span>
+        <span>Latest Release: <strong id="liveReleaseVersion">v1.1.30</strong> (Stable)</span>
       </div>
     </header>
 
@@ -734,7 +734,7 @@
                  page do not: main.js replaces them from the release on load, and
                  data-unit picks the convention. This comment once said 266 and
                  278.8, from a build three releases old. -->
-            <p class="dl-meta">10 &amp; 11 · 64-bit · <span class="dl-ver-tag">v1.1.29</span> · <span data-size="SMARAN.AI-Setup.exe" data-unit="mib">251 MB</span></p>
+            <p class="dl-meta">10 &amp; 11 · 64-bit · <span class="dl-ver-tag">v1.1.30</span> · <span data-size="SMARAN.AI-Setup.exe" data-unit="mib">251 MB</span></p>
           </div>
         </div>
         <a class="btn btn-primary block no-lift" id="dlWin"
@@ -863,7 +863,7 @@
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3M13 15h5"/></svg>
           <div>
             <h3>Command line</h3>
-            <p class="dl-meta">Windows &amp; Linux &middot; <span class="dl-ver-tag">v1.1.29</span> · <span data-size="smaran.exe" data-unit="mib">9.5 MB</span> &middot; no Python needed</p>
+            <p class="dl-meta">Windows &amp; Linux &middot; <span class="dl-ver-tag">v1.1.30</span> · <span data-size="smaran.exe" data-unit="mib">9.5 MB</span> &middot; no Python needed</p>
           </div>
         </div>
         <!-- Same as the APK above: a copy on the site, updated by hand or not
@@ -1221,6 +1221,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
             <li><b>Calls with Gemini Live</b> &mdash; your voice, and your screen or camera if you share one, go to Google. Choose <b>This computer</b> in Settings &rarr; Voice and they do not.</li>
             <li><b>Cloud pictures and video</b>, the <b>Telegram bot</b> and <b>connected apps</b> such as Slack or Notion &mdash; only what you send through them.</li>
             <li><b>Android dictation</b> uses the phone&rsquo;s own speech service, which may work online.</li>
+            <li><b>AI dictation styles, Command mode and meeting Enhance</b> &mdash; the words (never the audio) go to the cloud model you chose. Meetings are recorded and transcribed on your computer, and the audio is deleted once it is written down.</li>
           </ul>
         </div>
       </div>
@@ -1265,6 +1266,10 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
       <details class="reveal">
         <summary>What are Dots?</summary>
         <p>Helpers that keep working for you: give one a goal &mdash; &ldquo;tell me the important AI news every morning&rdquo; &mdash; and it checks in on schedule, on your computer. Make it a specialist &mdash; Researcher, Monitor, Writer, Developer &mdash; and tick exactly which tools it may use; anything left out is refused. Wake it on a schedule, from a webhook, or when a matching email arrives. Talk to it from Telegram or Slack. It asks before doing anything that changes something, and you can pause or delete it any time. With <b>Keep running when the window is closed</b> on, Dots carry on from the tray.</p>
+      </details>
+      <details class="reveal">
+        <summary>Can it take meeting notes?</summary>
+        <p>Yes, without a bot joining your call. Open a page, press <b>Record meeting</b>, and type your own notes while SMARAN listens to your microphone and your computer&rsquo;s sound &mdash; Zoom, Meet, Teams, anything. Press Stop and the transcript is written on your computer, marked You and Them. <b>Enhance notes</b> then turns your notes and the transcript into a summary, decisions and action items (general, 1:1, stand-up, sales call, interview or lecture). Ask a question in the Pages search box to get an answer from all your pages and meetings, with links to the ones it used. Please tell the others you are recording.</p>
       </details>
       <details class="reveal">
         <summary>What hardware do I need?</summary>
@@ -1392,7 +1397,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
         <div class="status-card">
           <div class="status-row"><span>WEBSITE</span><span class="status-ok">OPERATIONAL</span></div>
           <div class="status-row"><span>DOWNLOADS</span><span class="status-wait" data-status="downloads">CHECKING</span></div>
-          <div class="status-ver">LATEST RELEASE<strong data-live-version>v1.1.29</strong></div>
+          <div class="status-ver">LATEST RELEASE<strong data-live-version>v1.1.30</strong></div>
         </div>
       </div>
     </div>

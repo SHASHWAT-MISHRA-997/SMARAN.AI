@@ -52,11 +52,16 @@ def test_unmute_passes_false_instead_of_toggling(monkeypatch):
 def test_clipboard_text_is_data_and_process_failure_is_reported(monkeypatch):
     monkeypatch.setattr(sys, 'platform', 'win32')
     payload = "Hindi: नमस्ते'; throw 'injected"
-    def run(command, **kwargs):
-        assert payload not in command[-1]
-        assert kwargs['input'] == payload
-        assert kwargs['encoding'] == 'utf-8'
-        assert kwargs['check'] is True
-        raise subprocess.CalledProcessError(1, command)
-    monkeypatch.setattr(subprocess, 'run', run)
-    assert DesktopAgent._action_set_clipboard({'text':payload})['success'] is False
+    # The clipboard is written through the Windows API (app.everyday), never a
+    # shell command the text could break out of; and never the real one here.
+    monkeypatch.setattr(subprocess, 'run', lambda *a, **k: pytest.fail('no shell for clipboard text'))
+    written = []
+    monkeypatch.setattr('app.everyday._win_write', written.append)
+    assert DesktopAgent._action_set_clipboard({'text': payload})['success'] is True
+    assert written == [payload]
+
+    def broken(text):
+        raise RuntimeError('clipboard is open in another app')
+    monkeypatch.setattr('app.everyday._win_write', broken)
+    failed = DesktopAgent._action_set_clipboard({'text': payload})
+    assert failed['success'] is False and 'another app' in failed['error']

@@ -9969,6 +9969,8 @@ from app.dots import router as _dots_router  # noqa: E402
 app.include_router(_dots_router)
 from app.pages import router as _pages_router  # noqa: E402
 app.include_router(_pages_router)
+from app.meetings import router as _meetings_router  # noqa: E402
+app.include_router(_meetings_router)
 from app.design_photos import router as _design_photos_router  # noqa: E402
 app.include_router(_design_photos_router)
 

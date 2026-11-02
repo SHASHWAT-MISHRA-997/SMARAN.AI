@@ -3,8 +3,9 @@ import {
   FileText, Plus, Trash2, Search, ChevronRight, ChevronDown, RotateCcw, Sparkles, Loader2, X, FilePlus2, Presentation,
   Sheet, Upload,
 } from 'lucide-react';
-import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
+import { exportPage, meetingsApi, pagesApi, usePageSave } from '../utils/pagesApi';
 import PageExportMenu from './PageExportMenu';
+import MeetingBar from './MeetingBar';
 import { BLOCK_TYPES, DECK_TEMPLATE, newBlock, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
 import PageInline from './PageInline';
 import SheetView from './SheetView';
@@ -358,6 +359,11 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
           <button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-amber-500 px-2 py-1 text-xs font-bold text-white">Reload</button>
         </div>
       )}
+      <MeetingBar pageId={page.id} save={save} onEnhanced={(text) => {
+        // The notes go on top; what was typed during the meeting stays below them.
+        const typed = blocks.some((b) => b.text.trim());
+        commit([...parseBlocks(text), ...(typed ? parseBlocks('## My notes') : []), ...(typed ? blocks : [])]);
+      }} />
       <input value={title} placeholder="Untitled" aria-label="Page title"
              onChange={(e) => { setTitle(e.target.value); onTitle(e.target.value); queue({ title: e.target.value }); }}
              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); moveTo({ key: blocks[0].key, at: 0 }); } }}
@@ -461,6 +467,7 @@ export default function PagesView() {
   const [results, setResults] = useState(null);
   const [showTrash, setShowTrash] = useState(false);
   const [error, setError] = useState('');
+  const [answer, setAnswer] = useState(null);        // { busy, text, sources, model, error } - Ask across pages
 
   const load = useCallback(async () => {
     try {
@@ -544,6 +551,16 @@ export default function PagesView() {
     return () => clearTimeout(t);
   }, [query]);
 
+  const askPages = async () => {
+    setAnswer({ busy: true });
+    try {
+      const res = await meetingsApi('/ask', { method: 'POST', body: JSON.stringify({ question: query.trim() }) });
+      setAnswer({ text: res.answer, sources: res.sources, model: res.model });
+    } catch (err) {
+      setAnswer({ error: err.message });
+    }
+  };
+
   const onSaved = useCallback((saved) => {
     setPages((list) => (list || []).map((p) => (p.id === saved.id ? { ...p, ...saved } : p)));
   }, []);
@@ -572,8 +589,22 @@ export default function PagesView() {
         </div>
         <label className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-zinc-200 px-2 py-1.5 text-sm dark:border-zinc-800">
           <Search className="h-3.5 w-3.5 text-zinc-500" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="w-full bg-transparent outline-none" />
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setAnswer(null); }} placeholder="Search, or ask a question" aria-label="Search pages"
+                 onKeyDown={(e) => { if (e.key === 'Enter' && query.trim()) askPages(); }} className="w-full bg-transparent outline-none" />
+          <button type="button" title="Ask AI across all pages and meetings (Enter)" disabled={!query.trim() || answer?.busy} onClick={askPages}
+                  className="rounded p-0.5 text-indigo-500 hover:bg-zinc-200 disabled:opacity-40 dark:hover:bg-zinc-800">
+            {answer?.busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+          </button>
         </label>
+        {answer && !answer.busy && (
+          <div className="mx-3 mb-2 max-h-72 overflow-y-auto rounded-lg border border-indigo-500/40 bg-indigo-500/5 p-2 text-xs">
+            {answer.error ? <p className="text-rose-500">{answer.error}</p> : <p className="whitespace-pre-wrap">{answer.text}</p>}
+            {answer.sources?.map((s) => (
+              <button key={s.id} type="button" onClick={() => openPage(s.id)} className="mt-1 block truncate font-semibold text-indigo-600 hover:underline dark:text-indigo-300">[{s.n}] {s.title}</button>
+            ))}
+            {answer.model && <p className="mt-1 truncate text-[10px] text-zinc-500">{answer.model}</p>}
+          </div>
+        )}
         <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
           {pages === null && <p className="flex items-center gap-2 px-2 text-xs text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…</p>}
           {results ? (
@@ -582,7 +613,7 @@ export default function PagesView() {
                 <span className="block truncate text-sm font-semibold">{r.title}</span>
                 <span className="line-clamp-2 text-[11px] text-zinc-500">{r.snippet}</span>
               </button>
-            )) : <p className="px-2 text-xs text-zinc-500">Nothing found.</p>
+            )) : !answer && <p className="px-2 text-xs text-zinc-500">Nothing found. Press Enter to ask AI across your pages instead.</p>
           ) : (
             <Tree pages={pages || []} parentId={null} depth={0} activeId={current?.id} open={open} toggle={toggle} onOpen={openPage} onAdd={add} onTrash={toTrash} />
           )}

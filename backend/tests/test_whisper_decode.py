@@ -31,7 +31,7 @@ def test_whisper_is_given_samples_not_a_path(monkeypatch, tmp_path):
     class Model:
         def transcribe(self, audio, **_kw):
             given.append(audio)
-            seg = type("S", (), {"text": " hello"})()
+            seg = type("S", (), {"text": " hello", "start": 0.0, "end": 0.5})()
             return [seg], None
 
     monkeypatch.setattr(utils, "_get_whisper_model", lambda name: Model())

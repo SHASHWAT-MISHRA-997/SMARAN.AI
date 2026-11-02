@@ -1,4 +1,4 @@
-# SMARAN.AI parity gap analysis: OpenDots, Clicky, Genspark
+# SMARAN.AI parity gap analysis: OpenDots, Clicky, Genspark, Wispr Flow, Granola
 
 Researched 1 November 2026. Status is judged from the code in this folder
 (`backend/app`, `frontend/src/components`, `vscode-extension/src`). "Have"
@@ -15,6 +15,8 @@ Effort sizes: **S** about a day · **M** up to a week · **L** 2–3 weeks ·
 | OpenDots (CopilotKit/OpenDots) | MIT | We may port its code with the MIT notice added to `THIRD-PARTY-NOTICES.md`. It needs CopilotKit Intelligence (hosted, or self-hosted under a commercial license) for threads, so its UI and logic can be ported but that service cannot be shipped. |
 | Clicky (farzaa/clicky) | MIT | We may port its ideas and its Swift logic. It is macOS-only (ScreenCaptureKit, NSPanel), so on Windows it has to be rewritten, not copied. The author says new development is private, and HeyClicky itself is a closed product. |
 | Genspark | Proprietary | We may only build our own versions of its features. Its code, UI, names ("Super Agent", "Sparkpages", "AI Pods", …), branding and assets may not be copied. Feature names in SMARAN must be our own. |
+| Wispr Flow | Proprietary | Same as Genspark: our own versions of what it lets people do, under our own names. Nothing of its code or UI is used. |
+| Granola | Proprietary | Same: our own meeting notes built on SMARAN's own Pages and speech recognition. |
 
 "Exactly the same as Genspark" is therefore not something we can ship
 legally. "Can do everything Genspark lets people do" is a valid goal.
@@ -74,7 +76,7 @@ Check it against genspark.ai before relying on any single row.
 | AI Video | **Have** | `VideoStudio.jsx`, `video/` and `director/`. | — |
 | AI Music | **Partial** | `video/soundtrack.py` only. | M |
 | AI Pods: a podcast from a topic or URL, two hosts | **Missing** | Gemini TTS (`tts/gemini_tts.py`) supports multiple speakers, so this is mostly a pipeline. | M |
-| AI Meeting Notes: record, transcribe, summarise, auto-join | **Partial** | `plugins/meetily.py` integration; no auto-join. | M |
+| AI Meeting Notes: record, transcribe, summarise, auto-join | **Have, without a bot (1.1.30)** | `meetings.py`: records the microphone and the computer's sound on this PC, no bot joins (see section 5). No auto-join by design. Meetily exports still import (`plugins/meetily.py`). | — |
 | Call For Me: AI places real phone calls | **Missing** | Needs a telephony provider (Twilio or similar), paid numbers, and per-country consent and robocall law. | L |
 | Download For Me + AI Drive | **Missing** | There is no file-finding download agent and no Drive view (the matches for "download for" are model downloads). | M |
 | AI Browser and Chrome extension sidebar | **Partial** | `LiveBrowser.jsx` drives a browser; there is no browser extension. | L |
@@ -89,15 +91,48 @@ Check it against genspark.ai before relying on any single row.
 | AgentBase: dashboards and CRMs from one sentence | **Partial** | Code and Design can build one; it isn't hosted or kept. | L |
 | GenTerminal: SSH terminal | **Have (1.1.19)** | SSH profiles in `terminal.py` and `TerminalPanel.jsx`. | — |
 | GenClipboard: clipboard history | **Have (1.1.19)** | `everyday.ClipboardHistory`: last 200 copies, memory only, passwords and private copies skipped; list in Settings -> General and by voice. | — |
-| Speakly: dictation into any app | **Have (1.1.19)** | `dictation.py`: a shortcut, Hindi/Hinglish/English on this PC (GPU when present), typed into the window in front. | — |
+| Speakly: dictation into any app | **Have (1.1.19, 1.1.30)** | `dictation.py`: a shortcut, Hindi/Hinglish/English on this PC (GPU when present), typed into the window in front; clean-up, dictionary, snippets and command mode in 1.1.30 (section 4). | — |
 | Genspark Claw: personal assistant (local or cloud) | **Have, local only** | Dots plus voice; no cloud mode. | — |
 | Team plan: org-wide skills and sharing | **Missing** | SMARAN has a single owner. | XL |
+
+## 4. Wispr Flow
+
+Researched 2 November 2026 from reviews and Wispr's own help pages (links at
+the end).
+
+| Feature | SMARAN status | Where / note | Effort |
+|---|---|---|---|
+| Dictate into any app with a hotkey | **Have (1.1.19)** | `dictation.py`; Hindi, Hinglish and English on this PC. Press to start and stop, not hold-to-talk. | — |
+| Auto-edit: filler words, false starts, punctuation | **Have (1.1.30)** | "Tidy" (the default) on this PC: um/uh, stutters, capital and full stop; "Polished (AI)" fixes grammar through the cloud model, and falls back to Tidy. Hindi reduplication ("धीरे धीरे") is kept. | — |
+| Styles: tone per context (formal, casual, email) | **Partial (1.1.30)** | Polished, Formal, Casual chat and Email styles; one chosen in Settings, not picked automatically per app as Wispr does. | S |
+| Personal dictionary | **Partial (1.1.30)** | Words the recogniser is primed with and written in your spelling, plus "heard => written" fixes. It does not learn by itself from corrections you make afterwards. | M |
+| Snippets: a spoken trigger expands into saved text | **Have (1.1.30)** | Said as the whole dictation only, so "my address changed" stays as said. | — |
+| Command Mode: select text, say how to change it | **Have (1.1.30)** | A second shortcut: copies the selection, records the instruction, replaces the selection; with nothing selected it writes what was asked. Uses the cloud model. | — |
+| Many languages, mixed in one sentence | **Have** | faster-whisper, language detected per recording. | — |
+| Phone keyboard (iOS/Android) | **Missing** | The Android app has voice in the app, not a system keyboard. | L |
+
+## 5. Granola
+
+Researched 2 November 2026 from reviews and Granola's press pages (links at
+the end).
+
+| Feature | SMARAN status | Where / note | Effort |
+|---|---|---|---|
+| No bot in the call: records this computer's microphone and sound | **Have (1.1.30)** | `meetings.py`: microphone through winmm, the speakers through WASAPI loopback (ctypes, nothing added to the installer). Windows only. Tested live: speech played on the speakers transcribed word for word. | — |
+| Your notes, typed during the meeting, enhanced by AI with the transcript | **Have (1.1.30)** | A page is the notepad; Enhance writes the notes on top and keeps yours below. Audio is deleted once transcribed. | — |
+| Templates | **Partial (1.1.30)** | Six built in (general, 1:1, stand-up, sales call, interview, lecture); no templates of your own yet. | S |
+| Who said what | **Partial (1.1.30)** | You (microphone) and Them (speakers), with the microphone's echo of the speakers dropped. Not separated person by person. | M |
+| Ask across all meetings, with citations | **Have (1.1.30)** | Pages search box -> Ask: every page, sheet and transcript, answers cite [n] with links. Matching is by words, not meaning. | — |
+| Live transcript while recording | **Missing** | The transcript is written after Stop, on this PC. | M |
+| Calendar: pre-meeting briefs, start with the meeting | **Missing** | No calendar connection (also the HeyClicky row above). | M |
+| Recipes: saved prompts run over notes | **Partial** | Ask AI on a page takes any instruction; there is no saved list. | S |
+| Share or send notes (Slack, Notion, email) | **Partial** | Export to PDF/Word/Markdown; Slack is a gateway for dots, not for sending a page. | S |
 
 ---
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.29): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28); a per-dot computer next. Phases 6-7 not started.
+Status on 2026-11-02 (1.1.30): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28); a per-dot computer next. Clicky's buddy on every monitor (1.1.29). Wispr Flow and Granola's main features (1.1.30); their remaining rows are small (S/M) and come before Phase 6. Phases 6-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.
@@ -146,3 +181,10 @@ and sharing, and a cloud sandbox so agents keep running while the PC is off
 - [Genspark on the App Store](https://apps.apple.com/us/app/genspark-ai-search-browser/id6739554054)
 - [88labs Genspark Super Agent review](https://88labs.ai/agents/genspark)
 - [aitrendtool Genspark review](https://aitrendtool.com/tools/genspark)
+- [Wispr Flow help: the desktop, iOS and Android app](https://docs.wisprflow.ai/articles/5096240724-navigating-the-wispr-flow-app-desktop-ios-and-android)
+- [tl;dv: Wispr Flow review](https://tldv.io/blog/wisprflow/)
+- [Voicy: Wispr Flow review](https://usevoicy.com/blog/wispr-flow-review/)
+- [eesel: Wispr Flow overview](https://eesel.ai/blog/wispr-flow-overview)
+- [SkillScouter: Granola review](https://skillscouter.com/granola-review/)
+- [AI Productivity: Granola](https://aiproductivity.ai/tools/granola/)
+- [Granola press](https://www.granola.ai/blog/category/press)

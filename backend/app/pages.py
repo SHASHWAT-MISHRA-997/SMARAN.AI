@@ -66,6 +66,11 @@ def _text_path(user_id: int, page_id: str) -> str:
     return os.path.join(_folder(user_id), page_id + ".md")
 
 
+def transcript_path(user_id: int, page_id: str) -> str:
+    """A recorded meeting's transcript, beside its page (app/meetings.py)."""
+    return _text_path(user_id, page_id)[:-3] + ".transcript.md"
+
+
 def _write(path: str, text: str) -> None:
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
@@ -606,10 +611,11 @@ def empty_trash(user=Depends(_user)):
         gone = [pid for pid, p in index.items() if p.get("trashed")]
         for pid in gone:
             index.pop(pid)
-            try:
-                os.remove(_text_path(user.id, pid))
-            except FileNotFoundError:
-                pass
+            for path in (_text_path(user.id, pid), transcript_path(user.id, pid)):
+                try:
+                    os.remove(path)
+                except FileNotFoundError:
+                    pass
         _save(user.id, index)
         return {"deleted": len(gone)}
 

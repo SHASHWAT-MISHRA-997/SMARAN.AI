@@ -37,6 +37,15 @@ DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "
             # Dictate into any app (app/dictation.py). Off until chosen: it
             # opens the microphone, and that is the owner's decision.
             "dictate_shortcut": "",
+            # Dictation's shaping (dictation.shape): tidy on this computer by
+            # default; the AI styles send the words to the cloud model.
+            "dictation_style": "tidy",
+            # Names and terms ("SMARAN", "Shashwat"), or "heard => written".
+            "dictation_words": [],
+            # [{"say": "my address", "text": "..."}]: say the trigger, get the text.
+            "dictation_snippets": [],
+            # Command mode: select text, press, say what to do with it.
+            "command_shortcut": "",
             # Ask about the screen (app/screen_buddy.py): off until chosen, for
             # the same reason - it opens the microphone and reads the screen.
             "buddy_shortcut": "",
@@ -291,6 +300,11 @@ def _dictation_hotkey():
     return dictation.hotkey
 
 
+def _command_hotkey():
+    from app import dictation
+    return dictation.command_hotkey
+
+
 def _buddy_hotkey():
     from app import screen_buddy
     return screen_buddy.hotkey
@@ -298,7 +312,8 @@ def _buddy_hotkey():
 
 #: The shortcuts that switch a feature on, beside Quick Entry. Saved, checked
 #: for clashes and re-applied at start the same way, so a new one is a line here.
-_FEATURE_SHORTCUTS = {"dictate_shortcut": _dictation_hotkey, "buddy_shortcut": _buddy_hotkey}
+_FEATURE_SHORTCUTS = {"dictate_shortcut": _dictation_hotkey, "command_shortcut": _command_hotkey,
+                      "buddy_shortcut": _buddy_hotkey}
 
 
 # --- the whole tab -------------------------------------------------------------
@@ -428,6 +443,7 @@ def status() -> Dict:
             "keep_running": sys.platform == "win32" and installed(),
             "quick_entry": sys.platform == "win32" and installed(),
             "dictate": sys.platform == "win32" and installed(),
+            "meetings": sys.platform == "win32",
             "buddy": sys.platform == "win32" and installed(),
             "clipboard_history": True,
         },
@@ -455,6 +471,25 @@ def save(update: Dict) -> Dict:
             prefs["start_in_tray"] = bool(update["start_in_tray"])
     if "buddy_moves_cursor" in update:
         prefs["buddy_moves_cursor"] = bool(update["buddy_moves_cursor"])
+    if "dictation_style" in update:
+        from app import dictation
+        if update["dictation_style"] in dictation.STYLES:
+            prefs["dictation_style"] = update["dictation_style"]
+        else:
+            errors.append("Unknown dictation style.")
+    if "dictation_words" in update:
+        from app import dictation
+        words = [str(w).strip()[:120] for w in update["dictation_words"] or [] if str(w).strip()]
+        prefs["dictation_words"] = list(dict.fromkeys(words))[:dictation.MAX_WORDS]
+    if "dictation_snippets" in update:
+        from app import dictation
+        snippets = []
+        for item in update["dictation_snippets"] or []:
+            say = str((item or {}).get("say", "")).strip()[:80]
+            text = str((item or {}).get("text", ""))[:5000]
+            if say and text.strip() and all(s["say"].lower() != say.lower() for s in snippets):
+                snippets.append({"say": say, "text": text})
+        prefs["dictation_snippets"] = snippets[:dictation.MAX_SNIPPETS]
     if "keep_awake" in update:
         want = bool(update["keep_awake"])
         try:

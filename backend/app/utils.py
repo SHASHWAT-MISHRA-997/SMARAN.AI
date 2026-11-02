@@ -188,7 +188,7 @@ def last_transcription_error() -> Optional[str]:
 
 
 def _transcribe_local_media(file_path: str, language: str = "auto",
-                            live: bool = False) -> str:
+                            live: bool = False, hint: str = "") -> str:
     """Turn a recording into text.
 
     `live` is for dictation while somebody is still speaking, where the answer
@@ -251,42 +251,7 @@ def _transcribe_local_media(file_path: str, language: str = "auto",
     global _last_transcription_error
     _last_transcription_error = None
     try:
-        wanted = _whisper_model_name_for(language)
-        if live and wanted == _WHISPER_ENGLISH_MODEL:
-            # tiny.en only where English is certain.
-            #
-            # This was `if live:` - the live model regardless of what
-            # was being spoken - and tiny.en is English-only. Asking it
-            # for Hindi does not fail; faster-whisper says
-            #
-            #     The current model is English-only but the language
-            #     parameter is set to 'hi'; using 'en' instead.
-            #
-            # in a log nobody reads, and decodes the Hindi as English.
-            # So the reading shown while somebody dictates in Hindi,
-            # Marathi or Tamil was English nonsense, every time, and
-            # looked like the recogniser simply being poor.
-            #
-            # Anything not certainly English keeps the model the
-            # finished recording would use. On the measurements
-            # recorded above that costs about eight tenths of a second
-            # against tiny.en - and buys text in the right script
-            # instead of text in the wrong language.
-            wanted = _WHISPER_LIVE_MODEL
-        model = _get_whisper_model(wanted)
-        selected_language = (language or "auto").lower().split("-")[0]
-        whisper_language = None if selected_language in {"", "auto"} else selected_language
-        audio = decode_for_whisper(file_path)
-        with _whisper_inference_lock:
-            segments, _ = model.transcribe(
-                audio,
-                language=whisper_language,
-                task="transcribe",
-                beam_size=1 if live else 5,
-                vad_filter=not live,
-                condition_on_previous_text=False,
-            )
-        res = " ".join(segment.text.strip() for segment in segments if segment.text.strip())
+        res = " ".join(text for _, _, text in whisper_segments(file_path, language, live, hint))
         if res:
             return res
         # Ran fine and heard nothing. That is a real answer, not a fault, and
@@ -297,6 +262,58 @@ def _transcribe_local_media(file_path: str, language: str = "auto",
         logger.warning("Local faster-whisper transcription failed: %s", whisper_err,
                        exc_info=True)
     return ""
+
+
+def whisper_segments(file_path: str, language: str = "auto", live: bool = False,
+                     hint: str = "", progress=None) -> list:
+    """(start, end, text) for each piece of speech in a recording, in seconds.
+    `hint` is words to expect - names, terms - which faster-whisper is primed
+    with so they come out spelled that way. `progress(seconds_done)` is told
+    how far a long recording has got (meetings). Raises on failure."""
+    wanted = _whisper_model_name_for(language)
+    if live and wanted == _WHISPER_ENGLISH_MODEL:
+        # tiny.en only where English is certain.
+        #
+        # This was `if live:` - the live model regardless of what
+        # was being spoken - and tiny.en is English-only. Asking it
+        # for Hindi does not fail; faster-whisper says
+        #
+        #     The current model is English-only but the language
+        #     parameter is set to 'hi'; using 'en' instead.
+        #
+        # in a log nobody reads, and decodes the Hindi as English.
+        # So the reading shown while somebody dictates in Hindi,
+        # Marathi or Tamil was English nonsense, every time, and
+        # looked like the recogniser simply being poor.
+        #
+        # Anything not certainly English keeps the model the
+        # finished recording would use. On the measurements
+        # recorded above that costs about eight tenths of a second
+        # against tiny.en - and buys text in the right script
+        # instead of text in the wrong language.
+        wanted = _WHISPER_LIVE_MODEL
+    model = _get_whisper_model(wanted)
+    selected_language = (language or "auto").lower().split("-")[0]
+    whisper_language = None if selected_language in {"", "auto"} else selected_language
+    audio = decode_for_whisper(file_path)
+    found = []
+    with _whisper_inference_lock:
+        segments, _ = model.transcribe(
+            audio,
+            language=whisper_language,
+            task="transcribe",
+            beam_size=1 if live else 5,
+            vad_filter=not live,
+            condition_on_previous_text=False,
+            initial_prompt=hint.strip()[:400] or None,
+        )
+        # A generator: the work happens while it is read, so inside the lock.
+        for segment in segments:
+            if segment.text.strip():
+                found.append((float(segment.start), float(segment.end), segment.text.strip()))
+            if progress:
+                progress(float(segment.end))
+    return found
 
 def decode_for_whisper(file_path: str):
     """The recording as 16 kHz mono float32 samples, decoded here.

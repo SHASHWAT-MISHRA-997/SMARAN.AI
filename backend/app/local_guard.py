@@ -71,6 +71,8 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     # what wakes a dot from outside: a webhook URL, a mailbox and its password
     ("POST", r"^/api/dots/[^/]+/hook$"),
     ("PUT", r"^/api/dots/[^/]+/email$"),
+    # the microphone and the computer's sound
+    ("POST", r"^/api/meetings/([^/]+/start|stop)$"),
 ]]
 
 MESSAGE = ("This can only be done from the signed-in SMARAN window. If you are in it, your sign-in has "

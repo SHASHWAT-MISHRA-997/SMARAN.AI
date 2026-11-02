@@ -50,6 +50,16 @@ def _never_open_the_real_start_menu_apps(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _never_probe_the_real_graphics_card(monkeypatch):
+    """No test may run the real GPU check (gpu_speech.usable): it downloads a
+    model and decodes on the card, and inside the full suite it hung the run
+    (2026-11-02). It was hidden while one test happened to run it first and
+    cache the answer for the rest. Speech in tests runs on the processor."""
+    from app import gpu_speech
+    monkeypatch.setattr(gpu_speech, "usable", lambda force=False: (False, "not checked in tests"))
+
+
+@pytest.fixture(autouse=True)
 def _signed_in_window(monkeypatch, request):
     """Test clients on 127.0.0.1 stand for the signed-in SMARAN window. The
     guard that asks for that sign-in (app/local_guard.py) is tested on its

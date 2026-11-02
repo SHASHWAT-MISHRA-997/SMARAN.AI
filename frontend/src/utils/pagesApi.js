@@ -7,8 +7,12 @@ import { inDesktopWindow } from './device';
  * saving with versions, and exporting (backend: app/pages.py).
  */
 
-export async function pagesApi(path, options = {}) {
-  const res = await fetchWithAuth(`${API_BASE}/api/pages${path}`, {
+export const pagesApi = (path, options) => apiAt('/api/pages', path, options);
+/* Meeting notes for a page (backend: app/meetings.py). */
+export const meetingsApi = (path, options) => apiAt('/api/meetings', path, options);
+
+async function apiAt(base, path, options = {}) {
+  const res = await fetchWithAuth(`${API_BASE}${base}${path}`, {
     ...options,
     headers: options.body instanceof FormData ? options.headers : { 'Content-Type': 'application/json', ...options.headers },
   });
