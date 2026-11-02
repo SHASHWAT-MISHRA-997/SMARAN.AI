@@ -279,7 +279,17 @@ def _install() -> None:
     _note("About %d MB will be downloaded, using about %.1f GB on disk."
           % (APPROX_DOWNLOAD_MB, APPROX_DISK_MB / 1000))
 
-    command = [sys.executable, "-m", "pip", "install", "--target", target,
+    # Not sys.executable: in the installed app that is SMARAN.AI.exe, and
+    # "-m pip" ran the application again instead of pip - the button did
+    # nothing in every installed copy. The video installer already finds a
+    # Python with pip for exactly this reason; it is used here too.
+    from app.video.install import _NO_INTERPRETER, _python_that_can_install
+    python = _python_that_can_install()
+    if not python:
+        with _lock:
+            _state.update({"status": "failed", "error": _NO_INTERPRETER})
+        return
+    command = [python, "-m", "pip", "install", "--target", target,
                "--upgrade", *CUDA_PACKAGES]
     try:
         process = subprocess.Popen(command, stdout=subprocess.PIPE,
