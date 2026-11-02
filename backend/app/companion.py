@@ -24,6 +24,7 @@ from __future__ import annotations
 import io
 import ipaddress
 import json
+import logging
 import secrets
 import socket
 import time
@@ -36,6 +37,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import ChatMessage, ChatSession, PairedDevice, User
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/companion", tags=["companion"])
 
@@ -107,6 +110,13 @@ def get_current_user_dep(request: Request, db: Session = Depends(get_db)) -> Use
 # A pairing code is only useful for the couple of minutes the QR is on screen.
 PAIRING_TTL_SECONDS = 300
 _pending_pairings: Dict[str, Dict[str, Any]] = {}
+#: Wrong codes sent to /pairing/claim, which needs no sign-in. A code is six
+#: digits, so without a cap someone on the same Wi-Fi could try all of them
+#: inside one window. After this many wrong ones every open window closes and
+#: the owner shows a new QR - a cap per address would not stop a guesser that
+#: changes address.
+MAX_WRONG_PAIRING_CODES = 10
+_wrong_pairing_codes: List[float] = []
 
 # Commands waiting for a device to collect them, keyed by target device id.
 _command_queues: Dict[str, List[Dict[str, Any]]] = {}
@@ -224,6 +234,15 @@ def claim_pairing(claim: PairingClaim, db: Session = Depends(get_db)):
     _prune_pairings()
     entry = _pending_pairings.get(claim.code)
     if not entry:
+        now = time.time()
+        _wrong_pairing_codes[:] = [t for t in _wrong_pairing_codes if now - t < PAIRING_TTL_SECONDS]
+        _wrong_pairing_codes.append(now)
+        if len(_wrong_pairing_codes) >= MAX_WRONG_PAIRING_CODES:
+            _pending_pairings.clear()
+            _wrong_pairing_codes.clear()
+            logger.warning("Pairing closed after %d wrong codes", MAX_WRONG_PAIRING_CODES)
+            raise HTTPException(status_code=429,
+                                detail="Too many wrong pairing codes. Show a new QR code on the computer.")
         raise HTTPException(status_code=404, detail="That pairing code has expired. Show a new QR code.")
 
     device = PairedDevice(

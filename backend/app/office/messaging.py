@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import logging
 import re
-import subprocess
 import urllib.parse
 import webbrowser
 from typing import Optional
@@ -67,12 +66,12 @@ def _open(url: str) -> None:
 
 
 def _copy(text: str) -> bool:
-    """Put text on the clipboard. Returns whether it worked."""
+    """Put text on the clipboard (app.everyday). Returns whether it worked."""
     try:
-        proc = subprocess.run("clip", input=text.encode("utf-16-le"),
-                              shell=True, timeout=5)
-        return proc.returncode == 0
-    except Exception:
+        from app import everyday
+        everyday.write_clipboard(text)
+        return True
+    except Exception:  # noqa: BLE001 - the screen still opens; the note says it was not copied
         return False
 
 

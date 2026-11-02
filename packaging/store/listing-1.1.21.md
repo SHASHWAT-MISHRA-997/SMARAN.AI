@@ -1,4 +1,4 @@
-# Microsoft Store listing — 1.1.20
+# Microsoft Store listing — 1.1.21
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
@@ -11,7 +11,7 @@ account's, so change the account first:
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
    **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
-2. Only then upload the 1.1.20 MSIX.
+2. Only then upload the 1.1.21 MSIX.
 
 If you cannot change the account name, set the manifest line back to
 `SMARAN.AI` (the current account name) before building, or the upload fails validation.
@@ -30,17 +30,16 @@ display name from step 1.
 ## What's new in this version (replaces the old text completely)
 
 ```
-1.1.20
-• New: ask about your screen - press a shortcut, ask out loud, and Smaru answers beside the place it is about.
+1.1.21
+• Speech runs on your NVIDIA graphics card when you have one: spoken words become text in about a second instead of 7-13 (Settings > Voice).
+• Ask about your screen: Smaru's bubble now opens in the right place and points at exactly the thing it means, also at 125% display scaling.
+• Clipboard history keeps copied text in memory only and forgets it when SMARAN closes; switch it off in Settings > General. Passwords and private copies are never kept.
+• Steadier and lighter inside: screen questions, dictation and read-aloud now share one code path each.
+• Ask about your screen - press a shortcut, ask out loud, and Smaru answers beside the place it is about.
 • Faster everywhere: Settings and model status open in about a second instead of up to 19.
 • Voice calls no longer hang up without Ollama - they answer with the model you picked, or any saved cloud key.
 • Natural human voice for Gemini Live calls (Settings > Voice).
-• New voice characters: Smaru and ten more of SMARAN's own companions talk, think and listen with you.
 • Design: pages no longer stop half-way on Gemini, and the model you pick is the one that writes the page.
-• The model you pick stays picked; a fallback is named beside it.
 • Dictate into any app with one shortcut - Hindi, Hinglish and English, understood on this PC.
-• Clipboard history (opt-in; private copies from password managers are never kept).
 • Terminal: run commands on your own servers over SSH.
-• Check facts on a Design page against the web, with sources.
-• Start in the notification area.
 ```

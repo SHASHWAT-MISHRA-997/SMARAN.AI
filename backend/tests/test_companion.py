@@ -143,3 +143,17 @@ def test_sync_conversations():
     assert not any(d["id"] == device_id for d in remaining), (
         "the paired test device outlived the test and will pollute the device list"
     )
+
+
+def test_guessing_pairing_codes_closes_pairing(monkeypatch):
+    """Six digits can be tried in full within one window; ten wrong ones close it."""
+    from app import companion
+    monkeypatch.setattr(companion, "_wrong_pairing_codes", [])
+    code = client.post("/api/companion/pairing/start?port=3003").json()["code"]
+    wrong = [c for c in ("%06d" % n for n in range(20)) if c != code]
+    statuses = [client.post("/api/companion/pairing/claim",
+                            json={"code": c, "device_name": "x"}).status_code for c in wrong[:10]]
+    assert statuses[:9] == [404] * 9 and statuses[9] == 429
+    # The real code no longer works either: the owner shows a new QR.
+    assert client.post("/api/companion/pairing/claim",
+                       json={"code": code, "device_name": "x"}).status_code == 404
