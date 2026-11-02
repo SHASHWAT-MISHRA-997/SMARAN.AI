@@ -109,6 +109,11 @@ def _models_of(provider: str, key: str) -> tuple[list[str], str]:
 
 
 def _local_model() -> Optional[str]:
+    from app import local_engine
+    # Ollama not running: say so at once instead of after Windows' 2 s
+    # refused-connection wait, on every screen question.
+    if not local_engine.reachable(settings.OLLAMA_URL):
+        return None
     try:
         with httpx.Client(timeout=3.0) as client:
             tags = client.get(f"{settings.OLLAMA_URL.rstrip('/')}/api/tags").json()
