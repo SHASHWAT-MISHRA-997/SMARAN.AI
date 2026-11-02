@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  FileText, Plus, Trash2, Search, ChevronRight, ChevronDown, RotateCcw, Download, Sparkles, Loader2, X, FilePlus2, Presentation,
+  FileText, Plus, Trash2, Search, ChevronRight, ChevronDown, RotateCcw, Sparkles, Loader2, X, FilePlus2, Presentation,
+  Sheet, Upload,
 } from 'lucide-react';
-import { API_BASE, fetchWithAuth } from '../context/AuthContext';
-import { inDesktopWindow } from '../utils/device';
+import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
+import PageExportMenu from './PageExportMenu';
 import { BLOCK_TYPES, DECK_TEMPLATE, newBlock, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
 import PageInline from './PageInline';
+import SheetView from './SheetView';
 import SlideShow from './SlideShow';
 
 /**
@@ -17,26 +19,7 @@ import SlideShow from './SlideShow';
  * block into that kind. Every change saves itself a moment later.
  */
 
-const SAVE_AFTER_MS = 700;
 const LIST_BLOCKS = new Set(['bullet', 'numbered', 'todo']);
-
-async function api(path, options = {}) {
-  const res = await fetchWithAuth(`${API_BASE}/api/pages${path}`, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', ...options.headers },
-  });
-  if (options.raw) {
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `HTTP ${res.status}`);
-    return res;
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const error = new Error(data.detail || `HTTP ${res.status}`);
-    error.status = res.status;
-    throw error;
-  }
-  return data;
-}
 
 const BLOCK_STYLE = {
   paragraph: 'text-[15px] leading-7',
@@ -147,48 +130,17 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   const [focusedKey, setFocusedKey] = useState(null);
   const [slash, setSlash] = useState(null);           // { key }
   const [slashActive, setSlashActive] = useState(0);
-  const [status, setStatus] = useState('Saved');
-  const [conflict, setConflict] = useState(false);
   const [ai, setAi] = useState(null);                 // { blockKey, selection, instruction, busy, result, model, error }
   const [exporting, setExporting] = useState('');
   const [theme, setTheme] = useState(page.theme || 'midnight');
   const [presenting, setPresenting] = useState(false);
-  const version = useRef(page.version);
-  const pending = useRef(null);
   const inputs = useRef(new Map());
-  const timer = useRef(null);
 
   const registerInput = useCallback((key, el) => {
     if (el) inputs.current.set(key, el); else inputs.current.delete(key);
   }, []);
 
-  const save = useCallback(async () => {
-    clearTimeout(timer.current);
-    const change = pending.current;
-    if (!change) return;
-    pending.current = null;
-    setStatus('Saving…');
-    try {
-      const saved = await api(`/${page.id}`, { method: 'PUT', body: JSON.stringify({ version: version.current, ...change }) });
-      version.current = saved.version;
-      setStatus('Saved');
-      onSaved(saved);
-    } catch (err) {
-      if (err.status === 409) { setConflict(true); setStatus('Not saved'); return; }
-      pending.current = { ...change, ...pending.current };
-      setStatus(`Not saved: ${err.message}`);
-    }
-  }, [page.id, onSaved]);
-
-  const queue = useCallback((change) => {
-    pending.current = { ...pending.current, ...change };
-    setStatus('Editing…');
-    clearTimeout(timer.current);
-    timer.current = setTimeout(save, SAVE_AFTER_MS);
-  }, [save]);
-
-  // Leaving the page (another page, another view, closing) saves what is left.
-  useEffect(() => () => { if (pending.current) save(); }, [save]);
+  const { status, setStatus, conflict, save, queue } = usePageSave(page, onSaved);
 
   const commit = useCallback((next) => {
     setBlocks(next);
@@ -337,7 +289,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
     await save();
     setAi((a) => ({ ...a, busy: true, error: '', result: '' }));
     try {
-      const res = await api(`/${page.id}/ask`, { method: 'POST', body: JSON.stringify({ instruction: ai.instruction, selection: ai.selection }) });
+      const res = await pagesApi(`/${page.id}/ask`, { method: 'POST', body: JSON.stringify({ instruction: ai.instruction, selection: ai.selection }) });
       setAi((a) => ({ ...a, busy: false, result: res.text, model: res.model }));
     } catch (err) {
       setAi((a) => ({ ...a, busy: false, error: err.message }));
@@ -362,17 +314,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
     setExporting(format);
     try {
       await save();
-      if (inDesktopWindow()) {
-        await api(`/${page.id}/export?format=${format}`, { method: 'POST' });
-      } else {
-        const res = await api(`/${page.id}/export?format=${format}`, { raw: true });
-        const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || `page.${format}`;
-        const url = URL.createObjectURL(await res.blob());
-        const a = document.createElement('a');
-        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-      }
-      setStatus(inDesktopWindow() ? 'Saved to Documents\\SMARAN.AI' : 'Downloaded');
+      setStatus(await exportPage(page.id, format));
     } catch (err) {
       setStatus(`Export failed: ${err.message}`);
     } finally {
@@ -407,18 +349,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
               {Object.entries(themes).map(([id, t]) => <option key={id} value={id}>{t.label}</option>)}
             </select>
           )}
-          <details className="relative">
-            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
-              {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Export
-            </summary>
-            <div className="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-xl border border-zinc-200 bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-              {EXPORTS.map(([format, label]) => (
-                <button key={format} type="button" disabled={Boolean(exporting)}
-                        onClick={(e) => { e.currentTarget.closest('details').open = false; exportAs(format); }}
-                        className="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 hover:bg-indigo-500/10 disabled:opacity-50 dark:text-zinc-200">{label}</button>
-              ))}
-            </div>
-          </details>
+          <PageExportMenu choices={EXPORTS} busy={Boolean(exporting)} onPick={exportAs} />
         </div>
       </div>
       {conflict && (
@@ -510,7 +441,7 @@ function Tree({ pages, parentId, depth, activeId, open, toggle, onOpen, onAdd, o
             {open.has(p.id) ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           </button>
           <button type="button" onClick={() => onOpen(p.id)} className="min-w-0 flex-1 truncate py-1.5 text-left">
-            {p.icon || '📄'} {p.title || 'Untitled'}
+            {p.icon || (p.kind === 'sheet' ? '📊' : '📄')} {p.title || 'Untitled'}
           </button>
           <button type="button" title="Add a page inside" onClick={() => onAdd(p.id)} className="rounded p-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100"><Plus className="h-3.5 w-3.5" /></button>
           <button type="button" title="Move to trash" onClick={() => onTrash(p.id)} className="rounded p-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
@@ -533,7 +464,7 @@ export default function PagesView() {
 
   const load = useCallback(async () => {
     try {
-      const data = await api('');
+      const data = await pagesApi('');
       setPages(data.pages);
       setTrash(data.trash);
     } catch (err) {
@@ -545,12 +476,12 @@ export default function PagesView() {
 
   // The slide themes, from the backend that also uses them for PowerPoint and PDF.
   const [themes, setThemes] = useState(null);
-  useEffect(() => { api('/themes').then((t) => setThemes(t.themes)).catch(() => {}); }, []);
+  useEffect(() => { pagesApi('/themes').then((t) => setThemes(t.themes)).catch(() => {}); }, []);
 
   const openPage = useCallback(async (id) => {
     setError('');
     try {
-      const page = await api(`/${id}`);
+      const page = await pagesApi(`/${id}`);
       setCurrent(page);
       setOpen((o) => {   // show where it is in the tree
         const next = new Set(o);
@@ -565,7 +496,7 @@ export default function PagesView() {
 
   const create = useCallback(async (parentId = null, start = {}) => {
     try {
-      const page = await api('', { method: 'POST', body: JSON.stringify({ parent_id: parentId, ...start }) });
+      const page = await pagesApi('', { method: 'POST', body: JSON.stringify({ parent_id: parentId, ...start }) });
       await load();
       if (parentId) setOpen((o) => new Set(o).add(parentId));
       return page;
@@ -580,9 +511,27 @@ export default function PagesView() {
     const page = await create(null, { title: 'New deck' });
     if (page) setCurrent({ ...page, startWithAi: true });
   };
+  const addSheet = async () => {
+    const page = await create(null, { title: 'New sheet', kind: 'sheet' });
+    if (page) setCurrent(page);
+  };
+  const importInput = useRef(null);
+  const importFile = async (file) => {
+    if (!file) return;
+    setError('');
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const page = await pagesApi('/import', { method: 'POST', body: form });
+      await load();
+      setCurrent(page);
+    } catch (err) {
+      setError(`Could not open ${file.name}: ${err.message}`);
+    }
+  };
 
   const toTrash = async (id) => {
-    await api(`/${id}`, { method: 'DELETE' });
+    await pagesApi(`/${id}`, { method: 'DELETE' });
     if (current && (current.id === id)) setCurrent(null);
     load();
   };
@@ -590,7 +539,7 @@ export default function PagesView() {
   useEffect(() => {
     if (!query.trim()) { setResults(null); return undefined; }
     const t = setTimeout(async () => {
-      try { setResults((await api(`/search?q=${encodeURIComponent(query)}`)).results); } catch { setResults([]); }
+      try { setResults((await pagesApi(`/search?q=${encodeURIComponent(query)}`)).results); } catch { setResults([]); }
     }, 250);
     return () => clearTimeout(t);
   }, [query]);
@@ -613,6 +562,10 @@ export default function PagesView() {
         <div className="flex items-center justify-between px-3 pb-2 pt-4">
           <h2 className="flex items-center gap-2 text-sm font-extrabold"><FileText className="h-4 w-4 text-indigo-500" /> Pages</h2>
           <div className="flex items-center gap-0.5">
+            <button type="button" title="Open an Excel or CSV file as a sheet" onClick={() => importInput.current?.click()} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><Upload className="h-4 w-4" /></button>
+            <input ref={importInput} type="file" accept=".xlsx,.xlsm,.csv" hidden aria-label="Open Excel or CSV"
+                   onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} />
+            <button type="button" title="New sheet" onClick={addSheet} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><Sheet className="h-4 w-4" /></button>
             <button type="button" title="New deck (slides)" onClick={addDeck} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><Presentation className="h-4 w-4" /></button>
             <button type="button" title="New page" onClick={() => add(null)} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><FilePlus2 className="h-4 w-4" /></button>
           </div>
@@ -644,35 +597,38 @@ export default function PagesView() {
               {trash.map((p) => (
                 <div key={p.id} className="flex items-center justify-between gap-1 px-2 text-xs">
                   <span className="truncate">{p.title}</span>
-                  <button type="button" title="Restore" onClick={async () => { await api(`/${p.id}/restore`, { method: 'POST' }); load(); }}><RotateCcw className="h-3.5 w-3.5" /></button>
+                  <button type="button" title="Restore" onClick={async () => { await pagesApi(`/${p.id}/restore`, { method: 'POST' }); load(); }}><RotateCcw className="h-3.5 w-3.5" /></button>
                 </div>
               ))}
               {trash.length > 0 && (
                 <button type="button" onClick={async () => {
                   if (!window.confirm(`Delete ${trash.length} page(s) for good? This cannot be undone.`)) return;
-                  await api('', { method: 'DELETE' }); load();
+                  await pagesApi('', { method: 'DELETE' }); load();
                 }} className="mt-1 w-full rounded-lg px-2 py-1 text-left text-xs font-bold text-rose-500 hover:bg-rose-500/10">Empty trash</button>
               )}
             </div>
           )}
         </div>
       </aside>
-      <main className={`${current ? 'block' : 'hidden sm:block'} min-w-0 flex-1 overflow-y-auto`}>
+      <main className={`${current ? 'flex' : 'hidden sm:flex'} min-w-0 flex-1 flex-col ${current?.kind === 'sheet' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
         {current && (
           <button type="button" onClick={() => setCurrent(null)} className="m-3 rounded-lg px-2 py-1 text-xs font-bold text-indigo-600 sm:hidden dark:text-indigo-300">← All pages</button>
         )}
         {error && <p className="mx-6 mt-4 text-sm text-rose-500">{error}</p>}
-        {current ? (
+        {current?.kind === 'sheet' ? (
+          <SheetView key={current.id} page={current} onSaved={onSaved} onTitle={onTitle} />
+        ) : current ? (
           <Editor key={current.id} page={current} onSaved={onSaved} onOpenPage={openPage} onTitle={onTitle} titles={titles}
                   themes={themes} startWithAi={Boolean(current.startWithAi)}
                   onCreateChild={async (parentId) => { const child = await create(parentId); return child; }} />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-zinc-500">
             <FileText className="h-10 w-10 text-indigo-500" />
-            <p className="max-w-sm text-sm">Write notes, plans and documents here. Type <b>/</b> for headings, lists, to-dos and code, or ask AI to draft. Each # heading is also a slide: Present it, or export to PowerPoint. Pages stay on this computer and export to PDF, Word or Markdown.</p>
+            <p className="max-w-sm text-sm">Write notes, plans and documents here. Type <b>/</b> for headings, lists, to-dos and code, or ask AI to draft. Each # heading is also a slide: Present it, or export to PowerPoint. Sheets work out formulas and charts, and open Excel files. Everything stays on this computer.</p>
             <div className="flex flex-wrap justify-center gap-2">
               <button type="button" onClick={() => add(null)} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"><Plus className="h-4 w-4" /> New page</button>
               <button type="button" onClick={addDeck} className="flex items-center gap-2 rounded-xl border border-indigo-500 px-4 py-2 text-sm font-bold text-indigo-600 dark:text-indigo-300"><Presentation className="h-4 w-4" /> New deck</button>
+              <button type="button" onClick={addSheet} className="flex items-center gap-2 rounded-xl border border-indigo-500 px-4 py-2 text-sm font-bold text-indigo-600 dark:text-indigo-300"><Sheet className="h-4 w-4" /> New sheet</button>
             </div>
           </div>
         )}

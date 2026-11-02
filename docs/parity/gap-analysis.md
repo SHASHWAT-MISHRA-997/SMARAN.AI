@@ -66,7 +66,7 @@ Check it against genspark.ai before relying on any single row.
 | GenTeam: AI teammates with roles and a task board | **Missing** | `agent/subagent.py` exists; there is no team or board UI. | XL |
 | Skills library (100+ verified) | **Partial** | Plugins and skills exist in `ExtensionsHub.jsx`; the library is small. | L |
 | AI Slides: a deck on a live canvas, exported to PPTX, PDF or Google Slides | **Have (1.1.23)** | A page is a deck (each # heading a slide): Present mode with themes, Ask AI writes a whole deck, export to PowerPoint and PDF slides without Office. No free-form canvas (shapes placed by hand) and no Google Slides export. | — |
-| AI Sheets: conversational spreadsheet with web data and charts | **Partial** | `openpyxl` is present and charts render in `ArtifactRenderer.jsx`. There is no spreadsheet UI. | L |
+| AI Sheets: conversational spreadsheet with web data and charts | **Have (1.1.24)** | `sheets.py` and `SheetView.jsx`: a grid kept in the Pages tree, own formula engine (no eval), bar/line/pie charts, Excel copy-paste, undo, Ask AI fills cells, Excel/CSV import and Excel/CSV/PDF export. No web-data fetching into cells yet. | — |
 | AI Docs | **Have (1.1.22)** | Pages: write in the app, Ask AI to draft or rewrite, export to Word/PDF without Office. | — |
 | Genspark Code / AI Developer: apps from a prompt | **Have** | SMARAN Code, `site_builder.py`, and the VS Code extension. | — |
 | Genspark Design / AI Designer | **Have** | `SmaranDesignView.jsx`. | — |
@@ -97,7 +97,7 @@ Check it against genspark.ai before relying on any single row.
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.22): Phases 1-3 are shipped. Phase 4: Pages/Docs (1.1.22) and Slides (1.1.23) shipped; Sheets next. Phases 5-7 not started.
+Status on 2026-11-02 (1.1.24): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phases 5-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.
