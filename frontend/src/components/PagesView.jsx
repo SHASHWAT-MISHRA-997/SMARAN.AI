@@ -7,7 +7,7 @@ import { exportPage, meetingsApi, pagesApi, usePageSave } from '../utils/pagesAp
 import PageExportMenu from './PageExportMenu';
 import MeetingBar from './MeetingBar';
 import { BLOCK_TYPES, DECK_TEMPLATE, newBlock, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
-import PageInline from './PageInline';
+import PageInline, { ReplyText } from './PageInline';
 import SheetView from './SheetView';
 import SlideShow from './SlideShow';
 
@@ -598,7 +598,7 @@ export default function PagesView() {
         </label>
         {answer && !answer.busy && (
           <div className="mx-3 mb-2 max-h-72 overflow-y-auto rounded-lg border border-indigo-500/40 bg-indigo-500/5 p-2 text-xs">
-            {answer.error ? <p className="text-rose-500">{answer.error}</p> : <p className="whitespace-pre-wrap">{answer.text}</p>}
+            {answer.error ? <p className="text-rose-500">{answer.error}</p> : <ReplyText text={answer.text} />}
             {answer.sources?.map((s) => (
               <button key={s.id} type="button" onClick={() => openPage(s.id)} className="mt-1 block truncate font-semibold text-indigo-600 hover:underline dark:text-indigo-300">[{s.n}] {s.title}</button>
             ))}

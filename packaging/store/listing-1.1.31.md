@@ -1,4 +1,4 @@
-# Microsoft Store listing — 1.1.30
+# Microsoft Store listing — 1.1.31
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
@@ -11,7 +11,7 @@ account's, so change the account first:
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
    **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
-2. Only then upload the 1.1.30 MSIX.
+2. Only then upload the 1.1.31 MSIX.
 
 If you cannot change the account name, set the manifest line back to
 `SMARAN.AI` (the current account name) before building, or the upload fails validation.
@@ -30,7 +30,8 @@ display name from step 1.
 ## What's new in this version (replaces the old text completely)
 
 ```
-1.1.30
+1.1.31
+• Fixed: AI answers, dot reports and enhanced notes showed raw ** and * marks; the New dot form no longer stretches Stop all; a busy cloud model is no longer reported as missing.
 • Meeting notes without a bot: record a meeting from any page - SMARAN listens to your microphone and your computer's sound on this PC - then Enhance turns your notes and the transcript into meeting notes. Ask a question across all your pages and meetings.
 • Dictation now tidies what you say (or polishes it with AI), learns your names and words, expands snippets, and a new Command mode changes selected text by voice.
 • Ask about your screen now works with two monitors - Smaru looks at the screen your pointer is on - follows your pointer while you speak, and can glide the pointer to what it points at (Settings > General).

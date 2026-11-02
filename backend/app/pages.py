@@ -147,9 +147,9 @@ def blocks(text: str) -> List[Dict]:
         match = re.match(r"^(#{1,3}) (.*)$", line)
         if match:
             out.append({"type": "h%d" % len(match.group(1)), "text": match.group(2)})
-        elif re.match(r"^- \[( |x|X)\] ", line):
+        elif re.match(r"^[-*] \[( |x|X)\] ", line):
             out.append({"type": "todo", "checked": line[3] in "xX", "text": line[6:]})
-        elif line.startswith("- "):
+        elif line.startswith(("- ", "* ")):    # models write both
             out.append({"type": "bullet", "text": line[2:]})
         elif re.match(r"^\d+\. ", line):
             out.append({"type": "numbered", "text": line.split(". ", 1)[1]})

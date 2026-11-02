@@ -31,3 +31,20 @@ export default function PageInline({ text, onOpenPage, titles, accent }) {
     }
   });
 }
+
+/**
+ * A model's reply shown as written text: one line each, "* " and "- " as
+ * bullets, bold and links formatted. Dot reports and Ask across pages showed
+ * the raw "**" and "* " marks.
+ */
+export function ReplyText({ text, className = '' }) {
+  return (
+    <div className={className}>
+      {String(text || '').split('\n').map((line, i) => {
+        const bullet = /^\s*[*-] /.exec(line);
+        const body = bullet ? line.slice(bullet[0].length) : line;
+        return <p key={i} className={`min-h-[1em] ${bullet ? 'pl-3 -indent-3' : ''}`}>{bullet && '• '}<PageInline text={body} /></p>;
+      })}
+    </div>
+  );
+}

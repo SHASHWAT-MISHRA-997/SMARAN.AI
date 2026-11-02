@@ -237,3 +237,8 @@ def test_deck_requests_get_the_slide_format(monkeypatch):
     text = client.post("/api/pages/%s/ask" % page["id"], json={"instruction": "Write a 6-slide deck about tea"}).json()["text"]
     assert "every slide starts with a line '# Slide title'" in seen["prompt"]
     assert text == "# A\n- x\n# B\n- y"
+
+
+def test_star_bullets_from_a_model_are_bullets_in_exports():
+    kinds = [b["type"] for b in pages.blocks("* Summary point\n* [x] Done\n*emphasis*")]
+    assert kinds == ["bullet", "todo", "paragraph"]

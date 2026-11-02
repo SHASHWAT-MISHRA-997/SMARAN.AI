@@ -62,3 +62,9 @@ test('a page splits into slides the way the backend splits it', async () => {
   const deck = splitSlides('Demo', parseBlocks('Intro\n# Why\n- a\n\n1. one\n# Code\n```py\nx\n```'));
   assert.deepEqual(deck.map((s) => [s.title, s.cover, s.blocks.length]), [['Demo', true, 1], ['Why', false, 2], ['Code', false, 1]]);
 });
+
+test('"* " bullets from a model are bullets, and are saved as "- "', () => {
+  const blocks = parseBlocks('* Summary point\n* [ ] Priya: send report\n*not a bullet*');
+  assert.deepEqual(blocks.map((b) => b.type), ['bullet', 'todo', 'paragraph']);
+  assert.equal(serializeBlocks(blocks), '- Summary point\n- [ ] Priya: send report\n*not a bullet*');
+});

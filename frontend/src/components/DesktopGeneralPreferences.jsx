@@ -90,7 +90,7 @@ function DictationWords({ s, update, disabled }) {
             <div key={i} className="flex items-start gap-1">
               <input value={x.say} disabled={disabled} placeholder="When I say…" aria-label="Snippet trigger"
                      onChange={(e) => edit(i, { say: e.target.value })} onBlur={() => saveSnippets(snippets)} className={`w-32 ${box}`} />
-              <textarea value={x.text} disabled={disabled} rows={1} placeholder="…write this" aria-label="Snippet text"
+              <textarea value={x.text} disabled={disabled} rows={Math.min(4, x.text.split('\n').length)} placeholder="…write this" aria-label="Snippet text"
                         onChange={(e) => edit(i, { text: e.target.value })} onBlur={() => saveSnippets(snippets)} className={`flex-1 ${box}`} />
               <button type="button" aria-label="Remove snippet" disabled={disabled}
                       onClick={() => { const next = snippets.filter((_, j) => j !== i); setSnippets(next); saveSnippets(next); }}

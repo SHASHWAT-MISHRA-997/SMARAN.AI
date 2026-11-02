@@ -327,11 +327,22 @@ async def _ask_model(messages: List[Dict], model: str = "",
         reply = await _ask_best_cloud(messages)
         if reply is not None:
             return reply
-        from app.main import _auto_route_model, _installed_ollama_models
+        from app.main import _auto_cloud_candidates, _auto_route_model, _installed_ollama_models
 
         chosen = _auto_route_model(
             messages[-1].get("content", ""), _installed_ollama_models())
         if not chosen:
+            try:
+                has_cloud = bool(await _auto_cloud_candidates("code"))
+            except Exception:  # noqa: BLE001
+                has_cloud = False
+            if has_cloud:
+                # Said as it was: a dot's first check-in showed "no cloud model
+                # was given" while two cloud keys were set and simply busy.
+                raise RuntimeError(
+                    "None of your cloud models answered just now - they may be busy or "
+                    "rate-limited. It will be tried again; no local model is installed "
+                    "to answer in the meantime.")
             raise RuntimeError(
                 "No local model is installed that can answer, and no cloud "
                 "model was given. Install one from the Model Catalog, or pass "

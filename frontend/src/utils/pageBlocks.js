@@ -40,8 +40,9 @@ export function parseBlocks(text) {
     }
     const heading = /^(#{1,3}) (.*)$/.exec(line);
     if (heading) out.push(newBlock(`h${heading[1].length}`, heading[2]));
-    else if (/^- \[( |x|X)\] /.test(line)) out.push(newBlock('todo', line.slice(6), { checked: /[xX]/.test(line[3]) }));
-    else if (line.startsWith('- ')) out.push(newBlock('bullet', line.slice(2)));
+    // "* " as well as "- ": models write both, and the asterisks used to show.
+    else if (/^[-*] \[( |x|X)\] /.test(line)) out.push(newBlock('todo', line.slice(6), { checked: /[xX]/.test(line[3]) }));
+    else if (/^[-*] /.test(line)) out.push(newBlock('bullet', line.slice(2)));
     else if (/^\d+\. /.test(line)) out.push(newBlock('numbered', line.slice(line.indexOf('. ') + 2)));
     else if (line.startsWith('> ')) out.push(newBlock('quote', line.slice(2)));
     else if (line.trim() === '---') out.push(newBlock('divider', ''));

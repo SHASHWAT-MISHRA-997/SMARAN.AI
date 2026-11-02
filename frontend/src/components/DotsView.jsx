@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CircleDot, Plus, Play, Trash2, Send, Check, X, Loader2, Power, OctagonX, Webhook, Mail, Copy } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { ReplyText } from './PageInline';
 
 /**
  * Dots: always-on agents, each with one standing goal (backend: app/dots.py).
@@ -164,7 +165,7 @@ function NewDot({ onMade, catalogue }) {
   }
   const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm';
   return (
-    <div className="space-y-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4">
+    <div className="w-full space-y-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4">
       <input className={field} placeholder="Name, e.g. News watcher" value={form.name} onChange={set('name')} maxLength={60} />
       <textarea className={field} rows={3} placeholder="One clear goal, e.g. Every morning, find what changed in AI coding tools and tell me the 3 most important things."
                 value={form.goal} onChange={set('goal')} maxLength={2000} />
@@ -283,7 +284,7 @@ function Dot({ dot, onChange, catalogue }) {
       {last && (
         <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900/60 p-3 text-xs">
           <p className="mb-1 text-[11px] text-zinc-500">Last report · {when(last.ts)} · {last.seconds}s{last.status === 'error' ? ' · failed' : ''}</p>
-          <p className="whitespace-pre-wrap">{last.report}</p>
+          <ReplyText text={last.report} />
         </div>
       )}
 
@@ -331,7 +332,9 @@ export default function DotsView() {
               your rules, and asks you before anything that changes or sends something.
             </p>
           </div>
-          <div className="flex gap-2">
+          {/* items-start + wrap: the open form goes below, instead of
+              stretching Stop all into a tall red bar beside it. */}
+          <div className="flex flex-wrap items-start gap-2">
             {dots?.length > 0 && (
               <button type="button" onClick={stopAll} className="flex items-center gap-1.5 rounded-xl border border-rose-500/50 px-3 py-2 text-xs font-bold text-rose-500">
                 <OctagonX className="h-4 w-4" /> Stop all
