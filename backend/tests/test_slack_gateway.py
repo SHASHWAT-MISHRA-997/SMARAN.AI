@@ -48,6 +48,7 @@ def test_strangers_can_only_pair_and_pairing_saves_where_reports_go(slack):
     assert "not right" in slack.sent[-1][1]
     run(slack.on_event(dm("UX", "pair " + slack.pairing.code)))
     assert "Paired" in slack.sent[-1][1] and slack.pairing.is_owner("UX")
+    assert "Send help to see" in slack.sent[-1][1]          # no slash on Slack
     # Kept for after a restart (it used to live in memory only).
     assert saved.load()["slack"]["default_chat_id"] == "D1"
     assert saved.load()["slack"]["app_token"] == "xapp-1"

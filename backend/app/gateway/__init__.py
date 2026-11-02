@@ -79,7 +79,7 @@ class BaseGateway:
                         self.default_chat_id = self.home(chat_id)
                         from app.gateway import saved
                         saved.update(self.platform, default_chat_id=self.default_chat_id)
-                    await self.send_message(chat_id, "Paired. This chat now controls SMARAN on your computer. Send /help to see what I can do.")
+                    await self.send_message(chat_id, "Paired. This chat now controls SMARAN on your computer. Send %s to see what I can do." % self.command("help"))
                 elif outcome == "locked":
                     await self.send_message(chat_id, "Too many wrong codes from this account.")
                 else:
