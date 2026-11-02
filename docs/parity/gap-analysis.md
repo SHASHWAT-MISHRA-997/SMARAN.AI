@@ -34,7 +34,7 @@ legally. "Can do everything Genspark lets people do" is a valid goal.
 | Approval card before a draft is saved | **Have** | Dots queue requests; the Code agent has approvals (`agent/safety.py`). | — |
 | MCP tools, with per-tool approve and run | **Have** | `mcp/` and `ExtensionsHub.jsx`. | — |
 | Composio app connections (email, calendar, …) | **Partial** | `office/messaging.py` handles Gmail through the desktop; `mcp/oauth.py` exists. There is no Composio. | M |
-| Slack: mention a dot to start a thread | **Partial** | Slack appears in `agent/integrations.py`. There is no Slack bot gateway; only Telegram exists (`gateway/telegram_bot.py`). | M |
+| Slack: mention a dot to start a thread | **Have (1.1.28)** | `gateway/slack_bot.py`: Socket Mode (no public URL), owner pairing, DMs and @mentions answered in threads, dot commands and approvals, dots report to Slack. Shares its command handling with Telegram (`gateway/__init__.py`). | — |
 | Recurring schedules with pause, retry and "Interrupted" state | **Have** | `agent/scheduler.py` and `ScheduledTasksView.jsx`. | — |
 | User-managed memory | **Have** | `MemoryPreferences.jsx`, `conversation_memory.py`, `agent/memory.py`. | — |
 | Automatic learning: skills reviewed, then published | **Have (1.1.26)** | `agent/skill_creator.py`: skills an agent writes are drafts; Plugins & Skills -> Skills your agents learned to edit, publish or discard (`LearnedSkills.jsx`). Only published skills reach an agent's prompt. | — |
@@ -97,7 +97,7 @@ Check it against genspark.ai before relying on any single row.
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.27): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27); Slack and a per-dot computer next. Phases 6-7 not started.
+Status on 2026-11-02 (1.1.28): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28); a per-dot computer next. Phases 6-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

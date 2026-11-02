@@ -553,10 +553,29 @@ async def list_active_subagents():
 
 class GatewayStartRequest(BaseModel):
     token: Optional[str] = None
+    app_token: Optional[str] = None          # Slack's app-level token (Socket Mode)
     default_chat_id: Optional[str] = None
     default_channel_id: Optional[str] = None
     secret_token: Optional[str] = None
     callback_url: Optional[str] = None
+
+
+def _gateway(platform: str):
+    """The chat bot for a platform, or 400."""
+    if platform == "telegram":
+        from app.gateway.telegram_bot import TelegramGateway
+        return TelegramGateway.get_instance()
+    if platform == "slack":
+        from app.gateway.slack_bot import SlackGateway
+        return SlackGateway.get_instance()
+    raise HTTPException(status_code=400, detail=f"Unknown platform: {platform}")
+
+
+@router.get("/gateway/slack/manifest")
+async def slack_manifest(_user=Depends(get_current_user_dep)):
+    """The Slack app to create, as a manifest to paste."""
+    from app.gateway.slack_bot import MANIFEST
+    return MANIFEST
 
 
 @router.get("/gateway/status")
@@ -570,36 +589,28 @@ async def get_gateway_status(_user=Depends(get_current_user_dep)):
                 "owners": len(gw.pairing.owners()), "name": getattr(gw, "bot_name", ""),
                 "problem": getattr(gw, "last_error", "") or ""}
 
-    # Telegram only: the Discord bot and the webhook gateway were removed
-    # (owner's decision, 2026-10-09) - neither had ever been used for real.
-    return {"telegram": bot(TelegramGateway.get_instance())}
+    # The Discord bot and the webhook gateway were removed (owner's decision,
+    # 2026-10-09) - neither had ever been used for real. Slack came in 1.1.28.
+    return {"telegram": bot(TelegramGateway.get_instance()), "slack": bot(_gateway("slack"))}
 
 
 @router.post("/gateway/{platform}/unpair")
 async def unpair_gateway(platform: str, _user=Depends(get_current_user_dep)):
     """Remove every owner of a bot; they must pair again."""
-    if platform == "telegram":
-        from app.gateway.telegram_bot import TelegramGateway as G
-    else:
-        raise HTTPException(status_code=400, detail=f"Unknown platform: {platform}")
-    G.get_instance().pairing.forget()
+    _gateway(platform).pairing.forget()
     return {"platform": platform, "owners": 0}
 
 
 @router.post("/gateway/{platform}/start")
 async def start_gateway(platform: str, req: GatewayStartRequest, _user=Depends(get_current_user_dep)):
-    """Start the Telegram bot."""
+    """Start a chat bot (Telegram or Slack)."""
     config = req.model_dump(exclude_none=True)
-    if platform == "telegram":
-        from app.gateway.telegram_bot import TelegramGateway
-        gateway = TelegramGateway.get_instance()
-        ok = await gateway.start(config)
-        if ok:
-            from app.gateway import saved
-            saved.save("telegram", config)      # back by itself after a restart
-        return {"platform": platform, "started": ok, "reason": "" if ok else gateway.last_error}
-    else:
-        raise HTTPException(status_code=400, detail=f"Unknown platform: {platform}")
+    gateway = _gateway(platform)
+    ok = await gateway.start(config)
+    if ok:
+        from app.gateway import saved
+        saved.save(platform, config)      # back by itself after a restart
+    return {"platform": platform, "started": ok, "reason": "" if ok else gateway.last_error}
 
 
 @router.post("/gateway/{platform}/stop")
@@ -607,11 +618,8 @@ async def stop_gateway(platform: str, _user=Depends(get_current_user_dep)):
     """Stop the Telegram bot. Disconnecting it also forgets it, so it does not
     come back at the next start."""
     from app.gateway import saved
+    gateway = _gateway(platform)
     saved.forget(platform)
-    if platform == "telegram":
-        from app.gateway.telegram_bot import TelegramGateway
-        await TelegramGateway.get_instance().stop()
-    else:
-        raise HTTPException(status_code=400, detail=f"Unknown platform: {platform}")
+    await gateway.stop()
     return {"platform": platform, "stopped": True}
 

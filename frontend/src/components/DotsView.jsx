@@ -10,7 +10,7 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
  * mode, and anything that would change or send something waits here for you.
  */
 
-const CHANNEL = { app: 'This app', telegram: 'Telegram', phone: 'Paired phone' };
+const CHANNEL = { app: 'This app', telegram: 'Telegram', slack: 'Slack', phone: 'Paired phone' };
 const EVERY = [[15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'], [180, 'Every 3 hours'],
   [360, 'Every 6 hours'], [720, 'Twice a day'], [1440, 'Once a day'], [10080, 'Once a week']];
 

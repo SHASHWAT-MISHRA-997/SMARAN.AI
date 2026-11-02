@@ -11,6 +11,12 @@ export default function GatewayPreferences() {
   const [tgChatId, setTgChatId] = useState(() => localStorage.getItem('sm_tg_chat_id') || '');
   const [tgBusy, setTgBusy] = useState(false);
 
+  // Slack inputs (Socket Mode: a bot token and an app-level token)
+  const [slBot, setSlBot] = useState('');
+  const [slApp, setSlApp] = useState('');
+  const [slBusy, setSlBusy] = useState(false);
+  const [manifestCopied, setManifestCopied] = useState(false);
+
   const [messageNotice, setMessageNotice] = useState('');
 
   const unpair = async (platform) => {
@@ -79,31 +85,47 @@ export default function GatewayPreferences() {
     return () => window.clearInterval(timer);
   }, []);
 
-  const toggleTelegram = async () => {
-    setTgBusy(true);
+  const toggle = async (platform, body, setBusy, failed) => {
+    setBusy(true);
     setMessageNotice('');
     try {
-      if (status.telegram?.running) {
-        await agentSettingsRequest('/gateway/telegram/stop', { method: 'POST' });
+      if (status[platform]?.running) {
+        await agentSettingsRequest(`/gateway/${platform}/stop`, { method: 'POST' });
       } else {
-        localStorage.setItem('sm_tg_chat_id', tgChatId);
-        const data = await agentSettingsRequest('/gateway/telegram/start', {
+        const data = await agentSettingsRequest(`/gateway/${platform}/start`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: tgToken.trim(), default_chat_id: tgChatId }),
+          body: JSON.stringify(body),
         });
-        if (!data.started) {
-          setMessageNotice(data.reason || 'Telegram did not start. Check the bot token from @BotFather.');
-        }
+        if (!data.started) setMessageNotice(data.reason || failed);
       }
       await fetchStatus();
     } catch (err) {
       setMessageNotice(String(err));
     } finally {
-      setTgBusy(false);
+      setBusy(false);
     }
   };
 
+  const toggleTelegram = () => {
+    localStorage.setItem('sm_tg_chat_id', tgChatId);
+    return toggle('telegram', { token: tgToken.trim(), default_chat_id: tgChatId }, setTgBusy,
+      'Telegram did not start. Check the bot token from @BotFather.');
+  };
+
+  const toggleSlack = () => toggle('slack', { token: slBot.trim(), app_token: slApp.trim() }, setSlBusy,
+    'Slack did not start. Check both tokens.');
+
+  const copyManifest = async () => {
+    try {
+      const manifest = await agentSettingsRequest('/gateway/slack/manifest');
+      await navigator.clipboard.writeText(JSON.stringify(manifest, null, 2));
+      setManifestCopied(true);
+      setTimeout(() => setManifestCopied(false), 2000);
+    } catch (err) {
+      setMessageNotice(String(err));
+    }
+  };
 
   return (
     <div className="space-y-6 text-zinc-900 dark:text-zinc-100">
@@ -113,7 +135,7 @@ export default function GatewayPreferences() {
           Gateway & Bots
         </h3>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Talk to SMARAN.AI on this computer from Telegram, through a bot you create.
+          Talk to SMARAN.AI on this computer from Telegram or Slack, through a bot you create.
         </p>
       </div>
 
@@ -179,6 +201,69 @@ export default function GatewayPreferences() {
           <p className="text-[11px] text-zinc-500">
             Get the token from <b>@BotFather</b> in Telegram: send <code>/newbot</code>, choose a name, and copy the token it gives
             (it looks like <code>123456789:AAE…</code>). The API token on gateway.telegram.org is a different, paid service and will not work here.
+          </p>
+        )}
+      </div>
+
+      {/* Slack Section */}
+      <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold">Slack</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              status.slack?.running
+                ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
+            }`}>
+              {loading ? 'Checking…' : !status.slack ? 'Unavailable' : status.slack.running ? 'Connected' : 'Stopped'}
+            </span>
+          </div>
+          <button
+            onClick={toggleSlack}
+            disabled={loading || !status.slack || slBusy || (!status.slack?.running && (!slBot.trim() || !slApp.trim()))}
+            className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+              status.slack?.running
+                ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20'
+                : 'bg-indigo-600 text-white hover:bg-indigo-700'
+            } disabled:opacity-50`}
+          >
+            <Power className="w-3 h-3" />
+            {slBusy ? 'Please wait…' : status.slack?.running ? 'Disconnect' : 'Connect'}
+          </button>
+        </div>
+        {!status.slack?.running && (
+          <>
+            <ol className="list-decimal space-y-1 pl-4 text-[11px] text-zinc-600 dark:text-zinc-300">
+              <li>
+                <button type="button" onClick={copyManifest} className="font-bold text-indigo-600 hover:underline dark:text-indigo-300">
+                  {manifestCopied ? 'Copied ✓' : 'Copy the app manifest'}
+                </button>
+                , then on <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer" className="font-bold text-indigo-600 hover:underline dark:text-indigo-300">api.slack.com/apps</a> choose
+                Create New App → From a manifest, pick your workspace and paste it.
+              </li>
+              <li>Basic Information → App-Level Tokens → Generate, with the <code>connections:write</code> scope: that is the <code>xapp-</code> token.</li>
+              <li>Install App → Install to your workspace, then copy the Bot User OAuth Token: that is the <code>xoxb-</code> token.</li>
+            </ol>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <label className="text-[11px] font-semibold text-zinc-500">Bot token (xoxb-)
+                <input type="password" placeholder="xoxb-…" value={slBot} onChange={(e) => setSlBot(e.target.value)}
+                       className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono" />
+              </label>
+              <label className="text-[11px] font-semibold text-zinc-500">App-level token (xapp-)
+                <input type="password" placeholder="xapp-…" value={slApp} onChange={(e) => setSlApp(e.target.value)}
+                       className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono" />
+              </label>
+            </div>
+            <p className="text-[11px] text-zinc-500">
+              SMARAN connects out to Slack from this computer (Socket Mode) - no public address or open port. Both tokens are kept encrypted on this PC.
+            </p>
+          </>
+        )}
+        <Pairing platform="slack" info={status.slack} command="pair" />
+        {status.slack?.running && (
+          <p className="text-[11px] text-zinc-500">
+            In Slack, message the app directly or @mention it in a channel (it answers in the thread). Commands are plain
+            words - <code>dots</code>, <code>dot News: what changed?</code>, <code>approve &lt;id&gt;</code>, <code>task …</code> - because Slack keeps a leading / for its own commands.
           </p>
         )}
       </div>

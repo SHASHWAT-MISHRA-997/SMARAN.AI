@@ -41,7 +41,7 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-CHANNELS = ("app", "telegram", "phone")
+CHANNELS = ("app", "telegram", "slack", "phone")
 MIN_EVERY, MAX_EVERY = 15, 7 * 24 * 60          # minutes
 MAX_STEPS = 12
 RUN_TIMEOUT = 600                                 # seconds per check-in
@@ -167,7 +167,7 @@ def create(name: str, goal: str, rules: str = "", every_minutes: int = 60, chann
     if not name or not goal:
         raise ValueError("A dot needs a name and a goal.")
     if channel not in CHANNELS:
-        raise ValueError("Report to the app, Telegram or the phone.")
+        raise ValueError("Report to the app, Telegram, Slack or the phone.")
     every = int(every_minutes)
     if not MIN_EVERY <= every <= MAX_EVERY:
         raise ValueError("Check in between every %d minutes and once a week." % MIN_EVERY)
@@ -202,7 +202,7 @@ def edit(dot_id: str, **fields) -> Dict:
             dot["every_minutes"] = every
         if fields.get("channel") is not None:
             if fields["channel"] not in CHANNELS:
-                raise ValueError("Report to the app, Telegram or the phone.")
+                raise ValueError("Report to the app, Telegram, Slack or the phone.")
             dot["channel"] = fields["channel"]
         if fields.get("role") is not None:
             if fields["role"] not in ROLES:
@@ -502,14 +502,15 @@ async def notify(dot: Dict, report: str, requests: List[Dict]) -> None:
         lines.append("Waiting for you [%s]: %s" % (q["id"], q["summary"]))
     if requests:
         lines.append("Approve or decline in SMARAN > Dots" + (
-            ", or reply /approve <id> or /decline <id>." if dot["channel"] == "telegram" else "."))
+            ", or reply /approve <id> or /decline <id>." if dot["channel"] == "telegram"
+            else ", or reply approve <id> or decline <id>." if dot["channel"] == "slack" else "."))
     text = "\n".join(lines)
     try:
-        if dot["channel"] == "telegram":
-            from app.gateway.telegram_bot import TelegramGateway
-            tg = TelegramGateway.get_instance()
-            if tg and tg.is_running() and tg.default_chat_id:
-                await tg.send_message(tg.default_chat_id, text[:3900])
+        if dot["channel"] in ("telegram", "slack"):
+            from app.agent.routes import _gateway
+            bot = _gateway(dot["channel"])
+            if bot.is_running() and bot.default_chat_id:
+                await bot.send_message(bot.default_chat_id, text[:3900])
         elif dot["channel"] == "phone":
             from app.companion import notify_paired_devices
             notify_paired_devices(text[:500])

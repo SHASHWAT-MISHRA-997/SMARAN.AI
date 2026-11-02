@@ -15,8 +15,9 @@ from typing import Dict
 
 logger = logging.getLogger(__name__)
 
-PLATFORMS = ("telegram",)
+PLATFORMS = ("telegram", "slack")
 _FIELDS = ("default_chat_id", "default_channel_id")
+_SEALED = ("app_token",)          # a second secret: Slack's app-level token
 
 
 def _path() -> str:
@@ -52,8 +53,17 @@ def save(platform: str, config: Dict) -> None:
         return
     data = _read()
     data[platform] = {"token": seal(str(config["token"]).strip()),
-                      **{k: str(config[k]) for k in _FIELDS if config.get(k)}}
+                      **{k: str(config[k]) for k in _FIELDS if config.get(k)},
+                      **{k: seal(str(config[k]).strip()) for k in _SEALED if config.get(k)}}
     _write(data)
+
+
+def update(platform: str, **fields) -> None:
+    """Change plain fields of a saved bot (where reports go), keeping its tokens."""
+    data = _read()
+    if platform in data:
+        data[platform].update({k: str(v) for k, v in fields.items() if k in _FIELDS})
+        _write(data)
 
 
 def forget(platform: str) -> None:
@@ -77,13 +87,20 @@ def load() -> Dict[str, Dict]:
             continue
         if token:
             out[platform] = {**{k: v for k, v in config.items() if k in _FIELDS}, "token": token}
+            for k in _SEALED:
+                if config.get(k):
+                    try:
+                        out[platform][k] = open_secret(str(config[k]))
+                    except OSError:
+                        pass
     return out
 
 
 async def reconnect() -> Dict[str, bool]:
     """Start every saved bot; what each did."""
+    from app.gateway.slack_bot import SlackGateway
     from app.gateway.telegram_bot import TelegramGateway
-    gateways = {"telegram": TelegramGateway}
+    gateways = {"telegram": TelegramGateway, "slack": SlackGateway}
     started = {}
     for platform, config in load().items():
         gateway = gateways[platform].get_instance()
