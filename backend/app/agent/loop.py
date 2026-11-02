@@ -265,9 +265,14 @@ _ANSWERED_BY: "contextvars.ContextVar[str]" = contextvars.ContextVar("smaran_age
 BEST_CLOUD_WAIT = 60
 
 
-async def _ask_best_cloud(messages: List[Dict], task: str = "code") -> Optional[str]:
+async def _ask_best_cloud(messages: List[Dict], task: str = "code",
+                          wait: float = 0, tries: int = 4) -> Optional[str]:
     """One turn from the best cloud model for code that answers, or None when
-    no cloud model is set up or none answers (the caller then goes local)."""
+    no cloud model is set up or none answers (the caller then goes local).
+
+    `wait` (seconds per model, default BEST_CLOUD_WAIT) and `tries` let a
+    person-facing caller (Pages' Ask AI) move on sooner: after busy models
+    were marked failed, slow free ones came first and one answer took minutes."""
     import time as _time
 
     from app import model_router
@@ -279,7 +284,7 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code") -> Optional[
     except Exception:  # noqa: BLE001 - no cloud: the local model answers
         return None
     ranked, _skipped = model_router.rank(routes, task)
-    for route in ranked[:4]:
+    for route in ranked[:tries]:
         began = _time.time()
         try:
             # Each one may take 300 s on its own (models.TIMEOUT), and the
@@ -287,10 +292,10 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code") -> Optional[
             # waiting on one slow provider. Past this, the next one is asked.
             reply = await asyncio.wait_for(
                 backends.complete(messages, route["model"], route["provider"], route["api_key"], attempts=1),
-                timeout=BEST_CLOUD_WAIT)
+                timeout=wait or BEST_CLOUD_WAIT)
         except asyncio.TimeoutError:
             model_router.record_failure(route["provider"], route["model"], None,
-                                        "no answer within %d s" % BEST_CLOUD_WAIT)
+                                        "no answer within %d s" % (wait or BEST_CLOUD_WAIT))
             continue
         except Exception as exc:  # noqa: BLE001 - the next one may answer
             model_router.record_failure(route["provider"], route["model"], getattr(exc, "status", None), str(exc))

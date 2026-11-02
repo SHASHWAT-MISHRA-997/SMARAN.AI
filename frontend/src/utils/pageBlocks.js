@@ -1,0 +1,121 @@
+/**
+ * A page's text as blocks and back: the Markdown subset Pages stores, one
+ * block per line. The same rules as blocks() in backend/app/pages.py, which
+ * reads this text for search and export.
+ *
+ *   # / ## / ###  headings         - text     bullet
+ *   1. text       numbered          - [ ] / - [x]  to-do
+ *   > text        quote             ---        divider
+ *   ```lang ... ``` code            anything else: paragraph
+ *   [[page:<id>|Title]]  a link to another page (inline)
+ */
+
+export const BLOCK_TYPES = [
+  { type: 'paragraph', label: 'Text', hint: 'Plain text' },
+  { type: 'h1', label: 'Heading 1', hint: '#' },
+  { type: 'h2', label: 'Heading 2', hint: '##' },
+  { type: 'h3', label: 'Heading 3', hint: '###' },
+  { type: 'bullet', label: 'Bulleted list', hint: '-' },
+  { type: 'numbered', label: 'Numbered list', hint: '1.' },
+  { type: 'todo', label: 'To-do', hint: '[]' },
+  { type: 'quote', label: 'Quote', hint: '>' },
+  { type: 'code', label: 'Code', hint: '```' },
+  { type: 'divider', label: 'Divider', hint: '---' },
+];
+
+let nextKey = 0;
+export const newBlock = (type = 'paragraph', text = '', extra = {}) => ({ key: `b${nextKey++}`, type, text, ...extra });
+
+export function parseBlocks(text) {
+  const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.startsWith('```')) {
+      const body = [];
+      i += 1;
+      while (i < lines.length && !lines[i].startsWith('```')) { body.push(lines[i]); i += 1; }
+      out.push(newBlock('code', body.join('\n'), { language: line.slice(3).trim() }));
+      continue;
+    }
+    const heading = /^(#{1,3}) (.*)$/.exec(line);
+    if (heading) out.push(newBlock(`h${heading[1].length}`, heading[2]));
+    else if (/^- \[( |x|X)\] /.test(line)) out.push(newBlock('todo', line.slice(6), { checked: /[xX]/.test(line[3]) }));
+    else if (line.startsWith('- ')) out.push(newBlock('bullet', line.slice(2)));
+    else if (/^\d+\. /.test(line)) out.push(newBlock('numbered', line.slice(line.indexOf('. ') + 2)));
+    else if (line.startsWith('> ')) out.push(newBlock('quote', line.slice(2)));
+    else if (line.trim() === '---') out.push(newBlock('divider', ''));
+    else out.push(newBlock('paragraph', line));
+  }
+  return out.length ? out : [newBlock()];
+}
+
+export function serializeBlocks(blocks) {
+  let number = 0;
+  return blocks.map((b) => {
+    // One line per block: a newline typed into a text block would otherwise
+    // split it into two blocks on the next load.
+    const text = b.type === 'code' ? b.text : String(b.text ?? '').replace(/\n/g, ' ');
+    number = b.type === 'numbered' ? number + 1 : 0;
+    switch (b.type) {
+      case 'h1': return `# ${text}`;
+      case 'h2': return `## ${text}`;
+      case 'h3': return `### ${text}`;
+      case 'bullet': return `- ${text}`;
+      case 'numbered': return `${number}. ${text}`;
+      case 'todo': return `- [${b.checked ? 'x' : ' '}] ${text}`;
+      case 'quote': return `> ${text}`;
+      case 'divider': return '---';
+      case 'code': return `\`\`\`${b.language || ''}\n${text}\n\`\`\``;
+      default:
+        // A paragraph that happens to start like another block keeps being a
+        // paragraph: escaped with a zero-width space, which reads the same.
+        return /^(#{1,3} |- |\d+\. |> |---$|```)/.test(text) ? `​${text}` : text;
+    }
+  }).join('\n');
+}
+
+/**
+ * Typing a Markdown prefix at the start of a text block turns it into that
+ * block: "# " a heading, "- " a bullet, "[] " a to-do, and so on.
+ * Returns the new {type, text, checked} or null.
+ */
+export function shortcutFor(text) {
+  const rules = [
+    [/^### /, 'h3'], [/^## /, 'h2'], [/^# /, 'h1'], [/^\[ ?\] /, 'todo'], [/^- \[ ?\] /, 'todo'],
+    [/^[-*] /, 'bullet'], [/^1[.)] /, 'numbered'], [/^> /, 'quote'],
+  ];
+  for (const [pattern, type] of rules) {
+    const m = pattern.exec(text);
+    if (m) return { type, text: text.slice(m[0].length), checked: false };
+  }
+  if (text === '---') return { type: 'divider', text: '' };
+  if (text === '```') return { type: 'code', text: '' };
+  return null;
+}
+
+/** Inline pieces for display: bold, italic, strike, code, web links, page links. */
+export function inlineTokens(text) {
+  const pattern = /(\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\[\[page:[A-Za-z0-9_-]{8,32}\|[^\]\n]*\]\]|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|\*[^*\n]+\*)/g;
+  const out = [];
+  let last = 0;
+  for (const m of String(text ?? '').matchAll(pattern)) {
+    if (m.index > last) out.push({ kind: 'text', text: text.slice(last, m.index) });
+    const part = m[0];
+    if (part.startsWith('**')) out.push({ kind: 'bold', text: part.slice(2, -2) });
+    else if (part.startsWith('~~')) out.push({ kind: 'strike', text: part.slice(2, -2) });
+    else if (part.startsWith('`')) out.push({ kind: 'code', text: part.slice(1, -1) });
+    else if (part.startsWith('[[page:')) {
+      const [, id, title] = /^\[\[page:([^|]+)\|([^\]]*)\]\]$/.exec(part);
+      out.push({ kind: 'page', id, text: title || 'Untitled' });
+    } else if (part.startsWith('[')) {
+      const [, label, url] = /^\[([^\]]+)\]\((.+)\)$/.exec(part);
+      out.push({ kind: 'link', text: label, url });
+    } else out.push({ kind: 'italic', text: part.slice(1, -1) });
+    last = m.index + part.length;
+  }
+  if (last < String(text ?? '').length) out.push({ kind: 'text', text: text.slice(last) });
+  return out;
+}
+
+export const pageLink = (id, title) => `[[page:${id}|${String(title || 'Untitled').replace(/[\]|\n]/g, ' ')}]]`;

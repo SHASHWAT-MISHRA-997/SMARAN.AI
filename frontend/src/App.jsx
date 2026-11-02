@@ -24,6 +24,7 @@ import TerminalPanel from './components/TerminalPanel';
 import SmaranDesignView from './components/SmaranDesignView';
 import ScheduledTasksView from './components/ScheduledTasksView';
 import DotsView from './components/DotsView';
+import PagesView from './components/PagesView';
 import { loadShortcuts, matches, SHORTCUTS_EVENT } from './utils/shortcuts';
 import ImageStudio from './components/ImageStudio';
 import LiveBrowser from './components/LiveBrowser';
@@ -647,7 +648,7 @@ const App = () => {
   // 'scheduled' is absent on a phone or tablet: cron belongs to the machine
   // hosting SMARAN, and the sidebar no longer offers it there. Listed here too
   // so a saved view, or a link, cannot land on a screen with nothing in it.
-  const RENDERABLE_VIEWS = new Set(['chat', 'collections', 'plugins', 'design', 'dispatch',
+  const RENDERABLE_VIEWS = new Set(['chat', 'collections', 'plugins', 'design', 'dispatch', 'pages',
     // Images and video are offered on a phone too: one paired to a computer
     // reaches that computer's engine perfectly well, and a standalone one
     // says so on the screen rather than being refused the destination.
@@ -759,6 +760,7 @@ const App = () => {
               {activeView === 'plugins' ? 'Plugins & Skills'
                 : activeView === 'collections' ? 'Collections'
                 : activeView === 'design' ? 'SMARAN Design'
+                : activeView === 'pages' ? 'Pages'
                 : activeView === 'scheduled' ? 'Scheduled Tasks'
                 : activeView === 'dots' ? 'Dots'
                 : activeView === 'images' ? 'Images'
@@ -816,6 +818,7 @@ const App = () => {
           />
         )}
         {activeView === 'dots' && !isHandheld() && <DotsView />}
+        <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}><PagesView /></KeepAlive>
         {activeView === 'dispatch' && (
           <DispatchView
             onNavigate={handleNavigate}

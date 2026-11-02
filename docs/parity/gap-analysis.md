@@ -26,7 +26,7 @@ legally. "Can do everything Genspark lets people do" is a valid goal.
 | Feature | SMARAN status | Where / note | Effort |
 |---|---|---|---|
 | Named agents with role, instructions and allowed tools | **Partial** | `backend/app/dots.py` and `frontend/src/components/DotsView.jsx` give each dot a goal, rules, a schedule and approvals. These dots are modelled on ChatGPT dots, not OpenDots: there is no per-dot tool allowlist and no "specialist" roles. | M |
-| Spaces and Pages: a document library with an editor, slash commands, subpages and autosave | **Missing** | `CollectionManager.jsx` and `rag/` hold RAG collections, not editable pages. | L |
+| Spaces and Pages: a document library with an editor, slash commands, subpages and autosave | **Have (1.1.22)** | `pages.py` and `PagesView.jsx`: block editor with / menu and Markdown shortcuts, sub-pages, search, trash, autosave with version check, Ask AI, export to PDF/Word/Markdown. No Spaces (shared libraries) - SMARAN has one owner. | — |
 | A conversation per page and per specialist | **Missing** | Depends on Pages. | M |
 | Text and voice calls with an avatar, captions, mute and minimise | **Have** | `HackerVoiceAssistant.jsx`, `voice_local/`, the Gemini Live websocket in `main.py`, and `PipCompanion.jsx`. | — |
 | A computer per dot (browser profile, files, terminal, human takeover) | **Partial** | `live_browser.py`, `computer_agent.py`, `terminal.py` and `LiveBrowser.jsx` exist. There is no isolated computer per dot and no takeover button. | L |
@@ -67,7 +67,7 @@ Check it against genspark.ai before relying on any single row.
 | Skills library (100+ verified) | **Partial** | Plugins and skills exist in `ExtensionsHub.jsx`; the library is small. | L |
 | AI Slides: a deck on a live canvas, exported to PPTX, PDF or Google Slides | **Partial** | `python-pptx` is in requirements. `office/documents.py` drives Office through COM, so Office must be installed. There is no slide canvas editor and no fact-check step. | L |
 | AI Sheets: conversational spreadsheet with web data and charts | **Partial** | `openpyxl` is present and charts render in `ArtifactRenderer.jsx`. There is no spreadsheet UI. | L |
-| AI Docs | **Partial** | `python-docx` and COM Word. There is no in-app document editor (the same gap as OpenDots Pages). | L |
+| AI Docs | **Have (1.1.22)** | Pages: write in the app, Ask AI to draft or rewrite, export to Word/PDF without Office. | — |
 | Genspark Code / AI Developer: apps from a prompt | **Have** | SMARAN Code, `site_builder.py`, and the VS Code extension. | — |
 | Genspark Design / AI Designer | **Have** | `SmaranDesignView.jsx`. | — |
 | AI Image | **Have** | `ImageStudio.jsx` and `imaging/`. | — |
@@ -97,7 +97,7 @@ Check it against genspark.ai before relying on any single row.
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.21): Phases 1-3 are shipped. Phases 4-7 are not started.
+Status on 2026-11-02 (1.1.22): Phases 1-3 are shipped. Phase 4: Pages/Docs shipped; Slides and Sheets next. Phases 5-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

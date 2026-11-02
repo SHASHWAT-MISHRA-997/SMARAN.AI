@@ -1,0 +1,650 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  FileText, Plus, Trash2, Search, ChevronRight, ChevronDown, RotateCcw, Download, Sparkles, Loader2, X, FilePlus2,
+} from 'lucide-react';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { inDesktopWindow } from '../utils/device';
+import { BLOCK_TYPES, inlineTokens, newBlock, pageLink, parseBlocks, serializeBlocks, shortcutFor } from '../utils/pageBlocks';
+
+/**
+ * Pages: documents written inside SMARAN (backend: app/pages.py).
+ *
+ * A page is a list of blocks - text, headings, lists, to-dos, quotes, code,
+ * dividers - stored as Markdown on this computer. Type "/" in an empty block
+ * for the block menu, or a Markdown prefix ("# ", "- ", "[] ") to turn a
+ * block into that kind. Every change saves itself a moment later.
+ */
+
+const SAVE_AFTER_MS = 700;
+const LIST_BLOCKS = new Set(['bullet', 'numbered', 'todo']);
+
+async function api(path, options = {}) {
+  const res = await fetchWithAuth(`${API_BASE}/api/pages${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+  });
+  if (options.raw) {
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `HTTP ${res.status}`);
+    return res;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = new Error(data.detail || `HTTP ${res.status}`);
+    error.status = res.status;
+    throw error;
+  }
+  return data;
+}
+
+const BLOCK_STYLE = {
+  paragraph: 'text-[15px] leading-7',
+  h1: 'text-3xl font-extrabold leading-tight mt-4',
+  h2: 'text-2xl font-bold leading-tight mt-3',
+  h3: 'text-xl font-bold leading-snug mt-2',
+  bullet: 'text-[15px] leading-7',
+  numbered: 'text-[15px] leading-7',
+  todo: 'text-[15px] leading-7',
+  quote: 'text-[15px] leading-7 italic text-zinc-600 dark:text-zinc-400',
+  code: 'font-mono text-[13px] leading-6',
+};
+
+function Inline({ text, onOpenPage, titles }) {
+  return inlineTokens(text).map((t, i) => {
+    switch (t.kind) {
+      case 'bold': return <strong key={i}>{t.text}</strong>;
+      case 'italic': return <em key={i}>{t.text}</em>;
+      case 'strike': return <s key={i}>{t.text}</s>;
+      case 'code': return <code key={i} className="rounded bg-zinc-200 px-1 font-mono text-[0.9em] dark:bg-zinc-800">{t.text}</code>;
+      case 'link': return <a key={i} href={t.url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline dark:text-indigo-300" onClick={(e) => e.stopPropagation()}>{t.text}</a>;
+      case 'page': return (
+        <button key={i} type="button" onClick={(e) => { e.stopPropagation(); onOpenPage(t.id); }}
+                className="inline-flex items-center gap-1 rounded px-1 font-semibold text-indigo-600 underline decoration-indigo-400/50 hover:bg-indigo-500/10 dark:text-indigo-300">
+          <FileText className="h-3.5 w-3.5" />{titles?.get(t.id) || t.text}
+        </button>);
+      default: return <React.Fragment key={i}>{t.text}</React.Fragment>;
+    }
+  });
+}
+
+/** One block: a text box while it has focus, its formatted words otherwise. */
+function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDown, onOpenPage, registerInput, titles }) {
+  const node = useRef(null);
+  const editing = focused || !block.text;
+  // A ref callback, not an effect: it runs before the editor's layout effect
+  // that puts the caret in this block. Registered from an effect, a new
+  // block was not there yet and the caret was lost (found testing).
+  const ref = useCallback((el) => {
+    node.current = el;
+    registerInput(block.key, el);
+  }, [registerInput, block.key]);
+
+  useEffect(() => {
+    const el = node.current;
+    if (!el || el.tagName !== 'TEXTAREA') return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  });
+
+  if (block.type === 'divider') {
+    return (
+      <div tabIndex={0} ref={ref} onFocus={onFocus} onClick={onFocus} onKeyDown={onKeyDown}
+           className={`my-3 rounded py-2 outline-none ${focused ? 'bg-indigo-500/10' : ''}`}>
+        <hr className="border-zinc-300 dark:border-zinc-700" />
+      </div>
+    );
+  }
+
+  const marker = block.type === 'bullet' ? <span className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-500" />
+    : block.type === 'numbered' ? <span className="w-5 shrink-0 text-right leading-7 text-zinc-500">{number}.</span>
+    : block.type === 'todo' ? (
+      <input type="checkbox" checked={Boolean(block.checked)} aria-label="Done"
+             onChange={(e) => onChange({ checked: e.target.checked })} className="mt-2 h-4 w-4 shrink-0 accent-indigo-500" />)
+    : null;
+
+  const style = `${BLOCK_STYLE[block.type] || BLOCK_STYLE.paragraph} ${block.type === 'todo' && block.checked ? 'line-through text-zinc-500' : ''}`;
+  const frame = block.type === 'quote' ? 'border-l-4 border-zinc-300 pl-3 dark:border-zinc-700'
+    : block.type === 'code' ? 'rounded-lg bg-zinc-100 p-3 dark:bg-zinc-900' : '';
+
+  return (
+    <div className={`flex items-start gap-2 ${frame}`}>
+      {marker}
+      {editing ? (
+        <textarea ref={ref} rows={1} value={block.text} spellCheck={block.type !== 'code'}
+                  placeholder={focused ? (block.type === 'paragraph' ? "Type '/' for blocks" : BLOCK_TYPES.find((t) => t.type === block.type)?.label) : ''}
+                  onFocus={onFocus} onChange={(e) => onChange({ text: e.target.value })} onKeyDown={onKeyDown}
+                  className={`w-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-zinc-400 ${style}`} />
+      ) : (
+        <div ref={ref} tabIndex={0} onFocus={onActivate} onClick={onActivate}
+             className={`w-full cursor-text whitespace-pre-wrap break-words outline-none ${style}`}>
+          {block.type === 'code' ? block.text : <Inline text={block.text} onOpenPage={onOpenPage} titles={titles} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SlashMenu({ query, onPick, onClose, active, setActive }) {
+  const items = useMemo(() => [
+    ...BLOCK_TYPES,
+    { type: 'subpage', label: 'Sub-page', hint: 'A new page inside this one' },
+    { type: 'ai', label: 'Ask AI', hint: 'Write or rewrite with AI' },
+  ].filter((i) => i.label.toLowerCase().includes(query.toLowerCase())), [query]);
+
+  useEffect(() => { if (active >= items.length) setActive(0); }, [items.length, active, setActive]);
+  useEffect(() => {
+    const keys = (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % Math.max(1, items.length)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + items.length) % Math.max(1, items.length)); }
+      else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (items[active]) onPick(items[active].type); }
+      else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+    };
+    window.addEventListener('keydown', keys, true);
+    return () => window.removeEventListener('keydown', keys, true);
+  }, [items, active, onPick, onClose, setActive]);
+
+  if (!items.length) return null;
+  return (
+    <div role="listbox" className="absolute z-20 mt-1 w-64 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+      {items.map((item, i) => (
+        <button key={item.type} type="button" role="option" aria-selected={i === active}
+                onMouseDown={(e) => { e.preventDefault(); onPick(item.type); }}
+                className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm ${i === active ? 'bg-indigo-500/15' : ''}`}>
+          <span className="font-semibold">{item.label}</span><span className="text-xs text-zinc-500">{item.hint}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles }) {
+  const [blocks, setBlocks] = useState(() => parseBlocks(page.content));
+  const [title, setTitle] = useState(page.title === 'Untitled' ? '' : page.title);
+  const [focus, setFocus] = useState(null);           // { key, at } - where the caret goes next
+  const [focusedKey, setFocusedKey] = useState(null);
+  const [slash, setSlash] = useState(null);           // { key }
+  const [slashActive, setSlashActive] = useState(0);
+  const [status, setStatus] = useState('Saved');
+  const [conflict, setConflict] = useState(false);
+  const [ai, setAi] = useState(null);                 // { blockKey, selection, instruction, busy, result, model, error }
+  const [exporting, setExporting] = useState('');
+  const version = useRef(page.version);
+  const pending = useRef(null);
+  const inputs = useRef(new Map());
+  const timer = useRef(null);
+
+  const registerInput = useCallback((key, el) => {
+    if (el) inputs.current.set(key, el); else inputs.current.delete(key);
+  }, []);
+
+  const save = useCallback(async () => {
+    clearTimeout(timer.current);
+    const change = pending.current;
+    if (!change) return;
+    pending.current = null;
+    setStatus('Saving…');
+    try {
+      const saved = await api(`/${page.id}`, { method: 'PUT', body: JSON.stringify({ version: version.current, ...change }) });
+      version.current = saved.version;
+      setStatus('Saved');
+      onSaved(saved);
+    } catch (err) {
+      if (err.status === 409) { setConflict(true); setStatus('Not saved'); return; }
+      pending.current = { ...change, ...pending.current };
+      setStatus(`Not saved: ${err.message}`);
+    }
+  }, [page.id, onSaved]);
+
+  const queue = useCallback((change) => {
+    pending.current = { ...pending.current, ...change };
+    setStatus('Editing…');
+    clearTimeout(timer.current);
+    timer.current = setTimeout(save, SAVE_AFTER_MS);
+  }, [save]);
+
+  // Leaving the page (another page, another view, closing) saves what is left.
+  useEffect(() => () => { if (pending.current) save(); }, [save]);
+
+  const commit = useCallback((next) => {
+    setBlocks(next);
+    queue({ content: serializeBlocks(next) });
+  }, [queue]);
+
+  // Where the caret goes next. The block is made the editing one first: a
+  // block that is not being edited is drawn as text, and focusing that text
+  // and then swapping it for a text box lost the focus - typing went into
+  // the block before (found testing, 2026-11-02).
+  const moveTo = useCallback((target) => {
+    setFocusedKey(target.key);
+    setFocus(target);
+  }, []);
+
+  // Before paint, so fast typing cannot get ahead of it.
+  useLayoutEffect(() => {
+    if (!focus) return;
+    const el = inputs.current.get(focus.key);
+    if (!el) return;
+    el.focus();
+    if (typeof el.setSelectionRange === 'function') {
+      const at = focus.at === 'end' ? el.value.length : Math.min(focus.at ?? 0, el.value.length);
+      el.setSelectionRange(at, at);
+    }
+    setFocus(null);
+  }, [focus, blocks, focusedKey]);
+
+  const indexOf = (key) => blocks.findIndex((b) => b.key === key);
+
+  const change = (key, patch) => {
+    const next = blocks.map((b) => {
+      if (b.key !== key) return b;
+      let updated = { ...b, ...patch };
+      if (patch.text !== undefined && b.type === 'paragraph') {
+        const turned = shortcutFor(patch.text);
+        if (turned) { updated = { ...updated, ...turned }; moveTo({ key, at: 'end' }); }
+      }
+      return updated;
+    });
+    const current = next.find((b) => b.key === key);
+    setSlash(current && current.type === 'paragraph' && current.text.startsWith('/') && !current.text.includes(' ') ? { key } : null);
+    commit(next);
+  };
+
+  const insertAfter = (key, block) => {
+    const i = indexOf(key);
+    const next = [...blocks.slice(0, i + 1), block, ...blocks.slice(i + 1)];
+    commit(next);
+    moveTo({ key: block.key, at: 0 });
+  };
+
+  const onKeyDown = (block) => (e) => {
+    if (slash) return;                                  // the menu has the keys
+    const el = e.currentTarget;
+    const caret = typeof el.selectionStart === 'number' ? el.selectionStart : 0;
+    const atEnd = typeof el.selectionEnd === 'number' ? el.selectionEnd === el.value.length : true;
+    const i = indexOf(block.key);
+
+    if (block.type === 'code' && e.key === 'Tab') {
+      e.preventDefault();
+      change(block.key, { text: `${block.text.slice(0, caret)}  ${block.text.slice(caret)}` });
+      moveTo({ key: block.key, at: caret + 2 });
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && block.type !== 'code') {
+      e.preventDefault();
+      if (LIST_BLOCKS.has(block.type) && !block.text) {     // empty list item: end the list
+        change(block.key, { type: 'paragraph' });
+        return;
+      }
+      const before = block.type === 'divider' ? '' : block.text.slice(0, caret);
+      const after = block.type === 'divider' ? '' : block.text.slice(caret);
+      const added = newBlock(LIST_BLOCKS.has(block.type) ? block.type : 'paragraph', after);
+      const next = [...blocks];
+      if (block.type !== 'divider') next[i] = { ...block, text: before };
+      next.splice(i + 1, 0, added);
+      commit(next);
+      moveTo({ key: added.key, at: 0 });
+      return;
+    }
+    if (e.key === 'Enter' && e.shiftKey && block.type === 'code') return;
+    if (e.key === 'Backspace') {
+      const prev = blocks[i - 1];
+      const next = [...blocks];
+      if (block.type === 'divider') {                     // a divider goes in one press
+        e.preventDefault();
+        next.splice(i, 1);
+        if (!next.length) next.push(newBlock());
+        commit(next);
+        moveTo({ key: (prev || next[0]).key, at: 'end' });
+      } else if (caret === 0 && el.selectionEnd === 0) {
+        if (block.type !== 'paragraph') {                 // first press: back to plain text
+          e.preventDefault();
+          change(block.key, { type: 'paragraph' });
+        } else if (prev?.type === 'divider') {
+          e.preventDefault();
+          next.splice(i - 1, 1);
+          commit(next);
+          moveTo({ key: block.key, at: 0 });
+        } else if (prev && prev.type !== 'code') {        // join with the block above
+          e.preventDefault();
+          next[i - 1] = { ...prev, text: prev.text + block.text };
+          next.splice(i, 1);
+          commit(next);
+          moveTo({ key: prev.key, at: prev.text.length });
+        }
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp' && caret === 0 && i > 0) { e.preventDefault(); moveTo({ key: blocks[i - 1].key, at: 'end' }); }
+    if (e.key === 'ArrowDown' && atEnd && i < blocks.length - 1) { e.preventDefault(); moveTo({ key: blocks[i + 1].key, at: 0 }); }
+  };
+
+  const pickFromSlash = async (type) => {
+    const key = slash.key;
+    setSlash(null);
+    if (type === 'subpage') {
+      change(key, { text: '' });
+      const child = await onCreateChild(page.id);
+      if (child) {
+        const next = blocks.map((b) => (b.key === key ? { ...b, type: 'paragraph', text: pageLink(child.id, child.title) } : b));
+        commit(next);
+        await save();
+        onOpenPage(child.id);         // straight into the new page, as a sub-page is made to be written in
+      }
+      return;
+    }
+    if (type === 'ai') {
+      change(key, { text: '' });
+      setAi({ blockKey: key, selection: '', instruction: '', busy: false });
+      return;
+    }
+    change(key, { type, text: '', checked: false });
+    moveTo({ key, at: 0 });
+  };
+
+  const openAi = () => {
+    const el = focusedKey && inputs.current.get(focusedKey);
+    const selection = el && typeof el.selectionStart === 'number' && el.selectionEnd > el.selectionStart
+      ? el.value.slice(el.selectionStart, el.selectionEnd) : '';
+    setAi({ blockKey: focusedKey || blocks[blocks.length - 1].key, selection, instruction: '', busy: false });
+  };
+
+  const runAi = async () => {
+    await save();
+    setAi((a) => ({ ...a, busy: true, error: '', result: '' }));
+    try {
+      const res = await api(`/${page.id}/ask`, { method: 'POST', body: JSON.stringify({ instruction: ai.instruction, selection: ai.selection }) });
+      setAi((a) => ({ ...a, busy: false, result: res.text, model: res.model }));
+    } catch (err) {
+      setAi((a) => ({ ...a, busy: false, error: err.message }));
+    }
+  };
+
+  const useAi = (replace) => {
+    const added = parseBlocks(ai.result);
+    const i = Math.max(0, indexOf(ai.blockKey));
+    const next = [...blocks];
+    if (replace && ai.selection) {
+      const target = next[i];
+      if (target && target.text.includes(ai.selection) && added.length === 1) next[i] = { ...target, text: target.text.replace(ai.selection, added[0].text) };
+      else next.splice(i, 1, ...added);
+    } else if (next[i] && !next[i].text && next[i].type === 'paragraph') next.splice(i, 1, ...added);
+    else next.splice(i + 1, 0, ...added);
+    commit(next);
+    setAi(null);
+  };
+
+  const exportAs = async (format) => {
+    setExporting(format);
+    try {
+      await save();
+      if (inDesktopWindow()) {
+        await api(`/${page.id}/export?format=${format}`, { method: 'POST' });
+      } else {
+        const res = await api(`/${page.id}/export?format=${format}`, { raw: true });
+        const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')?.[1] || `page.${format}`;
+        const url = URL.createObjectURL(await res.blob());
+        const a = document.createElement('a');
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+      setStatus(inDesktopWindow() ? 'Saved to Documents\\SMARAN.AI' : 'Downloaded');
+    } catch (err) {
+      setStatus(`Export failed: ${err.message}`);
+    } finally {
+      setExporting('');
+    }
+  };
+
+  let number = 0;
+  return (
+    <div className="mx-auto max-w-3xl px-6 pb-40 pt-8 sm:px-12">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+        <span aria-live="polite">{status}</span>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={openAi} className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
+            <Sparkles className="h-3.5 w-3.5 text-indigo-500" /> Ask AI
+          </button>
+          {['pdf', 'docx', 'md'].map((format) => (
+            <button key={format} type="button" disabled={Boolean(exporting)} onClick={() => exportAs(format)}
+                    title={`Export as ${format.toUpperCase()}`}
+                    className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold uppercase hover:bg-zinc-200 disabled:opacity-50 dark:hover:bg-zinc-800">
+              {exporting === format ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}{format}
+            </button>
+          ))}
+        </div>
+      </div>
+      {conflict && (
+        <div className="mb-4 flex items-center justify-between rounded-xl border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
+          This page was changed in another window. Your last edits here were not saved.
+          <button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-amber-500 px-2 py-1 text-xs font-bold text-white">Reload</button>
+        </div>
+      )}
+      <input value={title} placeholder="Untitled" aria-label="Page title"
+             onChange={(e) => { setTitle(e.target.value); onTitle(e.target.value); queue({ title: e.target.value }); }}
+             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); moveTo({ key: blocks[0].key, at: 0 }); } }}
+             className="mb-4 w-full bg-transparent text-4xl font-extrabold outline-none placeholder:text-zinc-300 dark:placeholder:text-zinc-700" />
+      <div className="space-y-1">
+        {blocks.map((block) => {
+          number = block.type === 'numbered' ? number + 1 : 0;
+          return (
+            <div key={block.key} className="relative">
+              <Block block={block} number={number} focused={focusedKey === block.key}
+                     onFocus={() => setFocusedKey(block.key)}
+                     onActivate={() => moveTo({ key: block.key, at: 'end' })}
+                     onChange={(patch) => change(block.key, patch)}
+                     onKeyDown={onKeyDown(block)} onOpenPage={onOpenPage} registerInput={registerInput} titles={titles} />
+              {slash?.key === block.key && (
+                <SlashMenu query={block.text.slice(1)} onPick={pickFromSlash} active={slashActive} setActive={setSlashActive}
+                           onClose={() => { setSlash(null); change(block.key, { text: '' }); }} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <button type="button" aria-label="Add a block" onClick={() => insertAfter(blocks[blocks.length - 1].key, newBlock())}
+              className="mt-2 h-24 w-full cursor-text" />
+
+      {ai && (
+        <div className="fixed inset-x-0 bottom-4 z-30 mx-auto w-[min(640px,calc(100%-2rem))] rounded-2xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="mb-2 flex items-center justify-between text-xs font-bold text-zinc-500">
+            <span className="flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+              {ai.selection ? `About the selected text (${ai.selection.length} characters)` : 'Writes below the current block'}</span>
+            <button type="button" aria-label="Close" onClick={() => setAi(null)}><X className="h-4 w-4" /></button>
+          </div>
+          {!ai.result && (
+            <form onSubmit={(e) => { e.preventDefault(); if (ai.instruction.trim()) runAi(); }} className="flex gap-2">
+              <input autoFocus value={ai.instruction} disabled={ai.busy} onChange={(e) => setAi({ ...ai, instruction: e.target.value })}
+                     placeholder={ai.selection ? 'Make it shorter, fix grammar, translate to Hindi…' : 'Write an outline for…, summarise this page, list next steps…'}
+                     className="flex-1 rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-indigo-500 dark:border-zinc-700" />
+              <button type="submit" disabled={ai.busy || !ai.instruction.trim()} className="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">
+                {ai.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Ask'}
+              </button>
+            </form>
+          )}
+          {ai.error && <p className="mt-2 text-sm text-rose-500">{ai.error}</p>}
+          {ai.result && (
+            <>
+              <div className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl bg-zinc-100 p-3 text-sm dark:bg-zinc-800">{ai.result}</div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="truncate text-[11px] text-zinc-500">{ai.model}</span>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setAi({ ...ai, result: '' })} className="rounded-lg px-2 py-1 text-xs font-bold">Try again</button>
+                  {ai.selection && <button type="button" onClick={() => useAi(true)} className="rounded-lg border border-indigo-500 px-2 py-1 text-xs font-bold text-indigo-600 dark:text-indigo-300">Replace selection</button>}
+                  <button type="button" onClick={() => useAi(false)} className="rounded-lg bg-indigo-600 px-2 py-1 text-xs font-bold text-white">Insert</button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Tree({ pages, parentId, depth, activeId, open, toggle, onOpen, onAdd, onTrash }) {
+  const children = pages.filter((p) => (p.parent_id || null) === parentId);
+  return children.map((p) => {
+    const hasKids = pages.some((c) => c.parent_id === p.id);
+    return (
+      <div key={p.id}>
+        <div className={`group flex items-center gap-1 rounded-lg pr-1 text-sm ${activeId === p.id ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70'}`}
+             style={{ paddingLeft: 4 + depth * 14 }}>
+          <button type="button" aria-label={open.has(p.id) ? 'Collapse' : 'Expand'} onClick={() => toggle(p.id)}
+                  className={`rounded p-0.5 ${hasKids ? '' : 'invisible'}`}>
+            {open.has(p.id) ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </button>
+          <button type="button" onClick={() => onOpen(p.id)} className="min-w-0 flex-1 truncate py-1.5 text-left">
+            {p.icon || '📄'} {p.title || 'Untitled'}
+          </button>
+          <button type="button" title="Add a page inside" onClick={() => onAdd(p.id)} className="rounded p-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100"><Plus className="h-3.5 w-3.5" /></button>
+          <button type="button" title="Move to trash" onClick={() => onTrash(p.id)} className="rounded p-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
+        </div>
+        {open.has(p.id) && <Tree pages={pages} parentId={p.id} depth={depth + 1} activeId={activeId} open={open} toggle={toggle} onOpen={onOpen} onAdd={onAdd} onTrash={onTrash} />}
+      </div>
+    );
+  });
+}
+
+export default function PagesView() {
+  const [pages, setPages] = useState(null);
+  const [trash, setTrash] = useState([]);
+  const [current, setCurrent] = useState(null);
+  const [open, setOpen] = useState(() => new Set());
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState(null);
+  const [showTrash, setShowTrash] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api('');
+      setPages(data.pages);
+      setTrash(data.trash);
+    } catch (err) {
+      setError(err.message);
+      setPages([]);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const openPage = useCallback(async (id) => {
+    setError('');
+    try {
+      const page = await api(`/${id}`);
+      setCurrent(page);
+      setOpen((o) => {   // show where it is in the tree
+        const next = new Set(o);
+        let parent = page.parent_id;
+        while (parent) { next.add(parent); parent = (pages || []).find((p) => p.id === parent)?.parent_id; }
+        return next;
+      });
+    } catch (err) {
+      setError(err.message);
+    }
+  }, [pages]);
+
+  const create = useCallback(async (parentId = null) => {
+    try {
+      const page = await api('', { method: 'POST', body: JSON.stringify({ parent_id: parentId }) });
+      await load();
+      if (parentId) setOpen((o) => new Set(o).add(parentId));
+      return page;
+    } catch (err) {
+      setError(err.message);
+      return null;
+    }
+  }, [load]);
+
+  const add = async (parentId) => { const page = await create(parentId); if (page) setCurrent(page); };
+
+  const toTrash = async (id) => {
+    await api(`/${id}`, { method: 'DELETE' });
+    if (current && (current.id === id)) setCurrent(null);
+    load();
+  };
+
+  useEffect(() => {
+    if (!query.trim()) { setResults(null); return undefined; }
+    const t = setTimeout(async () => {
+      try { setResults((await api(`/search?q=${encodeURIComponent(query)}`)).results); } catch { setResults([]); }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const onSaved = useCallback((saved) => {
+    setPages((list) => (list || []).map((p) => (p.id === saved.id ? { ...p, ...saved } : p)));
+  }, []);
+  const onTitle = useCallback((title) => {
+    setPages((list) => (list || []).map((p) => (p.id === current?.id ? { ...p, title: title || 'Untitled' } : p)));
+  }, [current?.id]);
+
+  // Links to other pages show the page's current title, not the one it had when linked.
+  const titles = useMemo(() => new Map((pages || []).map((p) => [p.id, p.title])), [pages]);
+
+  const toggle = (id) => setOpen((o) => { const next = new Set(o); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+
+  return (
+    <div className="flex h-full min-h-0">
+      <aside className={`${current ? 'hidden sm:flex' : 'flex'} w-full shrink-0 flex-col border-r sm:w-64 border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/40`}>
+        <div className="flex items-center justify-between px-3 pb-2 pt-4">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold"><FileText className="h-4 w-4 text-indigo-500" /> Pages</h2>
+          <button type="button" title="New page" onClick={() => add(null)} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><FilePlus2 className="h-4 w-4" /></button>
+        </div>
+        <label className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-zinc-200 px-2 py-1.5 text-sm dark:border-zinc-800">
+          <Search className="h-3.5 w-3.5 text-zinc-500" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search pages" aria-label="Search pages" className="w-full bg-transparent outline-none" />
+        </label>
+        <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+          {pages === null && <p className="flex items-center gap-2 px-2 text-xs text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…</p>}
+          {results ? (
+            results.length ? results.map((r) => (
+              <button key={r.id} type="button" onClick={() => openPage(r.id)} className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70">
+                <span className="block truncate text-sm font-semibold">{r.title}</span>
+                <span className="line-clamp-2 text-[11px] text-zinc-500">{r.snippet}</span>
+              </button>
+            )) : <p className="px-2 text-xs text-zinc-500">Nothing found.</p>
+          ) : (
+            <Tree pages={pages || []} parentId={null} depth={0} activeId={current?.id} open={open} toggle={toggle} onOpen={openPage} onAdd={add} onTrash={toTrash} />
+          )}
+          {pages?.length === 0 && !results && <p className="px-2 text-xs text-zinc-500">No pages yet.</p>}
+        </nav>
+        <div className="border-t border-zinc-200 p-2 dark:border-zinc-800">
+          <button type="button" onClick={() => setShowTrash((s) => !s)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold text-zinc-500 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70">
+            <Trash2 className="h-3.5 w-3.5" /> Trash ({trash.length})
+          </button>
+          {showTrash && (
+            <div className="mt-1 max-h-48 space-y-0.5 overflow-y-auto">
+              {trash.map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-1 px-2 text-xs">
+                  <span className="truncate">{p.title}</span>
+                  <button type="button" title="Restore" onClick={async () => { await api(`/${p.id}/restore`, { method: 'POST' }); load(); }}><RotateCcw className="h-3.5 w-3.5" /></button>
+                </div>
+              ))}
+              {trash.length > 0 && (
+                <button type="button" onClick={async () => {
+                  if (!window.confirm(`Delete ${trash.length} page(s) for good? This cannot be undone.`)) return;
+                  await api('', { method: 'DELETE' }); load();
+                }} className="mt-1 w-full rounded-lg px-2 py-1 text-left text-xs font-bold text-rose-500 hover:bg-rose-500/10">Empty trash</button>
+              )}
+            </div>
+          )}
+        </div>
+      </aside>
+      <main className={`${current ? 'block' : 'hidden sm:block'} min-w-0 flex-1 overflow-y-auto`}>
+        {current && (
+          <button type="button" onClick={() => setCurrent(null)} className="m-3 rounded-lg px-2 py-1 text-xs font-bold text-indigo-600 sm:hidden dark:text-indigo-300">← All pages</button>
+        )}
+        {error && <p className="mx-6 mt-4 text-sm text-rose-500">{error}</p>}
+        {current ? (
+          <Editor key={current.id} page={current} onSaved={onSaved} onOpenPage={openPage} onTitle={onTitle} titles={titles}
+                  onCreateChild={async (parentId) => { const child = await create(parentId); return child; }} />
+        ) : (
+          <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-zinc-500">
+            <FileText className="h-10 w-10 text-indigo-500" />
+            <p className="max-w-sm text-sm">Write notes, plans and documents here. Type <b>/</b> for headings, lists, to-dos and code, or ask AI to draft. Pages stay on this computer and export to PDF, Word or Markdown.</p>
+            <button type="button" onClick={() => add(null)} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"><Plus className="h-4 w-4" /> New page</button>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

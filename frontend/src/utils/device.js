@@ -69,6 +69,13 @@ export const isHandheld = () => {
 };
 
 /**
+ * The SMARAN desktop window (pywebview), not a browser. Downloads made the
+ * browser way (an <a download>) go nowhere there, so files are saved by the
+ * backend instead.
+ */
+export const inDesktopWindow = () => typeof window !== 'undefined' && Boolean(window.pywebview);
+
+/**
  * Could this window be a pinned picture-in-picture one?
  *
  * Small and driven by a mouse. No phone is ever pinned, which is the whole
