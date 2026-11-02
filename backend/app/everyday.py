@@ -8,7 +8,8 @@ Reminders are kept in DATA_DIR/reminders.json so they survive a restart;
 the page asks /api/reminders/fired and shows, speaks and notifies each one.
 
 Clipboard history is kept in memory only - never written to disk - and
-skips anything that looks like a password, key or token.
+skips anything that looks like a password, key or token, or that a password
+manager marked private. It is the one clipboard history in the app.
 """
 
 from __future__ import annotations
@@ -50,14 +51,98 @@ LINUX_HINT = ("Clipboard access on Linux needs wl-clipboard (Wayland) or xclip /
               "Install one, for example: sudo apt install wl-clipboard xclip")
 
 
-def read_clipboard() -> str:
-    """The clipboard's text. Raises RuntimeError with a fix when it cannot."""
+# Windows is read and written through user32 directly: no PowerShell started
+# per read, and the formats a password manager adds to mark a copy private
+# can be seen. win32clipboard is not in the packaged app.
+
+CF_UNICODETEXT = 13
+
+
+def _win_api():
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    user32.GetClipboardData.restype = wintypes.HANDLE
+    user32.GetClipboardData.argtypes = [wintypes.UINT]
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.RegisterClipboardFormatW.restype = wintypes.UINT
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    return user32, kernel32
+
+
+def _win_open(user32) -> bool:
+    for _ in range(10):
+        if user32.OpenClipboard(None):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _win_read(respect_private: bool) -> Optional[str]:
+    import ctypes
+    user32, kernel32 = _win_api()
+    exclude = user32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")
+    allow = user32.RegisterClipboardFormatW("CanIncludeInClipboardHistory")
+    if not _win_open(user32):
+        raise RuntimeError("The clipboard is busy. Try again.")
+    try:
+        # The signals Windows' own Win+V history obeys: a password manager
+        # marks its copies with them.
+        if respect_private and exclude and user32.IsClipboardFormatAvailable(exclude):
+            return None
+        if respect_private and allow and user32.IsClipboardFormatAvailable(allow):
+            handle = user32.GetClipboardData(allow)
+            pointer = kernel32.GlobalLock(handle) if handle else None
+            if pointer:
+                try:
+                    if ctypes.c_uint32.from_address(pointer).value == 0:
+                        return None
+                finally:
+                    kernel32.GlobalUnlock(handle)
+        if not user32.IsClipboardFormatAvailable(CF_UNICODETEXT):
+            return ""
+        handle = user32.GetClipboardData(CF_UNICODETEXT)
+        pointer = kernel32.GlobalLock(handle) if handle else None
+        if not pointer:
+            return ""
+        try:
+            return ctypes.wstring_at(pointer)
+        finally:
+            kernel32.GlobalUnlock(handle)
+    finally:
+        user32.CloseClipboard()
+
+
+def _win_write(text: Optional[str]) -> None:
+    import ctypes
+    user32, kernel32 = _win_api()
+    if not _win_open(user32):
+        raise RuntimeError("The clipboard is busy. Try again.")
+    try:
+        user32.EmptyClipboard()
+        if text is None:
+            return
+        data = ctypes.create_unicode_buffer(text)
+        size = ctypes.sizeof(data)
+        handle = kernel32.GlobalAlloc(0x0002, size)   # GMEM_MOVEABLE
+        pointer = kernel32.GlobalLock(handle)
+        ctypes.memmove(pointer, data, size)
+        kernel32.GlobalUnlock(handle)
+        user32.SetClipboardData(CF_UNICODETEXT, handle)
+    finally:
+        user32.CloseClipboard()
+
+
+def read_clipboard(respect_private: bool = False) -> Optional[str]:
+    """The clipboard's text. Raises RuntimeError with a fix when it cannot.
+
+    With respect_private, a copy a password manager marked private reads as
+    None (Windows; elsewhere looks_secret is the guard)."""
     if sys.platform == "win32":
-        result = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-Clipboard -Raw"],
-            capture_output=True, text=True, encoding="utf-8", timeout=5, creationflags=WIN_NO_WINDOW)
-        return (result.stdout or "").rstrip("\r\n")
+        return _win_read(respect_private)
     if sys.platform == "darwin":
         return subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=5).stdout
     read, _ = _linux_clipboard_tools()
@@ -68,14 +153,12 @@ def read_clipboard() -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
-def write_clipboard(text: str) -> None:
+def write_clipboard(text: Optional[str]) -> None:
+    """Put text on the clipboard. None empties it (restoring an empty one)."""
     if sys.platform == "win32":
-        subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())"],
-            input=text, encoding="utf-8", check=True, capture_output=True, timeout=5,
-            creationflags=WIN_NO_WINDOW)
+        _win_write(text)
         return
+    text = text or ""
     if sys.platform == "darwin":
         subprocess.run(["pbcopy"], input=text, text=True, check=True, timeout=5)
         return
@@ -111,38 +194,65 @@ def looks_secret(text: str) -> bool:
 
 
 class ClipboardHistory:
-    """The last few things copied, in memory. Started on first use."""
+    """The last things copied, in memory. One history for the whole app:
+    the voice and chat command ("maine kya copy kiya") and the list in
+    Settings -> General both read this one.
 
-    LIMIT = 25
+    Started with SMARAN unless switched off in Settings -> General.
+    Never written to disk. Skips what looks like a password, key or token,
+    what a password manager marks private, and SMARAN's own pastes (pause).
+    """
+
+    LIMIT = 200
+    MAX_CHARS = 20_000
 
     def __init__(self) -> None:
         self.items: List[Dict[str, Any]] = []
         self._lock = threading.Lock()
         self._thread: Optional[threading.Thread] = None
+        self._stop = threading.Event()
         self._last = None
+        self._paused_until = 0.0
         self.error = ""
 
-    def note(self, text: str) -> None:
+    @property
+    def active(self) -> bool:
+        return bool(self._thread and self._thread.is_alive() and not self._stop.is_set())
+
+    def note(self, text: Optional[str]) -> None:
         text = (text or "").strip()
         if not text or text == self._last:
             return
         self._last = text
         if looks_secret(text):
             return
+        text = text[:self.MAX_CHARS]
         with self._lock:
             self.items = [i for i in self.items if i["text"] != text]
-            self.items.insert(0, {"text": text[:5000], "at": datetime.now().strftime("%H:%M")})
+            self.items.insert(0, {"id": uuid.uuid5(uuid.NAMESPACE_OID, text).hex[:16],
+                                  "text": text, "at": datetime.now().strftime("%H:%M")})
             del self.items[self.LIMIT:]
 
+    def pause(self, seconds: float = 3.0) -> None:
+        """Ignore changes for a moment: SMARAN is pasting, not the person."""
+        self._paused_until = max(self._paused_until, time.monotonic() + seconds)
+
     def start(self) -> None:
-        if self._thread and self._thread.is_alive():
+        if self.active:
             return
-        self._thread = threading.Thread(target=self._watch, name="clipboard-history", daemon=True)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._watch, args=(self._stop,),
+                                        name="clipboard-history", daemon=True)
         self._thread.start()
 
-    def _watch(self) -> None:
-        # On Windows, read only when the clipboard has actually changed:
-        # starting PowerShell every second and a half would cost real CPU.
+    def stop(self) -> None:
+        self._stop.set()
+
+    def set(self, on: bool) -> None:
+        self.start() if on else self.stop()
+
+    def _watch(self, stop: threading.Event) -> None:
+        # On Windows, read only when the clipboard has actually changed.
         sequence = None
         if sys.platform == "win32":
             try:
@@ -150,25 +260,38 @@ class ClipboardHistory:
                 sequence = ctypes.windll.user32.GetClipboardSequenceNumber
             except (ImportError, AttributeError, OSError):
                 sequence = None
-        seen = None
-        while True:
+        seen = sequence() if sequence is not None else None
+        while not stop.wait(1.0 if sequence is not None else 2.0):
             try:
                 if sequence is not None:
                     current = sequence()
                     if current == seen:
-                        time.sleep(1.0)
                         continue
                     seen = current
-                self.note(read_clipboard())
+                if time.monotonic() < self._paused_until:
+                    continue
+                self.note(read_clipboard(respect_private=True))
                 self.error = ""
             except Exception as exc:  # noqa: BLE001 - said when asked, not raised
                 self.error = str(exc)[:300]
-                time.sleep(30)
-            time.sleep(1.0 if sequence is not None else 2.0)
+                stop.wait(30)
 
-    def snapshot(self) -> List[Dict[str, Any]]:
+    def snapshot(self, query: str = "") -> List[Dict[str, Any]]:
+        needle = (query or "").strip().lower()
         with self._lock:
-            return list(self.items)
+            return [i for i in self.items if not needle or needle in i["text"].lower()]
+
+    def copy(self, item_id: str) -> bool:
+        match = next((i for i in self.snapshot() if i.get("id") == item_id), None)
+        if not match:
+            return False
+        self.pause()
+        write_clipboard(match["text"])
+        return True
+
+    def delete(self, item_id: str) -> None:
+        with self._lock:
+            self.items = [i for i in self.items if i.get("id") != item_id]
 
     def clear(self) -> None:
         with self._lock:

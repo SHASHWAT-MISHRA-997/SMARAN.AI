@@ -346,12 +346,14 @@ async def lifespan(application: FastAPI):
         threading.Thread(target=_kokoro.warm, name="kokoro-warmup", daemon=True).start()
     except Exception:  # noqa: BLE001
         logger.info("Kokoro warm-up did not start", exc_info=True)
-    # Clipboard history (memory only, secrets skipped). Not in a container:
-    # there is no desktop clipboard there to watch.
+    # Clipboard history (memory only, secrets skipped), unless switched off in
+    # Settings -> General. Not in a container: there is no desktop clipboard
+    # there to watch.
     if not os.path.exists("/.dockerenv"):
         try:
-            from app import everyday
-            everyday.clipboard_history.start()
+            from app import desktop_prefs, everyday
+            if desktop_prefs.load()["clipboard_history"]:
+                everyday.clipboard_history.start()
         except Exception:  # noqa: BLE001
             logger.info("Clipboard history did not start", exc_info=True)
     await _warm_speech_recognition()
@@ -2721,33 +2723,33 @@ def buddy_dismiss(current_user: User = Depends(get_current_user)):
 
 @app.get("/api/clipboard/history")
 def clipboard_history_list(q: str = "", current_user: User = Depends(get_current_user)):
-    """Text copied anywhere since history was switched on (app/clipboard_history.py)."""
-    from app import clipboard_history
-    return {"items": clipboard_history.items(q)[:200], "active": clipboard_history.watcher.active}
+    """Text copied anywhere while SMARAN runs (everyday.clipboard_history)."""
+    from app import everyday
+    return {"items": everyday.clipboard_history.snapshot(q), "active": everyday.clipboard_history.active}
 
 
 @app.post("/api/clipboard/history/{item_id}/copy")
 def clipboard_history_copy(item_id: str, current_user: User = Depends(get_current_user)):
-    from app import clipboard_history
+    from app import everyday
     try:
-        if not clipboard_history.copy(item_id):
+        if not everyday.clipboard_history.copy(item_id):
             raise HTTPException(status_code=404, detail="That item is no longer in the history.")
-    except OSError as exc:
+    except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return {"ok": True}
 
 
 @app.delete("/api/clipboard/history/{item_id}")
 def clipboard_history_delete(item_id: str, current_user: User = Depends(get_current_user)):
-    from app import clipboard_history
-    clipboard_history.delete(item_id)
+    from app import everyday
+    everyday.clipboard_history.delete(item_id)
     return {"ok": True}
 
 
 @app.delete("/api/clipboard/history")
 def clipboard_history_clear(current_user: User = Depends(get_current_user)):
-    from app import clipboard_history
-    clipboard_history.clear()
+    from app import everyday
+    everyday.clipboard_history.clear()
     return {"ok": True}
 
 
@@ -2775,8 +2777,8 @@ async def clear_all_user_data(
     deleted_audits = db.query(AuditLog).filter(AuditLog.user_id == user.id).delete(synchronize_session=False)
     db.commit()
     # Copied text is personal data too: "clear everything" includes it.
-    from app import clipboard_history
-    clipboard_history.clear()
+    from app import everyday
+    everyday.clipboard_history.clear()
     logger.info(f"Cleared all data for user={user.username} (id={user.id}): {deleted_sessions} sessions, {deleted_messages} messages, {deleted_memories} memories")
     return {"status": "ok", "deleted": {"memories": deleted_memories, "sessions": deleted_sessions, "messages": deleted_messages, "audit_logs": deleted_audits}}
 
@@ -9149,13 +9151,8 @@ from app import paint_draw  # noqa: E402 - beside the routes that use it
 
 async def _look_at_screen(question: str) -> dict:
     """Screenshot now, and ask a model that can see. Shared by typing and voice."""
-    from app.desktop_agent import DesktopAgent as _Agent
     from app import screen_vision
-
-    shot = await asyncio.to_thread(_Agent._action_take_screenshot, {})
-    if not shot.get("success") or not shot.get("screenshot_base64"):
-        return {"error": "The screen could not be captured: %s" % shot.get("error", "unknown reason")}
-    return await asyncio.to_thread(screen_vision.ask, question, shot["screenshot_base64"])
+    return await asyncio.to_thread(screen_vision.look, question)
 
 
 #: "What's on my screen?", "screen par kya hai?", "can you see my screen?" -

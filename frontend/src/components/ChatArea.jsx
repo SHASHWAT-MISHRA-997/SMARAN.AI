@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { fetchLocalSpeech } from '../utils/localSpeech';
 import GenerationProgress from './GenerationProgress';
 import { asList, parseJsonResponse } from '../utils/api';
 import { isNativeApp, loadLink, probeHost, queueForSync, rediscoverHost, syncWithHost } from '../utils/hostLink';
@@ -2221,30 +2222,20 @@ const ChatArea = ({
          is asked for alone and plays while the next piece is being made. */
       const pieces = speechChunks(clean);
       const fetchPiece = async (text) => {
-        const response = await fetch(`${API_BASE}/api/tts/local`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+        return fetchLocalSpeech({
+          text,
+          language: langCode,
+          speed: 0.95,
           // The character on screen decides the voice. Without this every
           // character read aloud in the same woman's voice, which is what a
           // male character speaking as a woman was.
-          body: JSON.stringify({
-            text,
-            language: langCode,
-            speed: 0.95,
-            gender: assistantGender(),
-            // Settings -> Voice -> Read-aloud voice. "gemini" reads every
-            // model's reply in Google's voice; the backend falls back to the
-            // usual voices if it cannot.
-            engine: localStorage.getItem('sm_read_voice') === 'gemini' ? 'gemini' : undefined,
-          }),
+          gender: assistantGender(),
+          // Settings -> Voice -> Read-aloud voice. "gemini" reads every
+          // model's reply in Google's voice; the backend falls back to the
+          // usual voices if it cannot.
+          engine: localStorage.getItem('sm_read_voice') === 'gemini' ? 'gemini' : undefined,
+          headers: { Authorization: `Bearer ${token}` },
         });
-        if (!response.ok) throw new Error(`Local TTS returned ${response.status}`);
-        const blob = await response.blob();
-        if (!blob.size) throw new Error('Local TTS returned empty audio');
-        return blob;
       };
       // One piece played to its end; rejects if the audio element refuses it.
       const playPiece = (blob) => new Promise((resolve, reject) => {

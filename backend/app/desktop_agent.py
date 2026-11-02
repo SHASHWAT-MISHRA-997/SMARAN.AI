@@ -1855,7 +1855,10 @@ class DesktopAgent:
     @staticmethod
     def _action_clipboard_history(params: Dict[str, Any]) -> Dict[str, Any]:
         from app import everyday
-        everyday.clipboard_history.start()
+        if not everyday.clipboard_history.active and not everyday.clipboard_history.items:
+            # Switched off in Settings: say so rather than turning it back on.
+            return {"success": True, "items": [], "message":
+                    "Clipboard history is off. Turn it on in Settings -> General."}
         items = everyday.clipboard_history.snapshot()
         if not items:
             note = everyday.clipboard_history.error or "Nothing copied since SMARAN started."

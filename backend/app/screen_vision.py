@@ -184,6 +184,21 @@ def _ask_cloud(provider: str, model: str, key: str, question: str,
         return "", f"could not be reached ({str(exc)[:60]})"
 
 
+def look(question: str) -> dict:
+    """Screenshot now and ask(). Shared by typing, voice and the screen buddy.
+
+    Adds the screenshot's "width" and "height" (physical pixels) to the result.
+    """
+    from app.desktop_agent import DesktopAgent
+
+    shot = DesktopAgent._action_take_screenshot({})
+    if not shot.get("success") or not shot.get("screenshot_base64"):
+        return {"error": "The screen could not be captured: %s" % shot.get("error", "unknown reason")}
+    result = ask(question, shot["screenshot_base64"])
+    result.update(width=int(shot.get("width") or 0), height=int(shot.get("height") or 0))
+    return result
+
+
 def ask(question: str, png_b64: str) -> dict:
     """Answer `question` about the screenshot.
 

@@ -235,7 +235,7 @@ const DesktopGeneralPreferences = () => {
       <Row title="Clipboard history" note={!sup.clipboard_history ? 'Available on Windows.' : ''}
            control={<Toggle label="Clipboard history" on={Boolean(s.clipboard_history)} disabled={!sup.clipboard_history}
                             onChange={(v) => update({ clipboard_history: v })} />}>
-        Keeps the last 200 pieces of text you copy in any app, on this computer only, so you can copy them again.
+        Keeps the last 200 pieces of text you copy in any app, in memory only until SMARAN closes, so you can copy them again. Passwords and keys are skipped.
         Passwords from password managers that mark them private are never kept.
         {s.clipboard_history && <ClipboardHistory />}
       </Row>

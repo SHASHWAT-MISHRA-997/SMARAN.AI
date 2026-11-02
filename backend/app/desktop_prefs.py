@@ -40,9 +40,9 @@ DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "
             # Ask about the screen (app/screen_buddy.py): off until chosen, for
             # the same reason - it opens the microphone and reads the screen.
             "buddy_shortcut": "",
-            # Remember text copied anywhere (app/clipboard_history.py). Off
-            # until switched on, for the same reason.
-            "clipboard_history": False,
+            # Clipboard history (everyday.clipboard_history): on, as it always
+            # was - memory only, secrets skipped. The switch turns it off.
+            "clipboard_history": True,
             # Where downloaded models are kept (Hugging Face cache). "" = inside
             # the data folder. Read by desktop_app at start, so a change takes
             # effect after a restart. Models are many GB: local video alone
@@ -395,7 +395,7 @@ def _check_models_dir(path: str) -> str:
 def status() -> Dict:
     from app.updates import APP_VERSION
 
-    from app import clipboard_history, dictation, screen_buddy
+    from app import dictation, everyday, screen_buddy
 
     prefs = load()
     saved_dir = prefs.get("models_dir") or default_models_dir()
@@ -404,7 +404,7 @@ def status() -> Dict:
         **dictation.status(),
         "buddy_active": screen_buddy.hotkey.active,
         "buddy_error": screen_buddy.hotkey.error,
-        "clipboard_history_active": clipboard_history.watcher.active,
+        "clipboard_history_active": everyday.clipboard_history.active,
         "models_dir_active": active_models_dir(),
         "models_dir_default": default_models_dir(),
         "models_dir_restart_needed": os.path.abspath(saved_dir) != active_models_dir(),
@@ -426,7 +426,7 @@ def status() -> Dict:
             "quick_entry": sys.platform == "win32" and installed(),
             "dictate": sys.platform == "win32" and installed(),
             "buddy": sys.platform == "win32" and installed(),
-            "clipboard_history": sys.platform == "win32",
+            "clipboard_history": True,
         },
     }
 
@@ -487,8 +487,8 @@ def save(update: Dict) -> Dict:
     if "clipboard_history" in update:
         want = bool(update["clipboard_history"])
         try:
-            from app import clipboard_history
-            clipboard_history.watcher.set(want)
+            from app import everyday
+            everyday.clipboard_history.set(want)
             prefs["clipboard_history"] = want
         except Exception as exc:  # noqa: BLE001
             errors.append(str(exc))
@@ -534,9 +534,5 @@ def apply_at_start() -> None:
                 hotkey_of().set(prefs[name])
         except Exception:  # noqa: BLE001
             logger.info("%s not registered", name, exc_info=True)
-    try:
-        if prefs["clipboard_history"]:
-            from app import clipboard_history
-            clipboard_history.watcher.set(True)
-    except Exception:  # noqa: BLE001
-        logger.info("Clipboard history not started", exc_info=True)
+    # Clipboard history is started once, by main's startup, from the same
+    # setting - not here as well, which ran a second watcher beside it.

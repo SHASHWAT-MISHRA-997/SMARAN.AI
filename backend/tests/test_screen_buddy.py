@@ -19,9 +19,9 @@ def test_no_tag_means_no_point_and_odd_values_are_clamped():
 
 def test_ask_looks_at_the_screen_and_shows_the_answer(monkeypatch):
     shown = []
-    monkeypatch.setattr(screen_buddy, "_screenshot", lambda: ("png", 1000, 800))
-    monkeypatch.setattr("app.screen_vision.ask",
-                        lambda q, png: {"answer": "That is the Save button. [POINT:100,500]", "model": "m"})
+    monkeypatch.setattr("app.screen_vision.look",
+                        lambda q: {"answer": "That is the Save button. [POINT:100,500]", "model": "m",
+                                   "width": 1000, "height": 800})
     monkeypatch.setattr(host_window, "show_buddy", lambda point=None: shown.append(point) or True)
     monkeypatch.setattr(host_window, "_screen", lambda: {"width": 1000, "height": 800})
     result = screen_buddy.ask("what is this?")
@@ -33,23 +33,22 @@ def test_ask_looks_at_the_screen_and_shows_the_answer(monkeypatch):
 
 def test_point_is_placed_in_scaled_screen_coordinates(monkeypatch):
     """At 125% scaling a 2400x1500 screenshot is a 1920x1200 screen."""
-    monkeypatch.setattr(screen_buddy, "_screenshot", lambda: ("png", 2400, 1500))
-    monkeypatch.setattr("app.screen_vision.ask", lambda q, png: {"answer": "Here. [POINT:500,500]", "model": "m"})
+    monkeypatch.setattr("app.screen_vision.look",
+                        lambda q: {"answer": "Here. [POINT:500,500]", "model": "m", "width": 2400, "height": 1500})
     monkeypatch.setattr(host_window, "show_buddy", lambda point=None: True)
     monkeypatch.setattr(host_window, "_screen", lambda: {"width": 1920, "height": 1200})
     assert screen_buddy.ask("where?")["point"] == (960, 600)
 
 
 def test_vision_problem_is_said_in_the_bubble(monkeypatch):
-    monkeypatch.setattr(screen_buddy, "_screenshot", lambda: ("png", 10, 10))
-    monkeypatch.setattr("app.screen_vision.ask", lambda q, png: {"error": "No model can see."})
+    monkeypatch.setattr("app.screen_vision.look", lambda q: {"error": "No model can see."})
     monkeypatch.setattr(host_window, "show_buddy", lambda point=None: True)
     result = screen_buddy.ask("hello")
     assert result["phase"] == "error" and "No model can see." in result["error"]
 
 
 def test_empty_question_is_not_sent(monkeypatch):
-    monkeypatch.setattr("app.screen_vision.ask", lambda q, png: pytest.fail("nothing to ask"))
+    monkeypatch.setattr("app.screen_vision.look", lambda q: pytest.fail("nothing to ask"))
     assert screen_buddy.ask("   ")["phase"] == "error"
 
 
@@ -69,3 +68,20 @@ def test_feature_shortcuts_cannot_share_a_combination(tmp_path, monkeypatch):
     assert clash["buddy_shortcut"] == "" and "already used" in clash["errors"][0]
     ok = desktop_prefs.save({"buddy_shortcut": "Ctrl+Alt+A"})
     assert ok["buddy_shortcut"] == "Ctrl+Alt+A" and not ok["errors"]
+
+
+def test_spoken_question_goes_through_dictation_transcribe(monkeypatch):
+    asked = []
+    monkeypatch.setattr("app.dictation.transcribe", lambda pcm: "what is this?")
+    monkeypatch.setattr(screen_buddy, "ask", asked.append)
+    screen_buddy._finish(b"pcm")
+    assert asked == ["what is this?"]
+
+
+def test_a_double_press_closes_the_bubble(monkeypatch):
+    closed = []
+    monkeypatch.setattr("app.dictation.transcribe", lambda pcm: None)
+    monkeypatch.setattr(screen_buddy, "dismiss", lambda: closed.append(True))
+    monkeypatch.setattr(screen_buddy, "ask", lambda q: pytest.fail("nothing was said"))
+    screen_buddy._finish(b"")
+    assert closed == [True]

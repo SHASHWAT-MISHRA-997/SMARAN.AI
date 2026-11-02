@@ -465,17 +465,16 @@ def _paste_text(text: str) -> None:
     """Put the text in with one paste. Typed key by key, Notepad dropped
     letters ("The build passed." arrived as "The build ssed." on the owner's
     PC). Whatever was on the clipboard is put back afterwards."""
-    # The clipboard code lives in one place (app.clipboard_history): through
-    # user32/kernel32 directly, as win32clipboard is not in the packaged app.
-    from app import clipboard_history
+    # The clipboard code lives in one place (app.everyday).
+    from app import everyday
     # Not something the person copied: kept out of clipboard history.
-    clipboard_history.pause(3.0)
-    previous = clipboard_history.read_text(respect_private=False)
-    clipboard_history.write_text(text)
+    everyday.clipboard_history.pause(3.0)
+    previous = everyday.read_clipboard()
+    everyday.write_clipboard(text)
     time.sleep(0.1)
     _press_ctrl("v")
     time.sleep(0.4)
-    clipboard_history.write_text(previous)
+    everyday.write_clipboard(previous or None)
 
 
 def _press_ctrl(letter: str) -> None:

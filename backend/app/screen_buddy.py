@@ -7,8 +7,9 @@ screen - sits right beside it with an arrow pointing at it.
 Built from parts the app already has, not copies of them:
   * the microphone recorder and the shortcut come from dictation and
     desktop_prefs;
-  * speech to text is the same faster-whisper call dictation uses;
-  * the answer comes from screen_vision.ask, which tries a model on this
+  * speech to text is dictation.transcribe;
+  * the screenshot and answer come from screen_vision.look (as for a typed
+    or spoken screen question), which tries a model on this
     computer first and then the cloud keys saved in Settings;
   * the bubble is a small window opened by host_window, drawing the app's
     own PetAvatar (the #buddy view of the interface).
@@ -54,14 +55,6 @@ def split_point(answer: str, width: int, height: int) -> Tuple[str, Optional[Tup
     return text, (round(x / 1000 * width), round(y / 1000 * height))
 
 
-def _screenshot() -> Tuple[str, int, int]:
-    from app.desktop_agent import DesktopAgent
-    shot = DesktopAgent._action_take_screenshot({})
-    if not shot.get("success"):
-        raise RuntimeError(shot.get("error") or "The screen could not be captured.")
-    return shot["screenshot_base64"], int(shot["width"]), int(shot["height"])
-
-
 def ask(question: str) -> Dict:
     """Look at the screen now and answer. Also what the bubble shows."""
     question = (question or "").strip()
@@ -72,8 +65,8 @@ def ask(question: str) -> Dict:
     _show()
     try:
         from app import screen_vision
-        png, width, height = _screenshot()
-        result = screen_vision.ask(question + POINT_HINT, png)
+        result = screen_vision.look(question + POINT_HINT)
+        width, height = result.get("width", 0), result.get("height", 0)
         if result.get("error"):
             _set(phase="error", error=result["error"])
         else:
@@ -146,21 +139,12 @@ def toggle() -> None:
 
 
 def _finish(pcm: bytes) -> None:
-    import os
     with _busy:
-        from app.dictation import RATE, _write_wav
-        if len(pcm) < RATE * 2 // 3:
+        from app.dictation import transcribe
+        question = transcribe(pcm)
+        if question is None:
             dismiss()
             return
-        path = _write_wav(pcm)
-        try:
-            from app.utils import _transcribe_local_media
-            question = (_transcribe_local_media(path, "auto", False) or "").strip()
-        finally:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
         ask(question)
 
 

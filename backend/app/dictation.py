@@ -147,15 +147,28 @@ def _write_wav(pcm: bytes) -> str:
     return path
 
 
+def transcribe(pcm: bytes) -> Optional[str]:
+    """Speech to text for a recording. None when it is too short to be speech
+    (under a third of a second: a double press). Used by the screen buddy too."""
+    if len(pcm) < RATE * 2 // 3:
+        return None
+    path = _write_wav(pcm)
+    try:
+        from app.utils import _transcribe_local_media
+        return (_transcribe_local_media(path, "auto", False) or "").strip()
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def _finish(pcm: bytes) -> None:
     """Speech to text, then into the window in front."""
-    path = ""
     try:
-        if len(pcm) < RATE * 2 // 3:   # under a third of a second: a double press
+        text = transcribe(pcm)
+        if text is None:
             return
-        path = _write_wav(pcm)
-        from app.utils import _transcribe_local_media
-        text = (_transcribe_local_media(path, "auto", False) or "").strip()
         if not text:
             _state["error"] = "Nothing was heard. Check the microphone and speak a little closer."
             return
@@ -167,11 +180,6 @@ def _finish(pcm: bytes) -> None:
         logger.warning("dictation failed: %s", exc, exc_info=True)
         _state["error"] = "Dictation failed: %s" % exc
     finally:
-        if path:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
         _state["busy"] = False
 
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { fetchLocalSpeech } from '../utils/localSpeech';
 import { PetAvatar } from './DesktopPet';
 
 /**
@@ -38,14 +39,9 @@ export default function BuddyOverlay() {
     spoken.current = state.at;
     (async () => {
       try {
-        const res = await fetchWithAuth(`${API_BASE}/api/tts/local`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: state.answer.slice(0, 600), language: 'en', speed: 1.0, gender: 'male' }),
-        });
-        if (!res.ok) return;
+        const blob = await fetchLocalSpeech({ text: state.answer.slice(0, 600), gender: 'male' });
         audio.current?.pause();
-        audio.current = new Audio(URL.createObjectURL(await res.blob()));
+        audio.current = new Audio(URL.createObjectURL(blob));
         await audio.current.play();
       } catch { /* the words are on screen either way */ }
     })();
