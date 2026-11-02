@@ -281,7 +281,7 @@ def _ensure_frontend_built() -> None:
                    check=True, shell=os.name == "nt")
 
 
-def _remove_dir(path: Path, attempts: int = 6) -> None:
+def _remove_dir(path: Path, attempts: int = 10) -> None:
     """Delete a build folder, waiting out a scanner holding a file in it.
 
     rmtree(ignore_errors=True) failed silently while Windows Defender still
@@ -294,7 +294,7 @@ def _remove_dir(path: Path, attempts: int = 6) -> None:
         shutil.rmtree(path, ignore_errors=True)
         if not path.exists():
             return
-        time.sleep(0.5 * (attempt + 1))
+        time.sleep(0.6 * (attempt + 1))   # about 30 s in all - a scan of a fresh build took over 10
     raise RuntimeError("Could not remove %s - a program is holding a file in it. "
                        "Close it (or wait for the antivirus scan) and build again." % path)
 
