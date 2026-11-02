@@ -299,7 +299,9 @@ def to_pdf(title: str, text: str) -> bytes:
 
 
 def _filename(title: str, suffix: str) -> str:
-    safe = re.sub(r"[^A-Za-z0-9 _-]", "", title or "").strip() or "Page"
+    """The page's title as a file name, in any script: only what Windows
+    forbids in a name is taken out."""
+    safe = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "", title or "").strip(" .") or "Page"
     return safe[:80] + suffix
 
 
@@ -474,9 +476,13 @@ def _export(user_id: int, page_id: str, format: str):
 @router.get("/{page_id}/export")
 def export_page(page_id: str, format: str = "md", user=Depends(_user)):
     """The file itself - for a browser, which downloads it."""
+    from urllib.parse import quote
+
     data, media, name = _export(user.id, page_id, format)
-    return Response(content=data, media_type=media,
-                    headers={"Content-Disposition": 'attachment; filename="%s"' % name})
+    # An ASCII name for old browsers, and the real one (Hindi too) as RFC 5987.
+    plain = name.encode("ascii", "ignore").decode().strip() or "page" + os.path.splitext(name)[1]
+    return Response(content=data, media_type=media, headers={
+        "Content-Disposition": "attachment; filename=\"%s\"; filename*=UTF-8''%s" % (plain, quote(name))})
 
 
 @router.post("/{page_id}/export")

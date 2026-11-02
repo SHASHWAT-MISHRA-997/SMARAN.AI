@@ -21,6 +21,7 @@ import logging
 import os
 import subprocess
 import time
+import unicodedata
 from pathlib import Path
 from typing import List, Optional
 
@@ -40,7 +41,10 @@ def _output_dir() -> Path:
 
 def _unique(name: str, suffix: str) -> Path:
     """A path that does not already exist, so nothing is ever overwritten."""
-    safe = "".join(c for c in name if c.isalnum() or c in " -_").strip() or "Document"
+    # Letters of any script with their vowel signs (Hindi matras are marks,
+    # not letters: dropping them garbled "हिंदी"), digits, space, - and _.
+    safe = "".join(c for c in name if c.isalnum() or c in " -_"
+                   or unicodedata.category(c).startswith("M")).strip() or "Document"
     path = _output_dir() / f"{safe}{suffix}"
     n = 2
     while path.exists():

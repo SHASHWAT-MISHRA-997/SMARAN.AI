@@ -159,3 +159,20 @@ def test_pdf_keeps_hindi_and_stays_small():
     data = pages.to_pdf("हिंदी", "- [x] होटल पक्का\n- [ ] ट्रेन")
     assert len(data) < 200_000                     # was 490 KB with whole fonts embedded
     assert "होटल" in pymupdf.open(stream=data, filetype="pdf")[0].get_text()
+
+
+def test_hindi_titles_keep_their_name_in_files(tmp_path, monkeypatch):
+    import subprocess
+    from urllib.parse import quote
+    monkeypatch.setattr("app.office.documents._output_dir", lambda: tmp_path)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: None)
+    page = new("यात्रा योजना")
+    saved = client.post("/api/pages/%s/export" % page["id"], params={"format": "pdf"}).json()["path"]
+    assert saved.endswith("यात्रा योजना.pdf")
+    header = client.get("/api/pages/%s/export" % page["id"], params={"format": "md"}).headers["content-disposition"]
+    assert "filename*=UTF-8''" + quote("यात्रा योजना.md") in header
+
+
+def test_file_names_drop_what_windows_forbids():
+    assert pages._filename('a/b:c*?"<>|', ".md") == "abc.md"
+    assert pages._filename("", ".md") == "Page.md"
