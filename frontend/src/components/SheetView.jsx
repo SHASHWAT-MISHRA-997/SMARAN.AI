@@ -259,6 +259,17 @@ export default function SheetView({ page, onSaved, onTitle }) {
 
   useEffect(() => { typer.current?.focus(); }, []);
 
+  // A sheet opened for the first time after an import has no values for its
+  // formulas (a file not saved by Excel carries none), and CSV, PDF and
+  // search use the saved values. Worked out here, saved once if they differ.
+  useEffect(() => {
+    let saved = {};
+    try { saved = JSON.parse(page.content || '{}').values || {}; } catch { /* nothing saved yet */ }
+    const now = evaluateSheet(start.cells);
+    if (Object.keys(now).some((id) => now[id] !== saved[id])) persist({ cells: start.cells, rows: start.rows, cols: start.cols, charts: start.charts });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const onCopy = (e) => {
     if (edit) return;
     e.preventDefault();
