@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  FileText, Plus, Trash2, Search, ChevronRight, ChevronDown, RotateCcw, Download, Sparkles, Loader2, X, FilePlus2,
+  FileText, Plus, Trash2, Search, ChevronRight, ChevronDown, RotateCcw, Download, Sparkles, Loader2, X, FilePlus2, Presentation,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { inDesktopWindow } from '../utils/device';
-import { BLOCK_TYPES, inlineTokens, newBlock, pageLink, parseBlocks, serializeBlocks, shortcutFor } from '../utils/pageBlocks';
+import { BLOCK_TYPES, DECK_TEMPLATE, newBlock, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
+import PageInline from './PageInline';
+import SlideShow from './SlideShow';
 
 /**
  * Pages: documents written inside SMARAN (backend: app/pages.py).
@@ -47,24 +49,6 @@ const BLOCK_STYLE = {
   quote: 'text-[15px] leading-7 italic text-zinc-600 dark:text-zinc-400',
   code: 'font-mono text-[13px] leading-6',
 };
-
-function Inline({ text, onOpenPage, titles }) {
-  return inlineTokens(text).map((t, i) => {
-    switch (t.kind) {
-      case 'bold': return <strong key={i}>{t.text}</strong>;
-      case 'italic': return <em key={i}>{t.text}</em>;
-      case 'strike': return <s key={i}>{t.text}</s>;
-      case 'code': return <code key={i} className="rounded bg-zinc-200 px-1 font-mono text-[0.9em] dark:bg-zinc-800">{t.text}</code>;
-      case 'link': return <a key={i} href={t.url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline dark:text-indigo-300" onClick={(e) => e.stopPropagation()}>{t.text}</a>;
-      case 'page': return (
-        <button key={i} type="button" onClick={(e) => { e.stopPropagation(); onOpenPage(t.id); }}
-                className="inline-flex items-center gap-1 rounded px-1 font-semibold text-indigo-600 underline decoration-indigo-400/50 hover:bg-indigo-500/10 dark:text-indigo-300">
-          <FileText className="h-3.5 w-3.5" />{titles?.get(t.id) || t.text}
-        </button>);
-      default: return <React.Fragment key={i}>{t.text}</React.Fragment>;
-    }
-  });
-}
 
 /** One block: a text box while it has focus, its formatted words otherwise. */
 function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDown, onOpenPage, registerInput, titles }) {
@@ -116,7 +100,7 @@ function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDow
       ) : (
         <div ref={ref} tabIndex={0} onFocus={onActivate} onClick={onActivate}
              className={`w-full cursor-text whitespace-pre-wrap break-words outline-none ${style}`}>
-          {block.type === 'code' ? block.text : <Inline text={block.text} onOpenPage={onOpenPage} titles={titles} />}
+          {block.type === 'code' ? block.text : <PageInline text={block.text} onOpenPage={onOpenPage} titles={titles} />}
         </div>
       )}
     </div>
@@ -156,7 +140,7 @@ function SlashMenu({ query, onPick, onClose, active, setActive }) {
   );
 }
 
-function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles }) {
+function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, themes, startWithAi }) {
   const [blocks, setBlocks] = useState(() => parseBlocks(page.content));
   const [title, setTitle] = useState(page.title === 'Untitled' ? '' : page.title);
   const [focus, setFocus] = useState(null);           // { key, at } - where the caret goes next
@@ -167,6 +151,8 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles }) {
   const [conflict, setConflict] = useState(false);
   const [ai, setAi] = useState(null);                 // { blockKey, selection, instruction, busy, result, model, error }
   const [exporting, setExporting] = useState('');
+  const [theme, setTheme] = useState(page.theme || 'midnight');
+  const [presenting, setPresenting] = useState(false);
   const version = useRef(page.version);
   const pending = useRef(null);
   const inputs = useRef(new Map());
@@ -394,6 +380,13 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles }) {
     }
   };
 
+  // A new deck opens with Ask AI ready, so it can be drafted in one line.
+  useEffect(() => {
+    if (startWithAi) setAi({ blockKey: blocks[0].key, selection: '', instruction: 'Write a 6-slide deck about ', busy: false });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const EXPORTS = [['pdf', 'PDF document'], ['docx', 'Word'], ['md', 'Markdown'], ['pptx', 'PowerPoint slides'], ['slides', 'PDF slides']];
   let number = 0;
   return (
     <div className="mx-auto max-w-3xl px-6 pb-40 pt-8 sm:px-12">
@@ -403,13 +396,29 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles }) {
           <button type="button" onClick={openAi} className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
             <Sparkles className="h-3.5 w-3.5 text-indigo-500" /> Ask AI
           </button>
-          {['pdf', 'docx', 'md'].map((format) => (
-            <button key={format} type="button" disabled={Boolean(exporting)} onClick={() => exportAs(format)}
-                    title={`Export as ${format.toUpperCase()}`}
-                    className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold uppercase hover:bg-zinc-200 disabled:opacity-50 dark:hover:bg-zinc-800">
-              {exporting === format ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}{format}
-            </button>
-          ))}
+          <button type="button" onClick={async () => { await save(); setPresenting(true); }} title="Present: each # heading is a slide"
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
+            <Presentation className="h-3.5 w-3.5 text-indigo-500" /> Present
+          </button>
+          {themes && (
+            <select value={theme} aria-label="Slide theme" title="Slide theme"
+                    onChange={(e) => { setTheme(e.target.value); queue({ theme: e.target.value }); }}
+                    className="rounded-lg bg-transparent px-1 py-1 font-semibold outline-none hover:bg-zinc-200 dark:hover:bg-zinc-800">
+              {Object.entries(themes).map(([id, t]) => <option key={id} value={id}>{t.label}</option>)}
+            </select>
+          )}
+          <details className="relative">
+            <summary className="flex cursor-pointer list-none items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
+              {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Export
+            </summary>
+            <div className="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-xl border border-zinc-200 bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+              {EXPORTS.map(([format, label]) => (
+                <button key={format} type="button" disabled={Boolean(exporting)}
+                        onClick={(e) => { e.currentTarget.closest('details').open = false; exportAs(format); }}
+                        className="block w-full px-3 py-1.5 text-left text-sm text-zinc-700 hover:bg-indigo-500/10 disabled:opacity-50 dark:text-zinc-200">{label}</button>
+              ))}
+            </div>
+          </details>
         </div>
       </div>
       {conflict && (
@@ -443,12 +452,20 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles }) {
       <button type="button" aria-label="Add a block" onClick={() => insertAfter(blocks[blocks.length - 1].key, newBlock())}
               className="mt-2 h-24 w-full cursor-text" />
 
+      {presenting && themes && (
+        <SlideShow slides={splitSlides(title, blocks)} theme={themes[theme] || themes.midnight} titles={titles}
+                   onClose={() => setPresenting(false)} />
+      )}
       {ai && (
         <div className="fixed inset-x-0 bottom-4 z-30 mx-auto w-[min(640px,calc(100%-2rem))] rounded-2xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
           <div className="mb-2 flex items-center justify-between text-xs font-bold text-zinc-500">
             <span className="flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-indigo-500" />
               {ai.selection ? `About the selected text (${ai.selection.length} characters)` : 'Writes below the current block'}</span>
-            <button type="button" aria-label="Close" onClick={() => setAi(null)}><X className="h-4 w-4" /></button>
+            <button type="button" aria-label="Close" onClick={() => {
+              // A new deck closed without asking AI starts from the outline instead.
+              if (startWithAi && blocks.length === 1 && !blocks[0].text) commit(parseBlocks(DECK_TEMPLATE));
+              setAi(null);
+            }}><X className="h-4 w-4" /></button>
           </div>
           {!ai.result && (
             <form onSubmit={(e) => { e.preventDefault(); if (ai.instruction.trim()) runAi(); }} className="flex gap-2">
@@ -526,6 +543,10 @@ export default function PagesView() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  // The slide themes, from the backend that also uses them for PowerPoint and PDF.
+  const [themes, setThemes] = useState(null);
+  useEffect(() => { api('/themes').then((t) => setThemes(t.themes)).catch(() => {}); }, []);
+
   const openPage = useCallback(async (id) => {
     setError('');
     try {
@@ -542,9 +563,9 @@ export default function PagesView() {
     }
   }, [pages]);
 
-  const create = useCallback(async (parentId = null) => {
+  const create = useCallback(async (parentId = null, start = {}) => {
     try {
-      const page = await api('', { method: 'POST', body: JSON.stringify({ parent_id: parentId }) });
+      const page = await api('', { method: 'POST', body: JSON.stringify({ parent_id: parentId, ...start }) });
       await load();
       if (parentId) setOpen((o) => new Set(o).add(parentId));
       return page;
@@ -555,6 +576,10 @@ export default function PagesView() {
   }, [load]);
 
   const add = async (parentId) => { const page = await create(parentId); if (page) setCurrent(page); };
+  const addDeck = async () => {
+    const page = await create(null, { title: 'New deck' });
+    if (page) setCurrent({ ...page, startWithAi: true });
+  };
 
   const toTrash = async (id) => {
     await api(`/${id}`, { method: 'DELETE' });
@@ -587,7 +612,10 @@ export default function PagesView() {
       <aside className={`${current ? 'hidden sm:flex' : 'flex'} w-full shrink-0 flex-col border-r sm:w-64 border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/40`}>
         <div className="flex items-center justify-between px-3 pb-2 pt-4">
           <h2 className="flex items-center gap-2 text-sm font-extrabold"><FileText className="h-4 w-4 text-indigo-500" /> Pages</h2>
-          <button type="button" title="New page" onClick={() => add(null)} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><FilePlus2 className="h-4 w-4" /></button>
+          <div className="flex items-center gap-0.5">
+            <button type="button" title="New deck (slides)" onClick={addDeck} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><Presentation className="h-4 w-4" /></button>
+            <button type="button" title="New page" onClick={() => add(null)} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><FilePlus2 className="h-4 w-4" /></button>
+          </div>
         </div>
         <label className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-zinc-200 px-2 py-1.5 text-sm dark:border-zinc-800">
           <Search className="h-3.5 w-3.5 text-zinc-500" />
@@ -636,12 +664,16 @@ export default function PagesView() {
         {error && <p className="mx-6 mt-4 text-sm text-rose-500">{error}</p>}
         {current ? (
           <Editor key={current.id} page={current} onSaved={onSaved} onOpenPage={openPage} onTitle={onTitle} titles={titles}
+                  themes={themes} startWithAi={Boolean(current.startWithAi)}
                   onCreateChild={async (parentId) => { const child = await create(parentId); return child; }} />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-zinc-500">
             <FileText className="h-10 w-10 text-indigo-500" />
-            <p className="max-w-sm text-sm">Write notes, plans and documents here. Type <b>/</b> for headings, lists, to-dos and code, or ask AI to draft. Pages stay on this computer and export to PDF, Word or Markdown.</p>
-            <button type="button" onClick={() => add(null)} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"><Plus className="h-4 w-4" /> New page</button>
+            <p className="max-w-sm text-sm">Write notes, plans and documents here. Type <b>/</b> for headings, lists, to-dos and code, or ask AI to draft. Each # heading is also a slide: Present it, or export to PowerPoint. Pages stay on this computer and export to PDF, Word or Markdown.</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button type="button" onClick={() => add(null)} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"><Plus className="h-4 w-4" /> New page</button>
+              <button type="button" onClick={addDeck} className="flex items-center gap-2 rounded-xl border border-indigo-500 px-4 py-2 text-sm font-bold text-indigo-600 dark:text-indigo-300"><Presentation className="h-4 w-4" /> New deck</button>
+            </div>
           </div>
         )}
       </main>

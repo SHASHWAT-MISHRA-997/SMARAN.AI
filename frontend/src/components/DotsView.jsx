@@ -17,7 +17,7 @@ const EVERY = [[15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every h
 async function api(path, options = {}) {
   const res = await fetchWithAuth(`${API_BASE}/api/dots${path}`, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    headers: { 'Content-Type': 'application/json', ...options.headers },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);

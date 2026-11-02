@@ -1,4 +1,4 @@
-# Microsoft Store listing — 1.1.22
+# Microsoft Store listing — 1.1.23
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
@@ -11,7 +11,7 @@ account's, so change the account first:
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
    **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
-2. Only then upload the 1.1.22 MSIX.
+2. Only then upload the 1.1.23 MSIX.
 
 If you cannot change the account name, set the manifest line back to
 `SMARAN.AI` (the current account name) before building, or the upload fails validation.
@@ -30,7 +30,8 @@ display name from step 1.
 ## What's new in this version (replaces the old text completely)
 
 ```
-1.1.22
+1.1.23
+• New: Slides - every page is also a deck: each # heading is a slide. Present full screen with four themes, ask AI to write a whole deck, and export to PowerPoint or PDF slides. No Office needed.
 • New: Pages - write notes, plans and documents inside SMARAN. Headings, lists, to-dos, quotes and code; type / for blocks; sub-pages, search and trash. Ask AI to draft or rewrite. Export to PDF, Word or Markdown. Pages stay on your PC.
 • Speech runs on your NVIDIA graphics card when you have one: spoken words become text in about a second instead of 7-13 (Settings > Voice).
 • Ask about your screen: Smaru's bubble now opens in the right place and points at exactly the thing it means, also at 125% display scaling.

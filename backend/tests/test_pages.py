@@ -176,3 +176,64 @@ def test_hindi_titles_keep_their_name_in_files(tmp_path, monkeypatch):
 def test_file_names_drop_what_windows_forbids():
     assert pages._filename('a/b:c*?"<>|', ".md") == "abc.md"
     assert pages._filename("", ".md") == "Page.md"
+
+
+DECK = "Intro\n# Why\n- **Private**\n1. one\n2. two\n# Code\n```py\nprint(1)\n```\n# हिंदी\n- [x] होटल"
+
+
+def test_each_heading_is_a_slide():
+    deck = pages.slides("Demo", DECK)
+    assert [(s["title"], s["cover"], len(s["blocks"])) for s in deck] == [
+        ("Demo", True, 1), ("Why", False, 3), ("Code", False, 1), ("हिंदी", False, 1)]
+
+
+def test_pptx_has_every_slide_in_16_9():
+    import io
+    import pptx
+    deck = pptx.Presentation(io.BytesIO(pages.to_pptx("Demo", DECK, "sunset")))
+    assert len(deck.slides) == 4 and deck.slide_width > deck.slide_height
+    texts = [" ".join(sh.text_frame.text for sh in s.shapes) for s in deck.slides]
+    assert "1. one" in texts[1] and "2. two" in texts[1] and "होटल" in texts[3]
+
+
+def test_slide_pdf_is_one_landscape_page_per_slide():
+    import pymupdf
+    doc = pymupdf.open(stream=pages.to_slides_pdf("Demo", DECK, "paper"), filetype="pdf")
+    assert doc.page_count == 4 and doc[0].rect.width > doc[0].rect.height
+    assert "होटल" in doc[3].get_text()
+
+
+def test_theme_is_saved_and_checked():
+    page = new("Deck", content=DECK)
+    assert page["theme"] == pages.DEFAULT_THEME
+    assert client.put("/api/pages/%s" % page["id"], json={"version": 1, "theme": "forest"}).json()["theme"] == "forest"
+    assert client.put("/api/pages/%s" % page["id"], json={"version": 2, "theme": "nope"}).status_code == 400
+    assert set(client.get("/api/pages/themes").json()["themes"]) == set(pages.THEMES)
+
+
+@pytest.mark.parametrize("fmt,magic,name", [("pptx", b"PK", "Deck.pptx"), ("slides", b"%PDF", "Deck (slides).pdf")])
+def test_slide_exports(fmt, magic, name):
+    page = new("Deck", content=DECK)
+    resp = client.get("/api/pages/%s/export" % page["id"], params={"format": fmt})
+    assert resp.status_code == 200 and resp.content.startswith(magic) and name in resp.headers["content-disposition"]
+
+
+def test_a_models_deck_is_reshaped_into_slides():
+    reply = "# Bakery deck\n\n## Slide 1: Summary\n- a\n\n---\n\n## Slide 2: Market\n- b\n---\n## Slide 3 - Plan\n- c"
+    assert [s["title"] for s in pages.slides("T", pages.as_deck(reply))] == ["T", "Summary", "Market", "Plan"]
+    # A reply already in shape is left alone.
+    good = "# One\n- a\n# Two\n## A sub heading\n- b"
+    assert pages.as_deck(good) == good
+
+
+def test_deck_requests_get_the_slide_format(monkeypatch):
+    seen = {}
+
+    async def cloud(messages, task="code", wait=0, tries=4):
+        seen["prompt"] = messages[1]["content"]
+        return "# Deck\n## Slide 1: A\n- x\n## Slide 2: B\n- y"
+    monkeypatch.setattr("app.agent.loop._ask_best_cloud", cloud)
+    page = new("Deck")
+    text = client.post("/api/pages/%s/ask" % page["id"], json={"instruction": "Write a 6-slide deck about tea"}).json()["text"]
+    assert "every slide starts with a line '# Slide title'" in seen["prompt"]
+    assert text == "# A\n- x\n# B\n- y"

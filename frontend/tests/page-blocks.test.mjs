@@ -56,3 +56,9 @@ test('inline pieces, and only web links become links', () => {
 test('page links keep their title readable', () => {
   assert.equal(pageLink('abcdefgh12', 'A | B]'), '[[page:abcdefgh12|A   B ]]');
 });
+
+test('a page splits into slides the way the backend splits it', async () => {
+  const { splitSlides } = await import('../src/utils/pageBlocks.js');
+  const deck = splitSlides('Demo', parseBlocks('Intro\n# Why\n- a\n\n1. one\n# Code\n```py\nx\n```'));
+  assert.deepEqual(deck.map((s) => [s.title, s.cover, s.blocks.length]), [['Demo', true, 1], ['Why', false, 2], ['Code', false, 1]]);
+});

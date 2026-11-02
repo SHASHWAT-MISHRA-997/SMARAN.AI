@@ -65,7 +65,7 @@ Check it against genspark.ai before relying on any single row.
 | Custom Agent: your own agent variant | **Partial** | Dots and custom instructions; no agent builder. | M |
 | GenTeam: AI teammates with roles and a task board | **Missing** | `agent/subagent.py` exists; there is no team or board UI. | XL |
 | Skills library (100+ verified) | **Partial** | Plugins and skills exist in `ExtensionsHub.jsx`; the library is small. | L |
-| AI Slides: a deck on a live canvas, exported to PPTX, PDF or Google Slides | **Partial** | `python-pptx` is in requirements. `office/documents.py` drives Office through COM, so Office must be installed. There is no slide canvas editor and no fact-check step. | L |
+| AI Slides: a deck on a live canvas, exported to PPTX, PDF or Google Slides | **Have (1.1.23)** | A page is a deck (each # heading a slide): Present mode with themes, Ask AI writes a whole deck, export to PowerPoint and PDF slides without Office. No free-form canvas (shapes placed by hand) and no Google Slides export. | — |
 | AI Sheets: conversational spreadsheet with web data and charts | **Partial** | `openpyxl` is present and charts render in `ArtifactRenderer.jsx`. There is no spreadsheet UI. | L |
 | AI Docs | **Have (1.1.22)** | Pages: write in the app, Ask AI to draft or rewrite, export to Word/PDF without Office. | — |
 | Genspark Code / AI Developer: apps from a prompt | **Have** | SMARAN Code, `site_builder.py`, and the VS Code extension. | — |
@@ -97,7 +97,7 @@ Check it against genspark.ai before relying on any single row.
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.22): Phases 1-3 are shipped. Phase 4: Pages/Docs shipped; Slides and Sheets next. Phases 5-7 not started.
+Status on 2026-11-02 (1.1.22): Phases 1-3 are shipped. Phase 4: Pages/Docs (1.1.22) and Slides (1.1.23) shipped; Sheets next. Phases 5-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

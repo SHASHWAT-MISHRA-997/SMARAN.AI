@@ -119,3 +119,20 @@ export function inlineTokens(text) {
 }
 
 export const pageLink = (id, title) => `[[page:${id}|${String(title || 'Untitled').replace(/[\]|\n]/g, ' ')}]]`;
+
+/**
+ * The page as a deck: a title slide (the page title and anything before the
+ * first "# " heading), then one slide per heading. Same rule as slides() in
+ * backend/app/pages.py, which makes the PowerPoint and slide PDF.
+ */
+export function splitSlides(title, blocks) {
+  const deck = [{ title: title || 'Untitled', blocks: [], cover: true }];
+  for (const block of blocks) {
+    if (block.type === 'h1') deck.push({ title: block.text, blocks: [], cover: false });
+    else if (block.type !== 'paragraph' || String(block.text).trim()) deck[deck.length - 1].blocks.push(block);
+  }
+  return deck;
+}
+
+/** What a new deck starts with: each "# " heading is a slide. */
+export const DECK_TEMPLATE = '# First slide\n- A point\n- Another point\n# Second slide\n- Write here, or ask AI to draft the deck';

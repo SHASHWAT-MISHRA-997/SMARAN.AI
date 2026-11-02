@@ -178,14 +178,14 @@ export async function withMatchingPhotos(page, fetchPhotos, hint = '') {
   {
     backgrounds.forEach((url, j) => {
       const photo = photos[wanted.length + j];
-      if (!bgQuery(url) || !photo?.url || !/^https:\/\//.test(photo.url)) return;
+      if (!bgQuery(url) || !photo?.url || !String(photo.url).startsWith('https://')) return;
       out = out.split(url).join(photo.url.replace(/["'()\s]/g, encodeURIComponent));
       credits.push(`<a href="${escapeHtml(photo.page || photo.url)}" target="_blank" rel="noopener">${escapeHtml(photo.title)}</a> by ${escapeHtml(photo.creator)} (${escapeHtml(photo.license)})`);
     });
   }
   wanted.forEach((tag, i) => {
     const photo = photos[i];
-    if (!photo?.url || !/^https:\/\//.test(photo.url)) {
+    if (!photo?.url || !String(photo.url).startsWith('https://')) {
       // No match for a photo the model only remembered: a labelled
       // placeholder (FALLBACK above) beats biryani on a bakery's page.
       const src = attr(tag, 'src');
@@ -206,7 +206,7 @@ export async function withMatchingPhotos(page, fetchPhotos, hint = '') {
   const swapped = {};
   wanted.forEach((tag, i) => {
     const id = (attr(tag, 'src').match(/images\.unsplash\.com\/(photo-[\w-]+)/i) || [])[1];
-    if (id && photos[i]?.url && /^https:\/\//.test(photos[i].url)) swapped[id] = photos[i].url;
+    if (id && photos[i]?.url && String(photos[i].url).startsWith('https://')) swapped[id] = photos[i].url;
   });
   out = out.replace(/https:\/\/images\.unsplash\.com\/(photo-[\w-]+)[^"'\s)]*/gi,
     (whole, id) => (swapped[id] ? escapeHtml(swapped[id]) : 'smaran-photo-not-found.jpg'));
