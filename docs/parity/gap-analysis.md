@@ -44,12 +44,12 @@ legally. "Can do everything Genspark lets people do" is a valid goal.
 
 | Feature | SMARAN status | Where / note | Effort |
 |---|---|---|---|
-| Global push-to-talk hotkey | **Partial** | `desktop_prefs.py` has a quick-entry hotkey that brings the window forward; it does not record while held. There is also a wake word (`pc_wake.py`), but its model is missing from the Store build according to the user's log. | M |
+| Global push-to-talk hotkey | **Have (1.1.20)** | Press-to-start, press-to-stop shortcuts in Settings -> General: one for dictation (`dictation.py`), one for the screen buddy (`screen_buddy.py`). Not hold-to-talk. | — |
 | Screenshot taken with every question (screen awareness) | **Have** | `screen_vision.py`, the `ask_screen` endpoint, and Vision in calls. | — |
-| Buddy follows the cursor in a transparent full-screen overlay | **Missing** | `DesktopPet.jsx` lives inside the app window, not over other apps. A native always-on-top click-through overlay window is needed. | L |
-| AI points at UI elements (`[POINT:x,y]`) and the cursor moves there, across monitors | **Missing** | `ui_tree.py` and `computer_agent.py` can find elements but nothing draws a pointer. | L |
+| Buddy follows the cursor in a transparent full-screen overlay | **Partial (1.1.20)** | `host_window.show_buddy` opens Smaru in a small always-on-top bubble over other apps, beside the place it talks about or the pointer. It does not follow the cursor continuously and is not a full-screen overlay. | M |
+| AI points at UI elements (`[POINT:x,y]`) and the cursor moves there, across monitors | **Partial (1.1.20)** | `screen_buddy.split_point` reads `[POINT:x,y]` and the bubble's arrow points there (tested within 1 px, 125% scaling). The cursor itself is not moved; primary monitor only. | M |
 | Streaming speech-to-text and natural TTS | **Have** | faster-whisper and Kokoro locally; Gemini Live in the cloud. | — |
-| Tray or menu-bar app with no main window | **Partial** | `tray_icon.py` exists; the app is still window-first. | S |
+| Tray or menu-bar app with no main window | **Have (1.1.19)** | Settings -> General -> Start in the notification area. | — |
 | Keys kept in a proxy, never in the binary | **Have, done differently** | Keys are the user's own, stored locally (`secret_store.py`). | — |
 | HeyClicky: connect Notion, Gmail and Calendar by voice | **Partial** | Gmail is there; Notion and Calendar only through MCP. | M |
 
@@ -79,7 +79,7 @@ Check it against genspark.ai before relying on any single row.
 | Download For Me + AI Drive | **Missing** | There is no file-finding download agent and no Drive view (the matches for "download for" are model downloads). | M |
 | AI Browser and Chrome extension sidebar | **Partial** | `LiveBrowser.jsx` drives a browser; there is no browser extension. | L |
 | Deep Research | **Have** | `answer_engine.py`. | — |
-| Fact check / Verify Content | **Partial** | `rag/multi_agent_checker.py` checks answers against documents, not slides or web claims. | S |
+| Fact check / Verify Content | **Have for Design pages (1.1.19)** | `fact_check.py`: Check facts on a Design page against the web, with sources. Slides do not exist yet (Phase 4). | — |
 | Sparkpages: shareable research pages | **Partial** | `ShareConversation.jsx` shares a chat, not a generated page. | M |
 | Workflows triggered by schedule or new email | **Partial** | Schedules: yes. Email or webhook triggers: webhooks exist in `agent/scheduler.py`; no email trigger. | M |
 | Realtime Voice | **Have** | Gemini Live and the local call. | — |
@@ -87,15 +87,17 @@ Check it against genspark.ai before relying on any single row.
 | SecondBrain: knowledge from Gmail, Slack, Notion, CRMs | **Partial** | RAG over local files and MCP connectors; no connector sync. | L |
 | Hub: shared project files with instructions | **Partial** | Collections and workspace; no sharing. | M |
 | AgentBase: dashboards and CRMs from one sentence | **Partial** | Code and Design can build one; it isn't hosted or kept. | L |
-| GenTerminal: SSH terminal | **Partial** | `terminal.py` is local only, without SSH profiles. | S |
-| GenClipboard: clipboard history | **Missing** | Clipboard access exists; there is no history manager. | S |
-| Speakly: dictation into any app | **Partial** | Dictation works inside SMARAN only. Needs the global hotkey plus typing into the focused window. | M |
+| GenTerminal: SSH terminal | **Have (1.1.19)** | SSH profiles in `terminal.py` and `TerminalPanel.jsx`. | — |
+| GenClipboard: clipboard history | **Have (1.1.19)** | `everyday.ClipboardHistory`: last 200 copies, memory only, passwords and private copies skipped; list in Settings -> General and by voice. | — |
+| Speakly: dictation into any app | **Have (1.1.19)** | `dictation.py`: a shortcut, Hindi/Hinglish/English on this PC (GPU when present), typed into the window in front. | — |
 | Genspark Claw: personal assistant (local or cloud) | **Have, local only** | Dots plus voice; no cloud mode. | — |
 | Team plan: org-wide skills and sharing | **Missing** | SMARAN has a single owner. | XL |
 
 ---
 
 ## Roadmap
+
+Status on 2026-11-02 (1.1.21): Phases 1-3 are shipped. Phases 4-7 are not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

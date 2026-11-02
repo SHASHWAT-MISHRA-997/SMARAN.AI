@@ -289,9 +289,20 @@ def _remove_dir(path: Path, attempts: int = 10) -> None:
     create a file when that file already exists" - pointing at the wrong
     thing. Retried here, then said plainly if it still cannot be removed.
     """
+    import stat
     import time
+
+    def writable_then_retry(function, failed_path, _exc):
+        # A read-only file or folder: rmtree cannot delete it on Windows, and
+        # with ignore_errors it said nothing, so the scan wait ran out instead.
+        try:
+            os.chmod(failed_path, stat.S_IWRITE)
+            function(failed_path)
+        except OSError:
+            pass
+
     for attempt in range(attempts):
-        shutil.rmtree(path, ignore_errors=True)
+        shutil.rmtree(path, onexc=writable_then_retry)
         if not path.exists():
             return
         time.sleep(0.6 * (attempt + 1))   # about 30 s in all - a scan of a fresh build took over 10
