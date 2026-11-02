@@ -448,16 +448,25 @@ MUTATING = {"write_file", "edit_file", "run_command", "git", "restore_snapshot",
             "use_integration"}
 
 
-def describe_tools() -> str:
-    """The tool list as the model is shown it."""
+def describe_tools(allowed=None) -> str:
+    """The tool list as the model is shown it - only `allowed` ones when given."""
     lines = []
     for name, (_, args, description) in TOOLS.items():
+        if allowed is not None and name not in allowed:
+            continue
         lines.append("- %s(%s): %s" % (name, ", ".join(args), description))
     return "\n".join(lines)
 
 
-def execute(name: str, arguments: Dict[str, Any], workspace) -> str:
-    """Run one tool in the given workspace, and return what the model sees."""
+def execute(name: str, arguments: Dict[str, Any], workspace, allowed=None) -> str:
+    """Run one tool in the given workspace, and return what the model sees.
+
+    With `allowed`, any other tool is refused here, whatever the model asks:
+    a tool left out of an agent's list cannot be reached by naming it (or by
+    a web page telling the model to)."""
+    if allowed is not None and name not in allowed:
+        return ("This agent is not allowed to use %s. Its tools are: %s."
+                % (name, ", ".join(t for t in TOOLS if t in allowed)))
     entry = TOOLS.get(name)
     if entry is None:
         return ("There is no tool called %r. The ones that exist are: %s."

@@ -47,6 +47,60 @@ MAX_STEPS = 12
 RUN_TIMEOUT = 600                                 # seconds per check-in
 MAX_PARALLEL = 2
 _ID = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
+
+#: What a dot may use, in words a person chooses from. Reading its own folder
+#: is always allowed; each group adds agent tools (app/agent/tools.py). The
+#: agent loop refuses anything outside the list, so a left-out tool cannot be
+#: reached by naming it - nor by a web page telling the dot to.
+TOOL_GROUPS = {
+    "web": ("Search the web", ("web_search",)),
+    "notes": ("Write notes in its own folder", ("write_file", "edit_file")),
+    "memory": ("Read and save SMARAN memory", ("search_memory", "save_memory")),
+    "integrations": ("Plugins and connected apps", ("integrations", "use_integration")),
+    "commands": ("Run commands", ("run_command", "start_process", "read_process", "stop_process")),
+    "git": ("Git", ("git",)),
+    "skills": ("Save reusable skills", ("create_skill",)),
+    "snapshots": ("Snapshots of its folder", ("snapshot", "restore_snapshot")),
+}
+ALWAYS = ("list_files", "read_file", "search")
+
+#: Specialists, OpenDots-style: what a dot is for, how it works, what it may use.
+ROLES = {
+    "general": {"label": "General", "tools": list(TOOL_GROUPS),
+                "brief": ""},
+    "researcher": {"label": "Researcher", "tools": ["web", "notes", "memory"],
+                   "brief": "You are a researcher. Search widely, prefer primary and recent sources, compare them, "
+                            "and keep findings with their links and dates in a notes file in your folder."},
+    "monitor": {"label": "Monitor", "tools": ["web", "notes"],
+                "brief": "You watch for change. Compare what you find with your earlier reports and notes, and "
+                         "report only what is new or different; if nothing changed, say so with NOTIFY: no."},
+    "writer": {"label": "Writer", "tools": ["notes", "memory", "web"],
+               "brief": "You are a writer. Draft and improve text in files in your folder, in the person's tone "
+                        "and language; report what you wrote and where."},
+    "developer": {"label": "Developer", "tools": ["notes", "commands", "git", "snapshots", "web"],
+                  "brief": "You are a developer. Take a snapshot before risky changes, run the tests after each "
+                           "change, and report exactly what passed and failed."},
+    "connector": {"label": "Connected apps", "tools": ["integrations", "notes", "memory"],
+                  "brief": "You work through the person's connected apps (plugins and MCP). List them first with "
+                           "integrations(), read before you change, and anything that changes or sends waits for "
+                           "the person's approval."},
+}
+
+
+def _groups(groups) -> List[str]:
+    chosen = [g for g in (groups or []) if g in TOOL_GROUPS]
+    if len(chosen) != len(list(groups or [])):
+        raise ValueError("Unknown tools: %s." % ", ".join(g for g in groups if g not in TOOL_GROUPS))
+    return sorted(set(chosen), key=list(TOOL_GROUPS).index)
+
+
+def allowed_tools(dot: Dict) -> List[str]:
+    """The agent tool names a dot may use. A dot made before tool choices
+    existed keeps every tool, as it always had."""
+    groups = dot.get("tools")
+    if groups is None:
+        groups = list(TOOL_GROUPS)
+    return list(ALWAYS) + [t for g in groups if g in TOOL_GROUPS for t in TOOL_GROUPS[g][1]]
 _lock = threading.Lock()
 
 
@@ -104,8 +158,12 @@ def _clean(text: Any, limit: int) -> str:
     return text[:limit]
 
 
-def create(name: str, goal: str, rules: str = "", every_minutes: int = 60, channel: str = "app") -> Dict:
+def create(name: str, goal: str, rules: str = "", every_minutes: int = 60, channel: str = "app",
+           role: str = "general", tools=None) -> Dict:
     name, goal = _clean(name, 60), _clean(goal, 2000)
+    if role not in ROLES:
+        raise ValueError("Unknown role.")
+    groups = _groups(ROLES[role]["tools"] if tools is None else tools)
     if not name or not goal:
         raise ValueError("A dot needs a name and a goal.")
     if channel not in CHANNELS:
@@ -117,7 +175,8 @@ def create(name: str, goal: str, rules: str = "", every_minutes: int = 60, chann
     now = time.time()
     dot = {"id": dot_id, "name": name, "goal": goal, "rules": _clean(rules, 2000), "every_minutes": every,
            "channel": channel, "enabled": True, "created": now, "next_run": now + 5, "last_run": 0,
-           "status": "waiting", "memory": [], "log": [], "inbox": [], "pending": [], "approved": []}
+           "status": "waiting", "memory": [], "log": [], "inbox": [], "pending": [], "approved": [],
+           "role": role, "tools": groups}
     with _lock:
         dots = _load_all()
         if len(dots) >= 20:
@@ -145,6 +204,12 @@ def edit(dot_id: str, **fields) -> Dict:
             if fields["channel"] not in CHANNELS:
                 raise ValueError("Report to the app, Telegram or the phone.")
             dot["channel"] = fields["channel"]
+        if fields.get("role") is not None:
+            if fields["role"] not in ROLES:
+                raise ValueError("Unknown role.")
+            dot["role"] = fields["role"]
+        if fields.get("tools") is not None:
+            dot["tools"] = _groups(fields["tools"])
         if fields.get("enabled") is not None:
             dot["enabled"] = bool(fields["enabled"])
             if dot["enabled"]:
@@ -255,7 +320,11 @@ def _prompt(dot: Dict) -> str:
               for m in (dot.get("memory") or [])[-8:]]
     inbox = ["- %s" % m["text"] for m in dot.get("inbox") or []]
     approved = ["- %s" % a["summary"] for a in dot.get("approved") or []]
-    return (
+    role = ROLES.get(dot.get("role") or "general", ROLES["general"])
+    groups = dot.get("tools") if dot.get("tools") is not None else list(TOOL_GROUPS)
+    can = ["reading files in your folder"] + [TOOL_GROUPS[g][0].lower() for g in groups if g in TOOL_GROUPS]
+    return ((role["brief"] + "\n\n" if role["brief"] else "") +
+        "You may use only these tools: %s. Do not try others; they are refused.\n\n" % "; ".join(can) +
         "You are \"%s\", an always-on SMARAN dot: an agent working for the person on ONE standing goal, "
         "checking in every %d minutes. Now is %s.\n\nGOAL:\n%s\n%s%s%s%s\n\n"
         "Work toward the goal now. Reading, web searches, read-only integrations and notes in your own folder "
@@ -328,7 +397,7 @@ async def run_once(dot_id: str, agent_run=None) -> Dict:
         async def drive():
             nonlocal status
             async for event in agent_run(task=_prompt(dot), root=workspace(dot_id), approve=approve,
-                                         mode="smart", max_steps=MAX_STEPS):
+                                         mode="smart", max_steps=MAX_STEPS, tools=allowed_tools(dot)):
                 if event.get("type") == "message":
                     said.append(str(event.get("text", "")))
                 elif event.get("type") == "tool_result":
@@ -523,6 +592,8 @@ class NewDot(BaseModel):
     rules: str = Field("", max_length=2000)
     every_minutes: int = Field(60, ge=MIN_EVERY, le=MAX_EVERY)
     channel: str = "app"
+    role: str = "general"
+    tools: Optional[List[str]] = None
 
 
 class DotEdit(BaseModel):
@@ -532,6 +603,8 @@ class DotEdit(BaseModel):
     every_minutes: Optional[int] = Field(None, ge=MIN_EVERY, le=MAX_EVERY)
     channel: Optional[str] = None
     enabled: Optional[bool] = None
+    role: Optional[str] = None
+    tools: Optional[List[str]] = None
 
 
 class Message(BaseModel):
@@ -557,6 +630,13 @@ def _known(dot_id: str) -> None:
 from app.companion import get_current_user_dep as _user  # noqa: E402
 
 
+@router.get("/roles")
+async def list_roles(_u=Depends(_user)):
+    """The specialists and tool groups a dot can be given."""
+    return {"roles": {k: {"label": v["label"], "tools": v["tools"], "brief": v["brief"]} for k, v in ROLES.items()},
+            "tools": {k: v[0] for k, v in TOOL_GROUPS.items()}}
+
+
 @router.get("")
 async def list_dots(_u=Depends(_user)):
     return {"dots": [_public(d) for d in listing()],
@@ -566,7 +646,7 @@ async def list_dots(_u=Depends(_user)):
 @router.post("")
 async def create_dot(body: NewDot, _u=Depends(_user)):
     try:
-        dot = create(body.name, body.goal, body.rules, body.every_minutes, body.channel)
+        dot = create(body.name, body.goal, body.rules, body.every_minutes, body.channel, body.role, body.tools)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _public(dot)

@@ -358,7 +358,8 @@ async def run(task: str, model: str = "",
               approve=None,
               mode: Optional[str] = None,
               run_id: str = "",
-              max_steps: int = MAX_STEPS) -> AsyncIterator[Dict]:
+              max_steps: int = MAX_STEPS,
+              tools=None) -> AsyncIterator[Dict]:
     """Carry out a task, reporting each step as it happens.
 
     Yields dicts the caller can show: 'message' when the agent says something,
@@ -373,7 +374,11 @@ async def run(task: str, model: str = "",
     step number; it answers True to go ahead. An 'approval_needed' event is
     yielded first so the person can see exactly what is about to happen. A
     refusal is told to the model, which can then take another route.
+
+    `tools`, when given, is the only set of tool names this run may use (a
+    dot's allowlist): the others are neither shown to the model nor run.
     """
+    allowed = frozenset(tools) if tools is not None else None
     try:
         workspace = toolbox.workspace_for(root)
     except toolbox.ToolError as exc:
@@ -408,7 +413,7 @@ async def run(task: str, model: str = "",
         logger.debug("Memory retrieval skipped: %s", exc)
 
     messages: List[Dict] = [
-        {"role": "system", "content": (SYSTEM % toolbox.describe_tools()) + "\n\n" + _git_rules() + learning_context},
+        {"role": "system", "content": (SYSTEM % toolbox.describe_tools(allowed)) + "\n\n" + _git_rules() + learning_context},
     ]
     messages.extend(history or [])
     messages.append({"role": "user", "content": task + _project_view(workspace)})
@@ -517,7 +522,14 @@ async def run(task: str, model: str = "",
         declined = False
         refused = ""
         note = ""
-        if mode is not None:
+        if allowed is not None and call["name"] not in allowed:
+            # Outside this agent's tools: refused before anyone is asked, so a
+            # dot never puts a request in front of the person that could not
+            # be carried out even if they said yes.
+            refused = "this agent is not allowed to use %s (its tools: %s)" % (
+                call["name"], ", ".join(t for t in toolbox.TOOLS if t in allowed))
+            yield {"type": "approval", "step": step, "approved": False, "reason": refused}
+        elif mode is not None:
             # The owner's approval mode decides: run, ask, or refuse outright.
             # "live" reads it now, so a change made during the run applies.
             current_mode, current_allow = mode, allowlist
@@ -595,7 +607,7 @@ async def run(task: str, model: str = "",
             if call["name"] in ("integrations", "use_integration"):
                 from app.agent import integrations as _integrations
                 _integrations.bind_loop(asyncio.get_running_loop())
-            result = await asyncio.to_thread(toolbox.execute, call["name"], call["arguments"], workspace)
+            result = await asyncio.to_thread(toolbox.execute, call["name"], call["arguments"], workspace, allowed)
             if redact_secrets:
                 result = safety.redact(result)
             if note:

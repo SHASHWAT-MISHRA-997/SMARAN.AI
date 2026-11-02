@@ -419,7 +419,7 @@ def test_the_editor_on_this_machine_is_let_in_without_a_token(sync_db, monkeypat
 
     def owner(request, db, session_token=None):
         seen['token'] = session_token
-        return sync_db.query(User).get(1)
+        return sync_db.get(User, 1)
 
     monkeypatch.setattr(main, 'get_current_user', owner)
     request = Request({'type': 'http', 'method': 'GET', 'path': '/api/code/tasks', 'headers': [],

@@ -25,7 +25,7 @@ legally. "Can do everything Genspark lets people do" is a valid goal.
 
 | Feature | SMARAN status | Where / note | Effort |
 |---|---|---|---|
-| Named agents with role, instructions and allowed tools | **Partial** | `backend/app/dots.py` and `frontend/src/components/DotsView.jsx` give each dot a goal, rules, a schedule and approvals. These dots are modelled on ChatGPT dots, not OpenDots: there is no per-dot tool allowlist and no "specialist" roles. | M |
+| Named agents with role, instructions and allowed tools | **Have (1.1.25)** | `dots.py`: specialist roles (Researcher, Monitor, Writer, Developer, Connected apps) and a per-dot tool allowlist, enforced in `agent/loop.py` before any approval is asked. | — |
 | Spaces and Pages: a document library with an editor, slash commands, subpages and autosave | **Have (1.1.22)** | `pages.py` and `PagesView.jsx`: block editor with / menu and Markdown shortcuts, sub-pages, search, trash, autosave with version check, Ask AI, export to PDF/Word/Markdown. No Spaces (shared libraries) - SMARAN has one owner. | — |
 | A conversation per page and per specialist | **Missing** | Depends on Pages. | M |
 | Text and voice calls with an avatar, captions, mute and minimise | **Have** | `HackerVoiceAssistant.jsx`, `voice_local/`, the Gemini Live websocket in `main.py`, and `PipCompanion.jsx`. | — |
@@ -97,7 +97,7 @@ Check it against genspark.ai before relying on any single row.
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.24): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phases 5-7 not started.
+Status on 2026-11-02 (1.1.25): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25); skill review, per-dot computer, Slack, email/webhook triggers next. Phases 6-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

@@ -29,9 +29,43 @@ function when(ts) {
   return new Date(ts * 1000).toLocaleString();
 }
 
-function NewDot({ onMade }) {
+/**
+ * What a dot is (a specialist role) and what it may use. Choosing a role
+ * picks its usual tools; any can then be ticked or unticked. The backend
+ * refuses every tool outside the list (app/dots.py, app/agent/loop.py).
+ */
+function ToolPicker({ catalogue, value, onChange }) {
+  if (!catalogue) return null;
+  const tools = value.tools ?? catalogue.roles[value.role]?.tools ?? [];
+  const toggle = (group) => onChange({ ...value, tools: tools.includes(group) ? tools.filter((t) => t !== group) : [...tools, group] });
+  return (
+    <div className="space-y-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold">Role</span>
+        <select value={value.role} aria-label="Role" onChange={(e) => onChange({ role: e.target.value, tools: catalogue.roles[e.target.value].tools })}
+                className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+          {Object.entries(catalogue.roles).map(([id, r]) => <option key={id} value={id}>{r.label}</option>)}
+        </select>
+      </label>
+      {catalogue.roles[value.role]?.brief && <p className="text-[11px] text-zinc-500">{catalogue.roles[value.role].brief}</p>}
+      <fieldset>
+        <legend className="mb-1 text-xs font-semibold">It may use (reading its own folder always):</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {Object.entries(catalogue.tools).map(([group, label]) => (
+            <label key={group} className="flex items-center gap-1.5 text-xs">
+              <input type="checkbox" checked={tools.includes(group)} onChange={() => toggle(group)} className="accent-indigo-500" />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+function NewDot({ onMade, catalogue }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: '', goal: '', rules: '', every_minutes: 60, channel: 'app' });
+  const [form, setForm] = useState({ name: '', goal: '', rules: '', every_minutes: 60, channel: 'app', role: 'general', tools: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: k === 'every_minutes' ? Number(e.target.value) : e.target.value });
@@ -41,7 +75,7 @@ function NewDot({ onMade }) {
     setError('');
     try {
       await api('', { method: 'POST', body: JSON.stringify(form) });
-      setForm({ name: '', goal: '', rules: '', every_minutes: 60, channel: 'app' });
+      setForm({ name: '', goal: '', rules: '', every_minutes: 60, channel: 'app', role: 'general', tools: null });
       setOpen(false);
       onMade();
     } catch (e) {
@@ -75,6 +109,7 @@ function NewDot({ onMade }) {
           {Object.entries(CHANNEL).map(([v, label]) => <option key={v} value={v}>Report to: {label}</option>)}
         </select>
       </div>
+      <ToolPicker catalogue={catalogue} value={form} onChange={(v) => setForm({ ...form, ...v })} />
       {error && <p className="text-xs text-rose-500">{error}</p>}
       <div className="flex gap-2">
         <button type="button" disabled={busy || !form.name.trim() || form.goal.trim().length < 3} onClick={make}
@@ -87,8 +122,9 @@ function NewDot({ onMade }) {
   );
 }
 
-function Dot({ dot, onChange }) {
+function Dot({ dot, onChange, catalogue }) {
   const [text, setText] = useState('');
+  const [editingTools, setEditingTools] = useState(null);   // { role, tools } while open
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const last = (dot.log || []).slice(-1)[0];
@@ -108,6 +144,14 @@ function Dot({ dot, onChange }) {
 
   return (
     <div className="space-y-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4">
+      {editingTools && (
+        <div className="space-y-2">
+          <ToolPicker catalogue={catalogue} value={editingTools} onChange={setEditingTools} />
+          <button type="button" disabled={!!busy}
+                  onClick={() => act('tools', async () => { await api(`/${dot.id}`, { method: 'PUT', body: JSON.stringify(editingTools) }); setEditingTools(null); })}
+                  className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">Save role and tools</button>
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -122,6 +166,15 @@ function Dot({ dot, onChange }) {
           <p className="mt-1 text-[11px] text-zinc-500">
             {(EVERY.find(([v]) => v === dot.every_minutes) || [0, `Every ${dot.every_minutes} minutes`])[1]} · reports to {CHANNEL[dot.channel]}
           </p>
+          {catalogue && (
+            <p className="mt-1 text-[11px] text-zinc-500">
+              {catalogue.roles[dot.role || 'general']?.label || 'General'} · may use: {(dot.tools ?? Object.keys(catalogue.tools)).map((g) => catalogue.tools[g]).filter(Boolean).join(', ') || 'only its own folder'}
+              {' '}<button type="button" className="font-semibold text-indigo-600 underline dark:text-indigo-300"
+                           onClick={() => setEditingTools(editingTools ? null : { role: dot.role || 'general', tools: dot.tools ?? Object.keys(catalogue.tools) })}>
+                {editingTools ? 'Close' : 'Change'}
+              </button>
+            </p>
+          )}
         </div>
         <div className="flex gap-1.5">
           <button type="button" title="Check in now" disabled={!dot.enabled || dot.running || !!busy}
@@ -180,6 +233,8 @@ function Dot({ dot, onChange }) {
 export default function DotsView() {
   const [dots, setDots] = useState(null);
   const [error, setError] = useState('');
+  const [catalogue, setCatalogue] = useState(null);
+  useEffect(() => { api('/roles').then(setCatalogue).catch(() => {}); }, []);
 
   const load = useCallback(() => api('').then((d) => { setDots(d.dots || []); setError(''); })
     .catch((e) => setError(e.message)), []);
@@ -212,7 +267,7 @@ export default function DotsView() {
                 <OctagonX className="h-4 w-4" /> Stop all
               </button>
             )}
-            <NewDot onMade={load} />
+            <NewDot onMade={load} catalogue={catalogue} />
           </div>
         </div>
         <p className="rounded-xl border border-zinc-200 dark:border-zinc-800 px-3 py-2 text-[11px] text-zinc-500">
@@ -226,7 +281,7 @@ export default function DotsView() {
         {error && <p className="text-sm text-rose-500">{error}</p>}
         {dots === null && <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
         {dots?.length === 0 && <p className="text-sm text-zinc-500">No dots yet. Make one with a single clear goal.</p>}
-        {dots?.map((dot) => <Dot key={dot.id} dot={dot} onChange={load} />)}
+        {dots?.map((dot) => <Dot key={dot.id} dot={dot} onChange={load} catalogue={catalogue} />)}
       </div>
     </div>
   );

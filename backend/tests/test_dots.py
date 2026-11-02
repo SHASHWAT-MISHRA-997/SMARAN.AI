@@ -22,7 +22,7 @@ def data_dir(tmp_path, monkeypatch):
 
 def agent(script):
     """A stand-in for the agent loop: `script(approve)` returns what it says."""
-    async def run(task, root, approve, mode, max_steps):
+    async def run(task, root, approve, mode, max_steps, tools=None):
         assert mode == "smart"
         yield {"type": "message", "text": await script(approve, task)}
     return run
@@ -116,7 +116,7 @@ def test_memory_messages_and_quiet_runs(data_dir):
 def test_errors_are_reported_not_hidden(data_dir):
     d = dots.create("A", "goal")
 
-    async def broken(task, root, approve, mode, max_steps):
+    async def broken(task, root, approve, mode, max_steps, tools=None):
         raise RuntimeError("no model")
         yield  # pragma: no cover
     out = asyncio.run(dots.run_once(d["id"], broken))
@@ -167,7 +167,7 @@ def test_a_repeat_of_a_done_action_is_marked_again():
 def test_links_it_did_not_read_are_marked_unverified():
     d = dots.create("A", "news")
 
-    async def run(task, root, approve, mode, max_steps):
+    async def run(task, root, approve, mode, max_steps, tools=None):
         yield {"type": "tool_result", "name": "web_search", "result": "[1] X (a.com)\nLink: https://a.com/story"}
         yield {"type": "message", "text": "1. Story https://a.com/story.\n2. Other https://made-up.example/404"}
     out = asyncio.run(dots.run_once(d["id"], run))

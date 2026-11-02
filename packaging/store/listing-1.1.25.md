@@ -1,4 +1,4 @@
-# Microsoft Store listing — 1.1.24
+# Microsoft Store listing — 1.1.25
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
@@ -11,7 +11,7 @@ account's, so change the account first:
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
    **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
-2. Only then upload the 1.1.24 MSIX.
+2. Only then upload the 1.1.25 MSIX.
 
 If you cannot change the account name, set the manifest line back to
 `SMARAN.AI` (the current account name) before building, or the upload fails validation.
@@ -30,7 +30,8 @@ display name from step 1.
 ## What's new in this version (replaces the old text completely)
 
 ```
-1.1.24
+1.1.25
+• Dots can now be specialists - Researcher, Monitor, Writer, Developer or Connected apps - and you choose exactly which tools each one may use. A tool you leave out is refused, even if a web page tells the dot to use it.
 • New: Sheets - a spreadsheet inside SMARAN. Formulas (SUM, AVERAGE, IF, ROUND and more), bar, line and pie charts, copy and paste with Excel, undo. Open Excel or CSV files and export to Excel, CSV or PDF - no Office needed. Ask AI to build tables or add formulas. Typing in Hindi works straight into a cell.
 • New: Slides - every page is also a deck: each # heading is a slide. Present full screen with four themes, ask AI to write a whole deck, and export to PowerPoint or PDF slides. No Office needed.
 • New: Pages - write notes, plans and documents inside SMARAN. Headings, lists, to-dos, quotes and code; type / for blocks; sub-pages, search and trash. Ask AI to draft or rewrite. Export to PDF, Word or Markdown. Pages stay on your PC.
