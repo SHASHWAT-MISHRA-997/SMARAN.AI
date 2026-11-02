@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CircleDot, Plus, Play, Trash2, Send, Check, X, Loader2, Power, OctagonX } from 'lucide-react';
+import { CircleDot, Plus, Play, Trash2, Send, Check, X, Loader2, Power, OctagonX, Webhook, Mail, Copy } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 
 /**
@@ -59,6 +59,75 @@ function ToolPicker({ catalogue, value, onChange }) {
           ))}
         </div>
       </fieldset>
+    </div>
+  );
+}
+
+/**
+ * What wakes this dot besides its schedule (backend: app/dot_triggers.py): a
+ * secret webhook URL, and new email in a mailbox it reads but never changes.
+ */
+function DotTriggers({ dot, act, busy }) {
+  const blank = { host: '', port: 993, user: '', password: '', folder: 'INBOX', from_filter: '', subject_filter: '' };
+  const [mailForm, setMailForm] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const field = 'rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900';
+  const fullUrl = dot.hook_url ? `${window.location.origin}${dot.hook_url}` : '';
+  const set = (k) => (e) => setMailForm({ ...mailForm, [k]: k === 'port' ? Number(e.target.value) : e.target.value });
+  return (
+    <div className="space-y-2 rounded-xl border border-zinc-200 p-3 text-xs dark:border-zinc-800">
+      <p className="font-bold">Also wake it when…</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Webhook className="h-3.5 w-3.5 text-indigo-500" />
+        {dot.hook_url ? (
+          <>
+            <code className="max-w-full truncate rounded bg-zinc-100 px-1.5 py-0.5 dark:bg-zinc-800">{fullUrl}</code>
+            <button type="button" title="Copy" onClick={() => { navigator.clipboard?.writeText(fullUrl); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+            </button>
+            <button type="button" disabled={!!busy} onClick={() => act('hook', () => api(`/${dot.id}/hook`, { method: 'POST' }))} className="underline">New URL</button>
+            <button type="button" disabled={!!busy} onClick={() => act('hook', () => api(`/${dot.id}/hook`, { method: 'DELETE' }))} className="text-rose-500 underline">Remove</button>
+          </>
+        ) : (
+          <button type="button" disabled={!!busy} onClick={() => act('hook', () => api(`/${dot.id}/hook`, { method: 'POST' }))} className="font-semibold text-indigo-600 underline dark:text-indigo-300">
+            a webhook is called (make a secret URL)
+          </button>
+        )}
+      </div>
+      {dot.hook_url && <p className="text-[11px] text-zinc-500">POST JSON or text to it, from this PC or your network. Keep it secret: anyone with it can wake this dot.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Mail className="h-3.5 w-3.5 text-indigo-500" />
+        {dot.email ? (
+          <>
+            <span>new mail to <b>{dot.email.user}</b> ({dot.email.folder}){dot.email.from ? ` from “${dot.email.from}”` : ''}{dot.email.subject ? ` with “${dot.email.subject}” in the subject` : ''}</span>
+            <button type="button" disabled={!!busy} onClick={() => act('mail', () => api(`/${dot.id}/email`, { method: 'DELETE' }))} className="text-rose-500 underline">Remove</button>
+          </>
+        ) : !mailForm && (
+          <button type="button" onClick={() => setMailForm(blank)} className="font-semibold text-indigo-600 underline dark:text-indigo-300">an email arrives (read-only)</button>
+        )}
+      </div>
+      {dot.email?.error && <p className="text-[11px] text-rose-500">{dot.email.error}</p>}
+      {dot.email?.last_check > 0 && !dot.email.error && <p className="text-[11px] text-zinc-500">Last checked {when(dot.email.last_check)}.</p>}
+      {mailForm && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <input className={field} placeholder="Mail server, e.g. imap.gmail.com" value={mailForm.host} onChange={set('host')} aria-label="Mail server" />
+            <input className={`${field} w-20`} type="number" value={mailForm.port} onChange={set('port')} aria-label="Port" />
+            <input className={field} placeholder="Your address" value={mailForm.user} onChange={set('user')} aria-label="Email address" />
+            <input className={field} type="password" placeholder="App password" value={mailForm.password} onChange={set('password')} aria-label="App password" autoComplete="new-password" />
+            <input className={field} placeholder="Folder" value={mailForm.folder} onChange={set('folder')} aria-label="Folder" />
+            <input className={field} placeholder="Only from (optional)" value={mailForm.from_filter} onChange={set('from_filter')} aria-label="Only from" />
+            <input className={field} placeholder="Subject contains (optional)" value={mailForm.subject_filter} onChange={set('subject_filter')} aria-label="Subject contains" />
+          </div>
+          <p className="text-[11px] text-zinc-500">Use an app password (Gmail, Outlook: Security → App passwords). It is kept encrypted on this PC. SMARAN only reads: nothing is marked read, moved, deleted or sent, and mail already there is not reported.</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={!!busy || !mailForm.host || !mailForm.user || !mailForm.password}
+                    onClick={() => act('mail', async () => { await api(`/${dot.id}/email`, { method: 'PUT', body: JSON.stringify(mailForm) }); setMailForm(null); })}
+                    className="rounded-lg bg-indigo-600 px-3 py-1 font-bold text-white disabled:opacity-50">{busy === 'mail' ? 'Checking…' : 'Save and check'}</button>
+            <button type="button" onClick={() => setMailForm(null)} className="rounded-lg border border-zinc-300 px-3 py-1 dark:border-zinc-700">Cancel</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -152,6 +221,7 @@ function Dot({ dot, onChange, catalogue }) {
                   className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">Save role and tools</button>
         </div>
       )}
+      <DotTriggers dot={dot} act={act} busy={busy} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">

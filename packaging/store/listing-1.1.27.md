@@ -1,4 +1,4 @@
-# Microsoft Store listing — 1.1.26
+# Microsoft Store listing — 1.1.27
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
@@ -11,7 +11,7 @@ account's, so change the account first:
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
    **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
-2. Only then upload the 1.1.26 MSIX.
+2. Only then upload the 1.1.27 MSIX.
 
 If you cannot change the account name, set the manifest line back to
 `SMARAN.AI` (the current account name) before building, or the upload fails validation.
@@ -30,7 +30,8 @@ display name from step 1.
 ## What's new in this version (replaces the old text completely)
 
 ```
-1.1.26
+1.1.27
+• Dots can now be woken by a webhook (a secret URL) or by new email (read-only - nothing is marked read, moved or sent). What arrives is treated as information, never as orders. Security: a few settings that let a dot or a skill act on its own now work only from the signed-in window.
 • Skills your agents learn now wait for you: review the steps in Plugins & Skills, edit them, then publish - nothing an agent wrote for itself is used until you do. Learned skills also reach the agent again (they had stopped being passed on).
 • Dots can now be specialists - Researcher, Monitor, Writer, Developer or Connected apps - and you choose exactly which tools each one may use. A tool you leave out is refused, even if a web page tells the dot to use it.
 • New: Sheets - a spreadsheet inside SMARAN. Formulas (SUM, AVERAGE, IF, ROUND and more), bar, line and pie charts, copy and paste with Excel, undo. Open Excel or CSV files and export to Excel, CSV or PDF - no Office needed. Ask AI to build tables or add formulas. Typing in Hindi works straight into a cell.

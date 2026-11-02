@@ -39,6 +39,8 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("POST", r"^/api/computer/run$"),
     ("POST", r"^/api/browse(/steer)?$"),
     ("POST", r"^/api/agent/(run|approve|skills|memory/save|sandbox/restore|sandbox/snapshots)$"),
+    # a published skill goes into every later agent prompt
+    ("POST", r"^/api/agent/skills/[^/]+/publish$"),
     ("POST", r"^/api/agent/runs/[^/]+/undo$"),
     ("POST", r"^/api/agent/scheduler/jobs(/[^/]+/run)?$"),
     ("PATCH", r"^/api/agent/scheduler/jobs/[^/]+$"),
@@ -66,6 +68,9 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("POST", r"^/api/dots$"),
     ("POST", r"^/api/dots/[^/]+/(message|run|requests/[^/]+)$"),
     ("PUT", r"^/api/dots/[^/]+$"),
+    # what wakes a dot from outside: a webhook URL, a mailbox and its password
+    ("POST", r"^/api/dots/[^/]+/hook$"),
+    ("PUT", r"^/api/dots/[^/]+/email$"),
 ]]
 
 MESSAGE = ("This can only be done from the signed-in SMARAN window. If you are in it, your sign-in has "

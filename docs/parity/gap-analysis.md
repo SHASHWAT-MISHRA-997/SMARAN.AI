@@ -81,7 +81,7 @@ Check it against genspark.ai before relying on any single row.
 | Deep Research | **Have** | `answer_engine.py`. | — |
 | Fact check / Verify Content | **Have for Design pages (1.1.19)** | `fact_check.py`: Check facts on a Design page against the web, with sources. Slides do not exist yet (Phase 4). | — |
 | Sparkpages: shareable research pages | **Partial** | `ShareConversation.jsx` shares a chat, not a generated page. | M |
-| Workflows triggered by schedule or new email | **Partial** | Schedules: yes. Email or webhook triggers: webhooks exist in `agent/scheduler.py`; no email trigger. | M |
+| Workflows triggered by schedule or new email | **Have (1.1.27)** | Dots run on a schedule and are also woken by a secret webhook URL or new email (read-only IMAP, filters by sender/subject) - `dot_triggers.py`. Events reach the dot as data, never instructions. | — |
 | Realtime Voice | **Have** | Gemini Live and the local call. | — |
 | GenMail: an email and calendar client | **Missing** | A whole product. | XL |
 | SecondBrain: knowledge from Gmail, Slack, Notion, CRMs | **Partial** | RAG over local files and MCP connectors; no connector sync. | L |
@@ -97,7 +97,7 @@ Check it against genspark.ai before relying on any single row.
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.26): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26); per-dot computer, Slack, email/webhook triggers next. Phases 6-7 not started.
+Status on 2026-11-02 (1.1.27): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27); Slack and a per-dot computer next. Phases 6-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

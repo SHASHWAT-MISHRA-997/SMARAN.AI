@@ -47,7 +47,7 @@ def test_a_paired_phone_or_a_session_gets_in():
 
 
 @pytest.mark.parametrize("path", ["/api/auth/login", "/api/companion/pairing/claim", "/api/companion/sync",
-                                  "/api/agent/gateway/webhook/telegram", "/health", "/", "/assets/index.js"])
+                                  "/api/dots/hook/abcdefgh/token", "/health", "/", "/assets/index.js"])
 def test_sign_in_pairing_and_the_page_itself_stay_reachable(path):
     reached, _ = run(path)
     assert reached == [path]
