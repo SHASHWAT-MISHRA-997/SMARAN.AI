@@ -40,6 +40,9 @@ DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "
             # Ask about the screen (app/screen_buddy.py): off until chosen, for
             # the same reason - it opens the microphone and reads the screen.
             "buddy_shortcut": "",
+            # Screen buddy: also move the mouse pointer to what the answer is
+            # about. Off: moving someone's pointer unasked is a surprise.
+            "buddy_moves_cursor": False,
             # Clipboard history (everyday.clipboard_history): on, as it always
             # was - memory only, secrets skipped. The switch turns it off.
             "clipboard_history": True,
@@ -450,6 +453,8 @@ def save(update: Dict) -> Dict:
             errors.append("Turn on Keep running when the window is closed first.")
         else:
             prefs["start_in_tray"] = bool(update["start_in_tray"])
+    if "buddy_moves_cursor" in update:
+        prefs["buddy_moves_cursor"] = bool(update["buddy_moves_cursor"])
     if "keep_awake" in update:
         want = bool(update["keep_awake"])
         try:

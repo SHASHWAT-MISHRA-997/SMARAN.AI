@@ -291,13 +291,107 @@ def _cursor() -> tuple:
     return point.x, point.y
 
 
-def buddy_position(point: Optional[tuple], screen: tuple, cursor: tuple) -> tuple:
+def buddy_position(point: Optional[tuple], area: tuple, cursor: tuple) -> tuple:
     """Top-left of the bubble: just below and right of the point it shows,
-    kept on screen. The page draws its arrow from that corner."""
+    kept inside `area` (left, top, right, bottom) - the monitor that point is
+    on. The page draws its arrow from that corner."""
     x, y = point if point else (cursor[0], cursor[1])
-    left = min(max(0, x + 8), max(0, screen[0] - BUDDY_WIDTH))
-    top = min(max(0, y + 8), max(0, screen[1] - BUDDY_HEIGHT))
+    left_edge, top_edge, right_edge, bottom_edge = area
+    left = min(max(left_edge, x + 8), max(left_edge, right_edge - BUDDY_WIDTH))
+    top = min(max(top_edge, y + 8), max(top_edge, bottom_edge - BUDDY_HEIGHT))
     return int(left), int(top)
+
+
+def monitor_area(x: int, y: int) -> tuple:
+    """(left, top, right, bottom) of the work area of the monitor showing
+    (x, y) - in the coordinates this app places windows in. With two screens
+    the bubble used to be kept on the first one whatever was asked about."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                    ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+    user32 = _user32()
+    user32.MonitorFromPoint.restype = ctypes.c_void_p
+    user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    monitor = user32.MonitorFromPoint(wintypes.POINT(int(x), int(y)), 2)      # MONITOR_DEFAULTTONEAREST
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(MONITORINFO)
+    if monitor and user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info)):
+        r = info.rcWork
+        return r.left, r.top, r.right, r.bottom
+    return 0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+
+
+def physical_monitors() -> list:
+    """Every monitor as (left, top, right, bottom) in physical pixels - what a
+    screenshot holds - read on this thread as a per-monitor DPI-aware program
+    would, then set back. Primary first."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = _user32()
+    found = []
+    enum_proc = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+                                   ctypes.POINTER(wintypes.RECT), ctypes.c_void_p)
+
+    def collect(monitor, dc, rect, data):
+        r = rect.contents
+        found.append((r.left, r.top, r.right, r.bottom))
+        return 1
+    previous = None
+    try:
+        user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+        user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+        previous = user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))   # PER_MONITOR_AWARE_V2
+    except AttributeError:                                                    # before Windows 10 1607
+        pass
+    try:
+        user32.EnumDisplayMonitors(None, None, enum_proc(collect), None)
+    finally:
+        if previous:
+            user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(previous))
+    found.sort(key=lambda r: (r[0] != 0 or r[1] != 0, r[0], r[1]))      # the primary starts at 0,0
+    return found
+
+
+def screen_scale() -> float:
+    """Physical pixels (screenshots) per pixel of window placement: 1.25 at
+    125% display scaling when this app is not DPI-aware, 1 when it is."""
+    try:
+        primary = physical_monitors()[0]
+        logical = _user32().GetSystemMetrics(0)
+        return ((primary[2] - primary[0]) / logical) if logical else 1.0
+    except Exception:  # noqa: BLE001 - not Windows
+        return 1.0
+
+
+def move_buddy_near(point: Optional[tuple] = None) -> bool:
+    """Put the bubble by `point`, or by the cursor - on whichever monitor that
+    is. Only moves a bubble already on screen."""
+    if not _buddy_ready.is_set():
+        return False
+    cursor = _cursor()
+    anchor = point or cursor
+    left, top = buddy_position(point, monitor_area(*anchor), cursor)
+    hwnd = _buddy_hwnd()
+    if not hwnd:
+        return False
+    _user32().SetWindowPos(hwnd, _HWND_TOPMOST, left, top, 0, 0, _SWP_NOSIZE | _SWP_NOACTIVATE | 0x0040)
+    return True
+
+
+def glide_cursor(x: int, y: int, seconds: float = 0.35) -> None:
+    """Move the mouse pointer to (x, y) smoothly, so the eye can follow it."""
+    import time as _time
+    start = _cursor()
+    steps = max(1, int(seconds / 0.015))
+    for i in range(1, steps + 1):
+        t = i / steps
+        ease = t * t * (3 - 2 * t)
+        _user32().SetCursorPos(int(start[0] + (x - start[0]) * ease), int(start[1] + (y - start[1]) * ease))
+        _time.sleep(seconds / steps)
 
 
 def show_buddy(point: Optional[tuple] = None) -> bool:
@@ -306,8 +400,8 @@ def show_buddy(point: Optional[tuple] = None) -> bool:
     if not available() or sys.platform != "win32":
         return False
     user32 = _user32()
-    screen = (user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
-    left, top = buddy_position(point, screen, _cursor())
+    cursor = _cursor()
+    left, top = buddy_position(point, monitor_area(*(point or cursor)), cursor)
     try:
         if _buddy is None:
             import webview

@@ -46,8 +46,8 @@ legally. "Can do everything Genspark lets people do" is a valid goal.
 |---|---|---|---|
 | Global push-to-talk hotkey | **Have (1.1.20)** | Press-to-start, press-to-stop shortcuts in Settings -> General: one for dictation (`dictation.py`), one for the screen buddy (`screen_buddy.py`). Not hold-to-talk. | — |
 | Screenshot taken with every question (screen awareness) | **Have** | `screen_vision.py`, the `ask_screen` endpoint, and Vision in calls. | — |
-| Buddy follows the cursor in a transparent full-screen overlay | **Partial (1.1.20)** | `host_window.show_buddy` opens Smaru in a small always-on-top bubble over other apps, beside the place it talks about or the pointer. It does not follow the cursor continuously and is not a full-screen overlay. | M |
-| AI points at UI elements (`[POINT:x,y]`) and the cursor moves there, across monitors | **Partial (1.1.20)** | `screen_buddy.split_point` reads `[POINT:x,y]` and the bubble's arrow points there (tested within 1 px, 125% scaling). The cursor itself is not moved; primary monitor only. | M |
+| Buddy follows the cursor in a transparent full-screen overlay | **Have (1.1.29)** | The bubble follows the pointer while you speak and stays on the monitor it is on (`screen_buddy._follow`, `host_window.monitor_area`). It is a small always-on-top window, not a full-screen click-through layer. | — |
+| AI points at UI elements (`[POINT:x,y]`) and the cursor moves there, across monitors | **Have (1.1.29)** | The screenshot is of the monitor the pointer is on (Pillow + `host_window.physical_monitors`, any scaling); the arrow points there, and with Settings > General on the pointer glides there (`host_window.glide_cursor`). Tested live: 3 px from the Start button at 125%. | — |
 | Streaming speech-to-text and natural TTS | **Have** | faster-whisper and Kokoro locally; Gemini Live in the cloud. | — |
 | Tray or menu-bar app with no main window | **Have (1.1.19)** | Settings -> General -> Start in the notification area. | — |
 | Keys kept in a proxy, never in the binary | **Have, done differently** | Keys are the user's own, stored locally (`secret_store.py`). | — |
@@ -97,7 +97,7 @@ Check it against genspark.ai before relying on any single row.
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.28): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28); a per-dot computer next. Phases 6-7 not started.
+Status on 2026-11-02 (1.1.29): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28); a per-dot computer next. Phases 6-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

@@ -1623,18 +1623,42 @@ class DesktopAgent:
 
     @staticmethod
     def _action_take_screenshot(params: Dict[str, Any]) -> Dict[str, Any]:
+        left = top = 0                     # where this screen starts on the desktop
         try:
             try:
                 import mss
                 with mss.mss() as sct:
                     monitor = sct.monitors[1]
+                    at = params.get("monitor_at")
+                    if at:
+                        # The screen with this physical point on it (the
+                        # cursor's): with two monitors, the one being asked about.
+                        monitor = next((m for m in sct.monitors[1:]
+                                        if m["left"] <= at[0] < m["left"] + m["width"]
+                                        and m["top"] <= at[1] < m["top"] + m["height"]), monitor)
                     img = sct.grab(monitor)
+                    left, top = monitor["left"], monitor["top"]
                     from PIL import Image
                     pil_img = Image.frombytes("RGB", img.size, img.bgra, "raw", "BGRX")
             except ImportError:
-                # Fallback to Pillow ImageGrab
+                # Pillow (what the installed app has: mss is not bundled).
                 from PIL import ImageGrab
-                pil_img = ImageGrab.grab()
+                at = params.get("monitor_at")
+                monitors = []
+                if at and sys.platform == "win32":
+                    from app import host_window
+                    monitors = host_window.physical_monitors()
+                target = next((m for m in monitors if m[0] <= at[0] < m[2] and m[1] <= at[1] < m[3]), None)
+                if target and len(monitors) > 1:
+                    # The whole desktop, then the screen with the point on it:
+                    # with two monitors, the one being asked about.
+                    whole = ImageGrab.grab(all_screens=True)
+                    origin = (min(m[0] for m in monitors), min(m[1] for m in monitors))
+                    pil_img = whole.crop((target[0] - origin[0], target[1] - origin[1],
+                                          target[2] - origin[0], target[3] - origin[1]))
+                    left, top = target[0], target[1]
+                else:
+                    pil_img = ImageGrab.grab()
 
             buf = io.BytesIO()
             pil_img.save(buf, format="PNG", optimize=True)
@@ -1645,6 +1669,8 @@ class DesktopAgent:
                 "screenshot_base64": b64,
                 "width": pil_img.width,
                 "height": pil_img.height,
+                "left": left,
+                "top": top,
             }
         except Exception as e:
             return {"success": False, "error": f"Screenshot failed: {e}"}

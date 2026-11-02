@@ -232,11 +232,19 @@ const DesktopGeneralPreferences = () => {
         for example Ctrl+Alt+A.
       </Row>
 
+      <Row title="Move the pointer to what Smaru points at" note={!sup.buddy ? 'Available in the installed Windows app.' : ''}
+           control={<Toggle label="Move the pointer" on={Boolean(s.buddy_moves_cursor)} disabled={!sup.buddy}
+                            onChange={(v) => update({ buddy_moves_cursor: v })} />}>
+        After an answer about one place on screen, the mouse pointer glides there too, so you can click it. Off by
+        default. Smaru looks at the screen your pointer is on, also with two monitors, and follows the pointer while you
+        speak.
+      </Row>
+
       <Row title="Clipboard history" note={!sup.clipboard_history ? 'Available on Windows.' : ''}
            control={<Toggle label="Clipboard history" on={Boolean(s.clipboard_history)} disabled={!sup.clipboard_history}
                             onChange={(v) => update({ clipboard_history: v })} />}>
-        Keeps the last 200 pieces of text you copy in any app, in memory only until SMARAN closes, so you can copy them again. Passwords and keys are skipped.
-        Passwords from password managers that mark them private are never kept.
+        Keeps the last 200 pieces of text you copy in any app, in memory only until SMARAN closes, so you can copy them again.
+        Passwords, keys and anything a password manager marks private are never kept.
         {s.clipboard_history && <ClipboardHistory />}
       </Row>
 

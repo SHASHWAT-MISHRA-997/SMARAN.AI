@@ -1,4 +1,4 @@
-# Microsoft Store listing — 1.1.28
+# Microsoft Store listing — 1.1.29
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
@@ -11,7 +11,7 @@ account's, so change the account first:
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
    **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
-2. Only then upload the 1.1.28 MSIX.
+2. Only then upload the 1.1.29 MSIX.
 
 If you cannot change the account name, set the manifest line back to
 `SMARAN.AI` (the current account name) before building, or the upload fails validation.
@@ -30,7 +30,8 @@ display name from step 1.
 ## What's new in this version (replaces the old text completely)
 
 ```
-1.1.28
+1.1.29
+• Ask about your screen now works with two monitors - Smaru looks at the screen your pointer is on - follows your pointer while you speak, and can glide the pointer to what it points at (Settings > General).
 • Slack: talk to SMARAN and your dots from Slack - message it or @mention it in a channel and it answers in the thread. Set up with one pasted manifest; it connects out from your PC, no open port. Dots can report to Slack.
 • Telegram: dot reports now still arrive after SMARAN restarts.
 • Dots can now be woken by a webhook (a secret URL) or by new email (read-only - nothing is marked read, moved or sent). What arrives is treated as information, never as orders. Security: a few settings that let a dot or a skill act on its own now work only from the signed-in window.

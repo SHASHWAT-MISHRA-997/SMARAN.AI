@@ -65,28 +65,63 @@ def ask(question: str) -> Dict:
     _show()
     try:
         from app import screen_vision
-        result = screen_vision.look(question + POINT_HINT)
-        width, height = result.get("width", 0), result.get("height", 0)
+        # The screenshot is in physical pixels; windows are placed in the
+        # scaled ones Windows reports (at 125% they differ by a quarter, and
+        # the arrow landed beside the thing it meant). It is of the monitor
+        # the cursor is on, which with two screens is the one being asked about.
+        scale, cursor = 1.0, None
+        try:
+            from app import host_window
+            scale, cursor = host_window.screen_scale() or 1.0, host_window._cursor()
+        except Exception:  # noqa: BLE001 - not Windows: the screenshot's own pixels
+            pass
+        at = (round(cursor[0] * scale), round(cursor[1] * scale)) if cursor else None
+        result = screen_vision.look(question + POINT_HINT, monitor_at=at)
         if result.get("error"):
             _set(phase="error", error=result["error"])
         else:
-            # The screenshot is in physical pixels; windows are placed in the
-            # scaled ones Windows reports. At 125% display scaling they differ
-            # by a quarter, and the arrow landed beside the thing it meant.
-            screen_w, screen_h = width, height
-            try:
-                from app import host_window
-                screen = host_window._screen()
-                screen_w, screen_h = screen["width"] or width, screen["height"] or height
-            except Exception:  # noqa: BLE001 - not Windows: the screenshot's own size
-                pass
-            text, point = split_point(result.get("answer", ""), screen_w, screen_h)
+            text, found = split_point(result.get("answer", ""), result.get("width", 0), result.get("height", 0))
+            point = None
+            if found:
+                point = (round((found[0] + result.get("left", 0)) / scale),
+                         round((found[1] + result.get("top", 0)) / scale))
             _set(phase="answer", answer=text, point=point, model=result.get("model", ""))
+            if point and _moves_cursor():
+                _glide(point)
     except Exception as exc:  # noqa: BLE001 - shown in the bubble, never raised into the hotkey loop
         logger.warning("screen buddy failed: %s", exc, exc_info=True)
         _set(phase="error", error="That did not work: %s" % exc)
     _show()
     return dict(state)
+
+
+def _moves_cursor() -> bool:
+    """Settings -> General: move the pointer to what the answer is about."""
+    try:
+        from app import desktop_prefs
+        return bool(desktop_prefs.load().get("buddy_moves_cursor"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _glide(point) -> None:
+    try:
+        from app import host_window
+        host_window.glide_cursor(*point)
+    except Exception:  # noqa: BLE001 - the arrow still shows the place
+        logger.debug("cursor not moved", exc_info=True)
+
+
+def _follow() -> None:
+    """While it listens, the bubble stays by the pointer, as the person moves
+    it to what they are asking about."""
+    from app import host_window
+    while state["phase"] == "listening":
+        try:
+            host_window.move_buddy_near(None)
+        except Exception:  # noqa: BLE001
+            return
+        time.sleep(0.12)
 
 
 def dismiss() -> None:
@@ -136,6 +171,7 @@ def toggle() -> None:
         return
     _set(phase="listening", question="", answer="", point=None, error="")
     _show()
+    threading.Thread(target=_follow, name="buddy-follow", daemon=True).start()
 
 
 def _finish(pcm: bytes) -> None:
