@@ -104,7 +104,7 @@ the end).
 |---|---|---|---|
 | Dictate into any app with a hotkey | **Have (1.1.19)** | `dictation.py`; Hindi, Hinglish and English on this PC. Press to start and stop, not hold-to-talk. | — |
 | Auto-edit: filler words, false starts, punctuation | **Have (1.1.30)** | "Tidy" (the default) on this PC: um/uh, stutters, capital and full stop; "Polished (AI)" fixes grammar through the cloud model, and falls back to Tidy. Hindi reduplication ("धीरे धीरे") is kept. | — |
-| Styles: tone per context (formal, casual, email) | **Partial (1.1.30)** | Polished, Formal, Casual chat and Email styles; one chosen in Settings, not picked automatically per app as Wispr does. | S |
+| Styles: tone per context (formal, casual, email) | **Have (1.1.33)** | One style for everything, and a style per app (Email in Outlook, Casual in WhatsApp) picked from the app in front when dictation starts (`dictation.style_for`). Added from Settings in one click after dictating into the app once. | — |
 | Personal dictionary | **Partial (1.1.30)** | Words the recogniser is primed with and written in your spelling, plus "heard => written" fixes. It does not learn by itself from corrections you make afterwards. | M |
 | Snippets: a spoken trigger expands into saved text | **Have (1.1.30)** | Said as the whole dictation only, so "my address changed" stays as said. | — |
 | Command Mode: select text, say how to change it | **Have (1.1.30)** | A second shortcut: copies the selection, records the instruction, replaces the selection; with nothing selected it writes what was asked. Uses the cloud model. | — |
@@ -120,19 +120,19 @@ the end).
 |---|---|---|---|
 | No bot in the call: records this computer's microphone and sound | **Have (1.1.30)** | `meetings.py`: microphone through winmm, the speakers through WASAPI loopback (ctypes, nothing added to the installer). Windows only. Tested live: speech played on the speakers transcribed word for word. | — |
 | Your notes, typed during the meeting, enhanced by AI with the transcript | **Have (1.1.30)** | A page is the notepad; Enhance writes the notes on top and keeps yours below. Audio is deleted once transcribed. | — |
-| Templates | **Partial (1.1.30)** | Six built in (general, 1:1, stand-up, sales call, interview, lecture); no templates of your own yet. | S |
+| Templates | **Have (1.1.33)** | Six built in, plus your own (a name and its sections) made from the template menu and kept with your pages. | — |
 | Who said what | **Partial (1.1.30)** | You (microphone) and Them (speakers), with the microphone's echo of the speakers dropped. Not separated person by person. | M |
 | Ask across all meetings, with citations | **Have (1.1.30)** | Pages search box -> Ask: every page, sheet and transcript, answers cite [n] with links. Matching is by words, not meaning. | — |
 | Live transcript while recording | **Missing** | The transcript is written after Stop, on this PC. | M |
 | Calendar: pre-meeting briefs, start with the meeting | **Missing** | No calendar connection (also the HeyClicky row above). | M |
-| Recipes: saved prompts run over notes | **Partial** | Ask AI on a page takes any instruction; there is no saved list. | S |
-| Share or send notes (Slack, Notion, email) | **Partial** | Export to PDF/Word/Markdown; Slack is a gateway for dots, not for sending a page. | S |
+| Recipes: saved prompts run over notes | **Have (1.1.33)** | Save an Ask AI request as a recipe; it is a one-click chip in Ask AI on every page. | — |
+| Share or send notes (Slack, Notion, email) | **Partial (1.1.33)** | Export -> Send to Slack or Telegram sends the page to whoever paired the bot; export to PDF/Word/Markdown. No Notion or email sending yet. | S |
 
 ---
 
 ## Roadmap
 
-Status on 2026-11-02 (1.1.30): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28); a per-dot computer next. Clicky's buddy on every monitor (1.1.29). Wispr Flow and Granola's main features (1.1.30); their remaining rows are small (S/M) and come before Phase 6. Phases 6-7 not started.
+Status on 2026-11-07 (1.1.33): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28); a per-dot computer next. Clicky's buddy on every monitor (1.1.29). Wispr Flow and Granola's main features (1.1.30), per-app styles, own templates, recipes and Send to Slack/Telegram (1.1.33). Phases 6-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

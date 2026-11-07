@@ -1,4 +1,4 @@
-# Microsoft Store listing — 1.1.32
+# Microsoft Store listing — 1.1.33
 
 Paste these into Partner Center → SMARAN.AI → the new submission.
 
@@ -11,7 +11,7 @@ account's, so change the account first:
 1. Partner Center → ⚙ Settings → Account settings → Legal info → Contact info /
    **Publisher display name** → `SHASHWAT MISHRA` → Save. (The name must be unused
    by any other publisher. Microsoft may ask for verification.)
-2. Only then upload the 1.1.32 MSIX.
+2. Only then upload the 1.1.33 MSIX.
 
 If you cannot change the account name, set the manifest line back to
 `SMARAN.AI` (the current account name) before building, or the upload fails validation.
@@ -30,7 +30,10 @@ display name from step 1.
 ## What's new in this version (replaces the old text completely)
 
 ```
-1.1.32
+1.1.33
+• Dictation can write differently in each app - an email in Outlook, a chat message in WhatsApp (Settings > General).
+• Meeting notes: make your own templates. Ask AI: save a request as a recipe and run it on any page in one click.
+• Send a page to Slack or Telegram from Export.
 • SMARAN Code now really makes your files and folders, and a Show files button opens them in File Explorer. (It could find no model that answered, and wrote nothing.)
 • Pictures and video on this PC can use your NVIDIA graphics card: one button installs the right build. Before, the processor build was installed by mistake.
 • When no model can answer, chat says exactly why - model not running, key expired, out of credit.

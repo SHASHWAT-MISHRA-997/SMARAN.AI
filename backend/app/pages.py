@@ -91,6 +91,41 @@ def _save(user_id: int, index: Dict[str, Dict]) -> None:
     _write(_index_path(user_id), json.dumps(index, indent=1, ensure_ascii=False))
 
 
+MAX_SAVED = 30
+
+
+def saved_prompts(user_id: int, kind: str) -> List[Dict]:
+    """A person's saved prompts of one kind - "recipes" for Ask AI, meeting
+    "templates" (app/meetings.py) - kept beside their pages."""
+    try:
+        with open(os.path.join(_folder(user_id), kind + ".json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+        return [d for d in data if isinstance(d, dict) and d.get("id") and d.get("name")] if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def keep_prompt(user_id: int, kind: str, item: Dict) -> Dict:
+    """Add one (a new id) or replace one with the same name."""
+    with _lock:
+        items = [d for d in saved_prompts(user_id, kind) if d["name"].lower() != item["name"].lower()]
+        if len(items) >= MAX_SAVED:
+            raise HTTPException(status_code=400, detail="You have %d saved already - remove one first." % MAX_SAVED)
+        item = {**item, "id": "own-" + secrets.token_urlsafe(6)}
+        items.append(item)
+        _write(os.path.join(_folder(user_id), kind + ".json"), json.dumps(items, indent=1, ensure_ascii=False))
+        return item
+
+
+def drop_prompt(user_id: int, kind: str, item_id: str) -> None:
+    with _lock:
+        items = saved_prompts(user_id, kind)
+        kept = [d for d in items if d["id"] != item_id]
+        if len(kept) == len(items):
+            raise HTTPException(status_code=404, detail="No such saved item.")
+        _write(os.path.join(_folder(user_id), kind + ".json"), json.dumps(kept, indent=1, ensure_ascii=False))
+
+
 def _read_text(user_id: int, page_id: str) -> str:
     try:
         with open(_text_path(user_id, page_id), encoding="utf-8") as fh:
@@ -494,6 +529,28 @@ def list_themes(user=Depends(_user)):
     return {"themes": THEMES, "default": DEFAULT_THEME}
 
 
+class Recipe(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    instruction: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.get("/recipes")
+def list_recipes(user=Depends(_user)):
+    """Saved Ask AI requests ("Summarise in 5 bullets"), run on any page."""
+    return {"recipes": saved_prompts(user.id, "recipes")}
+
+
+@router.post("/recipes")
+def add_recipe(body: Recipe, user=Depends(_user)):
+    return keep_prompt(user.id, "recipes", {"name": body.name.strip(), "instruction": body.instruction.strip()})
+
+
+@router.delete("/recipes/{recipe_id}")
+def remove_recipe(recipe_id: str, user=Depends(_user)):
+    drop_prompt(user.id, "recipes", recipe_id)
+    return {"removed": recipe_id}
+
+
 @router.post("")
 def create_page(body: NewPage, user=Depends(_user)):
     with _lock:
@@ -733,6 +790,28 @@ ASK_SYSTEM = (
     "the rest of the page, which stays as it is. Use Markdown using headings (#), bullets (-), numbered items (1.), "
     "to-dos (- [ ]), quotes (>) and code fences. For slides or a deck, start each slide with a # heading "
     "and keep a slide to a few short points. No preamble, no closing remarks.")
+
+
+class Send(BaseModel):
+    to: Literal["telegram", "slack"]
+
+
+@router.post("/{page_id}/send")
+async def send_page(page_id: str, body: Send, user=Depends(_user)):
+    """The page as text to whoever paired the Telegram or Slack bot - meeting
+    notes to the team chat, for example."""
+    from app.gateway import send_to_owner
+    page = _get(_load(user.id), page_id)
+    raw = _read_text(user.id, page_id)
+    text = sheets.plain(raw) if page.get("kind") == "sheet" else _plain(raw)
+    message = "%s\n\n%s" % (page.get("title") or "Untitled", text.strip())
+    if len(message) > 3900:
+        message = message[:3850].rstrip() + "\n\n(The rest is in SMARAN Pages.)"
+    if not await send_to_owner(body.to, message):
+        raise HTTPException(status_code=409, detail=(
+            "%s is not connected, or nobody has paired with it yet - set it up in Settings -> Gateway & Bots."
+            % body.to.capitalize()))
+    return {"sent": body.to, "characters": len(message)}
 
 
 @router.post("/{page_id}/ask")

@@ -73,6 +73,8 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("PUT", r"^/api/dots/[^/]+/email$"),
     # the microphone and the computer's sound
     ("POST", r"^/api/meetings/([^/]+/start|stop)$"),
+    # a page sent out to Telegram or Slack
+    ("POST", r"^/api/pages/[^/]+/send$"),
 ]]
 
 MESSAGE = ("This can only be done from the signed-in SMARAN window. If you are in it, your sign-in has "

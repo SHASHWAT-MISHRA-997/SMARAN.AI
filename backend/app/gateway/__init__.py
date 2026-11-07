@@ -195,3 +195,15 @@ class BaseGateway:
             await self.send_message(chat_id, reply)
         except Exception as exc:
             await self.send_message(chat_id, f"The task failed: {exc}")
+
+
+async def send_to_owner(platform: str, text: str) -> bool:
+    """Text to the person who paired the Telegram or Slack bot. False when that
+    bot is not running or nobody has paired yet. Dots report this way, and
+    Pages sends a page this way."""
+    from app.agent.routes import _gateway
+    bot = _gateway(platform)
+    if not (bot.is_running() and bot.default_chat_id):
+        return False
+    await bot.send_message(bot.default_chat_id, text[:3900])
+    return True

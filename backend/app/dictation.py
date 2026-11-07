@@ -277,14 +277,21 @@ def _tag(text: str) -> str:
     return (text or "").replace("</", "<\\/")
 
 
-def shape(text: str, prefs: Dict) -> tuple:
+def style_for(prefs: Dict, app: str = "") -> str:
+    """The style for the app being written into ("outlook.exe" -> "email"),
+    else the one chosen for everything - as Wispr Flow picks per app."""
+    by_app = prefs.get("dictation_app_styles") or {}
+    return by_app.get((app or "").lower()) or prefs.get("dictation_style") or "tidy"
+
+
+def shape(text: str, prefs: Dict, app: str = "") -> tuple:
     """What to write for what was heard, and a note when an AI style could
     not be used. Snippet, then dictionary, then style."""
     saved = snippet_for(text, prefs)
     if saved is not None:
         return saved, ""
     text = apply_words(text, prefs)
-    style = prefs.get("dictation_style") or "tidy"
+    style = style_for(prefs, app)
     if style == "as_spoken":
         return text, ""
     if style in _AI_STYLES:
@@ -313,7 +320,7 @@ def _finish(pcm: bytes, selection: Optional[str] = None) -> None:
             return
         note = ""
         if selection is None:
-            text, note = shape(text, prefs)
+            text, note = shape(text, prefs, _state.get("app", ""))
         else:
             prompt = "Instruction: %s" % text
             if selection.strip():
@@ -356,7 +363,13 @@ def toggle(mode: str = "dictate") -> None:
             except Exception as exc:  # noqa: BLE001
                 _state["error"] = str(exc)
                 return
-            _state.update(recording=True, error="", mode=mode)
+            # The app the words will go into, read now: it is in front now.
+            try:
+                from app.computer_agent import foreground_app
+                app = foreground_app()
+            except Exception:  # noqa: BLE001
+                app = ""
+            _state.update(recording=True, error="", mode=mode, app=app)
             _beep(True)
             return
         _state.update(recording=False, busy=True)
@@ -399,5 +412,7 @@ def status() -> Dict:
         "command_error": command_hotkey.error,
         "dictate_recording": _state["recording"],
         "dictate_mode": _state["mode"],
+        # The last app dictated into, so Settings can offer it by name.
+        "dictate_last_app": _state.get("app", ""),
         "dictate_busy": _state["busy"],
     }

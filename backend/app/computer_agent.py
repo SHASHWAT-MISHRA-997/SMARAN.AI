@@ -547,6 +547,24 @@ def shell_in_front() -> bool:
         return False
 
 
+def foreground_app() -> str:
+    """The program of the window keys would go to now, like "outlook.exe"
+    (lower case; "" off Windows or if unknown). Dictation picks its style by it."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        import psutil
+        user32 = ctypes.windll.user32
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(pid))
+        return psutil.Process(pid.value).name().lower()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def foreground_title() -> str:
     """Title of the window keys would go to now ("" off Windows or if unknown)."""
     if sys.platform != "win32":

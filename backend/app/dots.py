@@ -507,10 +507,8 @@ async def notify(dot: Dict, report: str, requests: List[Dict]) -> None:
     text = "\n".join(lines)
     try:
         if dot["channel"] in ("telegram", "slack"):
-            from app.agent.routes import _gateway
-            bot = _gateway(dot["channel"])
-            if bot.is_running() and bot.default_chat_id:
-                await bot.send_message(bot.default_chat_id, text[:3900])
+            from app.gateway import send_to_owner
+            await send_to_owner(dot["channel"], text)
         elif dot["channel"] == "phone":
             from app.companion import notify_paired_devices
             notify_paired_devices(text[:500])

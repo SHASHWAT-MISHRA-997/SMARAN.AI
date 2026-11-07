@@ -31,7 +31,7 @@ import tempfile
 import threading
 import time
 import wave
-from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -362,7 +362,12 @@ router = APIRouter(prefix="/api/meetings", tags=["meetings"])
 
 
 class Enhance(BaseModel):
-    template: Literal[tuple(TEMPLATES)] = "general"  # type: ignore[valid-type]
+    template: str = Field("general", max_length=40)   # a built-in key, or an own template's id
+
+
+class NewTemplate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    sections: str = Field(..., min_length=1, max_length=2000)   # one heading a line
 
 
 class AskAll(BaseModel):
@@ -371,7 +376,33 @@ class AskAll(BaseModel):
 
 @router.get("/templates")
 def list_templates(user=Depends(pages._user)):
-    return {"templates": [{"id": key, "name": name} for key, (name, _) in TEMPLATES.items()]}
+    built_in = [{"id": key, "name": name} for key, (name, _) in TEMPLATES.items()]
+    own = [{"id": t["id"], "name": t["name"], "own": True, "sections": t.get("sections", "")}
+           for t in pages.saved_prompts(user.id, "templates")]
+    return {"templates": built_in + own}
+
+
+@router.post("/templates")
+def add_template(body: NewTemplate, user=Depends(pages._user)):
+    """A template of your own: its name and the sections the notes should have."""
+    sections = "\n".join("## " + line.strip().lstrip("#").strip()
+                         for line in body.sections.splitlines() if line.strip().lstrip("#").strip())
+    return pages.keep_prompt(user.id, "templates", {"name": body.name.strip(), "sections": sections})
+
+
+@router.delete("/templates/{template_id}")
+def remove_template(template_id: str, user=Depends(pages._user)):
+    pages.drop_prompt(user.id, "templates", template_id)
+    return {"removed": template_id}
+
+
+def _template(user_id: int, key: str) -> tuple:
+    if key in TEMPLATES:
+        return TEMPLATES[key]
+    own = next((t for t in pages.saved_prompts(user_id, "templates") if t["id"] == key), None)
+    if not own:
+        raise HTTPException(status_code=400, detail="That template does not exist any more.")
+    return own["name"], own.get("sections", "")
 
 
 @router.get("/status")
@@ -433,7 +464,7 @@ async def enhance(page_id: str, body: Enhance, user=Depends(pages._user)):
     if not transcript and not notes.strip():
         raise HTTPException(status_code=400, detail="Record the meeting or write some notes first.")
     tag = lambda s: (s or "").replace("</", "<\\/")  # noqa: E731
-    name, sections = TEMPLATES[body.template]
+    name, sections = _template(user.id, body.template)
     prompt = "Meeting: %s\nTemplate: %s\nSections:\n%s\n\n<my_notes>\n%s\n</my_notes>\n\n<transcript>\n%s\n</transcript>" % (
         page.get("title") or "Meeting", name, sections, tag(notes[-30_000:]), tag(transcript[-120_000:]))
     text = await _ask([{"role": "system", "content": ENHANCE_SYSTEM}, {"role": "user", "content": prompt}])

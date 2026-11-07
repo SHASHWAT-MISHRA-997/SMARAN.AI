@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 import threading
 from typing import Dict, Optional
@@ -44,6 +45,8 @@ DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "
             "dictation_words": [],
             # [{"say": "my address", "text": "..."}]: say the trigger, get the text.
             "dictation_snippets": [],
+            # {"outlook.exe": "email"}: a style for one app (dictation.style_for).
+            "dictation_app_styles": {},
             # Command mode: select text, press, say what to do with it.
             "command_shortcut": "",
             # Ask about the screen (app/screen_buddy.py): off until chosen, for
@@ -490,6 +493,14 @@ def save(update: Dict) -> Dict:
             if say and text.strip() and all(s["say"].lower() != say.lower() for s in snippets):
                 snippets.append({"say": say, "text": text})
         prefs["dictation_snippets"] = snippets[:dictation.MAX_SNIPPETS]
+    if "dictation_app_styles" in update:
+        from app import dictation
+        by_app = {}
+        for app_name, style in (update["dictation_app_styles"] or {}).items():
+            app_name = str(app_name).strip().lower()
+            if re.fullmatch(r"[\w .()+-]{1,60}\.exe", app_name) and style in dictation.STYLES:
+                by_app[app_name] = style
+        prefs["dictation_app_styles"] = dict(list(by_app.items())[:50])
     if "keep_awake" in update:
         want = bool(update["keep_awake"])
         try:

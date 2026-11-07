@@ -101,7 +101,43 @@ function DictationWords({ s, update, disabled }) {
                   className="text-xs font-bold text-indigo-600 disabled:opacity-40 dark:text-indigo-300">+ Add a snippet</button>
         </div>
       </Row>
+      <AppStyles s={s} update={update} disabled={disabled} box={box} />
     </>
+  );
+}
+
+/* A style for one app: an email in Outlook, a chat message in WhatsApp. */
+function AppStyles({ s, update, disabled, box }) {
+  const byApp = s.dictation_app_styles || {};
+  const set = (next) => update({ dictation_app_styles: next });
+  const last = s.dictate_last_app;
+  return (
+    <Row title="Style for one app">
+      Dictation can write differently in each app - for example Email in Outlook, Casual chat in WhatsApp. Other apps use
+      the style above.
+      <div className="mt-2 space-y-1">
+        {Object.entries(byApp).map(([app, style]) => (
+          <div key={app} className="flex items-center gap-1">
+            <span className={`w-40 truncate font-mono ${box}`}>{app}</span>
+            <select value={style} disabled={disabled} aria-label={`Style for ${app}`}
+                    onChange={(e) => set({ ...byApp, [app]: e.target.value })} className={box}>
+              {DICTATION_STYLES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+            <button type="button" aria-label={`Remove ${app}`} disabled={disabled}
+                    onClick={() => { const next = { ...byApp }; delete next[app]; set(next); }}
+                    className="px-1 text-zinc-400 hover:text-rose-500">×</button>
+          </div>
+        ))}
+        {last && !byApp[last] ? (
+          <button type="button" disabled={disabled} onClick={() => set({ ...byApp, [last]: 'polished' })}
+                  className="text-xs font-bold text-indigo-600 disabled:opacity-40 dark:text-indigo-300">
+            + Add {last} (the app you last dictated into)
+          </button>
+        ) : !Object.keys(byApp).length && (
+          <p className="text-[11px] text-zinc-500">Dictate once into the app you want, then come back here to add it.</p>
+        )}
+      </div>
+    </Row>
   );
 }
 

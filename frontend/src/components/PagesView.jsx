@@ -132,6 +132,22 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   const [slash, setSlash] = useState(null);           // { key }
   const [slashActive, setSlashActive] = useState(0);
   const [ai, setAi] = useState(null);                 // { blockKey, selection, instruction, busy, result, model, error }
+  const [recipes, setRecipes] = useState([]);         // saved Ask AI requests (pages.py /recipes)
+  useEffect(() => { pagesApi('/recipes').then((r) => setRecipes(r.recipes)).catch(() => {}); }, []);
+  const saveRecipe = async (instruction) => {
+    const name = window.prompt('Name this recipe (it is offered on every page):', instruction.trim().slice(0, 40));
+    if (!name || !name.trim()) return;
+    try {
+      const made = await pagesApi('/recipes', { method: 'POST', body: JSON.stringify({ name: name.trim(), instruction: instruction.trim() }) });
+      setRecipes((list) => [...list.filter((r) => r.name.toLowerCase() !== made.name.toLowerCase()), made]);
+    } catch (err) {
+      setAi((a) => ({ ...a, error: err.message }));
+    }
+  };
+  const removeRecipe = async (id) => {
+    await pagesApi(`/recipes/${id}`, { method: 'DELETE' }).catch(() => {});
+    setRecipes((list) => list.filter((r) => r.id !== id));
+  };
   const [exporting, setExporting] = useState('');
   const [theme, setTheme] = useState(page.theme || 'midnight');
   const [presenting, setPresenting] = useState(false);
@@ -315,9 +331,16 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
     setExporting(format);
     try {
       await save();
+      if (format.startsWith('send-')) {
+        // To whoever paired the Telegram or Slack bot (Settings -> Gateway & Bots).
+        const to = format.slice(5);
+        await pagesApi(`/${page.id}/send`, { method: 'POST', body: JSON.stringify({ to }) });
+        setStatus(`Sent to ${to === 'slack' ? 'Slack' : 'Telegram'}`);
+        return;
+      }
       setStatus(await exportPage(page.id, format));
     } catch (err) {
-      setStatus(`Export failed: ${err.message}`);
+      setStatus(`${format.startsWith('send-') ? 'Not sent' : 'Export failed'}: ${err.message}`);
     } finally {
       setExporting('');
     }
@@ -329,7 +352,8 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const EXPORTS = [['pdf', 'PDF document'], ['docx', 'Word'], ['md', 'Markdown'], ['pptx', 'PowerPoint slides'], ['slides', 'PDF slides']];
+  const EXPORTS = [['pdf', 'PDF document'], ['docx', 'Word'], ['md', 'Markdown'], ['pptx', 'PowerPoint slides'], ['slides', 'PDF slides'],
+    ['send-slack', 'Send to Slack'], ['send-telegram', 'Send to Telegram']];
   let number = 0;
   return (
     <div className="mx-auto max-w-3xl px-6 pb-40 pt-8 sm:px-12">
@@ -404,6 +428,24 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
               setAi(null);
             }}><X className="h-4 w-4" /></button>
           </div>
+          {!ai.result && (recipes.length > 0 || ai.instruction.trim()) && (
+            /* Recipes: requests saved to run again on any page. */
+            <div className="mb-2 flex flex-wrap items-center gap-1 text-[11px]">
+              {recipes.map((r) => (
+                <span key={r.id} className="inline-flex items-center rounded-full border border-indigo-500/40 bg-indigo-500/10">
+                  <button type="button" disabled={ai.busy} onClick={() => setAi({ ...ai, instruction: r.instruction })}
+                          title={r.instruction} className="px-2 py-0.5 font-semibold text-indigo-700 dark:text-indigo-300">{r.name}</button>
+                  <button type="button" aria-label={`Remove ${r.name}`} onClick={() => removeRecipe(r.id)}
+                          className="pr-1.5 text-zinc-400 hover:text-rose-500">×</button>
+                </span>
+              ))}
+              {ai.instruction.trim() && !recipes.some((r) => r.instruction === ai.instruction.trim()) && (
+                <button type="button" onClick={() => saveRecipe(ai.instruction)} className="px-1 font-bold text-indigo-600 dark:text-indigo-300">
+                  + Save as recipe
+                </button>
+              )}
+            </div>
+          )}
           {!ai.result && (
             <form onSubmit={(e) => { e.preventDefault(); if (ai.instruction.trim()) runAi(); }} className="flex gap-2">
               <input autoFocus value={ai.instruction} disabled={ai.busy} onChange={(e) => setAi({ ...ai, instruction: e.target.value })}

@@ -159,3 +159,33 @@ def test_settings_keep_words_and_snippets_tidy():
     assert saved["dictation_words"] == ["SMARAN", "x" * 120]
     assert saved["dictation_snippets"] == [{"say": "sig", "text": "Regards"}]
     assert saved["dictation_style"] == "tidy" and saved["errors"] == ["Unknown dictation style."]
+
+
+def test_a_style_can_be_set_for_one_app(monkeypatch):
+    """Wispr Flow writes an email in Outlook and a chat in WhatsApp."""
+    prefs = {"dictation_style": "tidy", "dictation_app_styles": {"outlook.exe": "email"}}
+    assert dictation.style_for(prefs, "OUTLOOK.EXE") == "email"
+    assert dictation.style_for(prefs, "notepad.exe") == "tidy"
+    assert dictation.style_for(prefs) == "tidy"
+    saved = desktop_prefs.save({"dictation_app_styles": {"Outlook.exe": "email", "WhatsApp.exe": "casual",
+                                                         "evil": "email", "notepad.exe": "shouting"}})
+    assert saved["dictation_app_styles"] == {"outlook.exe": "email", "whatsapp.exe": "casual"}
+
+
+def test_the_app_in_front_when_recording_starts_picks_the_style(monkeypatch):
+    desktop_prefs.save({"dictation_style": "as_spoken", "dictation_app_styles": {"notepad.exe": "tidy"}})
+    monkeypatch.setattr("app.computer_agent.foreground_app", lambda: "notepad.exe")
+    monkeypatch.setattr(dictation._recorder, "start", lambda: None)
+    monkeypatch.setattr(dictation._recorder, "stop", lambda: b"\x00\x01" * dictation.RATE)
+    monkeypatch.setattr(dictation, "_beep", lambda rising: None)
+    monkeypatch.setattr("app.utils._transcribe_local_media", lambda path, lang, live, hint="": "um hello there")
+    pasted = []
+    monkeypatch.setattr("app.pc_direct._paste_text", pasted.append)
+    dictation.toggle()
+    assert dictation.status()["dictate_last_app"] == "notepad.exe"
+    dictation.toggle()
+    for _ in range(100):
+        if not dictation._state["busy"]:
+            break
+        time.sleep(0.02)
+    assert pasted == ["Hello there."]                     # tidy for Notepad, not "as spoken"
