@@ -76,18 +76,37 @@ export default function MediaPackages({ onStatus }) {
       </div>
     );
   }
-  if (install?.installed) return null;
+  // Installed for the processor on a PC with an NVIDIA card - every install
+  // before 1.1.32 was, by mistake (app/video/install.py _pinned_torch) - is
+  // not done: Images and Video then said "cannot run here" on an RTX 2060.
+  const upgrade = Boolean(install?.gpu_upgrade);
+  if (install?.installed && !upgrade && !install?.restart_required) return null;
 
   const installing = install?.status === 'running';
+  if (install?.restart_required && !installing) {
+    return (
+      <div className={`${card} p-4 text-sm text-zinc-700 dark:text-zinc-300`}>
+        Installed. Restart SMARAN so pictures and videos use the new packages.
+      </div>
+    );
+  }
   return (
     <div className={`${card} space-y-3 p-4 sm:p-5`}>
       <div className="flex items-center gap-2 text-sm font-bold text-zinc-900 dark:text-white">
         <HardDriveDownload className="h-4 w-4 text-indigo-500" />
-        {install?.error && !installing
-          ? 'The image and video packages need attention'
-          : 'The image and video packages are not installed yet'}
+        {upgrade
+          ? 'Your NVIDIA graphics card is not being used'
+          : install?.error && !installing
+            ? 'The image and video packages need attention'
+            : 'The image and video packages are not installed yet'}
       </div>
-      {install && (
+      {upgrade && !installing && (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          The packages here are the processor build of PyTorch, so pictures and videos cannot use the card.
+          Install the graphics card build once; then restart SMARAN.
+        </p>
+      )}
+      {install && !upgrade && (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           About {install.approx_download_gb} GB is downloaded once and kept on
           this machine; pictures and clips are then made here, offline.
@@ -121,7 +140,7 @@ export default function MediaPackages({ onStatus }) {
       ) : install && (
         <button type="button" onClick={start} disabled={!install.can_install}
                 className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-500 disabled:opacity-50">
-          Install the image and video packages
+          {upgrade ? `Install the graphics card build (about ${install.approx_download_gb} GB)` : 'Install the image and video packages'}
         </button>
       )}
       {(install?.error || error) && (

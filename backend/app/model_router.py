@@ -394,6 +394,18 @@ def provider_status(provider: str) -> dict:
     worked = [r for r in tried if r.get("ok")]
     blocked = [r for r in rows if r.get("blocked_for_s")]
     failed_kinds = {r.get("last_kind") for r in tried if not r.get("ok")}
+    # A refused key or an empty account holds for the whole provider, and the
+    # latest word is what counts: OpenRouter said "Working" for a key that had
+    # expired, because it had answered once before (found 2026-11-07), so it
+    # kept its place at the front and used up the attempts a reply gets.
+    latest = max(tried, key=lambda r: r.get("updated") or 0, default=None)
+    if latest and latest.get("last_kind") == "auth":
+        return {"provider": provider, "state": "refused", "words": "The key was refused. Save a new one.",
+                "models_tried": len(tried), "blocked_models": len(blocked)}
+    if latest and latest.get("last_kind") == "billing":
+        return {"provider": provider, "state": "no_credit",
+                "words": "Out of credit or quota on this account - add credit, or remove the key.",
+                "models_tried": len(tried), "blocked_models": len(blocked)}
     if worked:
         answers = sum(r["ok"] for r in worked)
         best = min(worked, key=lambda r: r.get("first_token_ms") or 1e9)

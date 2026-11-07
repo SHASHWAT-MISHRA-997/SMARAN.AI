@@ -149,6 +149,7 @@ def test_progress_counts_received_bytes_not_unfinished_file_sizes(installer, mon
         commands.append(command)
         return FailedDownload()
     monkeypatch.setattr(installer, "_python_that_can_install", lambda: "fixture-python")
+    monkeypatch.setattr(installer, "_pinned_torch", lambda py, index: ["torch", "torchvision"])
     monkeypatch.setattr(installer.subprocess, "Popen", popen)
     installer._run()
     assert installer._state["downloaded_bytes"] == 150
@@ -157,3 +158,65 @@ def test_progress_counts_received_bytes_not_unfinished_file_sizes(installer, mon
     assert installer.staging_dir() in commands[0]
     assert installer.packages_dir() not in commands[0]
     assert not (Path(installer.staging_dir()) / installer.COMPLETE_MARKER).exists()
+
+
+def test_nvidia_pcs_get_the_cuda_torch_pinned_so_pypi_cannot_win(installer, monkeypatch):
+    """PyPI's Windows torch (CPU only) was newer than the CUDA index's, and pip
+    took it: every "CUDA" install was torch 2.15.0+cpu (found 2026-11-07)."""
+    asked, commands = [], []
+
+    class Report:
+        stdout = ('{"install": [{"metadata": {"name": "torch", "version": "2.14.1+cu126"}},'
+                  ' {"metadata": {"name": "torchvision", "version": "0.29.1+cu126"}}]}')
+
+    def run(command, **kwargs):
+        asked.append(command)
+        assert kwargs["env"]["PYTHONIOENCODING"] == "utf-8"
+        return Report()
+
+    class Done:
+        stdout = []
+        returncode = 1
+
+        def wait(self):
+            return 1
+    monkeypatch.setattr(installer, "_python_that_can_install", lambda: "fixture-python")
+    monkeypatch.setattr(installer, "has_nvidia_card", lambda: True)
+    monkeypatch.setattr(installer.subprocess, "run", run)
+    monkeypatch.setattr(installer.subprocess, "Popen", lambda command, **k: commands.append(command) or Done())
+    installer._run()
+    assert installer.CUDA_INDEX in asked[0] and "--dry-run" in asked[0]
+    command = commands[0]
+    assert command[command.index("--index-url") + 1] == installer.CUDA_INDEX
+    assert "torch==2.14.1+cu126" in command and "torchvision==0.29.1+cu126" in command
+    assert "torch" not in command and "torchvision" not in command        # never unpinned beside the pins
+
+
+def test_no_nvidia_card_installs_the_processor_build(installer, monkeypatch):
+    commands = []
+
+    class Done:
+        stdout = []
+        returncode = 1
+
+        def wait(self):
+            return 1
+    monkeypatch.setattr(installer, "_python_that_can_install", lambda: "fixture-python")
+    monkeypatch.setattr(installer, "has_nvidia_card", lambda: False)
+    monkeypatch.setattr(installer, "_pinned_torch", lambda py, index: ["torch==2.15.0+cpu", "torchvision==0.29.2+cpu"])
+    monkeypatch.setattr(installer.subprocess, "Popen", lambda command, **k: commands.append(command) or Done())
+    installer._run()
+    assert commands[0][commands[0].index("--index-url") + 1] == installer.CPU_INDEX
+
+
+def test_a_processor_build_on_an_nvidia_pc_offers_the_gpu_version(installer, monkeypatch):
+    live = Path(installer.packages_dir()) / "torch"
+    live.mkdir(parents=True)
+    (live / "version.py").write_text("__version__ = '2.15.0+cpu'\ncuda: Optional[str] = None\n")
+    assert installer.installed_torch_build() == "cpu"
+    (live / "version.py").write_text("__version__ = '2.14.1+cu126'\ncuda: Optional[str] = '12.6'\n")
+    assert installer.installed_torch_build() == "cuda"
+    monkeypatch.setattr(installer, "_package_error", lambda: None)
+    monkeypatch.setattr(installer, "has_nvidia_card", lambda: True)
+    (live / "version.py").write_text("__version__ = '2.15.0+cpu'\ncuda: Optional[str] = None\n")
+    assert installer.status()["gpu_upgrade"] is True

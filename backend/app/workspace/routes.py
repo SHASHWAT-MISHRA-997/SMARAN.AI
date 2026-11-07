@@ -74,6 +74,21 @@ async def open_folder(req: OpenRequest):
     return _guard(workspace.open, req.folder)
 
 
+@router.post("/reveal")
+async def reveal_folder():
+    """Show the folder SMARAN Code is working in, in File Explorer - the open
+    one, or SMARAN\\Code when none is. There was no way to see where its files
+    went; "it makes nothing in Explorer" was the report (2026-11-07)."""
+    from app.agent.tools import default_projects_folder
+    from app.desktop_agent import DesktopAgent
+    described = workspace.describe()
+    folder = described.get("root") if described.get("open") else str(default_projects_folder())
+    result = DesktopAgent._action_open_folder({"path": folder})
+    if not result.get("success"):
+        raise HTTPException(status_code=400, detail=result.get("error") or "The folder could not be opened.")
+    return {"folder": folder}
+
+
 @router.post("/close")
 async def close_folder():
     workspace.close()

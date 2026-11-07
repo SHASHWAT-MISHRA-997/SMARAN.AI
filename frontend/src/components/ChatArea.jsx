@@ -5893,6 +5893,15 @@ const ChatArea = ({
                 : 'SMARAN/Code · choose folder'}
             </span>
           </button>
+          {/* Where SMARAN Code's files are, opened in File Explorer. Without it
+              there was no way to find them ("it makes nothing in Explorer"). */}
+          {activeSection === 'code' && (
+            <button type="button" title="Show this folder in File Explorer"
+              onClick={() => fetchWithAuth(`${API_BASE}/api/workspace/reveal`, { method: 'POST' }).catch(() => {})}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 text-[11px] font-semibold text-zinc-300 transition hover:border-indigo-500/60 hover:bg-zinc-800">
+              <ExternalLink className="h-3.5 w-3.5 text-indigo-400" /> Show files
+            </button>
+          )}
           {workspaceStatus?.git?.branch && (
             <span title={`Git branch: ${workspaceStatus.git.branch}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 text-[11px] font-semibold text-zinc-300">
               <GitBranch className="h-3.5 w-3.5 text-emerald-400" /> {workspaceStatus.git.branch}

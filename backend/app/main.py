@@ -3901,6 +3901,35 @@ async def _resolve_auto_cloud_models(provider: str, api_key: str, limit: int = 3
     tired = [m for m in ranked if _route_in_cooldown(provider, m)]
     return (fresh + tired)[:limit]
 
+def _nothing_answered(raw_model: str, available_models, installed_models) -> str:
+    """Why no model answered, route by route, in words that say what to do.
+
+    It used to say "Run the universal installer to start the local Ollama
+    model, or configure a provider key" to someone with two keys saved and a
+    model picked: Qwen3-VL was downloaded but its vLLM engine was not running,
+    Ollama had no model, and both cloud providers were refusing at that moment
+    (found 2026-11-07). None of that was on screen."""
+    from app import model_router
+    why = []
+    if raw_model and raw_model != "auto" and raw_model not in available_models:
+        why.append("%s is not running on this computer - a downloaded model needs its engine started in "
+                   "Model Hub (vLLM), and an Ollama model needs `ollama pull`" % raw_model)
+    if not installed_models:
+        why.append("Ollama has no model installed")
+    saved = [p for p in _CLOUD_AUTO_PROVIDER_ORDER
+             if os.getenv(_CLOUD_PROVIDER_ENV_VARS.get(p, ""), "").strip()]
+    for provider in saved:
+        status = model_router.provider_status(provider)
+        if status["state"] in ("no_credit", "refused", "failing"):
+            why.append("%s: %s" % (provider.capitalize(), status["words"].rstrip(".")))
+        else:
+            why.append("%s did not offer a model just now (its model list could not be read)" % provider.capitalize())
+    if not saved:
+        why.append("no cloud provider key is saved")
+    return ("No model could answer this. " + "; ".join(why) + ". Fix one of these in Settings -> Model Matrix "
+            "(or pick another model) and ask again. No answer was made up.")
+
+
 async def _auto_cloud_candidates(task: str = "") -> List[dict]:
     """Routes derived from whichever provider keys the user has configured.
 
@@ -6065,10 +6094,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                             inference_success = True
 
                     if not inference_success:
-                        accumulated_response = (
-                            "No live AI model returned a response. Run the universal installer to start the local Ollama model, "
-                            "or configure a provider key and select one of that provider's verified models. No answer was fabricated."
-                        )
+                        accumulated_response = _nothing_answered(raw_model, available_models, installed_models)
                         for word in accumulated_response.split(" "):
                             yield json.dumps({"token": word + " "}) + "\n"
                             await asyncio.sleep(0.01)

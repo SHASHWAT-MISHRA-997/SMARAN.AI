@@ -31,6 +31,7 @@ as the estimate it is.
 
 from __future__ import annotations
 
+import json
 import logging
 import importlib
 from pathlib import Path
@@ -526,6 +527,11 @@ def status() -> dict:
             "error": _state["error"] or _activation_error or (package_error if installed else None),
             "installed": package_error is None,
             "directory": packages_dir() if installed else None,
+            # Installed for the processor on a PC with an NVIDIA card: every
+            # install before 1.1.32 got the processor build by mistake
+            # (_pinned_torch), and nothing offered to put it right.
+            "torch_build": installed_torch_build(),
+            "gpu_upgrade": package_error is None and installed_torch_build() == "cpu" and has_nvidia_card(),
             "approx_download_gb": APPROX_DOWNLOAD_GB,
             "can_install": interpreter is not None,
             "blocker": None if interpreter else _NO_INTERPRETER,
@@ -587,6 +593,59 @@ def _run(on_message: Optional[Callable[[str], None]] = None) -> None:
         logger.exception("Video package installation failed")
         with _lock:
             _state.update(status="failed", error=str(exc))
+
+
+CPU_INDEX = "https://download.pytorch.org/whl/cpu"
+
+
+def has_nvidia_card() -> bool:
+    """An NVIDIA driver is installed (its CUDA driver library loads)."""
+    if sys.platform != "win32":
+        return shutil.which("nvidia-smi") is not None
+    try:
+        import ctypes
+        ctypes.WinDLL("nvcuda.dll")
+        return True
+    except OSError:
+        return False
+
+
+def installed_torch_build() -> Optional[str]:
+    """"cuda", "cpu", or None when no torch is in the packages directory -
+    read from its files, not imported, so this costs nothing."""
+    try:
+        with open(os.path.join(packages_dir(), "torch", "version.py"), encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return None
+    return "cpu" if re.search(r"^cuda[^=]*=\s*None", text, re.M) else "cuda"
+
+
+def _pinned_torch(interpreter: str, index: str) -> List[str]:
+    """torch and torchvision pinned to the newest pair this index has for
+    this Python.
+
+    Asked first because pip takes the highest version across every index it
+    is given, and PyPI's Windows torch (CPU only) is often newer than the
+    CUDA index's: on 2026-11-07 PyPI had 2.15.0 and cu126 had 2.14.1, so every
+    "CUDA" install got torch 2.15.0+cpu and the graphics card was never used -
+    Images and Video said "PyTorch is installed without CUDA support" on an
+    RTX 2060. Pinned, the PyPI copy can no longer win. Unpinned (as before)
+    when the question cannot be answered, so nothing gets worse."""
+    try:
+        result = subprocess.run(
+            [interpreter, "-m", "pip", "install", "torch", "torchvision", "--no-deps", "--dry-run",
+             "--quiet", "--report", "-", "--index-url", index],
+            capture_output=True, text=True, encoding="utf-8", timeout=180,
+            # A package description with an emoji in it crashed pip's report
+            # on the Windows console code page (seen with transformers).
+            env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"})
+        found = {item["metadata"]["name"].lower(): item["metadata"]["version"]
+                 for item in json.loads(result.stdout).get("install", [])}
+        return ["torch==%s" % found["torch"], "torchvision==%s" % found["torchvision"]]
+    except Exception as exc:  # noqa: BLE001 - no network, old pip: install as before
+        logger.info("could not pin torch on %s: %s", index, exc)
+        return ["torch", "torchvision"]
 
 
 def _install(on_message: Optional[Callable[[str], None]] = None) -> None:
@@ -657,6 +716,12 @@ def _install(on_message: Optional[Callable[[str], None]] = None) -> None:
     note("Installing into %s" % target)
     note("About %.1f GB will be downloaded. This takes a while." % APPROX_DOWNLOAD_GB)
 
+    gpu = has_nvidia_card()
+    torch_index = CUDA_INDEX if gpu else CPU_INDEX
+    pinned = _pinned_torch(interpreter, torch_index)
+    note("%s: %s" % ("NVIDIA graphics card found - the CUDA build" if gpu else "No NVIDIA card - the processor build",
+                     " ".join(pinned)))
+
     command = [
         interpreter, "-m", "pip", "install",
         "--target", target,
@@ -665,10 +730,11 @@ def _install(on_message: Optional[Callable[[str], None]] = None) -> None:
         # that is not attached. pip prints "Progress <n> of <total>" per file,
         # which is where every number the panel shows comes from.
         "--progress-bar", "raw",
-        "--index-url", CUDA_INDEX,
-        # The CUDA index carries torch; everything else comes from PyPI.
+        "--index-url", torch_index,
+        # The torch index carries torch; everything else comes from PyPI.
         "--extra-index-url", "https://pypi.org/simple",
-        *VIDEO_PACKAGES,
+        *pinned,
+        *(name for name in VIDEO_PACKAGES if name not in ("torch", "torchvision")),
     ]
 
     try:

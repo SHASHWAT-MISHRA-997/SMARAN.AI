@@ -526,6 +526,25 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
   // during the previous render" and took the whole app down with it.
   const [localModels, setLocalModels] = useState(null);
   const [localState, setLocalState] = useState(null);
+  const [removingModel, setRemovingModel] = useState('');
+  const removeDownloaded = async (m) => {
+    if (!window.confirm(`Delete the downloaded files of ${m.name}? This cannot be undone.`)) return;
+    setRemovingModel(m.id);
+    try {
+      const res = await fetch(`${API_BASE}/api/models/delete`, {
+        method: 'DELETE', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model_id: m.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      setLocalState((s) => ({ ...s, downloaded_models: (s?.downloaded_models || []).filter((x) => x.id !== m.id) }));
+    } catch (err) {
+      window.alert(`${m.name} was not removed: ${err.message}`);
+    } finally {
+      setRemovingModel('');
+    }
+  };
   /* Which cloud providers have a key saved.
    *
    * This panel calls itself "Local LLMs running on Ollama/vLLM & Cloud API
@@ -1565,13 +1584,20 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                             )}
                           </div>
                           <span className="block text-[10px] text-zinc-500">
-                            Downloaded{m.publisher ? ` · ${m.publisher}` : ''} · not being served: it needs the vLLM engine (Model Hub) running before it can answer
+                            Downloaded{m.publisher ? ` · ${m.publisher}` : ''} · cannot answer here: it needs the vLLM engine, which does not run on Windows. Remove it to free the space.
                           </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-600 dark:text-sky-400">
                             Downloaded
                           </span>
+                          {/* The SMARAN catalogue that downloaded these is gone, and with it
+                              the only Delete button: they would have stayed on disk. */}
+                          <button type="button" disabled={removingModel === m.id}
+                                  onClick={() => removeDownloaded(m)}
+                                  className="text-xs font-bold px-2 py-0.5 rounded-md border border-rose-500/40 text-rose-600 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-400">
+                            {removingModel === m.id ? 'Removing…' : 'Remove'}
+                          </button>
                           {/* Nothing serves these weights right now, so there is nothing to
                               choose: "Use in chat" sent the chat to a model no
                               engine was running. */}

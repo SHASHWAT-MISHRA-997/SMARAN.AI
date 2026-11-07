@@ -180,6 +180,7 @@ def parse_tool_call(text: str) -> Optional[Dict]:
     name = match.group(1).lower()
     arguments = {key.lower(): value for key, value in _ARGUMENT.findall(match.group(2))}
     for key in list(arguments):
+        arguments[key] = _unwrap_cdata(arguments[key])
         if key in _EXACT_ARGUMENTS:
             # Code: indentation is meaning. Only the line breaks the model put
             # around the tag are layout. Stripping all whitespace here moved an
@@ -216,6 +217,18 @@ def _real_line_breaks(value: str) -> str:
     if chr(10) in value or not _ESCAPED_BREAK.search(value):
         return value
     return _ESCAPED_BREAK.sub(chr(10), value)
+
+
+_CDATA = re.compile(r"^\s*<!\[CDATA\[(.*)\]\]>\s*$", re.DOTALL)
+
+
+def _unwrap_cdata(value: str) -> str:
+    """<![CDATA[...]]> is XML's wrapper for text with < and & in it, which
+    Gemini puts round code in a tag. It is not part of the file: written as
+    it came, every file began with "<![CDATA[" and package.json was not JSON
+    (found 2026-11-07)."""
+    match = _CDATA.match(value)
+    return match.group(1) if match else value
 
 
 def _trim_newlines(value: str) -> str:
@@ -263,6 +276,8 @@ _ANSWERED_BY: "contextvars.ContextVar[str]" = contextvars.ContextVar("smaran_age
 
 #: How long one cloud model may take before the next is asked instead.
 BEST_CLOUD_WAIT = 60
+QUICK_REFUSAL_S = 5            # a refusal this fast is not an attempt that cost anything
+QUICK_REFUSALS_LOOKED_AT = 12  # how far down the list a reply may go
 
 
 async def _ask_best_cloud(messages: List[Dict], task: str = "code",
@@ -284,7 +299,15 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code",
     except Exception:  # noqa: BLE001 - no cloud: the local model answers
         return None
     ranked, _skipped = model_router.rank(routes, task)
-    for route in ranked[:tries]:
+    # `tries` counts the attempts that cost time. A model that says no at once
+    # - retired (404), key expired (401), busy (503) - does not use one up:
+    # Code tried four, three of which refused in a second, and the fourth
+    # (which answers, slowly) timed out - so it never got an answer and wrote
+    # no files, while chat answered with the same keys (found 2026-11-07).
+    slow_left = tries
+    for route in ranked[:max(tries, QUICK_REFUSALS_LOOKED_AT)]:
+        if slow_left <= 0:
+            break
         began = _time.time()
         try:
             # Each one may take 300 s on its own (models.TIMEOUT), and the
@@ -296,9 +319,12 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code",
         except asyncio.TimeoutError:
             model_router.record_failure(route["provider"], route["model"], None,
                                         "no answer within %d s" % (wait or BEST_CLOUD_WAIT))
+            slow_left -= 1
             continue
         except Exception as exc:  # noqa: BLE001 - the next one may answer
             model_router.record_failure(route["provider"], route["model"], getattr(exc, "status", None), str(exc))
+            if _time.time() - began > QUICK_REFUSAL_S:
+                slow_left -= 1
             continue
         model_router.record_success(route["provider"], route["model"], latency_ms=(_time.time() - began) * 1000)
         _ANSWERED_BY.set("%s · %s" % (route["provider"], route["model"]))
