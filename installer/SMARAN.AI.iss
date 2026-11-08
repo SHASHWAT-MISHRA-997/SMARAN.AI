@@ -11,7 +11,7 @@
 ; ============================================================================
 
 #define AppName        "SMARAN.AI"
-#define AppVersion     "1.1.33"
+#define AppVersion     "1.1.34"
 #define AppPublisher   "SHASHWAT MISHRA"
 #define AppExeName     "SMARAN.AI.exe"
 #ifndef SourceDir

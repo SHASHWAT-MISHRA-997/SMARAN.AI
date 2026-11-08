@@ -50,7 +50,31 @@ def problem() -> Optional[str]:
 def data_dir() -> str:
     from app.config import settings
 
-    return os.path.join(settings.DATA_DIR, "nltk_data")
+    return _where_files_really_are(os.path.join(settings.DATA_DIR, "nltk_data"))
+
+
+def _where_files_really_are(folder: str) -> str:
+    """The folder as Windows resolves a file inside it, not the folder itself.
+
+    In the Store (MSIX) app, files written under AppData\\Local are moved to
+    Packages\\<app>\\LocalCache\\Local. A folder that also exists outside the
+    package (an earlier desktop install left AppData\\Local\\SMARAN.AI\\data)
+    still resolves to the outside one. So nltk saw the folder in one place and
+    cmudict in the other, decided the file "escapes root", and Kokoro, the
+    offline voice, never spoke ("Security Violation [CorpusReader]").
+
+    Resolving a file written inside gives the place both actually live in.
+    """
+    try:
+        os.makedirs(folder, exist_ok=True)
+        marker = os.path.join(folder, ".where")
+        if not os.path.exists(marker):
+            with open(marker, "w", encoding="utf-8") as handle:
+                handle.write("SMARAN.AI resolves this folder through this file.\n")
+        real = os.path.dirname(os.path.realpath(marker))
+        return real if os.path.isdir(real) else folder
+    except OSError:
+        return folder
 
 
 def _copy_existing(package: str, probe: str, target: str) -> bool:

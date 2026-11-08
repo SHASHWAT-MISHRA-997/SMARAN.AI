@@ -30,3 +30,25 @@ def test_existing_owned_corpus_is_preserved(tmp_path, monkeypatch):
 
     assert speech_resources._copy_existing("cmudict", "corpora/cmudict", str(target))
     assert (corpus / "cmudict").read_text() == "existing data"
+
+
+def test_nltk_folder_is_where_its_files_resolve(tmp_path, monkeypatch):
+    """Under MSIX a folder and the files in it can resolve to two places;
+    nltk then refuses cmudict as escaping its root. The folder handed to nltk
+    is the one a file inside it resolves to."""
+    import os
+
+    from app import speech_resources
+    from app.config import settings
+
+    real = tmp_path / "LocalCache" / "nltk_data"
+    real.mkdir(parents=True)
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path / "virtual"))
+    seen = os.path.realpath
+
+    def redirected(path, *a, **k):
+        if str(path).endswith(".where"):
+            return str(real / ".where")
+        return seen(path, *a, **k)
+    monkeypatch.setattr(speech_resources.os.path, "realpath", redirected)
+    assert speech_resources.data_dir() == str(real)

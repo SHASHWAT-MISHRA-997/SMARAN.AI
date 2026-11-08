@@ -48,7 +48,9 @@ const personaFor = (showAvatar, avatarId) => (
 const petActivity = (speaking, thinking, listening) => (
   speaking ? 'typing' : thinking ? 'review' : listening ? 'idle' : 'waiting');
 import CyberStage from './CyberStage';
-import { classifyTranscriptionFailure, pollFinalTranscript, silenceWindowMs, voiceOutcomeKind } from '../utils/voiceStatus';
+import {
+  classifyTranscriptionFailure, createSpeechGate, levelDb, pollFinalTranscript, silenceWindowMs, voiceOutcomeKind,
+} from '../utils/voiceStatus';
 import { captionScrollTop, captionSplit } from '../utils/spokenProgress';
 import { openMicrophone } from '../utils/voiceSettings.js';
 
@@ -354,14 +356,6 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   const [recorderStatus, setRecorderStatus] = useState('idle');
   const [vadStatus, setVadStatus] = useState('idle');
 
-  // How the room is measured before anything is called speech.
-  const CALIBRATION_FRAMES = 30;
-  // How far above the room tone a sound has to be before it counts as someone
-  // talking, and the lowest that bar is ever allowed to fall.
-  const SPEECH_MARGIN = 4;
-  const SPEECH_FLOOR = 6;
-  const noiseFloorRef = useRef(null);
-  const calibrationRef = useRef([]);
   const [uploadStatus, setUploadStatus] = useState('idle');
   const [voiceIssue, setVoiceIssue] = useState('');
   /* Set when a turn ended with no words, cleared the moment anything is heard.
@@ -496,7 +490,6 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
    * These are three different sentences to say to somebody, and they used to
    * be one. */
   const fallbackReasonRef = useRef('');
-  const soundStartTimeRef = useRef(0);
   const lastSpeechTimeRef = useRef(Date.now());
   const hasSpokenRef = useRef(false);
   const isSpeakingRef = useRef(false);
@@ -1428,85 +1421,46 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           audioContextRef.current = audioCtx;
           const source = audioCtx.createMediaStreamSource(stream);
           const analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 128;
+          // 2048 samples (about 43 ms) of waveform per frame: long enough
+          // for a steady loudness reading, short enough to see word gaps.
+          analyser.fftSize = 2048;
           source.connect(analyser);
           analyserRef.current = analyser;
           setVadStatus('ready');
           setVoiceState('vad-ready');
           voiceStateRef.current = 'vad-ready';
 
-          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+          const samples = new Float32Array(analyser.fftSize);
           // A new microphone session is a new room: measure it again rather
           // than trusting a baseline from somewhere the person no longer is.
-          noiseFloorRef.current = null;
-          calibrationRef.current = [];
+          // The rule, and why it is in decibels, is in createSpeechGate.
+          const gate = createSpeechGate();
           const updateVolume = () => {
             if (!isMounted) return;
-            analyser.getByteFrequencyData(dataArray);
-            let sum = 0;
-            for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-            const avg = sum / dataArray.length;
-            setMicVolume(Math.min(100, Math.round(avg * 1.6)));
+            analyser.getFloatTimeDomainData(samples);
+            const db = levelDb(samples);
+            // -70 dB (silence) to -10 dB (shouting) across the meter.
+            setMicVolume(Math.max(0, Math.min(100, Math.round((db + 70) * 1.67))));
             // Always run local volume/silence detection. Chromium-derived
             // browsers may expose SpeechRecognition while its hosted service is
             // unavailable; in that case this path still sends recorded audio to
             // the bundled local faster-whisper endpoint.
-            // Speech is louder than THIS room, not louder than 14.
             //
-            // This used to be `avg >= 14` against the raw average - a fixed
-            // number, with no idea what the room sounds like. Any microphone
-            // whose resting hum sits above 14 reads as speech the instant it
-            // opens, which is why 'Speech detected' appeared before anyone had
-            // said anything and then stayed. autoGainControl above makes it
-            // likelier, not less: in a quiet room the browser turns the gain up
-            // until the room tone itself is loud.
-            //
-            // So the first moments after the microphone opens are spent
-            // listening rather than judging, and the room's own level becomes
-            // the baseline everything is measured against. The median is used
-            // rather than the mean so one cough during calibration cannot set
-            // the bar for the rest of the session. This is the ordinary
-            // energy-based approach: a floor estimated from the signal itself,
-            // and a margin above it.
-            //
-            // The bar is never lowered below the old 14. In a quiet room this
-            // behaves exactly as before; it only rises where the old number was
-            // being cleared by nothing but noise.
-            const floor = noiseFloorRef.current;
-            if (floor === null) {
-              const collected = calibrationRef.current;
-              collected.push(avg);
-              if (collected.length >= CALIBRATION_FRAMES) {
-                const sorted = [...collected].sort((a, b) => a - b);
-                noiseFloorRef.current = sorted[Math.floor(sorted.length / 2)];
-              }
-              // Nothing is called speech while the room is still being measured.
-              soundStartTimeRef.current = 0;
-            } else if (['listening', 'capturing', 'vad-ready'].includes(voiceStateRef.current) && !isMutedRef.current) {
-              const speakAt = Math.max(SPEECH_FLOOR, floor + SPEECH_MARGIN);
-              const quietAt = Math.max(SPEECH_FLOOR / 2, floor + SPEECH_MARGIN / 2);
-              if (avg >= speakAt) {
-                if (!soundStartTimeRef.current) soundStartTimeRef.current = Date.now();
-                if (Date.now() - soundStartTimeRef.current >= 140) {
-                  if (!hasSpokenRef.current) {
-                    setVadStatus('speech-detected');
-                    setHeardNothing(false);
-                    if (voiceStateRef.current !== 'listening') {
-                      setVoiceState('capturing');
-                      voiceStateRef.current = 'capturing';
-                    }
-                  }
-                  hasSpokenRef.current = true;
-                  lastSpeechTimeRef.current = Date.now();
+            // The room is measured whatever is happening; after that, only
+            // while listening, so the assistant's own reply is never taken
+            // for the room or for the person.
+            const listening = ['listening', 'capturing', 'vad-ready'].includes(voiceStateRef.current) && !isMutedRef.current;
+            if ((gate.floor === null || listening) && gate.feed(db, Date.now()) && listening) {
+              if (!hasSpokenRef.current) {
+                setVadStatus('speech-detected');
+                setHeardNothing(false);
+                if (voiceStateRef.current !== 'listening') {
+                  setVoiceState('capturing');
+                  voiceStateRef.current = 'capturing';
                 }
-              } else if (avg < quietAt) {
-                soundStartTimeRef.current = 0;
-                // A room does not stay as loud as it was when it was measured -
-                // a fan stops, a window shuts. Following it slowly, and only
-                // while nothing is being said, keeps the baseline honest without
-                // letting a long sentence drag it upward.
-                noiseFloorRef.current = floor * 0.99 + avg * 0.01;
               }
+              hasSpokenRef.current = true;
+              lastSpeechTimeRef.current = Date.now();
             }
             requestAnimationFrame(updateVolume);
           };

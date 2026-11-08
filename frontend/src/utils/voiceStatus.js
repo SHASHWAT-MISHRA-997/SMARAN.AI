@@ -70,6 +70,78 @@ export function silenceWindowMs({ spokenChars = 0, base = 850, max = 2200 } = {}
 }
 
 /**
+ * Decides, frame by frame, whether someone is talking.
+ *
+ * It is fed the microphone's loudness in decibels (RMS of the waveform). It
+ * used to read the mean of the analyser's frequency bytes instead, and that
+ * scale squeezes everything together. Measured on a laptop microphone, the
+ * room read 22-26 and a sentence from the speakers read 31-33. The bar was
+ * "4 above the room", so the room's own drift counted as speech. Speak then
+ * sat on "Speech detected" and never ended the turn, or sent a recording of
+ * the room that came back as "I did not catch that". In decibels the same
+ * room was about -45 dB and the sentence -25 to -11 dB, a gap a fixed margin
+ * can rely on.
+ *
+ * The first frames measure the room (the median, so one cough cannot set the
+ * bar). Speech is `marginDb` above it, held for `holdMs`. A loud sound that
+ * never dips back to the room for `stuckMs` is not a person: it becomes the
+ * new room, so a fan switched on cannot hold the call open forever.
+ *
+ * @returns {{feed(db: number, now: number): boolean, reset(): void, readonly floor: number|null}}
+ *   feed returns true while speech is heard.
+ */
+export function createSpeechGate({
+  calibrationFrames = 30, marginDb = 10, quietDb = 5, minDb = -58, holdMs = 140, stuckMs = 10000,
+} = {}) {
+  let floor = null;
+  let seen = [];
+  let loudSince = 0;
+  let lastQuietAt = 0;
+  return {
+    get floor() { return floor; },
+    reset() { floor = null; seen = []; loudSince = 0; lastQuietAt = 0; },
+    feed(rawDb, now) {
+      const db = Number.isFinite(rawDb) ? rawDb : -120;
+      if (floor === null) {
+        seen.push(db);
+        if (seen.length >= calibrationFrames) {
+          const sorted = [...seen].sort((a, b) => a - b);
+          floor = sorted[Math.floor(sorted.length / 2)];
+          lastQuietAt = now;
+        }
+        return false;
+      }
+      const speakAt = Math.max(minDb, floor + marginDb);
+      const quietAt = speakAt - (marginDb - quietDb);
+      if (db >= speakAt) {
+        if (now - lastQuietAt > stuckMs) {
+          floor = db - quietDb;
+          loudSince = 0;
+          lastQuietAt = now;
+          return false;
+        }
+        if (!loudSince) loudSince = now;
+        return now - loudSince >= holdMs;
+      }
+      if (db < quietAt) {
+        loudSince = 0;
+        lastQuietAt = now;
+        // The room changes slowly (a window shut, a fan off): follow it.
+        floor = floor * 0.95 + db * 0.05;
+      }
+      return false;
+    },
+  };
+}
+
+/** The waveform's loudness in decibels (0 dB is full scale). */
+export function levelDb(samples) {
+  let energy = 0;
+  for (let i = 0; i < samples.length; i += 1) energy += samples[i] * samples[i];
+  return 10 * Math.log10(energy / Math.max(1, samples.length) + 1e-12);
+}
+
+/**
  * What to do at one tick of the wait for a recogniser's final result.
  *
  * The silence watchdog fires 850 ms after the audio stops, but a recogniser

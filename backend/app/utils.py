@@ -309,11 +309,25 @@ def whisper_segments(file_path: str, language: str = "auto", live: bool = False,
         )
         # A generator: the work happens while it is read, so inside the lock.
         for segment in segments:
-            if segment.text.strip():
+            if segment.text.strip() and not _imagined(segment):
                 found.append((float(segment.start), float(segment.end), segment.text.strip()))
             if progress:
                 progress(float(segment.end))
     return found
+
+
+def _imagined(segment) -> bool:
+    """Whisper's own test for text it made up out of a quiet room.
+
+    Given room noise, Whisper writes "you" or "Thank you." (seen from the
+    Speak button: a recording of the room came back as "you"). Its paper's
+    rule for this: the model thinks there is probably no speech AND it is
+    unsure of the words. Real speech, even quiet speech, fails one of the two.
+    """
+    no_speech = float(getattr(segment, "no_speech_prob", 0.0) or 0.0)
+    confidence = float(getattr(segment, "avg_logprob", 0.0) or 0.0)
+    return no_speech > 0.6 and confidence < -1.0
+
 
 def decode_for_whisper(file_path: str):
     """The recording as 16 kHz mono float32 samples, decoded here.
