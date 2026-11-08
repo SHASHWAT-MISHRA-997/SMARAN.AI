@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.29.0
+
+Three things free models on OpenRouter and NVIDIA did to real runs:
+
+- **Only models that can do the work are listed.** google/lyria-3-pro-preview
+  - a music model - was in OpenRouter's free list, and every task sent to it
+  came back "returned an empty reply". OpenRouter models that make sound or
+  pictures, or that take no tools, are left out. From NVIDIA's list (and every
+  other OpenAI-style host's) embedding, reranking, safety, reward, parsing,
+  speech and image models are left out: 18 of NVIDIA's 84.
+- **"Ran out of room" is asked again with more room.** openrouter/free routes to
+  thinking models, which spent the whole 4K reply budget on hidden reasoning
+  and wrote nothing. A reply that ends like that is asked again with twice the
+  room - 8K, 16K, up to 32K - before it is reported.
+- **What the host actually said.** OpenRouter's "Provider returned error" now
+  shows the host's own words ("temporarily rate-limited upstream"), and a
+  429 says plainly that the free model is busy and to try again or pick
+  another.
+
 ## 2.28.0
 
 - **Nemotron and other open models can run commands again.** Asked for

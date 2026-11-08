@@ -204,6 +204,19 @@ function contentOrThrow(provider: string, status: number, body: string): unknown
         try {
             const parsed = JSON.parse(body);
             detail = parsed?.error?.message || parsed?.detail || detail;
+            /* OpenRouter says only "Provider returned error" and puts what the
+               model's host actually said in metadata.raw - "temporarily
+               rate-limited upstream", for one. That is the part worth reading. */
+            const raw = parsed?.error?.metadata?.raw;
+            if (raw && /^provider returned error$/i.test(String(detail).trim())) {
+                const said = typeof raw === 'string' ? raw : JSON.stringify(raw);
+                const host = parsed?.error?.metadata?.provider_name;
+                detail = `${host ? `${host}: ` : ''}${said.slice(0, 240)}`;
+            }
+            if (status === 429) {
+                detail += ' This model is busy or rate-limited right now (free models often are) and waiting did '
+                    + 'not help. Try again in a minute, or pick another model with the chip beside Send.';
+            }
             // Groq hands back what the model wrote when it rejects a garbled
             // call; it is often readable with a little leniency.
             if (typeof parsed?.error?.failed_generation === 'string') failedGeneration = parsed.error.failed_generation;
@@ -588,6 +601,14 @@ export async function complete(messages: Message[], choice: Choice, tools?: Nati
                 if (salvaged) return salvaged;
             }
             if (attempt < 3 && /returned reasoning without a final answer|Failed to parse tool call|tool_use_failed/.test((error as Error).message)) {
+                continue;
+            }
+            /* Out of room with nothing written: a thinking model (openrouter/free
+               routes to them) spent the whole reply budget on its hidden
+               reasoning. Asked again with twice the room, it gets to the answer. */
+            if (attempt < 4 && /ran out of room before finishing its reply/.test((error as Error).message)
+                    && (choice.maxTokens || 4096) < 32768) {
+                choice = { ...choice, maxTokens: Math.min(32768, (choice.maxTokens || 4096) * 2) };
                 continue;
             }
             if (attempt < 4 && (error as Error & { transient?: boolean }).transient) {
