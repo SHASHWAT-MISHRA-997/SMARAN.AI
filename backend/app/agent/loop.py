@@ -108,7 +108,8 @@ _FINISHED = re.compile(r"\b(all (the )?tests pass|tests? (now )?pass(es|ed)?|tas
 
 #: Tools whose results are written by someone else - a web page, a document,
 #: a connected service - and so can carry instructions aimed at the model.
-_OUTSIDE_CONTENT = {"web_search", "use_integration"}
+_OUTSIDE_CONTENT = {"web_search", "use_integration", "browser_open", "browser_read", "browser_click",
+                    "browser_type", "browser_scroll", "browser_back"}
 
 
 def _integration_reads_only(call: Dict[str, Any]) -> bool:

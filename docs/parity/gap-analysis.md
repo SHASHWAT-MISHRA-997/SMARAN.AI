@@ -31,7 +31,7 @@ legally. "Can do everything Genspark lets people do" is a valid goal.
 | Spaces and Pages: a document library with an editor, slash commands, subpages and autosave | **Have (1.1.22)** | `pages.py` and `PagesView.jsx`: block editor with / menu and Markdown shortcuts, sub-pages, search, trash, autosave with version check, Ask AI, export to PDF/Word/Markdown. No Spaces (shared libraries) - SMARAN has one owner. | — |
 | A conversation per page and per specialist | **Missing** | Depends on Pages. | M |
 | Text and voice calls with an avatar, captions, mute and minimise | **Have** | `HackerVoiceAssistant.jsx`, `voice_local/`, the Gemini Live websocket in `main.py`, and `PipCompanion.jsx`. | — |
-| A computer per dot (browser profile, files, terminal, human takeover) | **Partial** | `live_browser.py`, `computer_agent.py`, `terminal.py` and `LiveBrowser.jsx` exist. There is no isolated computer per dot and no takeover button. | L |
+| A computer per dot (browser profile, files, terminal, human takeover) | **Have (1.1.35)** | `dot_computer.py`: each dot has its own browser with a kept profile of its own (sign in once, that dot stays signed in; other dots and your own browser are out of reach), its folder and commands as before, and Take over / Hand back in Dots - the dot pauses at its next step and the paused time does not count against the check-in. Browser rules as in Live browsing: no local addresses, no passwords or card numbers, nothing irreversible pressed. Runs on this PC, not in a cloud. | - |
 | Public-web research with saved sources | **Have** | `web_search.py` and `answer_engine.py`. | — |
 | Approval card before a draft is saved | **Have** | Dots queue requests; the Code agent has approvals (`agent/safety.py`). | — |
 | MCP tools, with per-tool approve and run | **Have** | `mcp/` and `ExtensionsHub.jsx`. | — |
@@ -132,7 +132,7 @@ the end).
 
 ## Roadmap
 
-Status on 2026-11-07 (1.1.33): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28); a per-dot computer next. Clicky's buddy on every monitor (1.1.29). Wispr Flow and Granola's main features (1.1.30), per-app styles, own templates, recipes and Send to Slack/Telegram (1.1.33). Phases 6-7 not started.
+Status on 2026-11-09 (1.1.35): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28) and a computer per dot with takeover (1.1.35) - Phase 5 is complete. Clicky's buddy on every monitor (1.1.29). Wispr Flow and Granola's main features (1.1.30), per-app styles, own templates, recipes and Send to Slack/Telegram (1.1.33). Phases 6-7 not started.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

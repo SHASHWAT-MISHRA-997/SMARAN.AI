@@ -57,8 +57,10 @@ def test_execute_refuses_even_when_called_directly(tmp_path):
 
 def test_roles_set_tools_and_a_brief():
     d = dots.create("Watcher", "Watch the Pune weather alerts", role="monitor")
-    assert d["role"] == "monitor" and d["tools"] == ["web", "notes"]
-    assert set(dots.allowed_tools(d)) == {"list_files", "read_file", "search", "web_search", "write_file", "edit_file"}
+    assert d["role"] == "monitor" and d["tools"] == ["web", "notes", "browser"]
+    assert set(dots.allowed_tools(d)) == {"list_files", "read_file", "search", "web_search", "write_file", "edit_file",
+                                         "browser_open", "browser_read", "browser_click", "browser_type",
+                                         "browser_scroll", "browser_back"}
     prompt = dots._prompt(d)
     assert prompt.startswith("You watch for change") and "may use only these tools" in prompt
 
@@ -102,7 +104,7 @@ def test_roles_endpoint_and_create_with_role():
         roles = client.get("/api/dots/roles").json()
         assert "researcher" in roles["roles"] and roles["tools"]["web"] == "Search the web"
         made = client.post("/api/dots", json={"name": "Scout", "goal": "Find bakery rents in Pune", "role": "researcher"}).json()
-        assert made["tools"] == ["web", "notes", "memory"]
+        assert made["tools"] == ["web", "notes", "memory", "browser"]
         assert client.post("/api/dots", json={"name": "Bad", "goal": "goal here", "tools": ["root"]}).status_code == 400
     finally:
         app.dependency_overrides.pop(get_current_user_dep, None)

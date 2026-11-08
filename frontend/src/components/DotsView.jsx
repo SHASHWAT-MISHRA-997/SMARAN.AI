@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CircleDot, Plus, Play, Trash2, Send, Check, X, Loader2, Power, OctagonX, Webhook, Mail, Copy } from 'lucide-react';
+import { CircleDot, Plus, Play, Trash2, Send, Check, X, Loader2, Power, OctagonX, Webhook, Mail, Copy, Monitor, Hand, FolderOpen, Undo2 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { ReplyText } from './PageInline';
 
@@ -9,6 +9,8 @@ import { ReplyText } from './PageInline';
  * What the screen promises is what the backend does: a dot checks in on its
  * schedule on this computer while SMARAN is open, works in Smart approval
  * mode, and anything that would change or send something waits here for you.
+ * Each dot has a computer of its own here - a browser that keeps its sign-ins,
+ * and its folder - which you can watch and take over.
  */
 
 const CHANNEL = { app: 'This app', telegram: 'Telegram', slack: 'Slack', phone: 'Paired phone' };
@@ -192,6 +194,106 @@ function NewDot({ onMade, catalogue }) {
   );
 }
 
+/**
+ * The dot's own computer (backend: app/dot_computer.py): its browser - with a
+ * profile of its own whose sign-ins it keeps - its folder, and Take over.
+ * Taking over opens the browser in a window and pauses the dot until you hand
+ * it back; while you have it, the picture here follows what you do.
+ */
+function DotComputer({ dot }) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const watching = open || dot.running || state?.taken;
+
+  const refresh = useCallback(() => api(`/${dot.id}/computer`).then((s) => { setState(s); setError(''); })
+    .catch((e) => setError(e.message)), [dot.id]);
+
+  useEffect(() => {
+    if (!watching) return undefined;
+    refresh();
+    const timer = setInterval(refresh, 2000);
+    return () => clearInterval(timer);
+  }, [watching, refresh]);
+
+  const act = async (what, fn) => {
+    setBusy(what);
+    setError('');
+    try {
+      const out = await fn();
+      if (out && 'taken' in out) setState((s) => ({ ...(s || {}), ...out }));
+      await refresh();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const taken = !!state?.taken;
+  return (
+    <div className={`rounded-xl border p-3 text-xs ${taken ? 'border-amber-500/60 bg-amber-500/5' : 'border-zinc-200 dark:border-zinc-800'}`}>
+      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-2 font-bold">
+        <span className="flex items-center gap-1.5"><Monitor className="h-3.5 w-3.5" /> Its computer
+          <span className="font-normal text-zinc-500">
+            {taken ? '· you have it - the dot is paused' : state?.open ? `· ${state.action || 'browsing'}` : dot.running ? '· working' : ''}
+          </span>
+        </span>
+        <span className="text-zinc-500">{open ? 'Hide' : 'Show'}</span>
+      </button>
+      {(open || taken) && (
+        <div className="mt-2 space-y-2">
+          {state?.screenshot ? (
+            <div>
+              <img src={state.screenshot} alt={`What ${dot.name}'s browser shows`} className="w-full rounded-lg border border-zinc-200 dark:border-zinc-800" />
+              <p className="mt-1 truncate text-[11px] text-zinc-500" title={state.url}>{state.title || state.url}</p>
+            </div>
+          ) : (
+            <p className="text-[11px] text-zinc-500">
+              Its browser is closed. It opens, with no window, when the dot browses - or in a window when you take over.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {taken ? (
+              <button type="button" disabled={!!busy} onClick={() => act('back', () => api(`/${dot.id}/computer/hand-back`, { method: 'POST' }))}
+                      className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white disabled:opacity-50">
+                <Undo2 className="h-3.5 w-3.5" /> Hand back
+              </button>
+            ) : (
+              <button type="button" disabled={!!busy} onClick={() => act('take', () => api(`/${dot.id}/computer/take-over`, { method: 'POST' }))}
+                      className="flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 font-bold text-black disabled:opacity-50">
+                {busy === 'take' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Hand className="h-3.5 w-3.5" />}
+                {dot.running ? 'Take over' : 'Open its browser'}
+              </button>
+            )}
+            <button type="button" disabled={!!busy} onClick={() => act('folder', () => api(`/${dot.id}/computer/open-folder`, { method: 'POST' }))}
+                    className="flex items-center gap-1 rounded-lg border border-zinc-300 dark:border-zinc-700 px-2.5 py-1.5">
+              <FolderOpen className="h-3.5 w-3.5" /> Its folder
+            </button>
+            {state?.open && !taken && (
+              <button type="button" disabled={!!busy} onClick={() => act('close', () => api(`/${dot.id}/computer/close`, { method: 'POST' }))}
+                      className="rounded-lg border border-zinc-300 dark:border-zinc-700 px-2.5 py-1.5">Close browser</button>
+            )}
+            {state?.signed_in_data && !taken && (
+              <button type="button" disabled={!!busy || dot.running}
+                      onClick={() => window.confirm(`Delete ${dot.name}'s browser data? Every site it was signed in to will need signing in again.`)
+                        && act('forget', () => api(`/${dot.id}/computer/browser-data`, { method: 'DELETE' }))}
+                      className="rounded-lg border border-zinc-300 dark:border-zinc-700 px-2.5 py-1.5 hover:text-rose-500 disabled:opacity-40">Forget sign-ins</button>
+            )}
+          </div>
+          <p className="text-[11px] text-zinc-500">
+            {taken
+              ? 'The browser window is yours. Sign in, pay, or press what the dot left for you - it waits and carries on when you hand back.'
+              : `A browser of its own: sign in to a site there once and ${dot.name} stays signed in - your own browser and other dots are out of its reach. It never types passwords or card details and never presses pay, send or delete.`}
+          </p>
+          {error && <p className="text-rose-500">{error}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Dot({ dot, onChange, catalogue }) {
   const [text, setText] = useState('');
   const [editingTools, setEditingTools] = useState(null);   // { role, tools } while open
@@ -280,6 +382,8 @@ function Dot({ dot, onChange, catalogue }) {
           <p className="text-[11px] text-zinc-500">Allow once lets the next check-in do exactly that, one time.</p>
         </div>
       )}
+
+      <DotComputer dot={dot} />
 
       {last && (
         <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900/60 p-3 text-xs">

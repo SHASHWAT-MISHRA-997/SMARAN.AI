@@ -42,6 +42,11 @@ READ_ONLY = {"list_files", "read_file", "search", "search_memory", "web_search",
              # Stopping only ever ends a process this agent started itself.
              "stop_process"}
 FILE_CHANGES = {"write_file", "edit_file"}
+#: A dot's own browser. Looking needs no one's leave; clicking and typing go on
+#: without asking in smart mode because the browser itself refuses what cannot
+#: be undone (pay, send, delete...) and never types a password or card number.
+BROWSING_LOOK = {"browser_open", "browser_read", "browser_scroll", "browser_back"}
+BROWSING_ACT = {"browser_click", "browser_type"}
 
 #: Files whose change should always be seen by a person, even in smart mode.
 _SENSITIVE_PATH = re.compile(
@@ -189,7 +194,7 @@ def decide(name: str, arguments: Dict, mode: Optional[str] = None,
     why = refusal(command) if command else None
     if why:
         return {"verdict": "refuse", "reason": "Refused in every mode: this %s." % why}
-    if name in READ_ONLY:
+    if name in READ_ONLY or name in BROWSING_LOOK:
         return {"verdict": "allow", "reason": "Reading changes nothing."}
     if name == "integrations":
         return {"verdict": "allow", "reason": "Listing what is switched on changes nothing."}
@@ -209,6 +214,9 @@ def decide(name: str, arguments: Dict, mode: Optional[str] = None,
     if mode == "manual":
         return {"verdict": "ask", "reason": "Manual approval: every change is shown first."}
     # smart
+    if name in BROWSING_ACT:
+        return {"verdict": "allow", "reason": "In the dot's own browser; anything irreversible, and any "
+                                              "password or card field, is refused by the browser itself."}
     if name in FILE_CHANGES:
         path = str(arguments.get("path", ""))
         if _SENSITIVE_PATH.search(path):

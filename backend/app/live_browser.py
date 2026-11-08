@@ -214,9 +214,17 @@ _SNAPSHOT_JS = r"""
 class LiveBrowser:
     """One visible browser window, from start to close."""
 
-    def __init__(self) -> None:
+    def __init__(self, profile: str = "", keep_profile: bool = False, headless: bool = False) -> None:
+        """`profile` is a folder to keep the browser's data in. Left empty, a
+        throwaway one is made and deleted on close. A dot's own computer
+        passes its own folder and keep_profile=True, so a site the person
+        signed in to there stays signed in for that dot - and only for it.
+        `headless` runs it with no window: a dot working in the background
+        should not put windows in front of the person."""
         self.process: Optional[subprocess.Popen] = None
-        self.profile = ""
+        self.profile = profile
+        self.keep_profile = bool(profile) and keep_profile
+        self.headless = headless
         self.port = 0
         self._ws = None
         self._id = 0
@@ -236,7 +244,10 @@ class LiveBrowser:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
-        self.profile = tempfile.mkdtemp(prefix="smaran-live-browser-")
+        if self.profile:
+            os.makedirs(self.profile, exist_ok=True)
+        else:
+            self.profile = tempfile.mkdtemp(prefix="smaran-live-browser-")
         args = [
             executable,
             "--remote-debugging-port=%d" % self.port,
@@ -246,11 +257,17 @@ class LiveBrowser:
             "--disable-sync", "--disable-features=Translate,OptimizationHints",
             "--window-size=1280,900", "--new-window", "about:blank",
         ]
+        if self.keep_profile:
+            # A kept profile was closed by us last time, not crashed - no
+            # "Restore pages?" bubble over the page the agent is reading.
+            args.insert(1, "--hide-crash-restore-bubble")
+        if self.headless:
+            args.insert(1, "--headless=new")
         if sys.platform.startswith("linux"):
             # No screen to draw on - WSL without a GUI, a server, SSH - and a
             # windowed browser exits at once. Headless still reads, clicks and
             # types, and the screenshots below are how you watch it.
-            if not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+            if not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")) and not self.headless:
                 args.insert(1, "--headless=new")
             # Chromium refuses to start as root without this (containers,
             # some WSL setups).
@@ -301,7 +318,7 @@ class LiveBrowser:
             except Exception:  # noqa: BLE001
                 self.process.kill()
             self.process = None
-        if self.profile:
+        if self.profile and not self.keep_profile:
             # The profile is the one place a session's cookies live. It goes.
             for _ in range(10):
                 shutil.rmtree(self.profile, ignore_errors=True)
@@ -309,6 +326,11 @@ class LiveBrowser:
                     break
                 time.sleep(0.5)
             self.profile = ""
+
+    def alive(self) -> bool:
+        """Still running and still controllable - the person may have closed it."""
+        return (self._ws is not None and self.process is not None
+                and self.process.poll() is None)
 
     # -- protocol --------------------------------------------------------
 
