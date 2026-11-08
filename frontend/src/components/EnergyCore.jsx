@@ -3,54 +3,34 @@ import { analyseTone, normalizeLevel } from '../utils/coreSignal';
 import { STATE_TINT, coreStateLabel } from '../utils/coreStates';
 
 /**
- * SMARAN.AI — Energy Core.
+ * SMARAN.AI — Energy Core, drawn as an arc reactor.
  *
- * A reactor drawn in code: a plasma nucleus inside orbital rings that are
- * genuinely three-dimensional, with dust at three depths, electric arcs, and a
- * spectrum ring built from the assistant's own voice. Nothing is pre-rendered,
- * so it reacts to state rather than playing a clip that happens to match.
+ * Everything is drawn in code each frame, so it answers to the call's state
+ * rather than playing a clip: a machined bezel, ten coils whose light chases
+ * round the ring, rotating HUD scales, a level arc, shockwaves on the
+ * assistant's voice, sparks in orbit, and a white-hot nucleus with an
+ * anamorphic flare. Glow is additive light, stroked twice (a wide faint pass
+ * under a thin bright one), which is far cheaper than canvas shadowBlur.
  *
  * Three things it deliberately does not do.
  *
- * It does not claim a system state it has not been told about. The previous
- * version printed "secure channel established" and "NETWORK_STATUS: SECURE"
- * beside the core. Nothing checked a channel or a network - the lines were
- * picked from an array at random. Text that asserts a security property the
- * component cannot observe is a lie with a monospace font on it, so it is gone
- * rather than reworded.
+ * It does not claim a system state it has not been told about. An earlier
+ * version printed "secure channel established" beside the core with nothing
+ * checking any channel; that text is gone rather than reworded.
  *
  * It does not show the microphone while the assistant is talking. Speaking is
  * driven by an analyser on the assistant's own output when one is available;
- * when it is not, the core breathes on an internal envelope. Feeding the
- * user's microphone level into "speaking" made the core react to the room
- * instead of to the voice.
+ * when it is not, the core breathes on an internal envelope.
  *
  * It does not present invented frequency content. The spectrum ring appears
- * only when there is a real AnalyserNode behind it. With an amplitude number
- * alone the core still moves, but the bars stay away, because three curves
- * derived from one number are one number wearing a costume.
+ * only when there is a real AnalyserNode behind it.
+ *
+ * No pointed shapes. The previous core threw zig-zag "electric arcs" out of
+ * the nucleus, and in the Store app people read them as an arrow on the core.
  */
 
-// The tints live in ../utils/coreStates alongside the labels, so that a state
-// added in one place cannot be missing from the other - which is how `offline`
-// came to draw a healthy cyan core.
-
-// Rotate a point about X then Y, and project it. A real projection is what
-// makes a ring read as a ring seen at an angle rather than as a flat ellipse:
-// the near half is larger and brighter than the far half.
-const FOCAL = 2.6;
-function project(x, y, z, tiltX, spinY) {
-  const cy = Math.cos(spinY);
-  const sy = Math.sin(spinY);
-  const x1 = x * cy + z * sy;
-  const z1 = z * cy - x * sy;
-  const cx = Math.cos(tiltX);
-  const sx = Math.sin(tiltX);
-  const y1 = y * cx - z1 * sx;
-  const z2 = z1 * cx + y * sx;
-  const scale = FOCAL / (FOCAL + z2);
-  return { x: x1 * scale, y: y1 * scale, depth: z2, scale };
-}
+const TAU = Math.PI * 2;
+const COILS = 10;
 
 const EnergyCore = ({
   voiceState = 'idle',
@@ -113,8 +93,8 @@ const EnergyCore = ({
     let time = 0;             // seconds, not frames
     let last = performance.now();
     let level = 0;            // smoothed drive, 0..1
-    let ringPhase = 0;
-    let spinPhase = 0;
+    let spin = 0;             // rotation of the scales and coils
+    let chase = 0;            // the light running round the coils
     let flash = 0;            // brief lift on a state change
     let lastState = voiceState;
     let hue = 0;              // smoothed tone nudge
@@ -143,24 +123,24 @@ const EnergyCore = ({
       });
     };
 
-    // ---------------------------------------------------------------- arcs
-    // Branching bolts, spawned by energy rather than on a timer, so a silent
-    // core is a calm core.
-    const arcs = [];
-    const spawnArc = (reach, spread) => {
-      const a0 = Math.random() * Math.PI * 2;
-      const points = [];
-      const steps = 5 + ((Math.random() * 3) | 0);
-      let angle = a0;
-      let radius = 0.055;
-      for (let i = 0; i <= steps; i += 1) {
-        angle += (Math.random() - 0.5) * spread;
-        radius += reach / steps;
-        points.push({ angle, radius });
-      }
-      arcs.push({ points, life: 1, decay: 3.4 + Math.random() * 2.6, width: 0.7 + Math.random() * 1.2 });
-      if (arcs.length > 14) arcs.shift();
+    // ------------------------------------------------------ shockwaves
+    // Rings of light thrown off the reactor: on a change of state, and on the
+    // peaks of the assistant's own voice. Spawned by energy, never on a timer,
+    // so a quiet core stays quiet.
+    const waves = [];
+    let waveCooldown = 0;
+    const spawnWave = (strength) => {
+      waves.push({ r: 0.16, life: 1, strength });
+      if (waves.length > 6) waves.shift();
     };
+
+    // Sparks in orbit just outside the coils, each on its own lane and speed.
+    const sparks = Array.from({ length: coarse ? 10 : 18 }, (_, i) => ({
+      angle: Math.random() * TAU,
+      lane: 0.295 + (i % 3) * 0.017,
+      speed: (0.35 + Math.random() * 0.6) * (i % 2 ? 1 : -1),
+      tail: 0.18 + Math.random() * 0.22,
+    }));
 
     // ------------------------------------------------------------- helpers
     const lerp = (a, b, k) => a + (b - a) * k;
@@ -272,112 +252,250 @@ const EnergyCore = ({
         ctx.fill();
       }
 
-      // --- orbital rings ---------------------------------------------
-      // Each ring is a real circle in 3D. The halves are drawn either side of
-      // the nucleus so the near arc crosses in front of it and the far arc
-      // passes behind, which is where the depth comes from.
-      ringPhase += dt * (thinking ? 1.15 : speaking ? 0.62 : failing ? 0.2 : 0.28);
-      spinPhase += dt * (thinking ? 0.85 : 0.34);
-      const ringCount = coarse ? 3 : thinking ? 5 : 4;
-      const segments = coarse ? 44 : 72;
-      const wobble = failing ? 0.3 : 0;
-
-      const drawRingHalf = (near) => {
-        for (let i = 0; i < ringCount; i += 1) {
-          const k = i / Math.max(1, ringCount - 1);
-          const radius = (0.2 + k * 0.19) * (1 + level * 0.1);
-          const tiltX = 0.55 + Math.sin(ringPhase * 0.6 + i * 1.7) * (0.42 + wobble);
-          const spinY = spinPhase * (i % 2 ? -1 : 1) + i * 0.9;
-          ctx.beginPath();
-          let started = false;
-          for (let s = 0; s <= segments; s += 1) {
-            const a = (s / segments) * Math.PI * 2;
-            const jitter = failing ? Math.sin(a * 7 + time * 9 + i) * 0.012 : 0;
-            const rr = radius + jitter;
-            const p = project(Math.cos(a) * rr, Math.sin(a) * rr, 0, tiltX, spinY);
-            if ((p.depth <= 0) !== near) { started = false; continue; }
-            const x = cx + p.x * unit;
-            const y = cy + p.y * unit;
-            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
-          }
-          const bright = near ? 0.5 : 0.16;
-          ctx.strokeStyle = rgba((bright - k * 0.06) * (0.55 + energy * 0.6));
-          ctx.lineWidth = (near ? 1.5 : 0.9) * (1 + level * 0.5);
-          ctx.stroke();
-        }
+      const u = unit;
+      // Neon: a wide faint pass under a thin bright one.
+      const glowArc = (r, a0, a1, alpha, w) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, a0, a1);
+        ctx.strokeStyle = rgba(alpha * 0.16);
+        ctx.lineWidth = w * 5;
+        ctx.stroke();
+        ctx.strokeStyle = rgba(alpha);
+        ctx.lineWidth = w;
+        ctx.stroke();
       };
 
-      drawRingHalf(false);
+      spin += dt * (thinking ? 1.6 : speaking ? 0.7 : failing ? 0.15 : 0.32);
+      chase += dt * (thinking ? 5.2 : speaking ? 3.4 : listening ? 2.4 : 1.1);
 
-      // --- spectrum ring ----------------------------------------------
-      // Only with a real analyser behind it. Bars stand off the nucleus and
-      // are the assistant's actual output spectrum, not a derived curve.
+      // --- machined bezel and housing (solid metal, drawn normally) ----
+      ctx.globalCompositeOperation = 'source-over';
+      const bezelR = u * 0.425;
+      const metal = ctx.createLinearGradient(cx - bezelR, cy - bezelR, cx + bezelR, cy + bezelR);
+      metal.addColorStop(0, '#5d6f86');
+      metal.addColorStop(0.35, '#121a26');
+      metal.addColorStop(0.62, '#2a3748');
+      metal.addColorStop(1, '#070b11');
+      // A solid backplate: the room behind must not show through the device.
+      const plate = ctx.createRadialGradient(cx, cy, 0, cx, cy, bezelR);
+      plate.addColorStop(0, '#0a1626');
+      plate.addColorStop(0.7, '#060c16');
+      plate.addColorStop(1, '#03060c');
+      ctx.beginPath();
+      ctx.arc(cx, cy, bezelR, 0, TAU);
+      ctx.fillStyle = plate;
+      ctx.fill();
+      // Fine machining lines on the plate between the coils and the scales.
+      ctx.strokeStyle = 'rgba(120,160,200,0.07)';
+      ctx.lineWidth = 1;
+      for (const k of [0.305, 0.312, 0.358, 0.4]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, u * k, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, bezelR, 0, TAU);
+      ctx.strokeStyle = metal;
+      ctx.lineWidth = u * 0.03;
+      ctx.stroke();
+      const housing = ctx.createRadialGradient(cx, cy, u * 0.15, cx, cy, u * 0.3);
+      housing.addColorStop(0, 'rgba(6,12,20,0.92)');
+      housing.addColorStop(1, 'rgba(14,22,34,0.96)');
+      ctx.beginPath();
+      ctx.arc(cx, cy, u * 0.3, 0, TAU);
+      ctx.arc(cx, cy, u * 0.15, 0, TAU, true);
+      ctx.fillStyle = housing;
+      ctx.fill();
+
+      // --- coils: ten blocks, lit from inside --------------------------
+      const r1 = u * 0.178;
+      const r2 = u * 0.282;
+      const coilPath = (a, h1, h2) => {
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a - h1) * r1, cy + Math.sin(a - h1) * r1);
+        ctx.lineTo(cx + Math.cos(a - h2) * r2, cy + Math.sin(a - h2) * r2);
+        ctx.arc(cx, cy, r2, a - h2, a + h2);
+        ctx.lineTo(cx + Math.cos(a + h1) * r1, cy + Math.sin(a + h1) * r1);
+        ctx.arc(cx, cy, r1, a + h1, a - h1, true);
+        ctx.closePath();
+      };
+      const coilLight = [];
+      for (let i = 0; i < COILS; i += 1) {
+        const a = (i / COILS) * TAU + spin * 0.18;
+        coilPath(a, 0.19, 0.215);
+        const shell = ctx.createLinearGradient(
+          cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+        shell.addColorStop(0, '#1d2a3a');
+        shell.addColorStop(1, '#0a1019');
+        ctx.fillStyle = shell;
+        ctx.fill();
+        // The light runs round the ring; louder means every coil brighter.
+        const run = Math.max(0, Math.cos(a - chase)) ** 3;
+        coilLight.push({ a, light: Math.min(1, 0.28 + run * 0.55 + energy * 0.35) });
+      }
+
+      ctx.globalCompositeOperation = 'lighter';
+
+      ctx.lineCap = 'round';
+      for (const { a, light } of coilLight) {
+        coilPath(a, 0.19, 0.215);
+        ctx.strokeStyle = rgba(light * 0.55);
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        // The winding: a bright bar down the middle of each coil.
+        const bar = ctx.createLinearGradient(
+          cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+        bar.addColorStop(0, rgba(light));
+        bar.addColorStop(1, rgba(light * 0.25));
+        ctx.strokeStyle = bar;
+        for (const [w, k] of [[u * 0.03, 0.22], [u * 0.009, 1]]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * (r1 + u * 0.012), cy + Math.sin(a) * (r1 + u * 0.012));
+          ctx.lineTo(cx + Math.cos(a) * (r2 - u * 0.014), cy + Math.sin(a) * (r2 - u * 0.014));
+          ctx.globalAlpha = k;
+          ctx.lineWidth = w;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+      ctx.lineCap = 'butt';
+
+      // --- HUD scales outside the coils --------------------------------
+      // Ticks, every fifth long, turning against the coils.
+      const ticks = coarse ? 60 : 90;
+      for (let i = 0; i < ticks; i += 1) {
+        const a = (i / ticks) * TAU - spin * 0.35;
+        const long = i % 5 === 0;
+        const ri = u * (long ? 0.37 : 0.381);
+        const ro = u * 0.395;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * ri, cy + Math.sin(a) * ri);
+        ctx.lineTo(cx + Math.cos(a) * ro, cy + Math.sin(a) * ro);
+        ctx.strokeStyle = rgba((long ? 0.55 : 0.22) * (0.6 + energy * 0.5));
+        ctx.lineWidth = long ? 1.6 : 1;
+        ctx.stroke();
+      }
+      // Segmented rings, turning both ways.
+      for (let i = 0; i < 3; i += 1) {
+        const a0 = spin * 0.9 + (i * TAU) / 3;
+        glowArc(u * 0.345, a0, a0 + 1.35, 0.6 + energy * 0.3, 2);
+        const b0 = -spin * 1.3 + (i * TAU) / 3 + 0.6;
+        glowArc(u * 0.325, b0, b0 + 0.55, 0.35 + energy * 0.3, 1.2);
+      }
+      // The level arc: how loud, right now, from the top.
+      if (level > 0.02) glowArc(u * 0.41, -Math.PI / 2, -Math.PI / 2 + level * TAU, 0.85, 2.4);
+      glowArc(bezelR - u * 0.017, 0, TAU, 0.18 + energy * 0.25, 1);
+
+      // --- spectrum, only from a real analyser -------------------------
       if (voice) {
         const bins = voice.bins;
-        const bars = coarse ? 36 : 56;
-        const inner = unit * 0.115;
+        const bars = coarse ? 48 : 72;
+        const inner = u * 0.302;
         for (let i = 0; i < bars; i += 1) {
           const bin = bins[Math.floor((i / bars) * bins.length * 0.7)] / 255;
-          const a = (i / bars) * Math.PI * 2 - Math.PI / 2;
-          const len = unit * (0.012 + bin * 0.085);
+          const a = (i / bars) * TAU - Math.PI / 2;
+          const len = u * (0.004 + bin * 0.04);
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
           ctx.lineTo(cx + Math.cos(a) * (inner + len), cy + Math.sin(a) * (inner + len));
-          ctx.strokeStyle = rgba(0.2 + bin * 0.72);
-          ctx.lineWidth = 1.9;
+          ctx.strokeStyle = rgba(0.25 + bin * 0.75);
+          ctx.lineWidth = 2;
           ctx.stroke();
         }
       }
 
-      // --- nucleus ----------------------------------------------------
-      const breathe = 1 + Math.sin(time * 1.6) * 0.045;
-      const coreR = unit * 0.058 * breathe * (1 + level * 0.42);
+      // --- sparks in orbit ---------------------------------------------
+      for (const p of sparks) {
+        p.angle += dt * p.speed * (0.6 + energy * 1.6);
+        const r = u * p.lane;
+        const forward = p.speed > 0;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, p.angle - (forward ? p.tail : 0), p.angle + (forward ? 0 : p.tail));
+        ctx.strokeStyle = rgba(0.18 + energy * 0.35);
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(p.angle) * r, cy + Math.sin(p.angle) * r, 1.6 + energy * 1.4, 0, TAU);
+        ctx.fillStyle = rgba(0.7 + energy * 0.3);
+        ctx.fill();
+      }
 
-      const corona = ctx.createRadialGradient(cx, cy, coreR * 0.2, cx, cy, coreR * 7);
-      corona.addColorStop(0, rgba(0.9));
-      corona.addColorStop(0.18, rgba(0.34 + level * 0.3));
-      corona.addColorStop(0.55, rgba(0.08 + level * 0.1));
-      corona.addColorStop(1, rgba(0));
+      // --- shockwaves --------------------------------------------------
+      waveCooldown -= dt;
+      if (flash > 0.95 && waveCooldown <= 0) { spawnWave(1); waveCooldown = 0.25; }
+      if (speaking && level > 0.45 && waveCooldown <= 0) { spawnWave(level); waveCooldown = 0.55; }
+      for (let i = waves.length - 1; i >= 0; i -= 1) {
+        const w = waves[i];
+        w.life -= dt * 0.9;
+        w.r += dt * 0.32;
+        if (w.life <= 0) { waves.splice(i, 1); continue; }
+        glowArc(u * w.r, 0, TAU, w.life * w.life * 0.55 * w.strength, 1.5);
+      }
+
+      // --- inner ring and nucleus --------------------------------------
+      const breathe = 1 + Math.sin(time * 1.6) * 0.04;
+      const innerR = u * 0.152;
+      glowArc(innerR, 0, TAU, 0.75 + energy * 0.25, 2.4);
+      glowArc(innerR * 0.86, 0, TAU, 0.3 + level * 0.4, 1);
+
+      const coreR = Math.min(innerR * 0.9, u * 0.072 * breathe * (1 + level * 0.35));
+      const corona = ctx.createRadialGradient(cx, cy, 0, cx, cy, innerR * 1.05);
+      corona.addColorStop(0, 'rgba(255,255,255,1)');
+      corona.addColorStop((coreR / innerR) * 0.55, rgba(0.95));
+      corona.addColorStop(coreR / innerR, rgba(0.45 + level * 0.3));
+      corona.addColorStop(1, rgba(0.04));
       ctx.fillStyle = corona;
       ctx.beginPath();
-      ctx.arc(cx, cy, coreR * 7, 0, Math.PI * 2);
+      ctx.arc(cx, cy, innerR * 1.05, 0, TAU);
       ctx.fill();
 
-      // Chromatic fringe: three offset copies rather than a pixel readback.
-      // The old glitch used getImageData every frame it fired, which stalls
-      // the pipeline on a phone for a effect that can be composited instead.
-      const fringe = (0.9 + energy * 2.6) * (failing ? 2.4 : 1);
+      // Plasma inside the ring: three soft loops turning slowly.
+      for (let k = 0; k < 3; k += 1) {
+        const turn = spin * (k % 2 ? -0.6 : 0.6);
+        ctx.beginPath();
+        for (let s = 0; s <= 48; s += 1) {
+          const a = (s / 48) * TAU;
+          const r = innerR * (0.55 + 0.22 * Math.sin(a * 3 + time * (1.2 + k * 0.4) + k * 2.1) * (0.5 + energy));
+          const x = cx + Math.cos(a + turn) * r;
+          const y = cy + Math.sin(a + turn) * r;
+          if (s) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+        ctx.strokeStyle = rgba(0.16 + energy * 0.2);
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // White-hot centre with a faint colour fringe.
+      const fringe = (0.8 + energy * 2) * (failing ? 2.4 : 1);
       const shells = [
-        [`rgba(255,${G},${B},0.5)`, -fringe],
-        [`rgba(${R},${G},255,0.5)`, fringe],
-        ['rgba(255,255,255,0.92)', 0],
+        [`rgba(255,${G},${B},0.45)`, -fringe],
+        [`rgba(${R},${G},255,0.45)`, fringe],
+        ['rgba(255,255,255,0.95)', 0],
       ];
       for (const [colour, dx] of shells) {
         ctx.beginPath();
-        ctx.arc(cx + dx, cy, coreR, 0, Math.PI * 2);
+        ctx.arc(cx + dx, cy, coreR * 0.62, 0, TAU);
         ctx.fillStyle = colour;
         ctx.fill();
       }
 
-      // --- electric arcs ----------------------------------------------
-      const arcChance = failing ? 5.5 : speaking ? level * 9 : thinking ? 3.2 : listening ? level * 4 : 0.25;
-      if (Math.random() < arcChance * dt) spawnArc(0.14 + Math.random() * 0.16, failing ? 1.4 : 0.8);
-      for (let i = arcs.length - 1; i >= 0; i -= 1) {
-        const arc = arcs[i];
-        arc.life -= dt * arc.decay;
-        if (arc.life <= 0) { arcs.splice(i, 1); continue; }
+      // Anamorphic flare: a long thin streak and a short upright one.
+      const flare = (sx, sy, alpha) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(sx, sy);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, u * 0.5);
+        g.addColorStop(0, rgba(alpha));
+        g.addColorStop(0.25, rgba(alpha * 0.25));
+        g.addColorStop(1, rgba(0));
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        for (const point of arc.points) {
-          ctx.lineTo(cx + Math.cos(point.angle) * point.radius * unit,
-                     cy + Math.sin(point.angle) * point.radius * unit);
-        }
-        ctx.strokeStyle = rgba(arc.life * 0.85);
-        ctx.lineWidth = arc.width * arc.life;
-        ctx.stroke();
-      }
-
-      drawRingHalf(true);
+        ctx.arc(0, 0, u * 0.5, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      };
+      flare(1.5, 0.035, 0.5 + energy * 0.4);
+      flare(0.03, 0.45, 0.25 + energy * 0.25);
 
       ctx.globalCompositeOperation = 'source-over';
     };

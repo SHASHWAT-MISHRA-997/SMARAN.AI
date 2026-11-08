@@ -33,9 +33,11 @@ import AvatarMMD, { MMD_CHARACTERS } from './AvatarMMD';
 import { PetAvatar, PET_FORMS } from './DesktopPet';
 
 /* SMARAN's own companions, drawn in SVG by the app (DesktopPet), as voice
-   characters. They carry no third-party rights, so unlike the MMD and video
-   characters they are in the Microsoft Store edition too. */
-const PET_CHARACTERS = Object.entries(PET_FORMS).map(([id, form]) => ({ id: `pet:${id}`, name: form.name }));
+   characters. The Microsoft Store edition has the Energy Core alone: its owner
+   wanted the reactor as the one face of the Store app, not a list of pets
+   standing in for the characters it cannot ship. */
+const PET_CHARACTERS = import.meta.env.VITE_STORE_BUILD === '1' ? []
+  : Object.entries(PET_FORMS).map(([id, form]) => ({ id: `pet:${id}`, name: form.name }));
 const isPet = (id) => String(id || '').startsWith('pet:');
 
 /* Which voice direction a character gets: the anime companions have theirs;
@@ -390,7 +392,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
       || MMD_CHARACTERS.some((c) => c.id === saved)
       || AVATAR_CHARACTERS.some((c) => c.id === saved)
       || PET_CHARACTERS.some((c) => c.id === saved);
-    if (import.meta.env.VITE_STORE_BUILD === '1') return isPet(saved) && known ? saved : 'core';
+    if (import.meta.env.VITE_STORE_BUILD === '1') return 'core';
     return known ? saved : 'anime-girl';
   });
   // Background ambience. Each character has its own synthesised room tone,
@@ -402,9 +404,11 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
 
 
 
-  // The Store edition has only the pets to show; anything else means the core.
-  const [showAvatar, setShowAvatar] = useState(() => localStorage.getItem('sm_show_avatar') !== 'false'
-    && (import.meta.env.VITE_STORE_BUILD !== '1' || isPet(localStorage.getItem('sm_avatar_id'))));
+  // The Store edition shows the Energy Core and nothing else. (A pet saved by
+  // an earlier version used to be shown as a video character that does not
+  // exist there, and the call screen crashed on opening.)
+  const [showAvatar, setShowAvatar] = useState(() => import.meta.env.VITE_STORE_BUILD !== '1'
+    && localStorage.getItem('sm_show_avatar') !== 'false');
 
   // Start and switch the bed with the workspace and the chosen character.
   useEffect(() => {
@@ -2132,7 +2136,9 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               Gemini key for the one they were being asked to choose between.
               voiceEngine still exists and still decides who answers; it is
               simply not a second badge in this header. */}
-          {/* Character picker */}
+          {/* Character picker. Not in the Store edition, where the core is the
+              only character and a one-item list is a control with no choice. */}
+          {!STORE_BUILD && (
           <div className="flex items-center gap-1 bg-zinc-900/90 border border-emerald-500/30 rounded-xl px-2 py-1 shadow-sm max-w-[130px] sm:max-w-none" title="Choose a character. Gemini Live uses the reference Aoede voice for Myra and Amarya, and Orus for Energy Core.">
             <UserRound className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <select
@@ -2160,6 +2166,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               <option value="core" className="bg-zinc-900 text-white font-bold">✦ Energy core</option>
             </select>
           </div>
+          )}
 
           {/* Picture-in-picture. Only offered where there is a real window to
               pin: in a browser this cannot float over other applications and
@@ -2208,7 +2215,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
         {/* With a character on stage the room is the backdrop it was built to
             be. With no character the Energy Core is the subject, so the room
             steps back rather than competing with it at full brightness. */}
-        <CyberStage voiceState={voiceState} micVolume={micVolume} dim={showAvatar ? 1 : 0.45} />
+        <CyberStage voiceState={voiceState} micVolume={micVolume} dim={showAvatar ? 1 : 0.8} variant={showAvatar ? 'room' : 'reactor'} />
 
         {/* Everything in front of the room is laid out in flow rather than
             stacked on one rectangle.

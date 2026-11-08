@@ -51,17 +51,19 @@ const HORIZON = 0.42;
  * full brightness in the same space, neither of them the subject. Dimming is
  * cheaper than a second code path and keeps the room recognisably the room.
  */
-const CyberStage = ({ voiceState = 'idle', micVolume = 0, dim = 1, className = '' }) => {
+const CyberStage = ({ voiceState = 'idle', micVolume = 0, dim = 1, variant = 'room', className = '' }) => {
   const canvasRef = useRef(null);
   // The render loop reads these every frame, so they are refs rather than
   // props closed over at mount.
   const stateRef = useRef(voiceState);
   const volumeRef = useRef(0);
   const dimRef = useRef(dim);
+  const variantRef = useRef(variant);
 
   useEffect(() => { stateRef.current = voiceState; }, [voiceState]);
   useEffect(() => { volumeRef.current = micVolume; }, [micVolume]);
   useEffect(() => { dimRef.current = dim; }, [dim]);
+  useEffect(() => { variantRef.current = variant; }, [variant]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -107,6 +109,146 @@ const CyberStage = ({ voiceState = 'idle', micVolume = 0, dim = 1, className = '
         length: 6 + Math.floor(Math.random() * 14),
         glyph: () => GLYPHS[(Math.random() * GLYPHS.length) | 0],
       }));
+      buildLab();
+    };
+
+    // ── The reactor's room ──────────────────────────────────────────────
+    // With no character on stage the Energy Core is the subject, and the
+    // neon floor's lines all ran to the centre under it - a bright cone
+    // pointing at the core that people took for an arrow. This room has no
+    // vanishing point: a hexagonal grid drawn once to its own canvas, light
+    // waves that travel out through it from the core, and circuit traces
+    // with packets of light running along them.
+    const grid = document.createElement('canvas');
+    let traces = [];
+    const coreAt = () => ({ x: width / 2, y: height * 0.42 });
+    function buildLab() {
+      grid.width = Math.max(1, Math.round(width * ratio));
+      grid.height = Math.max(1, Math.round(height * ratio));
+      const g = grid.getContext('2d');
+      if (!g) return;
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      g.clearRect(0, 0, width, height);
+      const size = 26;
+      const w = Math.sqrt(3) * size;
+      const h = size * 1.5;
+      g.strokeStyle = 'rgba(120,220,255,1)';
+      g.lineWidth = 1;
+      g.beginPath();
+      for (let row = -1; row * h < height + h; row += 1) {
+        for (let col = -1; col * w < width + w; col += 1) {
+          const x = col * w + (row % 2 ? w / 2 : 0);
+          const y = row * h;
+          for (let k = 0; k < 6; k += 1) {
+            const a = Math.PI / 6 + (k * Math.PI) / 3;
+            const px = x + Math.cos(a) * size * 0.92;
+            const py = y + Math.sin(a) * size * 0.92;
+            if (k) g.lineTo(px, py); else g.moveTo(px, py);
+          }
+          g.closePath();
+        }
+      }
+      g.stroke();
+
+      // Traces leave the core sideways and step out in 45-degree turns, the
+      // way a board is routed. Never toward the core from below.
+      const { x: ox, y: oy } = coreAt();
+      const reach = Math.min(width, height) * 0.42;
+      traces = Array.from({ length: 14 }, (_, i) => {
+        const side = i % 2 ? 1 : -1;
+        const lane = (Math.floor(i / 2) - 3) * 0.06 * height;
+        const pts = [{ x: ox + side * reach, y: oy + lane * 0.6 }];
+        let { x, y } = pts[0];
+        while (x > -20 && x < width + 20) {
+          const run = 40 + Math.random() * 120;
+          x += side * run;
+          pts.push({ x, y });
+          if (Math.random() < 0.6) {
+            const step = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 30);
+            x += side * Math.abs(step);
+            y += step;
+            pts.push({ x, y });
+          }
+        }
+        let length = 0;
+        for (let k = 1; k < pts.length; k += 1) length += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
+        return { pts, length, offset: Math.random(), speed: 0.08 + Math.random() * 0.12 };
+      });
+    }
+    const pointAlong = (trace, t) => {
+      let left = t * trace.length;
+      for (let k = 1; k < trace.pts.length; k += 1) {
+        const a = trace.pts[k - 1];
+        const b = trace.pts[k];
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        if (left <= d) return { x: a.x + ((b.x - a.x) * left) / d, y: a.y + ((b.y - a.y) * left) / d };
+        left -= d;
+      }
+      return trace.pts[trace.pts.length - 1];
+    };
+
+    const drawLab = (mood, lift) => {
+      const { x: ox, y: oy } = coreAt();
+      const far = Math.hypot(width, height) * 0.6;
+      const bg = ctx.createRadialGradient(ox, oy, 0, ox, oy, far);
+      bg.addColorStop(0, '#0b1a34');
+      bg.addColorStop(0.45, '#060b1a');
+      bg.addColorStop(1, '#020309');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+
+      // The grid, faint everywhere and lit where a wave is passing.
+      ctx.save();
+      ctx.globalAlpha = 0.05 * lift + 0.02;
+      ctx.drawImage(grid, 0, 0, width, height);
+      ctx.restore();
+      for (let k = 0; k < 3; k += 1) {
+        const r = ((clock * 0.18 + k / 3) % 1) * far;
+        const band = 60 + level * 60;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(ox, oy, r + band, 0, Math.PI * 2);
+        ctx.arc(ox, oy, Math.max(0, r - band), 0, Math.PI * 2, true);
+        ctx.clip();
+        ctx.globalAlpha = (1 - r / far) * 0.32 * lift;
+        ctx.drawImage(grid, 0, 0, width, height);
+        ctx.restore();
+      }
+
+      // Circuit traces, and the light running out along them.
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineJoin = 'round';
+      traces.forEach((trace, i) => {
+        const colour = i % 3 ? CYAN : mood.accent;
+        ctx.strokeStyle = rgba(colour, 0.13 * lift);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        trace.pts.forEach((pt, k) => (k ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+        ctx.stroke();
+        const t = (trace.offset + clock * trace.speed * (1 + level * 2)) % 1;
+        const head = pointAlong(trace, t);
+        const halo = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, 16);
+        halo.addColorStop(0, rgba(colour, 0.9 * lift));
+        halo.addColorStop(1, rgba(colour, 0));
+        ctx.fillStyle = halo;
+        ctx.fillRect(head.x - 16, head.y - 16, 32, 32);
+      });
+
+      // Soft light the core throws on the room, and a cool rim at the base.
+      const bloomR = Math.min(width, height) * (0.5 + level * 0.1);
+      const bloom = ctx.createRadialGradient(ox, oy, 0, ox, oy, bloomR);
+      bloom.addColorStop(0, rgba(mood.accent, 0.22 * lift));
+      bloom.addColorStop(0.5, rgba(VIOLET, 0.08 * lift));
+      bloom.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bloom;
+      ctx.fillRect(0, 0, width, height);
+      const rim = ctx.createLinearGradient(0, height * 0.82, 0, height);
+      rim.addColorStop(0, 'rgba(0,0,0,0)');
+      rim.addColorStop(1, rgba(VIOLET, 0.14 * lift));
+      ctx.fillStyle = rim;
+      ctx.fillRect(0, height * 0.82, width, height * 0.18);
+      ctx.restore();
     };
 
     resize();
@@ -183,6 +325,9 @@ const CyberStage = ({ voiceState = 'idle', micVolume = 0, dim = 1, className = '
 
       ctx.clearRect(0, 0, width, height);
 
+      if (variantRef.current === 'reactor') {
+        drawLab(mood, Math.max(0.55, lift));
+      } else {
       // ── Sky ──────────────────────────────────────────────────────────
       const sky = ctx.createLinearGradient(0, 0, 0, horizon);
       sky.addColorStop(0, '#04050f');
@@ -336,6 +481,8 @@ const CyberStage = ({ voiceState = 'idle', micVolume = 0, dim = 1, className = '
           ctx.fillStyle = rgba(mood.accent, a * 0.06);
           ctx.fillRect(0, 0, width, height);
         }
+      }
+
       }
 
       // ── Scan sweep ───────────────────────────────────────────────────
