@@ -229,6 +229,13 @@ function listen(message: any): void {
         }
         case 'Network.responseReceived': {
             const status = message.params?.response?.status ?? 0;
+            /* The browser asks for /favicon.ico on its own. Reported, a model
+               "fixed" it by writing an HTML comment into favicon.ico - a step
+               spent on nothing the page needs. */
+            const asked = String(message.params?.response?.url ?? '');
+            if (status === 404 && /\/favicon\.ico(?:[?#]|$)/i.test(asked)) {
+                break;
+            }
             if (status >= 400) {
                 remember(collected.failedRequests,
                     `${status} for ${message.params?.response?.url ?? 'a request'}`);

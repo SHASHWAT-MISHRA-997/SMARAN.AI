@@ -216,6 +216,12 @@ function contentOrThrow(provider: string, status: number, body: string): unknown
                 + 'Settings → Runtime and install llama.cpp, or run `lms runtime get llama.cpp`, '
                 + 'then send the task again.';
         }
+        /* NVIDIA's catalogue lists models an account cannot call, and says so
+           as "Function '<uuid>': Not found for account '<id>'" - an id that
+           means nothing to anyone, and the account id is not theirs to see. */
+        if (status === 404 && /not found for account|model .*(not found|does not exist)|no endpoints found/i.test(String(detail))) {
+            detail = 'That model is listed, but your account cannot use it. Pick another model with the chip beside Send.';
+        }
         const error = new Error(`${provider} refused the request (HTTP ${status}). ${detail}`);
         (error as Error & { status?: number }).status = status;
         (error as Error & { failedGeneration?: string }).failedGeneration = failedGeneration;
@@ -588,14 +594,14 @@ export async function complete(messages: Message[], choice: Choice, tools?: Nati
                 await new Promise((r) => setTimeout(r, [2000, 5000, 10000][attempt - 1]));
                 continue;
             }
-            if (attempt < 4 && status && RETRYABLE.has(status)) {
+            if (attempt < 5 && status && RETRYABLE.has(status)) {
                 // The wait the provider asks for ("Please try again in 7.2s"),
                 // up to 30 s. A fixed 3 s was shorter than Groq's per-minute
                 // token window, so a free-tier run died half-way. With no
                 // wait named - Gemini's "high demand" 503 - 5, 15, then 30 s:
                 // two tries 3 s apart ended a web-app build half-written.
                 const named = /(?:try again|retry) in/i.test((error as Error).message);
-                await new Promise((r) => setTimeout(r, named ? retryDelayMs((error as Error).message) : [5000, 15000, 30000][attempt - 1]));
+                await new Promise((r) => setTimeout(r, named ? retryDelayMs((error as Error).message) : [5000, 15000, 30000, 60000][attempt - 1]));
                 continue;
             }
             throw error;

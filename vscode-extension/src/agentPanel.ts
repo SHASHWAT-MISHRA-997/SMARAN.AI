@@ -98,7 +98,12 @@ export class AgentPanel implements vscode.WebviewViewProvider {
 
     private async handle(message: { type: string; [key: string]: unknown }): Promise<void> {
         switch (message.type) {
-            case 'hello': await this.announce(); break;
+            case 'hello':
+                await this.announce();
+                // A panel drawn again mid-run - moved to another side bar,
+                // or closed and reopened - is told a run is going on.
+                if (this.busy) this.post({ type: 'started' });
+                break;
             case 'task': {
                 const text = String(message.text || '');
                 if (text.trim()) {
@@ -771,7 +776,19 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     }
 
     private async start(task: string): Promise<void> {
-        if (!task.trim() || this.busy) {
+        if (!task.trim()) {
+            return;
+        }
+        /* Dropped without a word, a second message looked like the extension
+           ignoring the person - and if the panel had been moved or reopened
+           mid-run, there was no Stop button on screen to explain it. */
+        if (this.busy) {
+            this.post({ type: 'started' });
+            this.record({
+                kind: 'note',
+                title: 'Still working on the previous request',
+                body: 'This message was not sent. Wait for it to finish, or press Stop and send again.',
+            });
             return;
         }
         // No folder yet: ask for one right here instead of sending the person
@@ -809,6 +826,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         }
 
         this.busy = true;
+        this.answering = choice.model;
         this.stopRequested = false;
         const policy = this.policy();
         this.post({ type: 'started' });
@@ -859,6 +877,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                     );
                     if (seeing) {
                         choice.model = seeing;
+                        this.answering = seeing;
                         // What is answering, on the chip, while it answers.
                         this.post({ type: 'usingModel', model: seeing, provider: choice.provider });
                     } else {
@@ -942,6 +961,9 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     }
 
     /** One event, in the words the panel shows and the history keeps. */
+    /** The model this run is waiting on, named in the status strip. */
+    private answering = '';
+
     private asEntry(event: AgentEvent, folder: string): Entry {
         switch (event.type) {
             case 'workspace':
@@ -953,7 +975,12 @@ ${words.slice(0, ATTACH_LIMIT)}`,
             case 'thinking':
                 // Something on screen for the part of a run that is just
                 // waiting. On a slow free model this is most of it.
-                return { kind: 'thinking', title: 'Thinking…' };
+                // Which model, and which step: "Thinking…" for five minutes
+                // on a slow model read as the extension doing nothing.
+                return {
+                    kind: 'thinking',
+                    title: `Waiting for ${String(this.answering || 'the model').split('/').pop()} · step ${event.step}`,
+                };
 
             case 'note':
                 /* The diff of an edit about to be made. The result of the

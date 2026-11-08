@@ -361,6 +361,12 @@ export interface PreparedChange {
  * exactly what was wanted.
  */
 export function unwrapFence(content: string, filePath: string): string {
+    /* Gemini wrapped a whole index.html as <![CDATA[ ... ]]> - the XML way
+       to quote markup inside a tag - and the wrapper was saved with it, so
+       the page began with "<![CDATA[". Only a wrapper round the entire
+       content is removed; CDATA inside an XML or SVG file is left alone. */
+    const cdata = /^\s*<!\[CDATA\[([\s\S]*)\]\]>\s*$/.exec(content);
+    if (cdata && !/\.(xml|svg|xsl|xslt|rss|atom)$/i.test(filePath)) content = cdata[1].replace(/^\r?\n/, '');
     if (/\.(md|markdown|mdx)$/i.test(filePath)) return content;
     const lines = content.split(/\r?\n/);
     let first = 0;
@@ -502,7 +508,10 @@ export function pageAddress(url: string, root: string): string {
    ended at the step limit - over one word. */
 const ALIASES: Record<string, string[]> = {
     url: ['path', 'href', 'link', 'address', 'page'],
-    command: ['cmd', 'script', 'shell'],
+    // preview was called with path: index.html three times by qwen2.5-coder
+    // and refused as "needs target" each time.
+    target: ['path', 'file', 'url', 'page', 'address', 'href'],
+    command: ['cmd', 'script', 'shell', 'command_line', 'commandline', 'cmdline', 'shell_command', 'input'],
     path: ['file', 'filename', 'file_path', 'filepath'],
     content: ['text', 'code', 'contents', 'body'],
 };

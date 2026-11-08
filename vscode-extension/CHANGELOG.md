@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.28.0
+
+- **Nemotron and other open models can run commands again.** Asked for
+  `<tool_call name="run_command">` with tags inside, nemotron on NVIDIA wrote
+  the arguments as JSON - `{"command": "..."}` - which was read as no
+  arguments: "run_command failed: it needs command" three times, then the run
+  stopped with nothing done. JSON arguments are read now, and so are the other
+  formats open models use: the Qwen3-Coder / Nemotron `<function=…>
+  <parameter=…>` template, Hermes JSON in `<tool_call>`, NeMo
+  `<TOOLCALL>[…]`, attributes, a command given as a list of words, and
+  `command_line` / `input` for `command`. 16 new tests, one per format.
+- **`preview` accepts `path`.** qwen2.5-coder:7b called it with
+  `path: index.html` and was refused three times. Found in a live run.
+- **Found by giving the real extension your calculator prompt in a real VS
+  Code** with Ollama, LM Studio (qwen2.5-coder 7B) and Gemini, and fixing
+  every place it stopped:
+  - a call written inside a code fence (```` ```tool_call name="preview"> ````,
+    even with the `>` and the `<content>` tag missing) is read, and a
+    `write_file` written that way saves the rest of the fence as the file;
+  - code shown in a message while a different tool is called is pointed out
+    ("that was not saved - call write_file"); before, it was only noticed when
+    no tool was called at all;
+  - a page asking for a file that does not exist ("404 for /app.js") is said
+    in those words, with "create app.js"; a 7B model had edited the script tag
+    to the same text three times;
+  - the browser's own `/favicon.ico` request is not reported as a failure -
+    a model "fixed" it by writing an HTML comment into favicon.ico;
+  - opening or checking the page again after a file changed is not counted as
+    a loop; the run was stopped for "the same open_browser three times" while
+    it was writing the missing files in between;
+  - a file wrapped in `<![CDATA[ ... ]]>` (Gemini) is saved without the
+    wrapper; it was saved with it, and the page began with `<![CDATA[`;
+  - a provider's "high demand" (503) is waited out longer: 5, 15, 30, then
+    60 s.
+- **Room to finish.** The step limit is 60 (was 24). "Build me a scientific
+  calculator" stopped at 24 halfway through. Looping is still stopped by the
+  repeat checks, not by this number.
+- **A slow model no longer looks like a dead one.** The strip above the box
+  says which model it is waiting for, the step, and the seconds.
+- **No silent messages.** A message sent while a run is going says it was
+  not sent and why; a panel moved to another side bar mid-run gets its Stop
+  button back.
+- **A model your account cannot use is said so.** NVIDIA's "Function '<id>':
+  Not found for account '<id>'" now reads "That model is listed, but your
+  account cannot use it. Pick another model."
+- README rewritten to match the panel: the presets and the two dials behind
+  them, every tool, preview and browser testing, settings, privacy.
+
 ## 2.27.0
 
 - **Choose the folder from the panel.** The folder name at the top of the
