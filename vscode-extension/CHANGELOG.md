@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.27.0
+
+- **Choose the folder from the panel.** The folder name at the top of the
+  agent panel is a button: click it to pick the folder the agent works in.
+  A window with no folder open works too, and the choice is remembered.
+- **A dropped connection is retried.** "read ECONNRESET" and similar network
+  drops are asked again (after 2, 5 and 10 seconds) instead of ending the run.
+
 ## 2.26.0
 
 - **Rename everywhere in one edit.** `edit_file` takes an optional
