@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Delete your account — SMARAN.AI</title>
+  <link rel="canonical" href="https://smaran-ai.netlify.app/delete-account.html" />
+  <meta name="description" content="How to delete your SMARAN.AI account and all its data, on Android, Windows and Linux. There is no copy on any server of ours." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #09090d;
+      --panel: rgba(18, 18, 26, 0.85);
+      --card-border: rgba(255, 255, 255, 0.09);
+      --red: #ef4444;
+      --red-glow: rgba(239, 68, 68, 0.35);
+      --emerald: #10b981;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      /* Was #6b7280, which is 3.79:1 on the code-block surface - the
+         language labels above every install command, and the sidebar
+         group headings. Under 4.5 for text at that size. */
+      --dimmer: #7d8494;
+      --code-bg: #0d0e15;
+          --text-bright: #ffffff;
+      --body-text: #d1d5db;
+      --mint-pale: #d1fae5;
+}
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      background-image: 
+        radial-gradient(circle at 10% 8%, rgba(239, 68, 68, 0.12) 0%, transparent 45%),
+        radial-gradient(circle at 90% 85%, rgba(99, 102, 241, 0.09) 0%, transparent 45%);
+      background-attachment: fixed;
+      padding-bottom: 80px;
+    }
+    a { color: var(--red); text-decoration: none; transition: color 0.2s; }
+    a:hover { color: #f87171; text-decoration: underline; text-underline-offset: 3px; }
+
+    .nav {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(9, 9, 13, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--card-border);
+      padding: 16px 24px;
+    }
+    .nav-inner {
+      max-width: 1100px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 800; font-size: 1.15rem; color: var(--text-bright); text-decoration: none;
+    }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .brand span span { color: var(--red); }
+    .nav-links { display: flex; gap: 20px; font-size: 0.9rem; font-weight: 600; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text-bright); text-decoration: none; }
+
+    .header-hero {
+      max-width: 900px; margin: 60px auto 40px; padding: 0 24px; text-align: center;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 14px; border-radius: 9999px;
+      background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3);
+      font-size: 0.8rem; font-weight: 700; color: var(--badge-text, #fca5a5); margin-bottom: 18px;
+    }
+    .header-hero h1 {
+      font-size: clamp(2rem, 4vw, 2.9rem); font-weight: 900; letter-spacing: -0.02em; margin-bottom: 14px;
+    }
+    .header-hero p {
+      font-size: 1.05rem; color: var(--muted); max-width: 680px; margin: 0 auto;
+    }
+    .meta-bar {
+      display: flex; justify-content: center; gap: 24px; margin-top: 20px;
+      font-size: 0.85rem; color: var(--dimmer);
+    }
+
+    .container {
+      max-width: 900px; margin: 0 auto; padding: 0 24px;
+    }
+    .toc-card {
+      background: var(--panel); border: 1px solid var(--card-border);
+      border-radius: 16px; padding: 24px 28px; margin-bottom: 40px;
+    }
+    .toc-card h3 { font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 14px; }
+    .toc-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 24px;
+      list-style: none;
+    }
+    .toc-grid li a { color: var(--text); font-size: 0.92rem; display: flex; align-items: center; gap: 8px; }
+    .toc-grid li a:hover { color: var(--red); }
+    .toc-grid li span { color: var(--dimmer); font-size: 0.8rem; }
+
+    .terms-section {
+      background: var(--panel); border: 1px solid var(--card-border);
+      border-radius: 18px; padding: 32px 36px; margin-bottom: 30px;
+      position: relative;
+    }
+    .terms-section::before {
+      content: ''; position: absolute; left: 0; top: 32px; bottom: 32px; width: 3px;
+      background: var(--red); border-radius: 0 3px 3px 0; opacity: 0.8;
+    }
+    .terms-section h2 {
+      font-size: 1.35rem; font-weight: 800; margin-bottom: 16px; display: flex; align-items: center; gap: 10px;
+    }
+    .terms-section h2 span {
+      font-size: 0.85rem; padding: 2px 8px; border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06); color: var(--muted); font-weight: 600;
+    }
+    .terms-section p {
+      color: var(--body-text); margin-bottom: 14px; font-size: 0.96rem;
+    }
+    .terms-section ul {
+      margin: 12px 0 16px 24px; color: var(--body-text); font-size: 0.95rem;
+    }
+    .terms-section ul li { margin-bottom: 8px; }
+    
+    .highlight-box {
+      background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25);
+      border-radius: 12px; padding: 16px 20px; margin: 18px 0;
+      display: flex; gap: 14px; align-items: flex-start;
+    }
+    .highlight-box svg { flex-shrink: 0; color: var(--emerald); margin-top: 2px; }
+    .highlight-box strong { color: var(--mint-pale, #a7f3d0); display: block; margin-bottom: 4px; font-size: 0.95rem; }
+    .highlight-box p { color: var(--mint-pale); margin: 0; font-size: 0.9rem; }
+
+    .footer {
+      border-top: 1px solid var(--card-border); max-width: 1100px;
+      margin: 80px auto 0; padding: 40px 24px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px;
+      font-size: 0.88rem; color: var(--dimmer);
+    }
+    .footer-links { display: flex; gap: 20px; }
+    .footer-links a { color: var(--muted); }
+  </style>
+  <link rel="stylesheet" href="page-theme.css?v=1904055dce" />
+  <script src="page-theme.js?v=68b58deb65"></script>
+</head>
+<body>
+
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.png" alt="SMARAN.AI Logo" />
+        <span>SMARAN<span>.</span>AI</span>
+      </a>
+      <nav class="nav-links site-nav-links">
+        <a href="index.html">Home</a>
+        <a href="docs.html">Docs</a>
+        <a href="showcase.html">Showcase</a>
+        <a href="terms.html">Terms</a>
+        <a href="privacy.html" aria-current="page">Privacy</a>
+        <a href="index.html#download">Download</a>
+        <button type="button" class="theme-toggle" aria-label="Switch to light">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="header-hero">
+    <div class="badge">Account</div>
+    <h1>Delete your account</h1>
+    <p>
+      How to delete a SMARAN.AI account and everything in it. Your account was only ever kept on your own phone or computer, so that is where it is deleted.
+    </p>
+    <div class="meta-bar">
+      <span>SMARAN.AI by Shashwat Mishra</span>
+    </div>
+  </div>
+
+  <main class="container">
+    <section class="terms-section" id="in-app">
+      <h2>01. In the app <span>Android, Windows, Linux</span></h2>
+      <ol>
+        <li>Open SMARAN.AI and tap the menu, then <strong>Settings</strong>.</li>
+        <li>Open <strong>Account &amp; Profile</strong>.</li>
+        <li>Tap <strong>Delete account…</strong>, type <strong>DELETE</strong> and tap <strong>Delete account</strong>.</li>
+      </ol>
+      <p>This deletes the account with its chats, documents, memory and settings for that account. It cannot be undone.</p>
+    </section>
+
+    <section class="terms-section" id="what">
+      <h2>02. What is deleted, and what is kept <span>Everything</span></h2>
+      <ul>
+        <li><strong>On a phone used on its own</strong>: the account, every chat and everything the assistant remembered, from the phone.</li>
+        <li><strong>On a computer, or a phone paired with one</strong>: the account and its chats, documents, collections, memory, plugins and activity log, from that computer.</li>
+        <li><strong>Nothing is kept by us.</strong> SMARAN.AI has no server that holds accounts, so there is no copy to delete on our side and no waiting period.</li>
+        <li>Messages you sent to a cloud AI provider (for example Google Gemini or OpenAI) are kept under that provider's own policy; delete them with that provider.</li>
+        <li>A reply you chose to report (the Report button) stays in the developer's feedback inbox. To have a report removed, ask through the contact below.</li>
+      </ul>
+    </section>
+
+    <section class="terms-section" id="without-app">
+      <h2>03. Without opening the app <span>Uninstall</span></h2>
+      <p>Uninstalling SMARAN.AI from Android (or <em>Settings → Apps → SMARAN.AI → Storage → Clear data</em>) removes the account and all its data from the phone. On Windows, uninstall the app; the Microsoft Store edition removes its data with it.</p>
+    </section>
+
+    <section class="terms-section" id="help">
+      <h2>04. Help <span>Contact</span></h2>
+      <p>Questions: open an issue at <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/issues" target="_blank" rel="noopener">github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/issues</a>, or use the feedback form on the <a href="index.html#feedback">home page</a>. See also the <a href="privacy.html">privacy policy</a>.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div>
+      <strong>SMARAN.AI</strong> — Sovereign Artificial Intelligence by Shashwat Mishra
+    </div>
+    <div class="footer-links">
+      <a href="index.html">Home</a>
+      <a href="docs.html">Docs</a>
+      <a href="index.html#download">Download</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+    </div>
+  </footer>
+
+</body>
+</html>

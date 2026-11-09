@@ -83,6 +83,11 @@ function write(account) {
 }
 
 export const hasLocalAccount = () => Boolean(read()?.password);
+
+/** Delete the account kept on this device. There is no copy anywhere else. */
+export const forgetLocalAccount = () => {
+  try { localStorage.removeItem(STORE_KEY); } catch {}
+};
 export const localAccountEmail = () => read()?.email || '';
 
 /** Answers are compared as people write them: see normalise_answer in Python. */

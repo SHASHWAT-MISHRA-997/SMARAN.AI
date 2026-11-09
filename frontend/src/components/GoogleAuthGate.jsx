@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Sparkles, ArrowRight, Lock, AlertCircle, Loader2 } from 'lucide-react';
 import { PROVIDERS, enabledProviders, isNative, providerLabel, startOAuth } from '../utils/directAuth';
 import * as localAccount from '../utils/localAccount';
+import * as localChat from '../utils/localChat';
 import { API_BASE } from '../context/AuthContext';
 
 export const GOOGLE_STORAGE_KEY = 'smaran_google_user';
@@ -76,6 +77,33 @@ export const signOutEverywhere = async () => {
     });
   } catch {
     /* Offline, or no backend to tell. The local session still goes. */
+  }
+  clearSavedGoogleUser();
+};
+
+/**
+ * Delete the signed-in account and what belongs to it, then sign out.
+ *
+ * A phone with no linked PC keeps its account, chats and remembered facts on
+ * the phone only (utils/localAccount.js, utils/localChat.js), so they are
+ * wiped here. Anywhere else the account lives on the person's own computer,
+ * which deletes it with its chats, documents and memory
+ * (DELETE /api/auth/account). Nothing is held on a server of ours.
+ * Throws when the computer refuses, so the screen can say so.
+ */
+export const deleteAccountEverywhere = async () => {
+  if (isNative() && !API_BASE) {
+    localChat.loadSessions().forEach((session) => localChat.clearMessages(session.id));
+    localChat.saveSessions([]);
+    localChat.saveFacts([]);
+    localAccount.forgetLocalAccount();
+  } else {
+    const response = await fetch(`${API_BASE || ''}/api/auth/account`, {
+      method: 'DELETE',
+      credentials: 'include',
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error(`The account could not be deleted (${response.status}).`);
   }
   clearSavedGoogleUser();
 };

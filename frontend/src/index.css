@@ -2929,3 +2929,9 @@ html.is-handheld .animate-ping {
   .character-enter { animation: none; }
   .voice-glass-button:hover { transform: none; }
 }
+
+/* An open dialog in a message's action bar (Report) keeps the bar visible:
+   the bar only shows on hover, and the dialog would vanish with it. */
+.msg-actions:has([role="dialog"]) {
+  opacity: 1 !important;
+}

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
+import ReportReply from './ReportReply';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { fetchLocalSpeech } from '../utils/localSpeech';
 import GenerationProgress from './GenerationProgress';
@@ -1298,6 +1299,11 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                 {isSpeakingAudio ? <VolumeX className="w-3.5 h-3.5 text-rose-500 animate-pulse" /> : <Volume2 className="w-3.5 h-3.5" />}
                 <span>{isSpeakingAudio ? "Stop" : "Speak"}</span>
               </button>
+            )}
+
+            {/* Report: Google Play asks generative AI apps to let people flag a reply in the app. */}
+            {msg.role === 'assistant' && (
+              <ReportReply reply={msg.content} model={msg.backendModel || msg.model_used || msg.modelUsed || ''} />
             )}
 
 

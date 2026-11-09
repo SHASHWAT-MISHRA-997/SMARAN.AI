@@ -5,7 +5,7 @@ import { API_BASE, fetchWithAuth } from "../context/AuthContext";
 import { companionHeaders } from "../utils/companionAuth";
 import { PET_FORMS, PetAvatar } from "./DesktopPet";
 import { useTheme } from "../context/ThemeContext";
-import { getSavedGoogleUser, signOutEverywhere } from './GoogleAuthGate';
+import { deleteAccountEverywhere, getSavedGoogleUser, signOutEverywhere } from './GoogleAuthGate';
 import AppearancePreferences from './AppearancePreferences';
 import VoicePreferences from './VoicePreferences';
 import ComputerUsePreferences from './ComputerUsePreferences';
@@ -90,6 +90,30 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     onSignOut?.();
     onClose?.();
     window.location.reload();
+  };
+
+  /* Deleting the account: typed confirmation, not a second tap. The old
+     "Danger Zone" button was removed for being two taps from the theme
+     screen; Google Play requires an in-app way to delete an account, and
+     typing DELETE keeps it from happening by accident. */
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteWord, setDeleteWord] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const handleDeleteAccount = async () => {
+    if (deleting || deleteWord.trim().toUpperCase() !== 'DELETE') return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteAccountEverywhere();
+      onSignOut?.();
+      onClose?.();
+      window.location.reload();
+    } catch (error) {
+      setDeleteError(error.message || 'The account could not be deleted.');
+      setDeleting(false);
+    }
   };
 
   useEffect(() => {
@@ -1430,6 +1454,55 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   </button>
                 </div>
 
+                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4">
+                  {!deleteOpen ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-zinc-900 dark:text-white">Delete account</p>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          Removes this account with its chats, documents and memory. It cannot be undone.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setDeleteOpen(true); setDeleteWord(''); setDeleteError(''); }}
+                        className="shrink-0 rounded-xl border border-zinc-300 dark:border-zinc-700 px-3.5 py-2 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:border-red-500/50 hover:text-red-600 transition-all"
+                      >
+                        Delete account…
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-sm font-bold text-red-600 dark:text-red-400">Delete this account for good?</p>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                        Your chats, documents and memory for this account are deleted from
+                        {isNativeApp() && !loadLink()?.url ? ' this phone' : ' this computer'}.
+                        Nothing is kept anywhere else. Type <b>DELETE</b> to confirm.
+                      </p>
+                      <input
+                        value={deleteWord}
+                        onChange={(event) => setDeleteWord(event.target.value)}
+                        placeholder="DELETE"
+                        autoComplete="off"
+                        aria-label="Type DELETE to confirm"
+                        className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-2 text-sm"
+                      />
+                      {deleteError && <p className="text-xs text-red-600 dark:text-red-400">{deleteError}</p>}
+                      <div className="flex gap-2 justify-end">
+                        <button type="button" onClick={() => setDeleteOpen(false)}
+                          className="rounded-xl px-3.5 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-900">
+                          Cancel
+                        </button>
+                        <button type="button" onClick={handleDeleteAccount}
+                          disabled={deleting || deleteWord.trim().toUpperCase() !== 'DELETE'}
+                          className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-bold text-white disabled:opacity-40">
+                          {deleting ? 'Deleting…' : 'Delete account'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {/* Four blocks used to sit here and are deliberately gone.
                     Two of them were not settings at all: "Workspace Storage
                     Engine — Encrypted Local" and "Zero Telemetry Leak —
@@ -2349,17 +2422,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
         {/* Modal Footer */}
         <div className="px-6 py-3.5 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-900/60 flex items-center justify-end gap-4 shrink-0">
-          {import.meta.env.VITE_STORE_BUILD === '1' && (
-            <a
-              href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/issues/new?title=Inappropriate%20AI%20content"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mr-auto text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
-              title="Opens a public issue form. Share only details you want to make public."
-            >
-              Report inappropriate AI content
-            </a>
-          )}
+          {/* "Report inappropriate AI content" lived here: a link to a public
+              GitHub issue form, outside the app. Each AI reply now has its own
+              Report (ReportReply.jsx), private and in the app. */}
           <button
             onClick={onClose}
             className="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition"
