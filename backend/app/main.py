@@ -7679,20 +7679,6 @@ def _record_companion_call(user_id: Optional[int], persona: str, lines: list, se
         db.close()
 
 
-@app.get("/api/companion/bond")
-def companion_bond_status(persona: str = "amarya", db: Session = Depends(get_db),
-                          current_user: User = Depends(get_current_user)):
-    """How close you and this character are, and what she remembers of your calls."""
-    return companion_bond.status(db, current_user.id, persona)
-
-
-@app.post("/api/companion/bond/reset")
-def companion_bond_reset(persona: str = "amarya", db: Session = Depends(get_db),
-                         current_user: User = Depends(get_current_user)):
-    companion_bond.reset(db, current_user.id, persona)
-    return companion_bond.status(db, current_user.id, persona)
-
-
 def websocket_caller_allowed(websocket: WebSocket) -> bool:
     """The WebSocket form of get_current_user's rule.
 

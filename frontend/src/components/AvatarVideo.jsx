@@ -149,6 +149,11 @@ const AvatarVideo = ({
     };
   }, []);
 
+  /* The clips have a flat navy backdrop of their own. Feathered out, it
+     melts into the world behind her (CharacterScene) instead of sitting there
+     as a box, and the corner watermark goes with it. */
+  const feather = character.feather === false ? undefined
+    : 'radial-gradient(ellipse 34% 78% at 50% 44%, #000 52%, rgba(0,0,0,0.55) 72%, transparent 100%)';
   const sharedVideoProps = {
     muted: true,
     loop: true,
@@ -194,17 +199,14 @@ const AvatarVideo = ({
           own placeholder; covering it is the only thing that works on every
           WebView. */}
       {!started && (
-        <div className="absolute inset-0 flex items-center justify-center bg-zinc-950">
-          <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-purple-600/30 via-indigo-500/20 to-pink-500/30 border border-purple-400/30 animate-pulse" />
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="w-24 h-24 rounded-full bg-white/5 border border-white/15 backdrop-blur-xl shadow-[0_0_60px_rgba(120,160,255,0.35)] animate-pulse" />
         </div>
       )}
       <video ref={playerA} {...sharedVideoProps}
-             style={{ opacity: started && frontIsA ? 1 : 0 }} />
+             style={{ opacity: started && frontIsA ? 1 : 0, maskImage: feather, WebkitMaskImage: feather }} />
       <video ref={playerB} {...sharedVideoProps}
-             style={{ opacity: started && !frontIsA ? 1 : 0 }} />
-
-      {/* Soft vignette so the clip sits inside the dark interface. */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(0,0,0,0.65)_100%)]" />
+             style={{ opacity: started && !frontIsA ? 1 : 0, maskImage: feather, WebkitMaskImage: feather }} />
     </div>
   );
 };

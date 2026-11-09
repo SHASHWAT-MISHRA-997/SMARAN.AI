@@ -30,26 +30,20 @@ import CyberFX from './CyberFX';
 import { isDesktopApp } from './RightPanel';
 import AvatarVideo, { AVATAR_CHARACTERS } from './AvatarVideo';
 import AvatarMMD, { MMD_CHARACTERS } from './AvatarMMD';
-import { PetAvatar, PET_FORMS } from './DesktopPet';
 
-/* SMARAN's own companions, drawn in SVG by the app (DesktopPet), as voice
-   characters. The Microsoft Store edition has the Energy Core alone: its owner
-   wanted the reactor as the one face of the Store app, not a list of pets
-   standing in for the characters it cannot ship. */
-const PET_CHARACTERS = import.meta.env.VITE_STORE_BUILD === '1' ? []
-  : Object.entries(PET_FORMS).map(([id, form]) => ({ id: `pet:${id}`, name: form.name }));
-const isPet = (id) => String(id || '').startsWith('pet:');
+/* Speak has three characters, the owner's choice (2026-11-09): Amarya, Myra
+   and the Energy Core. The app's companions (Smaru and friends) were offered
+   here too and are not any more; they stay as the floating companion. The
+   Microsoft Store edition has the Energy Core alone (Amarya and Myra cannot be
+   shipped there - THIRD-PARTY-NOTICES.md). */
 
-/* Which voice direction a character gets: the anime companions have theirs;
-   the energy core and the pets speak as SMARAN itself. One rule, used for the
-   live voice, the ambience and the bond meter alike. */
+/* Which voice direction a character gets: Amarya and Myra have theirs; the
+   energy core speaks as SMARAN itself. One rule, used for the live voice and
+   the ambience alike. */
 const personaFor = (showAvatar, avatarId) => (
-  !showAvatar || isPet(avatarId) ? 'core' : (avatarId === 'evelyn' ? 'myraa' : 'myra'));
-
-/* What the pet's face shows for what the call is doing (DesktopPet's states). */
-const petActivity = (speaking, thinking, listening) => (
-  speaking ? 'typing' : thinking ? 'review' : listening ? 'idle' : 'waiting');
+  !showAvatar ? 'core' : (avatarId === 'evelyn' ? 'myraa' : 'myra'));
 import CyberStage from './CyberStage';
+import CharacterScene from './CharacterScene';
 import {
   classifyTranscriptionFailure, createSpeechGate, levelDb, pollFinalTranscript, silenceWindowMs, voiceOutcomeKind,
 } from '../utils/voiceStatus';
@@ -74,8 +68,8 @@ const CallToggle = ({ icon: Icon, label, active = false, disabled = false, dange
     className="group flex w-[52px] flex-col items-center gap-1.5 disabled:opacity-25 sm:w-[58px]"
   >
     <span
-      className={`flex h-11 w-11 items-center justify-center rounded-full border transition-all
-        group-active:scale-90 group-hover:shadow-[0_0_18px_rgba(239,68,68,.35)] sm:h-12 sm:w-12 ${
+      className={`voice-glass-button flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-xl transition-all
+        group-active:scale-90 group-hover:shadow-[0_0_22px_rgba(140,170,255,.4)] sm:h-12 sm:w-12 ${
         danger
           ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
           : active
@@ -122,50 +116,6 @@ const isMobileVoiceDevice = () => typeof window !== 'undefined' && window.matchM
    ========================================================================== */
 
 
-
-/** Green through amber to red as a load approaches its limit. */
-
-
-
-
-/** A labelled bar whose colour tracks the load it is showing. */
-
-
-/** A short boot log, so the panel has something to say before data arrives. */
-
-
-/* How close you and this character are (app/companion_bond.py): grows with
-   real calls, shown as the level and the way to the next one. Read again when
-   a call ends, a moment after, once the server has counted it. */
-function BondMeter({ apiBase, persona, refreshKey }) {
-  const [bond, setBond] = useState(null);
-  useEffect(() => {
-    let live = true;
-    const load = () => fetch(`${apiBase || ''}/api/companion/bond?persona=${persona}`, { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null)).then((d) => { if (live) setBond(d); }).catch(() => {});
-    load();
-    const again = setTimeout(load, 2500);
-    return () => { live = false; clearTimeout(again); };
-  }, [apiBase, persona, refreshKey]);
-  if (!bond?.level) return null;
-  const { level, points, calls } = bond;
-  const span = level.next_at ? level.next_at - level.floor : 1;
-  const filled = level.next_at ? Math.max(0, Math.min(1, (points - level.floor) / span)) : 1;
-  const tip = `${level.name} - ${points} points from ${calls} call${calls === 1 ? '' : 's'}. `
-    + 'Grows with real conversations and kind words; rude words and weeks without a call lower it.'
-    + (level.next_name ? ` ${Math.ceil(level.next_at - points)} more to ${level.next_name}.` : '');
-  return (
-    <div className="hidden sm:flex shrink-0 items-center gap-1.5 rounded-xl border border-pink-500/30 bg-pink-500/10 px-2 py-1" title={tip} aria-label={tip}>
-      <span aria-hidden className="text-pink-400">♥</span>
-      <div className="min-w-0">
-        <div className="text-[10px] font-bold text-pink-200 leading-none">{level.name}</div>
-        <div className="mt-1 h-1 w-16 overflow-hidden rounded-full bg-pink-950/60">
-          <div className="h-full rounded-full bg-pink-400 transition-all duration-700" style={{ width: `${Math.round(filled * 100)}%` }} />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // The Store edition does not use the Jarvis name (a Marvel trademark).
 const STORE_BUILD = import.meta.env.VITE_STORE_BUILD === '1';
@@ -386,12 +336,11 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   const [avatarId, setAvatarId] = useState(() => {
     const saved = localStorage.getItem('sm_avatar_id');
     // A character that no longer exists leaves the picker showing a blank and
-    // the panel rendering nothing. Riyo was removed, so anyone who had it
-    // selected is moved back to a character that is still here.
+    // the panel rendering nothing. Riyo and the companions (pet:...) were
+    // removed, so anyone who had one selected is moved back to Myra.
     const known = saved === 'core'
       || MMD_CHARACTERS.some((c) => c.id === saved)
-      || AVATAR_CHARACTERS.some((c) => c.id === saved)
-      || PET_CHARACTERS.some((c) => c.id === saved);
+      || AVATAR_CHARACTERS.some((c) => c.id === saved);
     if (import.meta.env.VITE_STORE_BUILD === '1') return 'core';
     return known ? saved : 'anime-girl';
   });
@@ -1781,7 +1730,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     await stopLiveSession();
     if (wasConnected) endedByUserRef.current = false;
     liveStartFailedRef.current = false;
-    localStorage.setItem('sm_voice_gender', next === 'core' || isPet(next) ? 'male' : 'female');
+    localStorage.setItem('sm_voice_gender', next === 'core' ? 'male' : 'female');
     setShowAvatar(next !== 'core');
     if (next !== 'core') setAvatarId(next);
   }, [stopLiveSession]);
@@ -2092,7 +2041,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
       />
 
       {/* Top Cyberpunk JARVIS HUD Header */}
-      <div className="voice-header relative z-10 flex items-center justify-between px-3 sm:px-8 py-2.5 sm:py-3.5 border-b border-emerald-500/20 bg-zinc-950/80 backdrop-blur-xl">
+      <div className="voice-header voice-glass voice-glass-deep relative z-10 flex items-center justify-between px-3 sm:px-8 py-2.5 sm:py-3.5 border-x-0 border-t-0">
         {/* The title used to sit on the same line as a "Real-Time
             Conversation" badge, both at full size, beside three pickers and
             two buttons. Below about 1200px there was not room: the name broke
@@ -2117,13 +2066,12 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               <span className="truncate">{currentVoiceStatus.label}</span>
             </p>
           </div>
-          {showAvatar && !isPet(avatarId) && <BondMeter apiBase={API_BASE} persona={personaFor(showAvatar, avatarId)} refreshKey={`${isOpen}-${liveActive}`} />}
         </div>
 
         {/* Never squeezed: this side keeps its size and the title side gives way. */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {/* Active Model */}
-          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-[11px] font-bold text-zinc-300 font-mono shadow-inner">
+          <div className="voice-glass hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-zinc-200 font-mono">
             <Cpu className="w-3.5 h-3.5 text-emerald-400" />
             {/* In a Gemini Live call Gemini answers, not the chat model - the
                 chip read "LOCAL - Qwen" while Google was speaking. */}
@@ -2139,7 +2087,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           {/* Character picker. Not in the Store edition, where the core is the
               only character and a one-item list is a control with no choice. */}
           {!STORE_BUILD && (
-          <div className="flex items-center gap-1 bg-zinc-900/90 border border-emerald-500/30 rounded-xl px-2 py-1 shadow-sm max-w-[130px] sm:max-w-none" title="Choose a character. Gemini Live uses the reference Aoede voice for Myra and Amarya, and Orus for Energy Core.">
+          <div className="voice-glass flex items-center gap-1 rounded-xl px-2 py-1 max-w-[130px] sm:max-w-none" title="Choose a character. Gemini Live uses the reference Aoede voice for Myra and Amarya, and Orus for Energy Core.">
             <UserRound className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <select
               value={showAvatar ? avatarId : 'core'}
@@ -2156,11 +2104,6 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               {AVATAR_CHARACTERS.map((c) => (
                 <option key={c.id} value={c.id} className="bg-zinc-900 text-white font-bold">
                   ✨ {c.name}
-                </option>
-              ))}
-              {PET_CHARACTERS.map((c) => (
-                <option key={c.id} value={c.id} className="bg-zinc-900 text-white font-bold">
-                  🐾 {c.name}
                 </option>
               ))}
               <option value="core" className="bg-zinc-900 text-white font-bold">✦ Energy core</option>
@@ -2197,7 +2140,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           <button
             type="button"
             onClick={onClose}
-            className="pip-hide p-1.5 sm:p-2 rounded-xl text-zinc-400 hover:text-white bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-800 transition-colors cursor-pointer"
+            className="pip-hide voice-glass voice-glass-button p-1.5 sm:p-2 rounded-xl text-zinc-300 hover:text-white cursor-pointer"
             title={STORE_BUILD ? 'Close voice' : 'Close Jarvis'}
           >
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -2212,10 +2155,20 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
 
         {/* The room she stands in. Behind the character, the caption and the
             controls, so nothing it draws competes with them. */}
-        {/* With a character on stage the room is the backdrop it was built to
-            be. With no character the Energy Core is the subject, so the room
-            steps back rather than competing with it at full brightness. */}
-        <CyberStage voiceState={voiceState} micVolume={micVolume} dim={showAvatar ? 1 : 0.8} variant={showAvatar ? 'room' : 'reactor'} />
+        {/* Amarya and Myra each have a world of their own (CharacterScene);
+            the Energy Core keeps its reactor room, dimmed so the core is the
+            subject. */}
+        {showAvatar ? (
+          <CharacterScene
+            character={avatarId === 'evelyn' ? 'amarya' : 'myra'}
+            voiceState={voiceState === 'speaking' || liveState === 'speaking' ? 'speaking'
+              : voiceState === 'thinking' || liveState === 'connecting' ? 'thinking'
+                : voiceState === 'listening' || liveState === 'listening' ? 'listening' : 'idle'}
+            voiceLevel={micVolume}
+          />
+        ) : (
+          <CyberStage voiceState={voiceState} micVolume={micVolume} dim={0.8} />
+        )}
 
         {/* Everything in front of the room is laid out in flow rather than
             stacked on one rectangle.
@@ -2231,7 +2184,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
         <div className="voice-main flex-1 min-h-0 flex flex-col">
 
         {/* The character */}
-        <div className="voice-figure relative flex-1 min-h-0">
+        <div key={showAvatar ? avatarId : 'core'} className="voice-figure character-enter relative flex-1 min-h-0">
           {!showAvatar ? (
             <div className="w-full h-full flex items-center justify-center">
               <EnergyCore
@@ -2243,19 +2196,6 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
                 speechSource={speechBus?.node || null}
                 speechContext={speechBus?.context || null}
                 toneText={latestSpokenLine}
-              />
-            </div>
-          ) : isPet(avatarId) ? (
-            <div className="w-full h-full flex items-center justify-center">
-              <PetAvatar
-                pet={avatarId.slice(4)}
-                size={260}
-                activity={petActivity(
-                  voiceState === 'speaking' || liveState === 'speaking',
-                  voiceState === 'thinking' || liveState === 'connecting',
-                  voiceState === 'listening' || liveState === 'listening',
-                )}
-                className="drop-shadow-[0_0_40px_rgba(16,185,129,0.35)]"
               />
             </div>
           ) : MMD_CHARACTERS.some((c) => c.id === avatarId) ? (
@@ -2318,7 +2258,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
         <div className="voice-footer shrink-0 flex flex-col items-center gap-2 px-4 pb-2">
 
         {/* Live status, kept small and out of the way. */}
-        <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-black/60 border border-emerald-500/25 backdrop-blur-md text-[10px] font-mono font-bold pointer-events-none">
+        <div className="voice-glass flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-mono font-bold pointer-events-none">
           <span className={`${statusToneClasses[currentVoiceStatus.tone]} flex items-center gap-1.5`}>
             {currentVoiceStatus.icon === 'loading' ? (
               <RefreshCw className="w-3 h-3 animate-spin" />
@@ -2341,12 +2281,12 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
               placeholder="Type a message..."
-              className="flex-1 min-w-0 bg-black/55 backdrop-blur-xl border border-white/12 rounded-2xl px-5 py-3.5 text-sm sm:text-base text-white placeholder-white/40 focus:outline-none focus:border-emerald-400/60 transition-colors"
+              className="voice-glass flex-1 min-w-0 rounded-2xl px-5 py-3.5 text-sm sm:text-base text-white placeholder-white/45 focus:outline-none focus:border-white/35 focus:shadow-[0_0_28px_rgba(140,170,255,0.25)] transition-all"
             />
             <button
               type="submit"
               disabled={!textInput.trim()}
-              className="p-3.5 rounded-2xl bg-black/55 backdrop-blur-xl border border-white/12 text-emerald-300 hover:text-white hover:border-emerald-400/60 disabled:opacity-30 transition-colors cursor-pointer"
+              className="voice-glass voice-glass-button p-3.5 rounded-2xl text-sky-200 hover:text-white disabled:opacity-30 cursor-pointer"
               aria-label="Send message"
             >
               <Send className="w-5 h-5" />
@@ -2365,7 +2305,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           action in the middle that starts or ends the conversation, and the
           rest as small round toggles around it. The previous row of seven
           identical pills gave no sense of which control mattered. */}
-      <div className="voice-callbar relative z-10 border-t border-white/8 bg-zinc-950/95 px-4 pb-4 pt-3 backdrop-blur-xl sm:px-8">
+      <div className="voice-callbar voice-glass voice-glass-deep relative z-10 border-x-0 border-b-0 px-4 pb-4 pt-3 sm:px-8">
 
         {/* One line of status, centred above the controls. */}
         <div className="voice-callbar-status mb-3 flex justify-center">
@@ -2431,7 +2371,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               onClick={() => setVisionMenuOpen((v) => !v)}
             />
             {visionMenuOpen && liveActive && (
-              <div className="absolute bottom-full left-1/2 z-20 mb-3 -translate-x-1/2 rounded-xl border border-cyan-500/30 bg-zinc-950/95 p-1 shadow-xl backdrop-blur-md">
+              <div className="voice-glass voice-glass-deep absolute bottom-full left-1/2 z-20 mb-3 -translate-x-1/2 rounded-2xl p-1">
                 {[['screen', 'Screen', Monitor], ['camera', 'Camera', Camera]].map(([mode, text, Icon]) => (
                   <button
                     key={mode}

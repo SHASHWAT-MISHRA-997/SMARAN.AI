@@ -899,17 +899,11 @@ const AvatarMMD = ({
 
   return (
     <div className={`relative w-full h-full overflow-hidden ${className}`}>
-      {/* Backdrop, then a warm pool of light behind the character. The flat
-          gradient alone left her sitting on the background rather than
-          standing in front of it. */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_28%,rgba(32,42,78,0.85),rgba(4,6,12,0.99))]" />
+      {/* No backdrop of her own: she stands in her world (CharacterScene),
+          with a soft rim of light behind her so she lifts off it. */}
       <div
         className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(38% 44% at 50% 42%, rgba(150,180,255,.20), transparent 70%),' +
-            'radial-gradient(26% 30% at 50% 76%, rgba(255,170,200,.14), transparent 72%)',
-        }}
+        style={{ background: 'radial-gradient(30% 42% at 50% 42%, rgba(255,190,215,.16), transparent 72%)' }}
         aria-hidden="true"
       />
       {/* Textures stream in after the mesh, so an unhidden canvas showed an
@@ -921,7 +915,7 @@ const AvatarMMD = ({
       />
       {/* View controls */}
       {status === 'ready' && (
-        <div className="mmd-hud absolute z-10 bottom-2 right-2 flex flex-col items-end gap-1 rounded-lg border border-white/15 bg-slate-950/95 p-2 shadow-lg font-mono text-[11px] select-none">
+        <div className="mmd-hud voice-glass absolute z-10 bottom-2 right-2 flex flex-col items-end gap-1 rounded-2xl p-2 font-mono text-[11px] select-none">
           <div className="flex gap-1">
             <button
               type="button"

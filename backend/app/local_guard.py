@@ -51,7 +51,7 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     # mail: an account is a password; sending speaks for the person
     ("POST", r"^/api/mail/accounts$"),
     ("POST", r"^/api/mail/[^/]+/(send|trash)$"),
-    ("POST", r"^/api/companion/(command|dispatch|bond/reset|pairing/start)$"),
+    ("POST", r"^/api/companion/(command|dispatch|pairing/start)$"),
     # installing things
     ("POST", r"^/api/updates/(install|download)$"),
     ("POST", r"^/api/(models/engine|speech/gpu|video)/install$"),
