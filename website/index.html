@@ -49,7 +49,7 @@
       "description": "Desktop AI assistant that runs local LLM models on your own computer. Includes voice interaction, multimodal vision, document analysis, phone pairing, and Google Agents CLI integration.",
       "url": "https://smaran-ai.netlify.app/",
       "downloadUrl": "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest",
-      "softwareVersion": "1.1.33",
+      "softwareVersion": "1.1.39",
       "offers": {
         "@type": "Offer",
         "price": "0",
@@ -105,7 +105,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=2a6db6c632" />
+<link rel="stylesheet" href="styles.css?v=86d952e3d8" />
 </head>
 
 <body>
@@ -302,7 +302,7 @@
     </div>
     <div class="hud-panel">
       <h4>LIVE RELEASE</h4>
-      <div class="hud-meter"><span>Windows <em data-live-version>v1.1.33</em></span><i></i></div>
+      <div class="hud-meter"><span>Windows <em data-live-version>v1.1.39</em></span><i></i></div>
       <div class="hud-meter"><span>Linux <em>v1.1.17</em></span><i></i></div>
       <div class="hud-meter"><span>Android <em>v1.1.17</em></span><i></i></div>
     </div>
@@ -686,7 +686,7 @@
       <li class="step reveal">
         <span class="step-n">01</span>
         <h3>Install it</h3>
-        <p>Run the installer. Python and the app are bundled, so there is no environment to prepare. To run models locally you also need <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a>, which is a separate free install.</p>
+        <p>On Windows, get it from the Microsoft Store; on Android, Linux or the command line, download it below. Python and the app are bundled, so there is no environment to prepare. To run models locally you also need <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a>, which is a separate free install.</p>
       </li>
       <li class="step reveal" data-delay="1">
         <span class="step-n">02</span>
@@ -722,37 +722,22 @@
           <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10 4.6v6.9H3V5.5Zm0 13 7 .9v-6.8H3v5.9Zm8 1 10 1.3V12.5H11v7Zm0-15.9v7h10V3.2L11 4.6Z"/></svg>
           <div>
             <h3>Windows</h3>
-            <!-- Each size is the number that platform will show you, and the two
-                 platforms disagree. Windows Explorer divides by 1024 and calls
-                 the result MB; a browser and Android divide by 1000. The same
-                 installer reads 202 there and 211.4 here. Quoting one convention
-                 everywhere made the other one wrong, which was reported twice -
-                 once from a phone, once from Explorer. So: Windows files as
-                 Explorer counts them, the APK as the phone's download counts it.
-
-                 The figures above are an example and will age. The numbers on the
-                 page do not: main.js replaces them from the release on load, and
-                 data-unit picks the convention. This comment once said 266 and
-                 278.8, from a build three releases old. -->
-            <p class="dl-meta">10 &amp; 11 · 64-bit · <span class="dl-ver-tag">v1.1.33</span> · <span data-size="SMARAN.AI-Setup.exe" data-unit="mib">251 MB</span></p>
+            <!-- Windows is offered through the Microsoft Store only. The unsigned
+                 SMARAN.AI-Setup.exe was taken off this page: Smart App Control
+                 refuses it outright, and the Store copy is signed by Microsoft
+                 and updates itself. -->
+            <p class="dl-meta">10 &amp; 11 · 64-bit · Microsoft Store</p>
           </div>
         </div>
-        <a class="btn btn-primary block no-lift" id="dlWin"
-           download="SMARAN.AI-Setup.exe"
-           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-Setup.exe"
-           style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <span>⚡ Download Installer (.exe)</span>
-        </a>
-        <!-- The Store copy is updated by the Store and is signed by Microsoft, so
-             SmartScreen does not stop it. It leaves out the 3D/video characters
-             and the "Hey SMARAN" wake word (their licences do not allow it). -->
-        <a class="btn btn-ghost block no-lift" id="dlStore"
+        <!-- The Store copy leaves out the 3D/video characters and the
+             "Hey SMARAN" wake word (their licences do not allow it). -->
+        <a class="btn btn-primary block no-lift" id="dlStore"
            href="https://apps.microsoft.com/detail/9P5GW587VP6G"
            target="_blank" rel="noopener"
-           style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px;">
+           style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <span>Get it from Microsoft Store</span>
         </a>
-        <p class="dl-hint">The Store copy updates itself through the Store and is not blocked by SmartScreen. It has no 3D characters and no &ldquo;Hey SMARAN&rdquo; wake word.</p>
+        <p class="dl-hint">Signed by Microsoft, so Windows does not block it, and it updates itself through the Store. It has no 3D characters and no &ldquo;Hey SMARAN&rdquo; wake word.</p>
         <ul class="dl-list">
           <li>The smallest models in the hub ask for 4 GB of memory</li>
           <li>Disk depends entirely on which models you download</li>
@@ -760,7 +745,6 @@
           <li>Webcam only if you want vision</li>
           <li>Ollama runs local models; the app can install it for you</li>
         </ul>
-        <p class="dl-hint">Windows stopped the installer? It is not code-signed yet &mdash; <a href="#faq-blocked">here is how to install it</a>.</p>
       </article>
 
       <article class="dl-card reveal" data-delay="1">
@@ -781,7 +765,7 @@
                  schedule. Wearing the release's badge made this row claim a
                  version and a size belonging to a different file - the row
                  read v1.0.1 / 33.7 MB while the button handed over 1.0.4. -->
-            <p class="dl-meta">7.0 and newer · <span class="dl-ver-tag-local">v1.1.17</span> · <span>81 MB</span></p>
+            <p class="dl-meta">7.0 and newer · <span class="dl-ver-tag-local">v1.1.39</span> · <span>81 MB</span></p>
           </div>
         </div>
         <!-- This served /SMARAN.AI-v2.8.6.apk, a copy kept on the site itself
@@ -863,7 +847,7 @@
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3M13 15h5"/></svg>
           <div>
             <h3>Command line</h3>
-            <p class="dl-meta">Windows &amp; Linux &middot; <span class="dl-ver-tag">v1.1.33</span> · <span data-size="smaran.exe" data-unit="mib">9.5 MB</span> &middot; no Python needed</p>
+            <p class="dl-meta">Windows &amp; Linux &middot; <span class="dl-ver-tag">v1.1.39</span> · <span data-size="smaran.exe" data-unit="mib">8.8 MB</span> &middot; no Python needed</p>
           </div>
         </div>
         <!-- Same as the APK above: a copy on the site, updated by hand or not
@@ -911,24 +895,14 @@
     <div class="tabpanel" role="tabpanel" id="tp-win" aria-labelledby="tb-win">
       <ol class="install-steps">
         <li>
-          <h3>Download the installer</h3>
-          <p>A single <code>.exe</code>, about <span data-size="SMARAN.AI-Setup.exe" data-unit="mib">251&nbsp;MB</span>. It contains everything the app needs to start.</p>
+          <h3>Open it in the Microsoft Store</h3>
+          <p>SMARAN.AI for Windows comes from the Microsoft Store. <a href="https://apps.microsoft.com/detail/9P5GW587VP6G" target="_blank" rel="noopener">Open its Store page</a>, or search for SMARAN.AI in the Store app.</p>
           <a class="btn btn-ghost" href="#download">Go to downloads</a>
         </li>
         <li>
-          <h3>Expect a warning, and read it</h3>
-          <p>Windows will stop it, because the app is not code-signed yet. If it
-             says <b>&ldquo;Windows protected your PC&rdquo;</b>, that is
-             SmartScreen: choose <b>More info</b>, then <b>Run anyway</b>. If it
-             says <b>&ldquo;An Application Control policy has blocked this
-             file&rdquo;</b>, that is Smart App Control, and there is no button
-             to click past it &mdash; <a href="#faq-blocked">Windows blocked the
-             installer</a> in Questions shows how to switch it off.</p>
-        </li>
-        <li>
-          <h3>Run it</h3>
-          <p>The installer puts SMARAN.AI in your user folder. No administrator rights are asked for and nothing is
-             written to system directories.</p>
+          <h3>Click Get</h3>
+          <p>The Store installs it like any other app. It is signed by Microsoft, so there is no
+             SmartScreen or Smart App Control warning, and new versions arrive by themselves.</p>
         </li>
         <li>
           <h3>Install Ollama, if you want local models</h3>
@@ -1244,16 +1218,8 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
         <p>Yes. Every feature is in the free download. There is no paid tier, no usage cap and no card anywhere in the app. If you connect a cloud provider with your own key, that provider bills you directly &mdash; nothing to do with this app.</p>
       </details>
       <details class="reveal" id="faq-blocked">
-        <summary>Windows blocked the installer. What do I do?</summary>
-        <div class="faq-steps">
-          <p>SMARAN.AI is not code-signed yet, so Windows is careful with it. What to do depends on the message:</p>
-          <ol>
-            <li><b>&ldquo;Windows protected your PC&rdquo;</b> (SmartScreen): click <b>More info</b> &mdash; the small link under the text &mdash; then <b>Run anyway</b>.</li>
-            <li><b>No &ldquo;Run anyway&rdquo; button</b>: close the message, right-click the downloaded <code>SMARAN.AI-Setup.exe</code> &rarr; <b>Properties</b>, tick <b>Unblock</b> at the bottom, click <b>OK</b>, and open it again.</li>
-            <li><b>&ldquo;Smart App Control blocked an app&rdquo;</b> or <b>&ldquo;An Application Control policy has blocked this file&rdquo;</b>: there is no button past this one. Open <b>Windows Security &rarr; App &amp; browser control &rarr; Smart App Control settings</b> and choose <b>Off</b>, then run the installer. Smart App Control checks apps every time they start, so it has to stay off while you use SMARAN.AI. With Windows 11&rsquo;s April 2026 update or later you can switch it back on at any time; on older versions, turning it back on needs a Windows reset &mdash; so update Windows first.</li>
-            <li><b>A work or school PC</b>: your organisation&rsquo;s policy decides what may run; ask its IT team.</li>
-          </ol>
-        </div>
+        <summary>Where do I get it for Windows?</summary>
+        <p>From the <a href="https://apps.microsoft.com/detail/9P5GW587VP6G" target="_blank" rel="noopener">Microsoft Store</a>. The Store copy is signed by Microsoft, so SmartScreen and Smart App Control let it run, and it updates itself. A downloadable <code>.exe</code> is no longer offered on this site.</p>
       </details>
       <details class="reveal">
         <summary>Do I need internet?</summary>
@@ -1408,7 +1374,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
   </div>
 </footer>
 
-<script src="main.js?v=500290f0cc"></script>
+<script src="main.js?v=dd78b802d4"></script>
 <script src="neon-grid.js?v=1" defer></script>
 <script src="site-status.js?v=1" defer></script>
 </body>
