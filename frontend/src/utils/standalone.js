@@ -311,7 +311,67 @@ export async function pickDefaultModel(provider, key) {
  * takes twenty seconds to finish looks broken if nothing appears until it is
  * done. Returns the whole reply once it ends.
  */
-export async function streamReply({ provider, model, key, messages, signal, onToken }) {
+/** How long a provider may stay silent - before its first word or between
+ *  words - before the request is given up. A thinking model is quiet for a
+ *  while first; nothing honest is quiet for this long. */
+export const SILENCE_LIMIT_MS = 45000;
+
+/**
+ * One streamed reply, with a time limit on silence.
+ *
+ * Without it a provider that stalled (seen: Gemini holding a request open for
+ * minutes) left the chat spinning and Speak on "Waiting for model response"
+ * for ever, with nothing said. Now it ends with the reason, and if part of
+ * the answer had already arrived, that part is kept.
+ */
+export async function streamReply(options) {
+  // A stalled request usually goes through when asked again: one more try,
+  // only when nothing at all had arrived, before saying it did not answer.
+  try {
+    return await streamWithLimit(options);
+  } catch (error) {
+    if (error?.stalled && !options.signal?.aborted) return streamWithLimit(options);
+    throw error;
+  }
+}
+
+async function streamWithLimit(options) {
+  const { provider, signal, onToken, silenceMs = SILENCE_LIMIT_MS } = options;
+  const watchdog = new AbortController();
+  let timedOut = false;
+  let timer = null;
+  let got = '';
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { timedOut = true; watchdog.abort(); }, silenceMs);
+  };
+  const passAbort = () => watchdog.abort();
+  if (signal?.aborted) watchdog.abort();
+  signal?.addEventListener?.('abort', passAbort, { once: true });
+  arm();
+  try {
+    return await streamReplyOnce({
+      ...options,
+      signal: watchdog.signal,
+      onToken: (text) => { arm(); got += text; onToken?.(text); },
+    });
+  } catch (error) {
+    if (timedOut && !signal?.aborted) {
+      if (got) return got;
+      const who = PROVIDERS.find((p) => p.id === provider)?.label || provider || 'The provider';
+      const stalled = new Error(`${who} did not answer for ${Math.round(silenceMs / 1000)} seconds, twice, so this was stopped. `
+        + 'Try again, or pick another model in Settings → AI Provider.');
+      stalled.stalled = true;
+      throw stalled;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener?.('abort', passAbort);
+  }
+}
+
+async function streamReplyOnce({ provider, model, key, messages, signal, onToken }) {
   const push = (text) => { if (text) onToken?.(text); };
 
   if (provider === 'gemini') {
@@ -444,7 +504,11 @@ async function readSse(res, signal, take) {
   let whole = '';
 
   while (true) {
-    if (signal?.aborted) break;
+    if (signal?.aborted) {
+      // Stopped: the reader is released so the request really ends.
+      try { await reader.cancel(); } catch { /* already closed */ }
+      throw new DOMException('Aborted', 'AbortError');
+    }
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });

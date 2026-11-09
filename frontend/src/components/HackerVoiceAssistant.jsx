@@ -44,6 +44,7 @@ const personaFor = (showAvatar, avatarId) => (
   !showAvatar ? 'core' : (avatarId === 'evelyn' ? 'myraa' : 'myra'));
 import CyberStage from './CyberStage';
 import CharacterScene from './CharacterScene';
+import { moodOf } from '../utils/faceMood';
 import {
   classifyTranscriptionFailure, createSpeechGate, levelDb, pollFinalTranscript, silenceWindowMs, voiceOutcomeKind,
 } from '../utils/voiceStatus';
@@ -2002,6 +2003,9 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   const latestSpokenLine = conversing
     ? (currentSpeakingText || voiceAiResponse || lastAssistantLine)
     : '';
+  // What she is saying sets her face (Amarya): a joke, a sorry and a question
+  // no longer share one expression.
+  const faceMood = moodOf(currentSpeakingText || voiceAiResponse || lastAssistantLine);
 
   // Split at wherever the voice has reached. The engine reports its position in
   // the stripped text it was given, not in this line, so the two are matched up
@@ -2206,6 +2210,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               isSpeaking={voiceState === 'speaking' || liveState === 'speaking'}
               isListening={voiceState === 'listening' || liveState === 'listening'}
               isThinking={voiceState === 'thinking' || liveState === 'connecting'}
+              mood={faceMood}
             />
           ) : (
             <AvatarVideo

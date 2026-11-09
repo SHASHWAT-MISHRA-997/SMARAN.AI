@@ -28,31 +28,66 @@ const MORPH_CANDIDATES = {
   e: ['え', 'e', 'E'],
   o: ['お', 'o', 'O'],
   blink: ['まばたき', 'blink', 'Blink'],
-  smile: ['笑い', 'にこり', 'smile', 'Smile', '喜び'],
-  // The model carries a full expression set; using only blink and smile
-  // left the face doing almost nothing while she talked.
-  mouthUp: ['口角上げ', '口角上げ左', 'mouth_up'],
-  mouthDown: ['口角下げ', '口角下げ左'],
+  // Eyes.
+  smile: ['笑い', 'にこり', 'smile', 'Smile', '喜び'],        // smiling eyes
   surprise: ['びっくり右', 'びっくり左', 'surprised'],
   narrow: ['じと目', 'narrow'],
-  sad: ['悲しむ', 'sad', '困る'],
-  browUp: ['眉上', '上', 'brow_up'],
+  sad: ['悲しむ', 'sad'],
+  soft: ['眼角下'],                                          // gentle, lowered eye corners
   wink: ['ウィンク', 'ウィンク右'],
+  // Brows.
+  browUp: ['上', '眉上', 'brow_up'],
+  browDown: ['下'],
+  browSad: ['悲しい'],
+  browTroubled: ['困る'],
+  browSerious: ['真面目'],
+  // Mouth.
+  mouthUp: ['口角上げ', '口角上げ左', 'mouth_up'],
+  mouthDown: ['口角下げ', '口角下げ左'],
+  smirk: ['にやり'],
+  wa: ['ワ'],                                                // a wide, bright open mouth
 };
 
+/* Slots that are a pair on this kind of model: both are driven together. The
+   surprise used to widen one eye only - the first name in its list. */
+const PAIRED = new Set(['surprise']);
+
 /**
- * Expression presets, blended toward as the conversation changes. Each is a
- * mix rather than a single morph, because one morph at full strength reads
- * as a mask.
+ * Faces, blended toward rather than switched to. Each is a mix, because one
+ * morph at full strength reads as a mask.
+ *
+ * The state faces (idle, listening, thinking, speaking) are the base; the
+ * mood of what she is saying (utils/faceMood.js) is laid over them while she
+ * says it and for a few seconds after. The old presets were all a little
+ * smile at different strengths, which is why every line wore the same face.
  */
 const EXPRESSIONS = {
-  idle:      { smile: 0.18, mouthUp: 0.12, narrow: 0.00, surprise: 0.00, sad: 0.00 },
-  listening: { smile: 0.30, mouthUp: 0.24, narrow: 0.00, surprise: 0.08, sad: 0.00 },
-  thinking:  { smile: 0.06, mouthUp: 0.00, narrow: 0.34, surprise: 0.00, sad: 0.06 },
-  speaking:  { smile: 0.34, mouthUp: 0.28, narrow: 0.00, surprise: 0.05, sad: 0.00 },
-  delighted: { smile: 0.72, mouthUp: 0.55, narrow: 0.10, surprise: 0.22, sad: 0.00 },
+  idle:       { smile: 0.22, mouthUp: 0.22, soft: 0.18 },
+  listening:  { smile: 0.18, mouthUp: 0.30, browUp: 0.30, soft: 0.10 },
+  thinking:   { narrow: 0.30, browSerious: 0.45, browDown: 0.15, mouthDown: 0.10 },
+  speaking:   { smile: 0.25, mouthUp: 0.30, browUp: 0.12 },
+  // Moods.
+  warm:       { smile: 0.62, mouthUp: 0.60, soft: 0.40, browUp: 0.18 },
+  joyful:     { smile: 0.95, mouthUp: 0.85, browUp: 0.45, wa: 0.25 },
+  playful:    { smile: 0.55, smirk: 0.75, browUp: 0.30, mouthUp: 0.35 },
+  curious:    { browUp: 0.80, surprise: 0.22, mouthUp: 0.15 },
+  surprised:  { surprise: 0.90, browUp: 1.00, wa: 0.30 },
+  thoughtful: { narrow: 0.35, browSerious: 0.55, smirk: 0.15 },
+  sad:        { sad: 0.80, browSad: 0.90, mouthDown: 0.75 },
+  apologetic: { browTroubled: 0.85, sad: 0.35, mouthDown: 0.40, soft: 0.30 },
+  neutral:    {},
 };
-const EXPRESSION_KEYS = ['smile', 'mouthUp', 'narrow', 'surprise', 'sad'];
+const EXPRESSION_KEYS = ['smile', 'surprise', 'narrow', 'sad', 'soft', 'browUp', 'browDown', 'browSad',
+  'browTroubled', 'browSerious', 'mouthUp', 'mouthDown', 'smirk', 'wa'];
+
+/* Small changes while nothing is being said, so the face is never frozen:
+   a held smile, a curious lift of the brows, a pleased smirk, a soft look. */
+const IDLE_FLICKERS = [
+  { smile: 0.55, mouthUp: 0.45, soft: 0.35 },
+  { browUp: 0.45, mouthUp: 0.20 },
+  { smirk: 0.45, smile: 0.30 },
+  { soft: 0.55, smile: 0.35, browSad: 0.10 },
+];
 
 const VOWELS = ['a', 'i', 'u', 'e', 'o'];
 
@@ -132,6 +167,8 @@ const AvatarMMD = ({
   isSpeaking = false,
   isListening = false,
   isThinking = false,
+  /** The mood of what she is saying (utils/faceMood.js). */
+  mood = 'neutral',
   className = '',
 }) => {
   const mountRef = useRef(null);
@@ -176,6 +213,10 @@ const AvatarMMD = ({
   const [eyesTracking, setEyesTracking] = useState(false);
   const eyesTrackingRef = useRef(false);
   const stateRef = useRef({ isSpeaking, isListening, isThinking });
+  // The mood, and when it was last set: it is held a few seconds after the
+  // line ends, so the face finishes the thought instead of dropping at once.
+  const moodRef = useRef({ mood: 'neutral', at: 0 });
+  useEffect(() => { moodRef.current = { mood, at: performance.now() }; }, [mood]);
 
   useEffect(() => {
     stateRef.current = { isSpeaking, isListening, isThinking };
@@ -284,6 +325,10 @@ const AvatarMMD = ({
       const handles = sceneRef.current;
       if (handles.frameId) cancelAnimationFrame(handles.frameId);
       renderer.dispose();
+      // Released, not just dropped: a browser keeps about sixteen of these,
+      // and switching characters back and forth used to use them all up -
+      // after which a new one drew nothing at all.
+      try { renderer.forceContextLoss(); } catch { /* already gone */ }
       if (renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
     };
   }, []);
@@ -314,9 +359,18 @@ const AvatarMMD = ({
     const manager = new THREE.LoadingManager();
     let revealTimer = null;
 
+    let failed = 0;
     const reveal = () => {
       if (disposed || revealTimer === 'done') return;
       revealTimer = 'done';
+      // Most of her files did not arrive: an undressed model draws as almost
+      // nothing, which looked like an empty stage with her controls on it.
+      // Say what happened instead.
+      if (failed && failed * 2 >= manager.itemsTotal) {
+        setError('Amarya could not be loaded - her files did not arrive. Close Speak and open it again.');
+        setStatus('error');
+        return;
+      }
       // One frame after the last texture, so the first thing shown is a
       // fully painted character rather than the frame that uploads them.
       requestAnimationFrame(() => { if (!disposed) setStatus('ready'); });
@@ -329,6 +383,7 @@ const AvatarMMD = ({
     // as well, which showed her the moment any one texture failed while the
     // others were still arriving - assembling in pieces from the other end.
     manager.onError = (url) => {
+      failed += 1;
       console.warn('[AvatarMMD] missing asset, continuing without it:', url);
     };
 
@@ -353,8 +408,8 @@ const AvatarMMD = ({
         const dictionary = mesh.morphTargetDictionary || {};
         handles.morphs = {};
         Object.entries(MORPH_CANDIDATES).forEach(([slot, names]) => {
-          const found = names.find((name) => name in dictionary);
-          if (found !== undefined) handles.morphs[slot] = dictionary[found];
+          const present = names.filter((name) => name in dictionary).map((name) => dictionary[name]);
+          if (present.length) handles.morphs[slot] = PAIRED.has(slot) ? present : [present[0]];
         });
 
         handles.bones = {};
@@ -604,7 +659,10 @@ const AvatarMMD = ({
     // Persistent idle-motion state: breath phase, current energy, and the
     // weight shift currently in progress.
     // Current blended expression, and the gesture currently playing.
-    const expression = { smile: 0, mouthUp: 0, narrow: 0, surprise: 0, sad: 0 };
+    const expression = Object.fromEntries(EXPRESSION_KEYS.map((key) => [key, 0]));
+    const flicker = { face: null, until: 0, next: 4 + Math.random() * 4 };
+    let winkIn = 0;
+    let winkedFor = 0;
     // The lift/open values are held here, not recomputed as targets each
     // frame, because a gesture change used to move the arms to their new pose
     // in a single frame. Eased toward the target instead, so a shape change
@@ -625,9 +683,9 @@ const AvatarMMD = ({
     };
 
     const setMorph = (slot, value) => {
-      const index = handles.morphs[slot];
-      if (index === undefined || !handles.mesh?.morphTargetInfluences) return;
-      handles.mesh.morphTargetInfluences[index] = value;
+      const indices = handles.morphs[slot];
+      if (!indices || !handles.mesh?.morphTargetInfluences) return;
+      indices.forEach((index) => { handles.mesh.morphTargetInfluences[index] = value; });
     };
 
     const animate = () => {
@@ -660,23 +718,54 @@ const AvatarMMD = ({
         });
 
         // ── Expression ──
-        // A single smile morph held at a fixed value read as a mask. The
-        // face now blends toward a preset chosen by what she is doing, and
-        // brightens on the loud parts of her own speech so emphasis lands
-        // on the face as well as in the voice.
+        // The base face follows what she is doing; the mood of what she is
+        // saying is laid over it while she says it and for four seconds
+        // after; and when nothing is going on, a small change now and then.
         const loud = loudnessRef.current;
-        let preset = EXPRESSIONS.idle;
-        if (speaking) preset = loud > 0.55 ? EXPRESSIONS.delighted : EXPRESSIONS.speaking;
-        else if (thinking) preset = EXPRESSIONS.thinking;
-        else if (listening) preset = EXPRESSIONS.listening;
+        let base = EXPRESSIONS.idle;
+        if (speaking) base = EXPRESSIONS.speaking;
+        else if (thinking) base = EXPRESSIONS.thinking;
+        else if (listening) base = EXPRESSIONS.listening;
+
+        const { mood: said, at } = moodRef.current;
+        const moodLive = said !== 'neutral' && (speaking || performance.now() - at < 4000);
+        const moodFace = moodLive ? (EXPRESSIONS[said] || {}) : null;
+
+        if (!speaking && !thinking && !moodLive) {
+          flicker.next -= delta;
+          if (flicker.next <= 0) {
+            flicker.face = IDLE_FLICKERS[Math.floor(Math.random() * IDLE_FLICKERS.length)];
+            flicker.until = time + 1.6 + Math.random() * 1.6;
+            flicker.next = 5 + Math.random() * 5;
+          }
+        }
+        const flickerFace = flicker.face && time < flicker.until ? flicker.face : null;
 
         EXPRESSION_KEYS.forEach((slot) => {
-          const target = preset[slot] || 0;
+          let target = base[slot] || 0;
+          if (moodFace) target = Math.max(target * 0.4, moodFace[slot] || 0);
+          if (flickerFace) target = Math.max(target, flickerFace[slot] || 0);
+          // Emphasis: the loud parts of a happy line brighten the face.
+          if (speaking && (slot === 'smile' || slot === 'mouthUp') && (said === 'joyful' || said === 'warm')) {
+            target = Math.min(1, target + loud * 0.2);
+          }
           const current = expression[slot] || 0;
-          // Ease rather than snap: a face that changes instantly looks wrong.
-          expression[slot] = current + (target - current) * Math.min(1, delta * 4.5);
+          // Eased, never snapped; a little quicker toward a new feeling.
+          expression[slot] = current + (target - current) * Math.min(1, delta * (moodFace ? 6 : 4));
           setMorph(slot, expression[slot]);
         });
+
+        // One quick wink on a playful line - once per line, not a tic.
+        if (moodLive && said === 'playful' && winkedFor !== at && performance.now() - at > 500) {
+          winkedFor = at;
+          winkIn = 0.32;
+        }
+        if (winkIn > 0) {
+          winkIn -= delta;
+          setMorph('wink', Math.sin((Math.max(0, winkIn) / 0.32) * Math.PI));
+        } else {
+          setMorph('wink', 0);
+        }
 
         blinkIn -= delta;
         if (blinkIn <= 0) {
@@ -911,7 +1000,14 @@ const AvatarMMD = ({
       <div
         ref={mountRef}
         className="relative w-full h-full transition-opacity duration-700"
-        style={{ opacity: status === 'ready' ? 1 : 0 }}
+        /* The view ends wherever the stage ends, often mid-figure - a hard
+           straight line across her (reported as a gap below her). Faded out
+           instead, she stands into the light at her feet. */
+        style={{
+          opacity: status === 'ready' ? 1 : 0,
+          maskImage: 'linear-gradient(to bottom, #000 68%, rgba(0,0,0,0.6) 84%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, #000 68%, rgba(0,0,0,0.6) 84%, transparent 100%)',
+        }}
       />
       {/* View controls */}
       {status === 'ready' && (

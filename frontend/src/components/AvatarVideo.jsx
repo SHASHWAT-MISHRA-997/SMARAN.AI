@@ -18,6 +18,10 @@ export const AVATAR_CHARACTERS = import.meta.env.VITE_STORE_BUILD === '1' ? [] :
     id: 'anime-girl',
     name: 'Myra',
     gender: 'female',
+    /* How much of the clip, from the top, is shown. Her clips lift and swing a
+       leg below the skirt; the owner did not want that shown (2026-11-09),
+       so she is framed from the head to the hem and fades out there. */
+    frame: 0.8,
     clips: {
       idle: '/avatar-video/idle.mp4',
       thinking: '/avatar-video/thinking.mp4',
@@ -153,7 +157,21 @@ const AvatarVideo = ({
      melts into the world behind her (CharacterScene) instead of sitting there
      as a box, and the corner watermark goes with it. */
   const feather = character.feather === false ? undefined
-    : 'radial-gradient(ellipse 34% 78% at 50% 44%, #000 52%, rgba(0,0,0,0.55) 72%, transparent 100%)';
+    : 'radial-gradient(ellipse 34% 82% at 50% 40%, #000 52%, rgba(0,0,0,0.55) 72%, transparent 100%)';
+  // The bottom of the frame fades too, so a character framed short of her
+  // feet dissolves into the scene rather than ending in a straight cut.
+  const frame = character.frame || 1;
+  const mask = [feather, frame < 1 ? 'linear-gradient(to bottom, #000 70%, transparent 97%)' : null]
+    .filter(Boolean).join(', ') || undefined;
+  const maskStyle = mask ? {
+    maskImage: mask,
+    WebkitMaskImage: mask,
+    maskComposite: 'intersect',
+    WebkitMaskComposite: 'source-in',
+  } : {};
+  // A clip taller than the stage, anchored at the top: what lies below the
+  // chosen frame falls outside it.
+  const videoBox = frame < 1 ? { height: `${100 / frame}%`, bottom: 'auto' } : {};
   const sharedVideoProps = {
     muted: true,
     loop: true,
@@ -203,10 +221,12 @@ const AvatarVideo = ({
           <div className="w-24 h-24 rounded-full bg-white/5 border border-white/15 backdrop-blur-xl shadow-[0_0_60px_rgba(120,160,255,0.35)] animate-pulse" />
         </div>
       )}
-      <video ref={playerA} {...sharedVideoProps}
-             style={{ opacity: started && frontIsA ? 1 : 0, maskImage: feather, WebkitMaskImage: feather }} />
-      <video ref={playerB} {...sharedVideoProps}
-             style={{ opacity: started && !frontIsA ? 1 : 0, maskImage: feather, WebkitMaskImage: feather }} />
+      <div className="absolute inset-0 overflow-hidden" style={maskStyle}>
+        <video ref={playerA} {...sharedVideoProps}
+               style={{ ...videoBox, opacity: started && frontIsA ? 1 : 0 }} />
+        <video ref={playerB} {...sharedVideoProps}
+               style={{ ...videoBox, opacity: started && !frontIsA ? 1 : 0 }} />
+      </div>
     </div>
   );
 };

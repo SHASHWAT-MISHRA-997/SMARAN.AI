@@ -40,6 +40,13 @@ notice does not grant rights to the asset.
 Myra's avatar-video clips have no documented redistribution license in this
 repository and are also excluded from the Store edition.
 
+## Speak backgrounds
+
+`frontend/public/scenes/*.jpg` (the worlds Myra and Amarya stand in) were
+generated for SMARAN.AI on 2026-11-09 with the FLUX model through
+Pollinations.ai, from text prompts; no photograph or artwork of anyone else
+was used. The Pollinations mark in the corner was cropped off.
+
 ## Not bundled — installed by the user, and not covered by this repository
 
 These are separate projects that SMARAN.AI can drive when you install them.

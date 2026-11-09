@@ -241,6 +241,12 @@ const RULES = [
       // on your device" to a request it was perfectly able to carry out. The
       // desktop had this exact gap once and it was fixed there and not here.
       new RegExp(`^(.+?)\\s+(?:youtube|यूट्यूब)\\s+(?:pe|par|per|mein|mai|men|पर|पे)\\s+(?:${PLAY_LAST}|${OPEN_LAST}|dikhao|search\\s+karo)$`, 'i'),
+      // Asked for as a wish, not a verb: "I want South Indian new movie on
+      // YouTube" reached the phone's model, which answered that it could not
+      // open YouTube - on the phone that opens it every day (2026-11-09).
+      new RegExp(`^(?:i\\s+(?:want|wanna|would\\s+like|need)(?:\\s+to\\s+(?:watch|see))?|show\\s+me|find(?:\\s+me)?|look\\s+up|get\\s+me)\\s+(.+?)\\s+(?:on|in|from)\\s+${YT}$`, 'i'),
+      new RegExp(`^(?:mujhe\\s+|muje\\s+|मुझे\\s+)?(.+?)\\s+${YT}\\s+(?:pe|par|per|mein|mai|पर|पे|में)\\s+(?:chahiye|chahie|dekhna\\s+hai|dekhni\\s+hai|dekhne\\s+hai|चाहिए|देखना\\s+है|देखनी\\s+है)$`, 'i'),
+      new RegExp(`^(?:mujhe|muje|मुझे)\\s+${YT}\\s+(?:pe|par|per|पर|पे)\\s+(.+?)\\s+(?:chahiye|chahie|dekhna\\s+hai|dekhni\\s+hai|चाहिए|देखना\\s+है)$`, 'i'),
     ],
     argument: 'query',
   },
