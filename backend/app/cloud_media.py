@@ -249,15 +249,19 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                     raise CloudMediaError("Could not reach Pollinations - check the internet connection and try again.") from exc
                 note("The connection dropped; trying again…")
                 time.sleep(3)
-        # Keyless: Pollinations lets one connection make about one free
-        # picture every 15 seconds and answers 402/429 to the rest (measured:
-        # 1 of 4 made back to back). It is waited for and asked again.
+        # Keyless: Pollinations lets one connection make one free picture
+        # about every 45 seconds (was 15) and answers 402 with Retry-After to
+        # the rest. The time it asks for is waited, then it is asked again.
         if not headers:
-            for _wait in range(2):
+            for _wait in range(3):
                 if response.status_code not in (402, 429):
                     break
-                note("Pollinations allows one free picture about every 15 seconds - waiting…")
-                time.sleep(16)
+                try:
+                    pause = min(90, max(5, int(response.headers.get("retry-after") or 46)))
+                except ValueError:
+                    pause = 46
+                note("Pollinations allows one free picture about every 45 seconds - waiting %d s…" % pause)
+                time.sleep(pause + 1)
                 try:
                     response = httpx.get(url, params=params, headers=headers, timeout=180, follow_redirects=True)
                 except (httpx.TransportError, OSError) as exc:

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Loader2, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { BarChart3, LayoutDashboard, Loader2, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { buildDashboard } from '../utils/sheetDashboard';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
 import {
@@ -110,6 +111,9 @@ export default function SheetView({ page, onSaved, onTitle }) {
   const [exporting, setExporting] = useState('');
   const { status, setStatus, conflict, save, queue } = usePageSave(page, onSaved);
   const values = useMemo(() => evaluateSheet(cells), [cells]);
+  // The cells as they are now, for a step that runs after a paste lands.
+  const latest = useRef(cells);
+  latest.current = cells;
   const grid = useRef(null);
   const typer = useRef(null);       // the one input that sits on the selected cell
   const scroller = useRef(null);
@@ -147,6 +151,23 @@ export default function SheetView({ page, onSaved, onTitle }) {
   };
 
   const updateCharts = (next) => { setCharts(next); persist({ cells, ...size, charts: next }); };
+
+  /** A summary block and charts beside the table at A1 (utils/sheetDashboard.js). */
+  const makeDashboard = (from = cells) => {
+    const made = buildDashboard(from, charts);
+    if (!made) {
+      setStatus('For a dashboard, start the table at A1: names in row 1, labels in column A, numbers beside them');
+      return;
+    }
+    const usedCols = Math.max(...Object.keys(made.cells).map((id) => parseCellId(id)?.col ?? 0)) + 1;
+    const nextSize = { rows: size.rows, cols: Math.min(MAX_COLS, Math.max(size.cols, usedCols + 1)) };
+    history.current.push(from);
+    setCells(made.cells);
+    setCharts(made.charts);
+    setSize(nextSize);
+    persist({ cells: made.cells, ...nextSize, charts: made.charts });
+    setStatus(`Dashboard added: totals, averages, highs and lows for ${made.summary.columns} column${made.summary.columns === 1 ? '' : 's'}, and ${made.summary.charts} chart${made.summary.charts === 1 ? '' : 's'} - in the Excel file too`);
+  };
 
   const move = (dr, dc, extend = false) => {
     setSel((s) => {
@@ -328,6 +349,9 @@ export default function SheetView({ page, onSaved, onTitle }) {
             <button type="button" onClick={addChart} title="Chart the selected cells" className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
               <BarChart3 className="h-3.5 w-3.5 text-indigo-500" /> Chart
             </button>
+            <button type="button" onClick={() => makeDashboard()} title="Totals, averages and charts for the table at A1" className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
+              <LayoutDashboard className="h-3.5 w-3.5 text-indigo-500" /> Dashboard
+            </button>
             <PageExportMenu choices={EXPORTS} busy={Boolean(exporting)} onPick={exportAs} />
           </div>
         </div>
@@ -448,7 +472,12 @@ export default function SheetView({ page, onSaved, onTitle }) {
                 <span className="truncate text-[11px] text-zinc-500">{ai.model}</span>
                 <div className="flex gap-2">
                   <button type="button" onClick={() => setAi({ ...ai, result: '' })} className="rounded-lg px-2 py-1 text-xs font-bold">Try again</button>
-                  <button type="button" onClick={() => { pasteRows(parseTable(ai.result), sel.r, sel.c); setAi(null); }}
+                  <button type="button" onClick={() => {
+                    pasteRows(parseTable(ai.result), sel.r, sel.c);
+                    // Asked for a dashboard: the summary and charts follow the data.
+                    if (/dashboard|डैशबोर्ड/i.test(ai.instruction)) setTimeout(() => makeDashboard(latest.current), 0);
+                    setAi(null);
+                  }}
                           className="rounded-lg bg-indigo-600 px-2 py-1 text-xs font-bold text-white">Put in from {activeId}</button>
                 </div>
               </div>

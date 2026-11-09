@@ -39,11 +39,17 @@ export default function CloudVideo({ kind = 'video' }) {
   const handoff = kind === 'image' ? 'images' : 'videos';
   const [prompt, setPrompt] = useState(() => takeStudioPrompt(handoff));
   const autoStart = useRef(Boolean(prompt));
-  const [duration, setDuration] = useState(4);
+  // 10 s by default: the free models make 5-8 s at a time and the server
+  // carries the clip on from its last frame to reach the length asked.
+  const [duration, setDuration] = useState(10);
+  const [narration, setNarration] = useState(() => localStorage.getItem('sm_video_voice') !== 'off');
+  const [music, setMusic] = useState(() => localStorage.getItem('sm_video_music') !== 'off');
   const [aspect, setAspect] = useState('16:9');
   // Grok Imagine's Speed / Quality modes and four pictures per prompt.
   const [quality, setQuality] = useState(() => localStorage.getItem('sm_image_quality') || 'standard');
-  const [count, setCount] = useState(() => Number(localStorage.getItem('sm_image_count') || 1));
+  // Four to choose from unless the person picked otherwise: one picture read
+  // as "it only ever makes one" (2026-11-10).
+  const [count, setCount] = useState(() => Number(localStorage.getItem('sm_image_count') || 4));
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
   const timer = useRef(null);
@@ -122,7 +128,7 @@ export default function CloudVideo({ kind = 'video' }) {
       const res = await fetchWithAuth(`${API_BASE}${K.base}/cloud/generate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(kind === 'video'
-          ? { prompt: prompt.trim(), provider, model, duration: Number(duration), aspect_ratio: aspect }
+          ? { prompt: prompt.trim(), provider, model, duration: Number(duration), aspect_ratio: aspect, narration, music }
           : { prompt: prompt.trim(), model, aspect_ratio: aspect,
               provider, count: Number(count), quality }),
       });
@@ -264,9 +270,29 @@ export default function CloudVideo({ kind = 'video' }) {
             </div>
           )}
           {kind === 'video' ? (
-          <label className="text-xs font-bold text-zinc-500">Length (seconds)
-            <input type="number" min={1} max={provider === 'huggingface' ? 8 : 60} value={duration} onChange={(e) => setDuration(e.target.value)} disabled={running} className={`${field} mt-1`} />
-          </label>) : <div className="hidden sm:block" />}
+          <div className="text-xs font-bold text-zinc-500">
+            <label>Length
+              {provider === 'huggingface' ? (
+                <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} disabled={running} className={`${field} mt-1`}>
+                  <option value={5}>5 seconds</option><option value={10}>10 seconds</option><option value={15}>15 seconds</option>
+                </select>
+              ) : (
+                <input type="number" min={1} max={60} value={duration} onChange={(e) => setDuration(e.target.value)} disabled={running} className={`${field} mt-1`} />
+              )}
+            </label>
+            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-normal">
+              <label className="inline-flex items-center gap-1.5">
+                <input type="checkbox" checked={narration} disabled={running}
+                       onChange={(e) => { setNarration(e.target.checked); localStorage.setItem('sm_video_voice', e.target.checked ? 'on' : 'off'); }} />
+                Voice-over
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input type="checkbox" checked={music} disabled={running}
+                       onChange={(e) => { setMusic(e.target.checked); localStorage.setItem('sm_video_music', e.target.checked ? 'on' : 'off'); }} />
+                Music
+              </label>
+            </div>
+          </div>) : <div className="hidden sm:block" />}
           <label className="text-xs font-bold text-zinc-500">Shape
             <select value={aspect} onChange={(e) => setAspect(e.target.value)} disabled={running} className={`${field} mt-1`}>
               <option value="16:9">16:9 wide</option><option value="9:16">9:16 phone / reels</option><option value="1:1">1:1 square</option>

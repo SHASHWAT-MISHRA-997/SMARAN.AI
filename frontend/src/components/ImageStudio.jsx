@@ -1,6 +1,8 @@
 import React from 'react';
 import { Image as ImageIcon } from 'lucide-react';
 import CloudVideo from './CloudStudio';
+import PhoneStudio from './PhoneStudio';
+import { isNativeApp, loadLink } from '../utils/hostLink';
 
 /**
  * A screen for making pictures - in the cloud only.
@@ -24,7 +26,8 @@ const ImageStudio = () => (
           The picture is saved on this computer.
         </p>
       </div>
-      <CloudVideo kind="image" />
+      {/* A phone with no PC linked makes it itself: there is no computer to ask. */}
+      {isNativeApp() && !loadLink()?.url ? <PhoneStudio kind="image" /> : <CloudVideo kind="image" />}
     </div>
   </div>
 );

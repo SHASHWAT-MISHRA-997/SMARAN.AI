@@ -60,7 +60,7 @@ def gather(topic: str = "", url: str = "", emit: Emit = lambda _t: None) -> Dict
     if not topic.strip():
         raise PodcastError("Give a topic or a link.")
     emit("Researching \"%s\" on the web" % topic)
-    found = answer_engine.research(topic, mode="quick")
+    found = answer_engine.research_retrying(topic, mode="quick")
     sources = found.get("sources") or []
     if not sources:
         raise PodcastError("Nothing useful was found on the web about that. Try other words, or give a link.")

@@ -2935,3 +2935,17 @@ html.is-handheld .animate-ping {
 .msg-actions:has([role="dialog"]) {
   opacity: 1 !important;
 }
+
+/* Present mode (SlideShow.jsx): each slide enters, its points follow one
+   after another, and a photo drifts slowly. */
+@keyframes slide-enter { from { opacity: 0; transform: translateX(48px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes slide-item { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes slide-media { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes slide-kenburns { from { transform: scale(1); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
+.slide-enter { animation: slide-enter .55s cubic-bezier(.2, .7, .2, 1) both; }
+.slide-item { animation: slide-item .5s ease-out both; }
+.slide-media { animation: slide-media .7s .25s cubic-bezier(.2, .7, .2, 1) both; }
+.slide-kenburns { animation: slide-kenburns 14s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  .slide-enter, .slide-item, .slide-media, .slide-kenburns { animation: none; }
+}

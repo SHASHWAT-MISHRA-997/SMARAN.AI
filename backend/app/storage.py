@@ -149,6 +149,13 @@ def usage() -> dict:
     }
 
 
+def _clear_read_only(func, path, _exc) -> None:
+    """A read-only file stops rmtree on Windows; clear the flag and retry once."""
+    import stat
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
 def _hf_folders(hf_repo: str) -> List[Path]:
     """Cache directories for one repository, across every root."""
     name = "models--" + hf_repo.replace("/", "--")
@@ -169,7 +176,7 @@ def remove(model_id: str, hf_repo: str = "", ollama_tag: str = "") -> dict:
     for folder in _hf_folders(hf_repo or model_id):
         size = _dir_size(folder)
         try:
-            shutil.rmtree(folder)
+            shutil.rmtree(folder, onerror=_clear_read_only)
             freed += size
             removed.append({"kind": "huggingface", "path": str(folder),
                             "gb": round(size / 1e9, 2)})

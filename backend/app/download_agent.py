@@ -104,7 +104,7 @@ def site(url: str) -> str:
     return ".".join(parts[-keep:])
 
 
-_ARCH = {"arm64": "arm64", "aarch64": "arm64", "arm": "arm", "x64": "x64", "amd64": "x64",
+_ARCH = {"arm64": "arm64", "aarch64": "arm64", "arm": "arm", "x64": "x64", "amd64": "x64", "win64": "x64",
          "x86_64": "x64", "x86": "x86", "win32": "x86", "i386": "x86"}
 
 
@@ -124,12 +124,18 @@ def _score(request: str, candidate: Dict) -> float:
     if re.search(r"\b(installer|setup|install|program)\b", asked):
         wanted += ["exe", "msi"]
     # The build for this PC: an ARM installer on an x64 machine will not run.
+    # Read from the whole path: VLC names the build in the folder
+    # (.../win32/vlc-3.0.24-win32.7z), and the 32-bit archive was listed
+    # first for a 64-bit PC (2026-11-10).
     fit = 0
-    if candidate["ext"] in PROGRAMS:
-        builds = re.findall(r"(arm64|aarch64|arm|x64|amd64|x86_64|x86|win32|i386)",
-                            candidate["url"].rsplit("/", 1)[-1].lower())
-        if builds:
-            fit = 1 if any(_ARCH.get(b) == _machine_arch() for b in builds) else -2
+    builds = re.findall(r"(arm64|aarch64|arm|x64|amd64|x86_64|x86|win32|win64|i386)",
+                        urllib.parse.urlsplit(candidate["url"]).path.lower())
+    if builds:
+        fit = 1 if any(_ARCH.get(b) == _machine_arch() for b in builds) else -2
+    # Asked for a program with no file type named: the installer, not an
+    # archive of the same program.
+    if not wanted and candidate["ext"] in PROGRAMS:
+        fit += 2
     # The publisher's own site first. Asked for the Python docs, the first
     # files found were on docs.pyth.onl - a copy - while docs.python.org had
     # them. A site whose name is one of the words asked for is very likely

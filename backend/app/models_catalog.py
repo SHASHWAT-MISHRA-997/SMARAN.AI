@@ -2546,8 +2546,49 @@ def find_complete_model_snapshot(model_id: str) -> Optional[str]:
     return None
 
 
+def _removed_file() -> str:
+    data_dir = os.path.abspath(os.getenv("DATA_DIR", "./data"))
+    return os.path.join(data_dir, "models", "removed_models.json")
+
+
+def removed_models() -> set:
+    """Models the person removed. They stay removed even when files survive.
+
+    Remove used to come back after every update: the files of two vision
+    models outlived the delete (seen 2026-11-10 - written 3 November, never
+    re-downloaded, listed again after each new version). Whatever keeps the
+    files, the person's decision is remembered here, and only downloading
+    the model again brings it back.
+    """
+    try:
+        with open(_removed_file(), encoding="utf-8") as handle:
+            return {str(item) for item in json.load(handle)}
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def _save_removed(ids: set) -> None:
+    path = _removed_file()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(sorted(ids), handle)
+
+
+def mark_removed(model_id: str) -> None:
+    _save_removed(removed_models() | {model_id})
+
+
+def unmark_removed(model_id: str) -> None:
+    ids = removed_models()
+    if model_id in ids:
+        _save_removed(ids - {model_id})
+
+
 def check_download_status(model_id: str) -> bool:
-    """True only when a complete, loadable local model snapshot is present."""
+    """True only when a complete, loadable local model snapshot is present,
+    and the person has not removed the model."""
+    if model_id in removed_models():
+        return False
     return find_complete_model_snapshot(model_id) is not None
 
 

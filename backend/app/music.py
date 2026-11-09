@@ -1,6 +1,6 @@
 """Music from a description.
 
-Two engines, both in the cloud, said plainly in the result:
+Three engines, tried in order, the one used said plainly in the result:
 
   * Google Lyria (lyria-3-clip-preview: about 30 seconds) through the Gemini
     key - a licensed model, run by Google. On the free tier it allows no
@@ -8,6 +8,10 @@ Two engines, both in the cloud, said plainly in the result:
     the next engine is used and the reason is passed on, not hidden.
   * MusicGen on Hugging Face (Meta's own demo): free, no key, on the same
     shared daily GPU allowance as the free video.
+
+  * Composed on this computer (app/music_synth.py): a text model arranges
+    the description, numpy plays it. Always available, offline, free - used
+    when both cloud engines refuse.
 
 The on-device MusicGen (a 2.4 GB download into the video packages) was removed
 with the local media engine (owner's decision, 2026-11-09). The track lands in
@@ -95,7 +99,27 @@ def make(prompt: str, emit: Emit = lambda _t: None) -> Dict:
     try:
         path = cloud_media.generate_music(prompt, os.path.join(folder, "track.wav"), emit)
     except cloud_media.CloudMediaError as exc:
-        raise MusicError("%s And MusicGen on Hugging Face could not make it: %s" % (lyria_said, exc)) from exc
+        # Both cloud engines refused (the usual case on a free account):
+        # composed and played on this computer instead - never no music.
+        emit("MusicGen could not make it (%s). Composing it on this computer instead." % str(exc)[:140])
+        return composed_here(prompt, emit, why_not_cloud="%s %s" % (lyria_said, exc))
     return drive.add(name="Music - %s%s" % (title, os.path.splitext(path)[1]), kind="music", source=prompt,
                      from_path=path, meta={"prompt": prompt, "engine": "MusicGen on Hugging Face (free)",
                                             "why_not_lyria": lyria_said})
+
+
+def composed_here(prompt: str, emit: Emit = lambda _t: None, why_not_cloud: str = "", seconds: float = 30.0) -> Dict:
+    """A track composed and played on this computer (app/music_synth.py)."""
+    import asyncio
+    from app import drive, music_synth
+    emit("Arranging it: tempo, key, chords and instruments from your description")
+    try:
+        plan = asyncio.run(music_synth.plan(prompt))
+    except Exception:  # noqa: BLE001 - the words alone still make a plan
+        plan = music_synth.guess(prompt)
+    emit("Playing it: %s, %d BPM, %s %s, %s" % (plan["style"], plan["tempo"], plan["key"], plan["scale"],
+                                                 ", ".join(plan["instruments"]) + (", rain" if plan.get("rain") else "")))
+    audio = music_synth.render(plan, seconds=seconds)
+    return drive.add(audio, name="Music - %s.wav" % prompt[:60], kind="music", source=prompt,
+                     meta={"prompt": prompt, "engine": "Composed on this computer (SMARAN synthesiser)",
+                           "plan": plan, "why_not_cloud": why_not_cloud[:400]})

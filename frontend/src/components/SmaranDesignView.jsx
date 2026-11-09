@@ -1,3 +1,5 @@
+import { prepareFramedHtml, sandboxFor } from '../utils/framedLinks';
+import SmoothFrame from './SmoothFrame';
 import React, { useState, useEffect, useRef } from 'react';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -1067,26 +1069,16 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     a larger model, usually finishes it.
                   </p>
                 )}
-                {(() => {
-                  const doc = withImageFallback(firstCodeBlock(result).code);
-                  /* A fresh frame for each page. In the desktop app's
-                     webview a frame whose srcDoc changed while the page was
-                     still being written stayed blank white - the design was
-                     made, and setting the same srcDoc again showed it
-                     (2026-10-11). The key gives each finished page its own
-                     frame. */
-                  let hash = 0;
-                  for (let i = 0; i < doc.length; i += 1) hash = ((hash * 31) + doc.charCodeAt(i)) | 0;
-                  return (
-                    <iframe
-                      key={`${doc.length}-${hash}`}
-                      title="Design preview"
-                      sandbox="allow-scripts"
-                      srcDoc={doc}
-                      className="w-full h-[520px] bg-white"
-                    />
-                  );
-                })()}
+                {/* Each version gets its own frame (a changed srcDoc stayed
+                    blank in the desktop webview, 2026-10-11), swapped in only
+                    once drawn - see SmoothFrame. */}
+                <SmoothFrame
+                  doc={prepareFramedHtml(withImageFallback(firstCodeBlock(result).code))}
+                  live={generating}
+                  title="Design preview"
+                  sandbox={sandboxFor({ scripts: true })}
+                  className="w-full h-[520px] bg-white"
+                />
               </>
             ) : (
               !genError && (

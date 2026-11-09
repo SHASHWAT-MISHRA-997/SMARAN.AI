@@ -33,6 +33,9 @@ Bring a free key from Google Gemini, Groq or OpenRouter - or Cerebras, Mistral, 
 SPEAK, HANDS-FREE
 Tap Speak and just talk. The Energy Core listens, thinks and answers out loud, and a call remembers what you talked about last time. It understands English, Hindi and Hinglish - and Tamil, Telugu, Marathi, Gujarati, Bengali, Kannada, Malayalam and more - and answers in the language you use.
 
+MAKE PICTURES AND VIDEOS
+Describe it - "a cosy café in Mumbai on a rainy evening" - and get four pictures to choose from, or a short video clip, made free in the cloud right from your phone. Ask in chat ("ek photo banao…") or open Images and Video.
+
 IT DOES THINGS ON YOUR PHONE
 "Open WhatsApp", "YouTube pe lo-fi music chalao", "play Arijit Singh on Spotify" - spoken or typed, commands are carried out on the phone instead of being answered with instructions.
 
@@ -94,7 +97,7 @@ Data types (all *Collected*, none *Shared*, none processed ephemerally):
 
 | Type | Why it leaves the phone | Required? | Purpose |
 | --- | --- | --- | --- |
-| Messages > Other in-app messages | Chat text goes to the AI provider the user picked, with the user's key; a reported reply goes to the developer | Required (chat) | App functionality |
+| Messages > Other in-app messages | Chat text goes to the AI provider the user picked, with the user's key; a picture or video description goes to Pollinations or Hugging Face; a reported reply goes to the developer | Required (chat) | App functionality |
 | Audio > Voice or sound recordings | Speech recognition and Gemini Live voice calls | Optional | App functionality |
 | Personal info > Email address | Only if the user signs in with Google, or types it into a report | Optional | Account management |
 

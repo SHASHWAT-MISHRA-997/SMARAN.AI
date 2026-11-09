@@ -33,7 +33,9 @@ import concurrent.futures
 import json
 import logging
 import math
+import os
 import re
+import threading
 import time
 import urllib.parse
 from typing import Callable, Dict, List, Optional
@@ -126,19 +128,41 @@ def _with_focus(query: str, focus: str) -> str:
 # Fast engines, best first, used only if the installed library has them: its
 # list changes between versions (Bing disappeared from it on 27 Sep 2026, and
 # naming a missing one fails the whole search).
-FAST_PREFERENCE = ("yahoo", "yandex", "brave", "bing")
+FAST_PREFERENCE = ("yahoo", "yandex", "google", "brave", "bing", "duckduckgo", "startpage", "mojeek")
 
 
-def _fast_engines() -> str:
+def _available_engines() -> List[str]:
     try:
         from ddgs.engines import ENGINES
         have = set(ENGINES.get("text", {}))
     except Exception:  # noqa: BLE001 - an older layout: the two that were always there
         have = {"yahoo", "yandex"}
-    return ",".join(e for e in FAST_PREFERENCE if e in have) or "auto"
+    return [e for e in FAST_PREFERENCE if e in have]
+
+
+def _fast_engines() -> str:
+    return ",".join(_available_engines()) or "auto"
 
 
 FAST_ENGINES = _fast_engines()
+# The engine that answered last, tried first next time. Which ones answer
+# changes from day to day: on 2026-11-10 Yahoo, Brave, Bing and DuckDuckGo
+# all returned nothing while Google and Yandex answered, and a podcast found
+# no sources at all because only Yahoo and Brave were asked.
+_ENGINE_ORDER: List[str] = _available_engines()
+_ENGINE_LOCK = threading.Lock()
+
+
+def _engine_order() -> List[str]:
+    with _ENGINE_LOCK:
+        return list(_ENGINE_ORDER)
+
+
+def _engine_worked(name: str) -> None:
+    with _ENGINE_LOCK:
+        if name in _ENGINE_ORDER:
+            _ENGINE_ORDER.remove(name)
+            _ENGINE_ORDER.insert(0, name)
 SEARCH_TIMEOUT = 5
 
 
@@ -150,6 +174,57 @@ _INDIA = r"\b(india|indian|bharat|delhi|mumbai|bengaluru|bangalore|kolkata|chenn
 
 
 _HEADLINES = r"\b(headlines?|top (news|stories)|most important news|biggest news)\b"
+
+
+# Questions whose answer depends on the country: tax, law, money, prices,
+# the state. "best way to save tax" was answered with 401(k)s and IRAs for
+# someone in India (2026-11-10) - the web's default is American.
+_LOCAL_TOPIC = (r"\b(tax(es)?|itr|gst|tds|salary|salaries|pension|epf|ppf|nps|insurance|loan|emi|mortgage|"
+                r"bank(s|ing)?|interest rate|invest(ing|ment)?s?|mutual funds?|stocks?|shares?|property|rent|"
+                r"law|laws|legal|illegal|rights?|visa|passport|licen[cs]e|government|scheme|subsid(y|ies)|"
+                r"election|price|prices|cost|fees?|exam|admission|college|university|jobs?|minimum wage|"
+                r"holiday|holidays|traffic rules?|fine|fines|aadhaar|pan card|ration)\b")
+_OTHER_COUNTRY = (r"\b(us|usa|u\.s\.?|america|american|united states|uk|britain|british|england|canada|"
+                  r"canadian|australia|australian|germany|german|france|french|japan|japanese|china|chinese|"
+                  r"singapore|uae|dubai|europe|european|eu|pakistan|nepal|bangladesh|sri lanka|world|"
+                  r"global|international|worldwide)\b")
+_ZONES = {19800: "India", 20700: "Nepal", 18000: "Pakistan", 21600: "Bangladesh",
+          28800: "Singapore", 14400: "United Arab Emirates", 3600 * 9: "Japan"}
+
+
+def home_country() -> str:
+    """The country the person is in, as far as this machine says.
+
+    SMARAN_COUNTRY wins; otherwise the clock's offset from UTC, which
+    for the zones above names one country. Empty when it cannot tell.
+    """
+    named = os.getenv("SMARAN_COUNTRY", "").strip()
+    if named:
+        return named
+    try:
+        return _ZONES.get(int(time.localtime().tm_gmtoff), "")
+    except (AttributeError, TypeError, ValueError):
+        return ""
+
+
+def localise(query: str, country: Optional[str] = None) -> str:
+    """Add the person's country to a question that depends on it and names none."""
+    country = home_country() if country is None else country
+    if (not country or not re.search(_LOCAL_TOPIC, query, re.I) or re.search(_OTHER_COUNTRY, query, re.I)
+            or re.search(r"\b%s\b" % re.escape(country), query, re.I)
+            or (country == "India" and re.search(_INDIA, query, re.I))):
+        return query
+    return "%s %s" % (query, country)
+
+
+def instructions(day: str) -> str:
+    """INSTRUCTIONS for today, with where the person is when that is known."""
+    text = INSTRUCTIONS % day
+    country = home_country()
+    if country:
+        text += ("\nThe person is in %s. When rules, laws, taxes, prices or institutions differ by country, "
+                 "answer for %s unless they asked about another place." % (country, country))
+    return text
 
 
 def top_stories(query: str, max_results: int = 8) -> List[Dict]:
@@ -205,7 +280,8 @@ def search(query: str, focus: str = "web", max_results: int = 8) -> List[Dict]:
     # connections: 10 s per search, measured. Yahoo, Yandex and Bing together
     # answered the same queries in 1-2 s, site: filters included; "auto" is
     # the fallback when they return nothing.
-    for backend in (FAST_ENGINES, "auto"):
+    # Web: one engine at a time, the last one that answered first.
+    for backend in (["news"] if focus == "news" else [*_engine_order(), "auto"]):
         try:
             engine = DDGS(timeout=SEARCH_TIMEOUT)
             if focus == "news":
@@ -227,14 +303,59 @@ def search(query: str, focus: str = "web", max_results: int = 8) -> List[Dict]:
                 for item in engine.text(_with_focus(query, focus), max_results=max_results, backend=backend):
                     rows.append({"title": item.get("title", ""), "url": item.get("href", ""),
                                  "snippet": item.get("body", "")})
+                if rows and backend != "auto":
+                    _engine_worked(backend)
         except Exception as exc:  # noqa: BLE001 - one failed search is not the whole answer
             logger.info("search (%s) failed for %r: %s", backend, query, exc)
         if rows or focus == "news":
             break
+    if not rows and focus != "news":
+        rows = gemini_search(query, max_results)
     if not rows:
         logger.warning("search found nothing for %r", query)
     rows = unmerge(rows)
-    return [r for r in rows if r["url"].startswith(("http://", "https://")) and not _MIRROR.search(_domain(r["url"]))]
+    return [r for r in rows if r["url"].startswith(("http://", "https://")) and not _MIRROR.search(_domain(r["url"]))
+            and not _AD.search(r["url"])]
+
+
+def gemini_search(query: str, max_results: int = 8) -> List[Dict]:
+    """Google Search through the Gemini key, when every free engine refused.
+
+    Grounding with Google Search is part of Gemini's free tier. The pages
+    it used come back as links (Google's redirect, which opens the page) with
+    their titles - real sources for a page or a podcast that would otherwise
+    have none.
+    """
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not key:
+        return []
+    import urllib.request
+    body = json.dumps({"contents": [{"parts": [{"text": "Search the web for: %s\nSummarise what the best "
+                                                        "pages say, briefly." % query}]}],
+                       "tools": [{"google_search": {}}]}).encode("utf-8")
+    request = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        data=body, headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            data = json.load(response)
+    except Exception as exc:  # noqa: BLE001 - one more source of results, not the only one
+        logger.info("Google Search through Gemini failed for %r: %s", query, exc)
+        return []
+    meta = (data.get("candidates") or [{}])[0].get("groundingMetadata") or {}
+    chunks = meta.get("groundingChunks") or []
+    said: Dict[int, List[str]] = {}
+    for support in meta.get("groundingSupports") or []:
+        text = (support.get("segment") or {}).get("text", "")
+        for index in support.get("groundingChunkIndices") or []:
+            said.setdefault(index, []).append(text)
+    rows = []
+    for index, chunk in enumerate(chunks):
+        web = chunk.get("web") or {}
+        if web.get("uri"):
+            rows.append({"title": web.get("title", ""), "url": web["uri"],
+                         "snippet": " ".join(said.get(index, []))[:600], "publisher": web.get("title", "")})
+    return rows[:max_results]
 
 
 def unmerge(rows: List[Dict]) -> List[Dict]:
@@ -267,6 +388,9 @@ def unmerge(rows: List[Dict]) -> List[Dict]:
 # Proxies and mirrors of other sites ("www-python-org.nproxy.org"): the real
 # site, if it matters, is in the results too.
 _MIRROR = re.compile(r"(proxy|mirror|translate\.goog|webcache|archive\.(ph|is|today)|cachedview)", re.I)
+# Paid placements the engines mix into results: a research page cited a
+# bing.com/aclick advert as source 1 (2026-11-10).
+_AD = re.compile(r"(bing\.com/aclick|googleadservices\.|doubleclick\.net|/y\.js\?|ad\.doubleclick|[?&](msclkid|gclid)=)", re.I)
 
 
 def read_page(url: str, timeout: int = PAGE_TIMEOUT) -> str:
@@ -493,9 +617,9 @@ def research(question: str, *, mode: str = "quick", focus: str = "web", history:
         # spent doing nothing.
         emit({"type": "research_step", "stage": "plan", "round": 1, "text": "Planning the searches",
               "queries": [question]})
-        first_query = plan_queries(question, history, "quick", None)[0]
+        first_query = localise(plan_queries(question, history, "quick", None)[0])
         early = (first_query, pool.submit(search, first_query, focus, settings["results"]))
-    queries = plan_queries(question, history, mode, llm)
+    queries = [localise(q) for q in plan_queries(question, history, mode, llm)]
     try:
         for round_number in range(1, settings["rounds"] + 1):
             if not queries:
@@ -536,7 +660,7 @@ def research(question: str, *, mode: str = "quick", focus: str = "web", history:
             if round_number < settings["rounds"]:
                 notes = "\n".join("- %s: %s" % (found[u]["title"], (pages.get(u) or found[u]["snippet"])[:300])
                                   for u in list(found)[:12])
-                queries = missing_queries(question, notes, llm, asked)
+                queries = [localise(q) for q in missing_queries(question, notes, llm, asked)]
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
@@ -547,6 +671,20 @@ def research(question: str, *, mode: str = "quick", focus: str = "web", history:
           "seconds": round(time.time() - started, 1)})
     return {"sources": sources, "queries": asked, "mode": mode, "focus": focus,
             "seconds": round(time.time() - started, 1)}
+
+
+def research_retrying(question: str, **kwargs) -> Dict:
+    """research(), asked once more after a pause when it found nothing.
+
+    The search sites refuse bursts (HTTP 429): a podcast started beside a
+    research page found nothing at all, and the same search a second later
+    found seven sources (2026-11-10).
+    """
+    found = research(question, **kwargs)
+    if found.get("sources"):
+        return found
+    time.sleep(2.5)
+    return research(question, **kwargs)
 
 
 def reading_list(question: str, per_query: List[List[str]], found: Dict[str, Dict],

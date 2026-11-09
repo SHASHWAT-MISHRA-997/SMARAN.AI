@@ -148,6 +148,31 @@ def _number(raw: str):
         return None
 
 
+def _dress(ws, cells: Dict) -> None:
+    """Headers bold and frozen, columns wide enough, and the Summary block
+    (utils/sheetDashboard.js) shaded - so a dashboard reads as one in Excel."""
+    from openpyxl.styles import Font, PatternFill
+    bold, shade = Font(bold=True), PatternFill("solid", fgColor="E0E7FF")
+    for cell in ws[1]:
+        if cell.value not in (None, ""):
+            cell.font = bold
+    ws.freeze_panes = "A2"
+    summary = next((k for k, v in cells.items() if v == "Summary" and _position(k) and _position(k)[0] == 0), None)
+    if summary:
+        col = _position(summary)[1]
+        row = 1
+        while ws.cell(row=row + 1, column=col + 1).value not in (None, ""):
+            row += 1
+        for r in range(1, row + 1):
+            for c in range(col + 1, col + 6):
+                ws.cell(row=r, column=c).fill = shade
+            ws.cell(row=r, column=col + 1).font = bold
+    for column in ws.columns:
+        longest = max((len(str(c.value)) for c in column if c.value is not None and not str(c.value).startswith("=")),
+                      default=8)
+        ws.column_dimensions[column[0].column_letter].width = min(40, max(10, longest + 2))
+
+
 def to_xlsx(title: str, text: str) -> bytes:
     from openpyxl import Workbook
     from openpyxl.chart import BarChart, LineChart, PieChart, Reference
@@ -161,6 +186,7 @@ def to_xlsx(title: str, text: str) -> bytes:
             continue
         number = _number(raw)
         ws[key] = number if number is not None and not raw.startswith("=") else raw
+    _dress(ws, sheet.get("cells") or {})
     for i, chart in enumerate(sheet.get("charts") or []):
         first, last = chart["range"].split(":")
         (r1, c1), (r2, c2) = _position(first), _position(last)

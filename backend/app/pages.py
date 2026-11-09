@@ -21,6 +21,7 @@ back; only Empty trash removes files.
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
@@ -29,6 +30,7 @@ import re
 import secrets
 import threading
 import time
+import urllib.request
 from typing import Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -162,6 +164,15 @@ def _public(page_id: str, page: Dict) -> Dict:
 _PAGE_LINK = re.compile(r"\[\[page:([A-Za-z0-9_-]{8,32})\|([^\]\n]*)\]\]")
 
 
+def media_kind(alt: str, url: str) -> str:
+    """photo, gif or video - from what the line says, else from the file."""
+    said = (alt or "").split(":", 1)[0].strip().lower()
+    if said in ("gif", "video"):
+        return said
+    path = url.split("?", 1)[0].lower()
+    return "video" if path.endswith((".mp4", ".webm", ".ogv", ".mov")) else "gif" if path.endswith(".gif") else "photo"
+
+
 def blocks(text: str) -> List[Dict]:
     """The page as blocks: {"type", "text"} plus "checked" for to-dos and
     "language" for code. Same rules as pageBlocks.js."""
@@ -179,8 +190,12 @@ def blocks(text: str) -> List[Dict]:
             out.append({"type": "code", "language": line[3:].strip(), "text": "\n".join(body)})
             i += 1
             continue
+        media = re.match(r"^!\[([^\]]*)\]\((https?://[^)\s]+)\)\s*$", line.strip())
         match = re.match(r"^(#{1,3}) (.*)$", line)
-        if match:
+        if media:
+            out.append({"type": "media", "text": media.group(1), "url": media.group(2),
+                        "kind": media_kind(media.group(1), media.group(2))})
+        elif match:
             out.append({"type": "h%d" % len(match.group(1)), "text": match.group(2)})
         elif re.match(r"^[-*] \[( |x|X)\] ", line):
             out.append({"type": "todo", "checked": line[3] in "xX", "text": line[6:]})
@@ -393,6 +408,34 @@ def _rgb(colour: str):
     return RGBColor.from_string(colour.lstrip("#").upper())
 
 
+def _fade_in(slide) -> None:
+    """A fade into the slide, as PowerPoint's own transition."""
+    from lxml import etree
+    ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    transition = etree.SubElement(slide._element, "{%s}transition" % ns)  # noqa: SLF001
+    transition.set("spd", "med")
+    etree.SubElement(transition, "{%s}fade" % ns)
+    # transition belongs after cSld and clrMapOvr, before timing.
+    after = slide._element.find("{%s}clrMapOvr" % ns)  # noqa: SLF001
+    if after is None:
+        after = slide._element.find("{%s}cSld" % ns)  # noqa: SLF001
+    if after is not None:
+        after.addnext(transition)
+
+
+def _place_picture(slide, url: str) -> bool:
+    """A web picture on the right half of the slide; False when it will not come."""
+    from pptx.util import Inches
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "SMARAN.AI slides"})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            data = response.read(25 * 1024 * 1024)
+        slide.shapes.add_picture(io.BytesIO(data), Inches(7.3), Inches(1.9), width=Inches(5.4))
+        return True
+    except Exception:  # noqa: BLE001 - the slide still has its words
+        return False
+
+
 def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME) -> bytes:
     from pptx import Presentation
     from pptx.enum.text import PP_ALIGN
@@ -415,10 +458,19 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME) -> bytes:
         run.text = _plain(item["title"])
         run.font.size, run.font.bold = Pt(48 if cover else 36), True
         run.font.color.rgb = _rgb(colours["accent"] if cover else colours["fg"])
+        _fade_in(slide)
+        media = [b for b in item["blocks"] if b["type"] == "media"]
+        item = dict(item, blocks=[b for b in item["blocks"] if b["type"] != "media"])
+        # A picture or GIF takes the right half; a video, which PowerPoint
+        # cannot stream from the web, becomes a link under the words.
+        picture = next((b for b in media if b.get("kind") != "video" and _place_picture(slide, b["url"])), None)
+        for clip in (b for b in media if b.get("kind") == "video"):
+            item["blocks"].append({"type": "paragraph", "text": "[▶ %s](%s)" % (
+                clip["text"].split(":", 1)[-1].strip() or "Video", clip["url"])})
         if not item["blocks"]:
             continue
         body = slide.shapes.add_textbox(Inches(0.8), Inches(4.1 if cover else 1.9),
-                                        Inches(11.7), Inches(3 if cover else 5.2))
+                                        Inches(6.2 if picture else 11.7), Inches(3 if cover else 5.2))
         frame = body.text_frame
         frame.word_wrap = True
         # Smaller words on a fuller slide, so it stays on the slide.
@@ -835,8 +887,12 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
     deck = not sheet and bool(_DECK_REQUEST.search(body.instruction))
     if deck:
         prompt += ("\n\nFormat: every slide starts with a line '# Slide title' (one #). No '##' slide headings, "
-                   "no '---' lines, no 'Slide 1:' labels. At most 5 bullets a slide, each under 15 words.")
-    messages = [{"role": "system", "content": SHEET_ASK_SYSTEM if sheet else ASK_SYSTEM},
+                   "no '---' lines, no 'Slide 1:' labels. At most 5 bullets a slide, each under 15 words.\n"
+                   "Visuals: on most slides add ONE line right after the title, exactly in this form with an "
+                   "empty link: ![photo: what the picture shows]() - or ![gif: ...]() for a short animation, or "
+                   "![video: ...]() for a short clip. Describe concrete things a stock library has, in English "
+                   "(\"solar panels on a roof\"). Use gifs and videos too when the request asks for them.")
+    messages =[{"role": "system", "content": SHEET_ASK_SYSTEM if sheet else ASK_SYSTEM},
                 {"role": "user", "content": prompt}]
     try:
         # Someone is waiting at the page: 20 s a model, and more of them,
@@ -853,6 +909,10 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
     reply = re.sub(r"^```(?:markdown|md|csv)?\n([\s\S]*?)\n```$", r"\1", (reply or "").strip())
     if deck:
         reply = as_deck(reply)
+        # The empty media links become real, openly licensed files.
+        from app import slide_media
+        reply = slide_media.asked_for(reply, body.instruction)
+        reply = await asyncio.to_thread(slide_media.resolve, reply, page.get("title") or body.instruction[:60])
     if sheet:
         reply = sheets.only_new_rows(reply, text)
     return {"text": reply, "model": _ANSWERED_BY.get("")}

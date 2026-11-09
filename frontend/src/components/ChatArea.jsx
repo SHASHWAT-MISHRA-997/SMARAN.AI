@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
 import ReportReply from './ReportReply';
+import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
+import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { fetchLocalSpeech } from '../utils/localSpeech';
 import GenerationProgress from './GenerationProgress';
@@ -4200,6 +4202,29 @@ const ChatArea = ({
          failed outright. */
       if (spoken) setVoiceAiResponse(text);
     };
+
+    /* "Ek photo banao…" / "make a video of…": made here, from the phone, the
+       way the PC makes them - no PC and no AI key needed (utils/phoneMedia.js). */
+    if (!spoken && (isImageRequest(prompt) || isVideoRequest(prompt))) {
+      const wantsVideo = isVideoRequest(prompt);
+      const show = (content, done = false) => setMessages((prev) => prev.map((m) =>
+        m.id === assistantId ? { ...m, content, isLoading: !done } : m));
+      try {
+        const description = mediaPrompt(prompt);
+        if (wantsVideo) {
+          const url = await makeVideo(description, { aspect: '9:16', seconds: 5, onNote: (t) => show(t) });
+          show(`Here is your video - made with LTX-Video on Hugging Face (free).\n<video controls src="${url}"></video>`, true);
+        } else {
+          const urls = await makeImages(description, { count: 2, aspect: '1:1', onNote: (t) => show(t) });
+          show(`Here ${urls.length === 1 ? 'is your picture' : `are ${urls.length} pictures`} - made with Pollinations (free).\n\n${urls.map((u) => `![${description.slice(0, 80).replace(/[[\]]/g, '')}](${u})`).join('\n\n')}`, true);
+        }
+      } catch (err) {
+        show(err.message || 'It could not be made just now - try again in a minute.', true);
+      }
+      setStreaming(false);
+      streamingRef.current = false;
+      return;
+    }
 
     if (!provider || !key) {
       // NVIDIA used to be named here as a free option. It was removed from

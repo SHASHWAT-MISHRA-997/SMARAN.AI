@@ -1,6 +1,8 @@
 import React from 'react';
 import { Film } from 'lucide-react';
 import CloudVideo from './CloudStudio';
+import PhoneStudio from './PhoneStudio';
+import { isNativeApp, loadLink } from '../utils/hostLink';
 
 /**
  * A screen for making short clips - in the cloud only.
@@ -22,7 +24,8 @@ const VideoStudio = () => (
           the video is saved on this computer.
         </p>
       </div>
-      <CloudVideo kind="video" />
+      {/* A phone with no PC linked makes it itself: there is no computer to ask. */}
+      {isNativeApp() && !loadLink()?.url ? <PhoneStudio kind="video" /> : <CloudVideo kind="video" />}
     </div>
   </div>
 );

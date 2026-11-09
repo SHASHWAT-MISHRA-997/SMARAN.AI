@@ -8,6 +8,7 @@
  *   > text        quote             ---        divider
  *   ```lang ... ``` code            anything else: paragraph
  *   [[page:<id>|Title]]  a link to another page (inline)
+ *   ![photo: what it shows](https://...)  a picture, GIF or video (media)
  */
 
 export const BLOCK_TYPES = [
@@ -21,7 +22,18 @@ export const BLOCK_TYPES = [
   { type: 'quote', label: 'Quote', hint: '>' },
   { type: 'code', label: 'Code', hint: '```' },
   { type: 'divider', label: 'Divider', hint: '---' },
+  { type: 'media', label: 'Picture, GIF or video', hint: 'A link to the file' },
 ];
+
+const MEDIA_LINE = /^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)\s*$/;
+
+/** photo, gif or video: what the line says, else what the file is. Same as media_kind() in pages.py. */
+export function mediaKind(alt, url) {
+  const said = String(alt || '').split(':', 1)[0].trim().toLowerCase();
+  if (said === 'gif' || said === 'video') return said;
+  const path = String(url || '').split('?', 1)[0].toLowerCase();
+  return /\.(mp4|webm|ogv|mov)$/.test(path) ? 'video' : path.endsWith('.gif') ? 'gif' : 'photo';
+}
 
 let nextKey = 0;
 export const newBlock = (type = 'paragraph', text = '', extra = {}) => ({ key: `b${nextKey++}`, type, text, ...extra });
@@ -39,7 +51,9 @@ export function parseBlocks(text) {
       continue;
     }
     const heading = /^(#{1,3}) (.*)$/.exec(line);
-    if (heading) out.push(newBlock(`h${heading[1].length}`, heading[2]));
+    const media = MEDIA_LINE.exec(line.trim());
+    if (media) out.push(newBlock('media', media[1], { url: media[2], kind: mediaKind(media[1], media[2]) }));
+    else if (heading) out.push(newBlock(`h${heading[1].length}`, heading[2]));
     // "* " as well as "- ": models write both, and the asterisks used to show.
     else if (/^[-*] \[( |x|X)\] /.test(line)) out.push(newBlock('todo', line.slice(6), { checked: /[xX]/.test(line[3]) }));
     else if (/^[-*] /.test(line)) out.push(newBlock('bullet', line.slice(2)));
@@ -67,6 +81,7 @@ export function serializeBlocks(blocks) {
       case 'todo': return `- [${b.checked ? 'x' : ' '}] ${text}`;
       case 'quote': return `> ${text}`;
       case 'divider': return '---';
+      case 'media': return b.url ? `![${text.replace(/[[\]]/g, '')}](${b.url})` : '';
       case 'code': return `\`\`\`${b.language || ''}\n${text}\n\`\`\``;
       default:
         // A paragraph that happens to start like another block keeps being a

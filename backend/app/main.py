@@ -4652,7 +4652,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             research_plan["mode"] = chat_req.search_mode.lower()
         if getattr(chat_req, "search_focus", None):
             research_plan["focus"] = chat_req.search_focus.lower()
-        user_content += ("\n\n" + (answer_engine.INSTRUCTIONS % datetime.now().strftime("%d %B %Y"))
+        user_content += ("\n\n" + answer_engine.instructions(datetime.now().strftime("%d %B %Y"))
                          + "\n\nSOURCES:\n" + _RESEARCH_MARK + "\n")
     elif (getattr(chat_req, "web_search", False) and not about_self) or has_url_in_prompt:
         try:
@@ -8082,12 +8082,13 @@ async def local_model_status():
     downloaded, unreadable = [], []
     try:
         from app.models_catalog import (MODELS_CATALOG, _model_cache_directories,
-                                        check_download_status)
+                                        check_download_status, removed_models)
 
         served = {str(m).lower() for m in (state.get("models") or [])}
+        removed_set = removed_models()
         for entry in MODELS_CATALOG:
             model_id = entry.get("id")
-            if not model_id:
+            if not model_id or model_id in removed_set:
                 continue
             row = {
                 "id": model_id,
@@ -8771,6 +8772,8 @@ async def download_model_endpoint(
             )
         raise HTTPException(status_code=409, detail=detail) from exc
     
+    from app.models_catalog import unmark_removed
+    unmark_removed(model_id)
     _model_download_in_progress.add(model_id)
     thread = threading.Thread(target=_run_bg_download, args=(model_id, hf_token), daemon=True)
     thread.start()
@@ -9117,6 +9120,9 @@ async def delete_model_endpoint(
     ollama_tag = _normalized_model_identifier((entry or {}).get("ollama_tag", ""))
 
     result = _remove_model(model_id, hf_repo=hf_repo, ollama_tag=ollama_tag)
+    # Remembered whatever the disk did: a removed model never reappears.
+    from app.models_catalog import mark_removed
+    mark_removed(model_id)
 
     # Whatever was resident is no longer wanted either.
     try:

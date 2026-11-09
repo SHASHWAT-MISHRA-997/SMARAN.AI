@@ -86,6 +86,9 @@ class CloudRequest(BaseModel):
     duration: Optional[int] = Field(None, ge=1, le=60)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
     resolution: Optional[str] = Field(None, pattern=r"^\d{3,4}p$")
+    #: A voice-over and music under it (app/video/soundtrack.py).
+    narration: bool = True
+    music: bool = True
 
 
 @router.get("/cloud")
@@ -95,6 +98,40 @@ async def cloud_status():
     from app import cloud_media
     listed = await asyncio.to_thread(cloud_media.providers, "video")
     return {"configured": any(p["ready"] and p["models"] for p in listed), "providers": listed}
+
+
+#: The longest video made by joining free clips: each part costs free GPU time.
+LONGEST = 15
+
+
+def _lengthen(req: "CloudRequest", out_path: str, note, stopping) -> None:
+    """Carry the clip on from its last frame until it is as long as asked.
+
+    The free models make 5 (Wan 2.2) or 8 (LTX-Video) seconds at a time, so
+    a 10 or 15 second video was cut to 4-5 ("khali 4s tak", 2026-11-10).
+    Each next part starts from the last frame of the one before and the parts
+    are joined. If the free GPU time runs out part way, the video keeps the
+    parts that were made and says so.
+    """
+    from app import cloud_media
+    from app.video import soundtrack
+    wanted = min(int(req.duration or 0), LONGEST)
+    made = soundtrack.duration(out_path)
+    part = 1
+    while made and wanted and made + 1.0 < wanted and part < 4 and not stopping():
+        part += 1
+        remaining = int(round(wanted - made))
+        note("Part %d: carrying the video on from its last frame (%d s made of %d)…" % (part, int(made), wanted))
+        longer = out_path.replace(".mp4", "-longer.mp4")
+        try:
+            cloud_media.extend_video(out_path, req.prompt, min(remaining, 8), longer, note, should_stop=stopping)
+        except cloud_media.CloudMediaError as exc:
+            note("Stopped at %d s: %s" % (int(made), exc))
+            return
+        os.replace(longer, out_path)
+        made = soundtrack.duration(out_path)
+    if made:
+        note("The video is %d seconds long." % round(made))
 
 
 def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
@@ -112,9 +149,15 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
     try:
         cloud_media.generate_video(req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
                                    req.duration, out_path, note, should_stop=stopping)
+        if req.provider == "huggingface":
+            _lengthen(req, out_path, note, stopping)
+        sound = {}
+        if not stopping():
+            from app.video import soundtrack
+            sound = soundtrack.add(out_path, req.prompt, note, narration=req.narration, music=req.music)
         with _jobs_lock:
             _jobs[job_id].update(status="completed", result={"path": out_path, "model": req.model,
-                                                            "where": req.provider})
+                                                            "where": req.provider, **sound})
     except Exception as exc:  # noqa: BLE001 - the words are the point
         # Asked before taking the lock: stopping() takes it too, and the lock
         # is not re-entrant. Asked inside, every failed cloud video (a spent

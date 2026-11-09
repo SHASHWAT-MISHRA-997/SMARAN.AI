@@ -6,10 +6,14 @@ import {
 import { exportPage, meetingsApi, pagesApi, usePageSave } from '../utils/pagesApi';
 import PageExportMenu from './PageExportMenu';
 import MeetingBar from './MeetingBar';
-import { BLOCK_TYPES, DECK_TEMPLATE, newBlock, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
+import { BLOCK_TYPES, DECK_TEMPLATE, mediaKind, newBlock, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
+
+/** Blocks that are one thing, not text: a key press removes or passes them whole. */
+const WHOLE = new Set(['divider', 'media']);
 import PageInline, { ReplyText } from './PageInline';
 import SheetView from './SheetView';
 import SlideShow from './SlideShow';
+import MediaBlock from './MediaBlock';
 
 /**
  * Pages: documents written inside SMARAN (backend: app/pages.py).
@@ -58,6 +62,25 @@ function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDow
       <div tabIndex={0} ref={ref} onFocus={onFocus} onClick={onFocus} onKeyDown={onKeyDown}
            className={`my-3 rounded py-2 outline-none ${focused ? 'bg-indigo-500/10' : ''}`}>
         <hr className="border-zinc-300 dark:border-zinc-700" />
+      </div>
+    );
+  }
+
+  if (block.type === 'media') {
+    return (
+      <div tabIndex={0} ref={ref} onFocus={onFocus} onClick={onFocus} onKeyDown={onKeyDown}
+           className={`my-2 rounded-xl outline-none ${focused ? 'ring-2 ring-indigo-500/40' : ''}`}>
+        {block.url ? <MediaBlock block={block} /> : (
+          <input autoFocus placeholder="Paste a link to a picture, GIF or video, then press Enter"
+                 onKeyDown={(e) => {
+                   e.stopPropagation();
+                   if (e.key !== 'Enter') return;
+                   e.preventDefault();
+                   const url = e.currentTarget.value.trim();
+                   if (/^https?:\/\//.test(url)) onChange({ url, kind: mediaKind('', url) });
+                 }}
+                 className="w-full rounded-xl border border-dashed border-zinc-400/60 bg-transparent px-3 py-3 text-sm outline-none" />
+        )}
       </div>
     );
   }
@@ -229,11 +252,11 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
         change(block.key, { type: 'paragraph' });
         return;
       }
-      const before = block.type === 'divider' ? '' : block.text.slice(0, caret);
-      const after = block.type === 'divider' ? '' : block.text.slice(caret);
+      const before = WHOLE.has(block.type) ? '' : block.text.slice(0, caret);
+      const after = WHOLE.has(block.type) ? '' : block.text.slice(caret);
       const added = newBlock(LIST_BLOCKS.has(block.type) ? block.type : 'paragraph', after);
       const next = [...blocks];
-      if (block.type !== 'divider') next[i] = { ...block, text: before };
+      if (!WHOLE.has(block.type)) next[i] = { ...block, text: before };
       next.splice(i + 1, 0, added);
       commit(next);
       moveTo({ key: added.key, at: 0 });
@@ -243,7 +266,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
     if (e.key === 'Backspace') {
       const prev = blocks[i - 1];
       const next = [...blocks];
-      if (block.type === 'divider') {                     // a divider goes in one press
+      if (WHOLE.has(block.type)) {                        // a divider or a picture goes in one press
         e.preventDefault();
         next.splice(i, 1);
         if (!next.length) next.push(newBlock());
@@ -253,7 +276,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
         if (block.type !== 'paragraph') {                 // first press: back to plain text
           e.preventDefault();
           change(block.key, { type: 'paragraph' });
-        } else if (prev?.type === 'divider') {
+        } else if (WHOLE.has(prev?.type)) {
           e.preventDefault();
           next.splice(i - 1, 1);
           commit(next);

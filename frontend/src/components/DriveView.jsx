@@ -1,3 +1,4 @@
+import { prepareFramedHtml, sandboxFor } from '../utils/framedLinks';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HardDrive, Mic, Music, FileText, Download, Loader2, Trash2, FolderOpen, Search, Users, Play, X, ExternalLink, ShieldAlert } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -234,11 +235,11 @@ function Preview({ item, onClose }) {
             <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
           </div>
         </div>
-        {/* sandbox with nothing allowed: a page made from web sources is shown, never run */}
+        {/* Shown, never run (no scripts). Its source links open in the browser - see utils/framedLinks.js. */}
         {item.mime === 'text/html' ? (html
           // Made once the text is here: a frame created empty and filled
           // in afterwards stayed blank.
-          ? <iframe key={item.id} title={item.name} srcDoc={html} sandbox="" className="flex-1 bg-white dark:bg-zinc-950" />
+          ? <iframe key={item.id} title={item.name} srcDoc={prepareFramedHtml(html)} sandbox={sandboxFor()} className="flex-1 bg-white dark:bg-zinc-950" />
           : <p className="m-auto flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Opening…</p>)
           : item.mime?.startsWith('image/') ? <img src={url} alt={item.name} className="m-auto max-h-full" />
           : item.mime === 'application/pdf' ? <iframe title={item.name} src={url} className="flex-1" />

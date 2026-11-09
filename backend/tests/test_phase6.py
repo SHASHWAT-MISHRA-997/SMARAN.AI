@@ -114,15 +114,22 @@ def test_a_local_link_is_refused_for_a_podcast():
 
 # --- music --------------------------------------------------------------------------
 
-def test_music_says_why_when_neither_engine_can_play(monkeypatch):
+def test_when_neither_cloud_engine_plays_it_is_composed_here(monkeypatch):
     monkeypatch.setattr(music, "lyria", lambda prompt: (_ for _ in ()).throw(
         music.MusicError("Google's Lyria needs a Gemini plan with billing.")))
-    from app import cloud_media
+    from app import cloud_media, drive, music_synth
     monkeypatch.setattr(cloud_media, "generate_music", lambda *a, **k: (_ for _ in ()).throw(
         cloud_media.CloudMediaError("today's free GPU time is used up")))
-    with pytest.raises(music.MusicError) as err:
-        music.make("lo-fi piano beat")
-    assert "billing" in str(err.value) and "free GPU time" in str(err.value)
+
+    async def words_only(prompt):
+        return music_synth.guess(prompt)
+    monkeypatch.setattr(music_synth, "plan", words_only)
+    kept = []
+    monkeypatch.setattr(drive, "add", lambda *a, **k: kept.append((a, k)) or {"id": "x", **k})
+    item = music.make("lo-fi piano beat")
+    assert item["meta"]["engine"].startswith("Composed on this computer")
+    assert "billing" in item["meta"]["why_not_cloud"] and "free GPU time" in item["meta"]["why_not_cloud"]
+    assert kept[0][0][0][:4] == b"RIFF"
 
 
 def test_without_lyria_the_free_cloud_makes_the_music(monkeypatch):

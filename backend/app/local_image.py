@@ -92,7 +92,8 @@ def _verb_then_noun(words, nouns) -> bool:
     for index, word in enumerate(words):
         if not any(_looks_like(word, verb) for verb in MAKE_VERBS):
             continue
-        window = words[index + 1:index + 2 + _MAX_WORDS_BETWEEN]
+        # Hinglish and Hindi put the verb last: "beach ki photo bana do".
+        window = words[max(0, index - 3):index] + words[index + 1:index + 2 + _MAX_WORDS_BETWEEN]
         if any(w.strip(".,!?:;\"'") in nouns for w in window):
             return True
     return False

@@ -21,6 +21,8 @@ class _Resp:
 def no_keys(monkeypatch):
     for env in ("NVIDIA_API_KEY", "POLLINATIONS_API_KEY", "REPLICATE_API_TOKEN"):
         monkeypatch.delenv(env, raising=False)
+    # The free limit's real waits (up to 90 s each) are not waited in tests.
+    monkeypatch.setattr(cloud_media.time, "sleep", lambda _s: None)
     monkeypatch.setattr(cloud_media, "_pollinations_catalog", lambda kind: [
         {"name": "free/model", "title": "Free one", "health": {"status": "healthy"}},
         {"name": "paid/model", "paid_only": True},
@@ -149,11 +151,14 @@ def test_used_up_pollinations_credit_falls_back_to_the_keyless_picture(monkeypat
 
 
 def test_keyless_waits_when_asked_and_says_which_made_it(monkeypatch, tmp_path):
-    answers = [_Resp(status=402, text="{}", content=b""), _Resp(content=bytes([0xFF, 0xD8, 0xFF]) + b"0" * 100)]
+    refused = _Resp(status=402, text="{}", content=b"")
+    refused.headers["retry-after"] = "31"
+    answers = [refused, _Resp(content=bytes([0xFF, 0xD8, 0xFF]) + b"0" * 100)]
     monkeypatch.setattr(cloud_media.httpx, "get", lambda *a, **k: answers.pop(0))
     slept = []
     monkeypatch.setattr(cloud_media.time, "sleep", slept.append)
     notes = []
     made = cloud_media.generate_image("pollinations", "keyless", "a kite", "1:1", str(tmp_path / "k.png"), notes.append)
-    assert made["used"] == ("pollinations", "keyless") and slept == [16]
-    assert any("every 15 seconds" in n for n in notes)
+    # The time the service asks for, plus a second.
+    assert made["used"] == ("pollinations", "keyless") and slept == [32]
+    assert any("every 45 seconds" in n and "31 s" in n for n in notes)

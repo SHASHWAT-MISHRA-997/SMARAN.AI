@@ -76,7 +76,7 @@ def render(title: str, markdown: str, sources: List[Dict], when: float = 0.0) ->
 
 async def write(question: str, sources: List[Dict]) -> str:
     from app import answer_engine, llm_text
-    system = (answer_engine.INSTRUCTIONS % time.strftime("%d %B %Y")) + (
+    system = answer_engine.instructions(time.strftime("%d %B %Y")) + (
         "\nWrite a well-organised research page in Markdown: a 2-3 sentence summary first, then sections with "
         "## headings, bullets where they help. Do not add a title line or a sources list.")
     prompt = "Question: %s\n\nSources:\n%s" % (question, llm_text.data(answer_engine.evidence_block(sources)))
@@ -92,7 +92,7 @@ async def make(question: str, mode: str = "quick", emit: Emit = lambda _t: None)
     if len(question) < 5:
         raise PageError("Ask a question or name a topic.")
     emit("Researching on the web")
-    found = await asyncio.to_thread(answer_engine.research, question, mode="deep" if mode == "deep" else "quick",
+    found = await asyncio.to_thread(answer_engine.research_retrying, question, mode="deep" if mode == "deep" else "quick",
                                     emit=lambda e: emit(e.get("text", "")) if isinstance(e, dict) and e.get("text") else None)
     sources = found.get("sources") or []
     if not sources:

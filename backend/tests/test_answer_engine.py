@@ -123,7 +123,8 @@ def test_a_slow_or_empty_fast_search_falls_back(monkeypatch):
             return [{"title": "t", "href": "https://x.org", "body": "b"}]
     monkeypatch.setattr(ddgs, "DDGS", Engine)
     assert ae.search("q")[0]["url"] == "https://x.org"
-    assert tried == [ae.FAST_ENGINES, "auto"]
+    # Each engine on its own, in order, then the library's own choice.
+    assert tried == [*ae._engine_order(), "auto"]
 
 
 def test_citations_inside_table_rows_count():
