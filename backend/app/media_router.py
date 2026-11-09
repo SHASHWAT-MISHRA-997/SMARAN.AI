@@ -44,6 +44,22 @@ CLOUD_IMAGE_MODELS = (
     # listing it offered a source that never works. Pollinations serves it.
 )
 
+#: Free and keyless - the same source as the Images page's Cloud tab
+#: (app/cloud_media.py). Without it, a PC with no NVIDIA key and a local engine
+#: that cannot run (Windows' Smart App Control blocks the unsigned PyTorch
+#: files - WinError 4551) had no source at all, and "make an image" in chat
+#: failed every time. It is named wherever it is used: the prompt goes to
+#: pollinations.ai, and its pictures carry a small watermark.
+POLLINATIONS_SOURCE = {"provider": "pollinations", "model": "keyless", "label": "Pollinations (free cloud)",
+                       "sends_to": "pollinations.ai"}
+
+
+def _aspect_of(width: int, height: int) -> str:
+    """The nearest shape the free cloud draws."""
+    ratio = (width or 1024) / float(height or 1024)
+    shapes = {"16:9": 16 / 9, "9:16": 9 / 16, "4:3": 4 / 3, "3:4": 3 / 4, "1:1": 1.0}
+    return min(shapes, key=lambda k: abs(shapes[k] - ratio))
+
 NVIDIA_URL = "https://ai.api.nvidia.com/v1/genai/"
 NVIDIA_STATUS = "https://api.nvcf.nvidia.com/v2/nvcf/pexec/status/"
 CLOUD_TIMEOUT = 150
@@ -184,7 +200,12 @@ def image_sources(local_model: str = "", prefs: Optional[Dict] = None) -> List[D
                 blocked = model_router.blocked(entry["provider"], entry["model"])
                 if blocked:
                     usable, why = False, model_router.plain_reason(blocked)
-            rows.append({"kind": "cloud", **entry, "usable": usable, "why": why})
+            rows.append({"kind": "cloud", **entry, "sends_to": "NVIDIA", "usable": usable, "why": why})
+        blocked = model_router.blocked(POLLINATIONS_SOURCE["provider"], POLLINATIONS_SOURCE["model"])
+        last_resort = [{"kind": "cloud", **POLLINATIONS_SOURCE, "usable": not blocked,
+                        "why": model_router.plain_reason(blocked) if blocked else ""}]
+    else:
+        last_resort = []
 
     if source in ("auto", "local"):
         hw = probe()
@@ -201,9 +222,11 @@ def image_sources(local_model: str = "", prefs: Optional[Dict] = None) -> List[D
     # Automatic puts this computer first only when its graphics card is strong
     # enough to be quick; on a smaller card the cloud answers in seconds what
     # takes this computer minutes, so the cloud goes first there.
+    # The free, watermarked cloud is the last resort: after NVIDIA's FLUX and
+    # after this computer, used when neither can make the picture.
     if source == "auto" and local_first():
-        return local_rows + rows
-    return rows + local_rows
+        return local_rows + rows + last_resort
+    return rows + local_rows + last_resort
 
 
 STRONG_VRAM_GB = 12.0
@@ -251,7 +274,12 @@ def generate_image(prompt: str, out_path: str, *, width: Optional[int] = None,
     for source in usable:
         started = time.time()
         try:
-            if source["kind"] == "cloud":
+            if source["provider"] == "pollinations":
+                progress("Making it with %s - the prompt goes to %s." % (source["label"], source["sends_to"]))
+                from app import cloud_media
+                result = cloud_media.generate_image("pollinations", "", prompt,
+                                                    _aspect_of(width or 1024, height or 1024), out_path, progress)
+            elif source["kind"] == "cloud":
                 progress("Making it with %s - the prompt goes to NVIDIA." % source["label"])
                 try:
                     result = _nvidia_image(source, prompt, width or 1024, height or 1024, seed,

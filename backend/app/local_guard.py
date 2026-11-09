@@ -48,12 +48,15 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("POST", r"^/api/orchestrator/runs/[^/]+/apply$"),
     ("POST", r"^/api/workspace/(apply|propose/delete)$"),
     ("POST", r"^/api/office/message(/by-name)?$"),
+    # mail: an account is a password; sending speaks for the person
+    ("POST", r"^/api/mail/accounts$"),
+    ("POST", r"^/api/mail/[^/]+/(send|trash)$"),
     ("POST", r"^/api/companion/(command|dispatch|bond/reset|pairing/start)$"),
     # installing things
     ("POST", r"^/api/updates/(install|download)$"),
     ("POST", r"^/api/(models/engine|speech/gpu|video)/install$"),
     ("POST", r"^/api/plugins/(install|custom|custom/test)$"),
-    ("POST", r"^/api/plugins/[^/]+/(config|enable|disable|diagnostic)$"),
+    ("POST", r"^/api/plugins/[^/]+/(config|enable|disable|diagnostic|install-program)$"),
     ("POST", r"^/api/plugins/[^/]+/(tools|skills|connectors)/[^/]+/execute$"),
     ("POST", r"^/api/mcp/(call|servers)$"),
     ("POST", r"^/api/mcp/servers/[^/]+/(enabled|probe|sign-in|sign-out)$"),

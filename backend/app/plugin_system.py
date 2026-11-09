@@ -165,6 +165,14 @@ class ProviderPlugin(BasePlugin):
     def get_capabilities(self) -> List[str]:
         return ["provider:chat", "provider:embeddings"]
 
+def _install_info(plugin):
+    from app import plugin_installer
+    try:
+        return plugin_installer.info(plugin) if plugin is not None else None
+    except Exception:  # noqa: BLE001 - a status page never fails over this
+        return None
+
+
 class PluginManager:
     """Manages the lifecycle of all plugins"""
     
@@ -417,6 +425,8 @@ class PluginManager:
                 "registered": True,
                 "runtime_status": runtime_status,
                 "status_detail": status_detail,
+                # The program a bridge plugin drives, and whether its installer is here.
+                "install": _install_info(self.plugins.get(name)) if not loaded else None,
                 "load_attempted": bool(self._load_attempted.get(name, False)),
                 "capabilities": caps,
                 "tags": m.tags,

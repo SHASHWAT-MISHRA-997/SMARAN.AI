@@ -24,6 +24,8 @@ def _plain(text):
     return ANSI.sub("", text or "")
 
 class PaperclipPlugin(ToolPlugin):
+    #: How its program is installed, for the Install button (app/plugin_routes.py).
+    INSTALL = {"runner": "npm", "args": ["install", "-g", "paperclipai"], "program": "paperclipai"}
     """Plugin for paperclip"""
     
     def __init__(self, config: PluginConfig, metadata: PluginMetadata):
@@ -34,6 +36,71 @@ class PaperclipPlugin(ToolPlugin):
         # took long enough that the app window sat blank for minutes.
         # initialize() looks, on a worker thread, after startup.
     
+    def after_install(self, wait: float = 300.0) -> str:
+        """Paperclip's own first-run setup, for this computer only.
+
+        Installed but never set up, its `doctor` said "Config file not found -
+        run paperclipai onboard" and nothing worked. `onboard --yes --bind
+        loopback` writes the config (reachable from this PC only, no
+        background service) - and then starts Paperclip's server with its own
+        PostgreSQL, which never exits. So: wait for the config, then stop the
+        server and its database. Nothing is left running; `paperclipai run`
+        starts it when wanted. Returns what happened, in words.
+        """
+        import time
+        from pathlib import Path
+
+        config = Path.home() / ".paperclip" / "instances" / "default" / "config.json"
+        if config.is_file():
+            return "Paperclip is already set up."
+        if not self.paperclip_path:
+            return "Paperclip is not installed."
+        flags = (subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP) if sys.platform == "win32" else 0
+        process = subprocess.Popen([self.paperclip_path, "onboard", "--yes", "--bind", "loopback",
+                                    "--no-install-service"], stdout=subprocess.DEVNULL,
+                                   env={**os.environ, "PAPERCLIP_TELEMETRY_DISABLED": "1", "DO_NOT_TRACK": "1"},
+                                   stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, creationflags=flags)
+        deadline = time.time() + wait
+        while time.time() < deadline and not config.is_file() and process.poll() is None:
+            time.sleep(1)
+        time.sleep(3)                       # the rest of its files, after the config
+        self._stop_tree(process.pid)
+        return "Paperclip is set up for this computer." if config.is_file() else \
+            "Paperclip's setup did not finish - run `paperclipai onboard` yourself."
+
+    @staticmethod
+    def _stop_tree(pid: int) -> None:
+        """The setup, its server and the database it started - and only those."""
+        try:
+            import psutil
+            try:
+                root = psutil.Process(pid)
+                family = [root] + root.children(recursive=True)
+            except psutil.NoSuchProcess:
+                family = []
+            # The embedded PostgreSQL can outlive its parent on Windows; it is
+            # recognised by its data folder under ~/.paperclip.
+            for proc in psutil.process_iter(["name", "cmdline"]):
+                try:
+                    if (proc.info["name"] or "").lower().startswith("postgres") and \
+                            ".paperclip" in " ".join(proc.info["cmdline"] or []):
+                        family.append(proc)
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    continue
+            for proc in family:
+                try:
+                    proc.kill()
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+        except Exception:  # noqa: BLE001 - best effort; the config is what mattered
+            logger.debug("stopping paperclip setup failed", exc_info=True)
+
+    def refind(self) -> bool:
+        """Look for the CLI again - after the Install button put it there."""
+        self.paperclip_path = None
+        self._check_installation()
+        return bool(self.paperclip_path)
+
     def _check_installation(self):
         """Whether the Paperclip CLI is on this machine, asked of the machine.
 
@@ -189,8 +256,9 @@ class PaperclipPlugin(ToolPlugin):
         full_command = [self.paperclip_path, command] + (args or [])
         
         try:
+            # Paperclip reports usage unless told not to; SMARAN.AI sends nothing on your behalf.
             result = await asyncio.to_thread(subprocess.run, full_command,
-                                            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
+                                            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60, env={**os.environ, "PAPERCLIP_TELEMETRY_DISABLED": "1", "DO_NOT_TRACK": "1"})
             if result.returncode:
                 raise RuntimeError((result.stderr or result.stdout or 'CLI failed')[-1500:])
             # Its output is coloured for a terminal; the escape codes showed

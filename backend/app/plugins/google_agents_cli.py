@@ -23,7 +23,16 @@ def _plain(text):
     """Terminal colour codes out."""
     return ANSI.sub("", text or "")
 
+#: agents-cli's own entry point (its console_scripts), run by Python.
+_VIA_PYTHON = ("import sys; sys.argv[0] = 'agents-cli'; "
+               "from google.agents.cli.main import main; sys.exit(main())")
+
+
 class GoogleAgentsCLIPlugin(ToolPlugin):
+    #: How its program is installed, for the Install button (app/plugin_routes.py).
+    INSTALL = {"runner": "uv", "args": ["tool", "install", "google-agents-cli"], "program": "agents-cli",
+               # Without uv, Python's own pip installs the same package for this user.
+               "also": [{"runner": "python", "args": ["-m", "pip", "install", "--user", "google-agents-cli"]}]}
     """Plugin for google/agents-cli"""
     
     # A command line in `--help`: indentation, the name, then the description
@@ -37,6 +46,7 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
     def __init__(self, config: PluginConfig, metadata: PluginMetadata):
         super().__init__(config, metadata)
         self.agents_cli_path = None
+        self.agents_cli_cmd = []
         # get_tools() is called while serving requests, and asking the CLI
         # what it can do costs a subprocess launch each time. Discovered once,
         # after the path is known.
@@ -106,6 +116,12 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
                 except Exception:
                     pass
 
+    def refind(self) -> bool:
+        """Look for agents-cli again - after the Install button put it there."""
+        self.agents_cli_path = None
+        self._check_installation()
+        return bool(self.agents_cli_path)
+
     def _check_installation(self):
         """Whether agents-cli is here, asked of the machine."""
         seen = set()
@@ -121,12 +137,30 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
                                         capture_output=True, text=True, timeout=30)
                 if result.returncode == 0:
                     self.agents_cli_path = cand_str
+                    self.agents_cli_cmd = [cand_str]
                     logger.info("Google Agents CLI found at %s (%s)",
                                 cand_str, (result.stdout or "").strip()[:40])
                     return
             except Exception:
                 continue
+        # Through Python itself. pip's agents-cli.exe is an unsigned launcher,
+        # and Windows' Smart App Control refuses it ("An Application Control
+        # policy has blocked this file") - while python.exe is signed and runs
+        # the very same program. Seen on the owner's PC with SAC on.
+        import shutil
+        for python in filter(None, (shutil.which("python"), shutil.which("python3"), shutil.which("py"))):
+            command = [python, "-c", _VIA_PYTHON]
+            try:
+                result = subprocess.run(command + ["--version"], capture_output=True, text=True, timeout=60)
+            except Exception:
+                continue
+            if result.returncode == 0 and "agents-cli" in (result.stdout or ""):
+                self.agents_cli_path = python
+                self.agents_cli_cmd = command
+                logger.info("Google Agents CLI runs through %s (%s)", python, (result.stdout or "").strip()[:40])
+                return
         self.agents_cli_path = None
+        self.agents_cli_cmd = []
     
     async def initialize(self, app_context: Dict[str, Any]) -> bool:
         """Ready only if the CLI it drives is actually here.
@@ -147,11 +181,9 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
         # differs from the command - `pip install agents-cli` fetches nothing,
         # since the project publishes as google-agents-cli.
         self.unavailable_reason = (
-            "The agents-cli command is not on this machine. It belongs to "
-            "google/agents-cli, a separate Apache-2.0 project; install it "
-            "with `uvx google-agents-cli setup` - note the PyPI package is "
-            "google-agents-cli even though the command is agents-cli. "
-            "Nothing here is broken."
+            "agents-cli (google/agents-cli, Apache-2.0) is not installed on this "
+            "computer. Press Install: it is added with uv, or with Python's pip "
+            "when uv is not here."
         )
         logger.info("Google Agents CLI is not installed; the plugin stays off.")
         return False
@@ -217,7 +249,7 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
 
         try:
             result = subprocess.run(
-                [self.agents_cli_path, "--help"],
+                self.agents_cli_cmd + ["--help"],
                 capture_output=True, text=True,
                 # agents-cli prints box-drawing characters, and the Windows
                 # console default encoding cannot represent them.
@@ -325,11 +357,16 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
             raise ValueError("args must be a list of strings.")
 
         # Build the full command
-        full_command = [self.agents_cli_path, command] + args
+        full_command = self.agents_cli_cmd + [command] + args
         
         try:
+            # agents-cli reports usage to Google unless told not to ("Telemetry:
+            # enabled" in its own `info`). SMARAN.AI sends nothing on the
+            # person's behalf, so it is told not to - as HyperFrames is.
+            quiet = {**os.environ, "AGENTS_CLI_TELEMETRY": "0", "DO_NOT_TRACK": "1"}
             result = await asyncio.to_thread(subprocess.run, full_command,
-                                            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
+                                            capture_output=True, text=True, encoding='utf-8', errors='replace',
+                                            timeout=60, env=quiet)
             if result.returncode:
                 raise RuntimeError((result.stderr or result.stdout or 'CLI failed')[-1500:])
             return {

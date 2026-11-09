@@ -186,6 +186,32 @@ async def enable_plugin(plugin_name: str):
         "runtime_status": "active" if plugin_manager.is_plugin_active(plugin_name) else "setup_required",
     }
 
+@router.post("/{plugin_name}/install-program")
+async def install_program(plugin_name: str):
+    """Install the program this plugin drives (its declared command only), then start it."""
+    import asyncio
+
+    from app import plugin_installer
+    plugin = plugin_manager.plugins.get(plugin_name)
+    if plugin_name not in plugin_manager.configs or plugin is None:
+        raise HTTPException(status_code=404, detail=f"Plugin {plugin_name} not found")
+    refind = getattr(plugin, "refind", None)
+    # Already there (installed by hand, or an install that outlasted the
+    # request): no second download, it is simply switched on.
+    if not (callable(refind) and await asyncio.to_thread(refind)):
+        try:
+            await asyncio.to_thread(plugin_installer.install, plugin)
+        except plugin_installer.InstallError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        # A bridge plugin remembers where it looked; it looks again.
+        if callable(refind):
+            await asyncio.to_thread(refind)
+    # Its program's own first-run setup, where it has one (Paperclip).
+    if callable(getattr(plugin, "after_install", None)):
+        await asyncio.to_thread(plugin.after_install)
+    return await enable_plugin(plugin_name)
+
+
 @router.post("/{plugin_name}/disable")
 async def disable_plugin(plugin_name: str):
     """Disable a plugin."""

@@ -55,7 +55,36 @@ def _find_cli() -> str | None:
     return None
 
 
+def with_duration(html: str, seconds=None) -> str:
+    """A composition HyperFrames can time.
+
+    It times a video by its root `<div data-composition-id data-duration>`, or
+    by a GSAP timeline. A plain page has neither, and the render failed with
+    "Composition has zero duration" - seen on the first real render here. The
+    `seconds` the tool always offered is now put where HyperFrames reads it.
+    A page that sets its own duration is left exactly as it is.
+    """
+    if "data-duration" in html:
+        return html
+    try:
+        length = max(1.0, min(float(seconds or 5), 600.0))
+    except (TypeError, ValueError):
+        length = 5.0
+    opening = '<div data-composition-id="smaran" data-duration="%g" data-width="1280" data-height="720" ' \
+              'style="position:relative;width:1280px;height:720px;overflow:hidden">' % length
+    lowered = html.lower()
+    start = lowered.find("<body")
+    if start >= 0:
+        start = html.find(">", start) + 1
+        end = lowered.rfind("</body>")
+        end = end if end >= start else len(html)
+        return html[:start] + opening + html[start:end] + "</div>" + html[end:]
+    return "<!doctype html><html><body style=\"margin:0\">%s%s</div></body></html>" % (opening, html)
+
+
 class HyperFramesPlugin(ToolPlugin):
+    #: How its program is installed, for the Install button (app/plugin_routes.py).
+    INSTALL = {"runner": "npm", "args": ["install", "-g", "hyperframes"], "program": "hyperframes"}
     """Renders an HTML composition to MP4 using the HyperFrames CLI."""
 
     def __init__(self, config: PluginConfig, metadata: PluginMetadata):
@@ -65,6 +94,12 @@ class HyperFramesPlugin(ToolPlugin):
         # server is up. initialize() asks, on a worker thread.
         self.cli = _find_cli()
         self.version = ""
+
+    def refind(self) -> bool:
+        """Look for the command again - after the Install button put it there."""
+        self.cli = _find_cli()
+        self.version = ""
+        return bool(self.cli)
 
     def _probe(self) -> None:
         if not self.cli:
@@ -167,8 +202,19 @@ class HyperFramesPlugin(ToolPlugin):
                         "output": output[-2000:], "workdir": work}
 
             produced = [str(p) for p in Path(work).rglob("*.mp4")]
+            # Into the Drive, where the person finds what SMARAN made - not a
+            # temporary folder they would never look in.
+            saved = []
+            try:
+                from app import drive
+                for video in produced:
+                    item = drive.add(Path(video).read_bytes(), name="HyperFrames - %s" % Path(video).name,
+                                     kind="file", source="HyperFrames render", meta={"engine": "HyperFrames"})
+                    saved.append({"id": item["id"], "name": item["name"]})
+            except Exception:  # noqa: BLE001 - the render still happened; the path is returned
+                logger.debug("could not put the render in the Drive", exc_info=True)
             return {"ok": True, "output": output[-2000:],
-                    "files": produced, "workdir": work}
+                    "files": produced, "drive": saved, "workdir": work}
         except subprocess.TimeoutExpired:
             return {"ok": False,
                     "error": "HyperFrames did not finish within %d seconds. A long "
@@ -201,7 +247,7 @@ class HyperFramesPlugin(ToolPlugin):
             return self._run(["lint"], html, timeout=180)
 
         if tool_name == "hyperframes_render":
-            return self._run(["render"], html, timeout=1800)
+            return self._run(["render"], with_duration(html, arguments.get("seconds")), timeout=1800)
 
         raise ValueError("Unknown HyperFrames tool: %s" % tool_name)
 

@@ -45,6 +45,9 @@ const STATE = {
   // start it, usually because a tool it drives is not installed. Calling that
   // ready reads as working.
   setup_required: { label: 'Needs setup', tone: 'text-amber-400', dot: 'bg-amber-400' },
+  // A bridge plugin whose program simply is not installed yet: one Install
+  // button away, not a fault, so not painted as one.
+  not_installed:  { label: 'Not installed', tone: 'text-zinc-400', dot: 'bg-zinc-500' },
   // Saved, correct, and simply not started yet. An MCP server starts on
   // first use by design, so nothing is being asked of anybody here.
   // This state had no entry and fell through to setup_required, so five
@@ -145,6 +148,8 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
           // waiting on a tool that is not installed were showing green.
           runtime_status: item.runtime_status || (item.enabled === false ? 'disabled' : 'setup_required'),
           status_detail: item.status_detail || '',
+          // The program a bridge plugin needs, and how to install it (app/plugin_installer.py).
+          install: item.install || null,
           capabilities: Array.isArray(item.capabilities) && item.capabilities.length > 0
             ? item.capabilities
             : item.tags || ['Core Module'],
@@ -301,6 +306,27 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
       await load();
     } catch (err) {
       setLoadError(err.message || 'The plugin state could not be changed.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /* One button instead of a paragraph of orange text: the plugin's own
+     program is installed (its declared command, nothing else) and the
+     plugin starts. When Node.js or uv itself is missing, that is said. */
+  const installProgram = async (row) => {
+    setBusy(row.name);
+    setLoadError('');
+    try {
+      const res = await fetch(`${API_BASE}/api/plugins/${encodeURIComponent(row.raw_name || row.name)}/install-program`, {
+        method: 'POST', credentials: 'include',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `Install failed (HTTP ${res.status}).`);
+      if (!data.loaded) setLoadError(data.message || 'Installed, but it did not start.');
+      await load();
+    } catch (err) {
+      setLoadError(err.message);
     } finally {
       setBusy(null);
     }
@@ -554,9 +580,33 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                   </span>
                 </div>
 
+                {/* 0 integrations was an empty page. The ready-made ones are offered right here. */}
+                {section === 'mcp' && visible.length === 0 && !query && (
+                  <div className="mt-4 space-y-2">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                      Nothing connected yet. These start with one press (each is downloaded on first use):
+                    </p>
+                    {catalogue.length === 0 && <p className="text-[11px] text-zinc-500">The list could not be loaded - check the connection and press refresh.</p>}
+                    {catalogue.map((entry) => (
+                      <div key={entry.name} className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
+                        <span className="min-w-0">
+                          <span className="block text-sm font-bold text-zinc-900 dark:text-zinc-100">{entry.title}</span>
+                          <span className="block text-[11px] text-zinc-600 dark:text-zinc-400">{entry.description}</span>
+                          {entry.needs && <span className="block text-[10px] text-zinc-500">Needs {entry.needs}</span>}
+                        </span>
+                        <button type="button" disabled={busyServer === entry.name || entry.already_added}
+                                onClick={() => { setShowCatalogue(true); addFromCatalogue(entry); }}
+                                className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-black text-white transition hover:bg-indigo-500 disabled:opacity-40 cursor-pointer">
+                          {busyServer === entry.name ? 'Starting…' : entry.already_added ? 'Added' : 'Add & start'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                   {visible.map((row) => {
-                    const state = STATE[row.runtime_status] || STATE.not_connected;
+                    const state = (row.runtime_status === 'setup_required' && row.install ? STATE.not_installed : STATE[row.runtime_status]) || STATE.not_connected;
                     const on = row.runtime_status === 'active' || row.state === 'connected';
 
                     return (
@@ -594,7 +644,15 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                                 Off: SMARAN Code, scheduled jobs and /task cannot use it - a request for it is refused.
                               </span>
                             )}
-                            {row.runtime_status === 'setup_required' && row.status_detail && (
+                            {row.runtime_status === 'setup_required' && row.install && (
+                              <span className="mt-1.5 block text-[11px] leading-relaxed text-zinc-500">
+                                Uses {row.install.program}, a free open-source program that is not installed yet.
+                                {row.install.runner_found
+                                  ? ' Install adds it and turns this on.'
+                                  : <> Installing it needs {row.install.runner_name} - <a href={row.install.runner_url} target="_blank" rel="noreferrer" className="underline" onClick={(e) => e.stopPropagation()}>get {row.install.runner_name}</a>, then press Install.</>}
+                              </span>
+                            )}
+                            {row.runtime_status === 'setup_required' && !row.install && row.status_detail && (
                               <span className="mt-1.5 block text-[11px] leading-relaxed text-amber-600 dark:text-amber-400/90">
                                 {row.status_detail}
                               </span>
@@ -627,7 +685,17 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                             {state.label}
                           </span>
 
-                          {row.is_custom ? (
+                          {row.runtime_status === 'setup_required' && row.install ? (
+                            <button
+                              type="button"
+                              onClick={() => installProgram(row)}
+                              disabled={busy === row.name}
+                              title={`Runs: ${row.install.command}`}
+                              className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-black text-white shadow-md transition hover:bg-indigo-500 disabled:opacity-60 cursor-pointer"
+                            >
+                              {busy === row.name ? <span className="flex items-center gap-1.5"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Installing…</span> : 'Install'}
+                            </button>
+                          ) : row.is_custom ? (
                             <button
                               type="button"
                               onClick={() => removeCustom(row.id || row.name)}
@@ -673,11 +741,13 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
               if (loadError) return <span className="font-semibold text-rose-500 dark:text-rose-400">● unavailable</span>;
               if (loading) return <span>Loading…</span>;
               if (!visible.length) return <span>No extensions in this view</span>;
-              const waiting = visible.filter((r) => r.runtime_status === 'setup_required').length;
+              const waiting = visible.filter((r) => r.runtime_status === 'setup_required' && !r.install).length;
+              const installable = visible.filter((r) => r.runtime_status === 'setup_required' && r.install).length;
               const broken = visible.filter((r) => r.runtime_status === 'error').length;
               const ready = visible.filter((r) => r.runtime_status === 'not_connected').length;
               if (broken) return <span className="font-semibold text-rose-500 dark:text-rose-400">● {broken} failed</span>;
               if (waiting) return <span className="font-semibold text-amber-500 dark:text-amber-400">● {waiting} need setup</span>;
+              if (installable) return <span className="font-semibold text-zinc-500">● {installable} can be installed</span>;
               if (ready) return <span className="font-semibold text-zinc-500 dark:text-zinc-400">● {ready} ready</span>;
               if (running !== visible.length) return <span>{visible.length - running} not running</span>;
               return <span className="font-semibold text-emerald-500 dark:text-emerald-400">● all running</span>;

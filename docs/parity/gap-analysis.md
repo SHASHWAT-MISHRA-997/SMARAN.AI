@@ -74,26 +74,26 @@ Check it against genspark.ai before relying on any single row.
 | Genspark Design / AI Designer | **Have** | `SmaranDesignView.jsx`. | — |
 | AI Image | **Have** | `ImageStudio.jsx` and `imaging/`. | — |
 | AI Video | **Have** | `VideoStudio.jsx`, `video/` and `director/`. | — |
-| AI Music | **Partial** | `video/soundtrack.py` only. | M |
-| AI Pods: a podcast from a topic or URL, two hosts | **Missing** | Gemini TTS (`tts/gemini_tts.py`) supports multiple speakers, so this is mostly a pipeline. | M |
+| AI Music | **Have (1.1.36)** | `music.py`: Google Lyria through the Gemini key when the plan allows it (the free tier allows none - said plainly), else MusicGen on this PC (`video/soundtrack.py`, needs the video packages). Tracks land in the Drive. | - |
+| AI Pods: a podcast from a topic or URL, two hosts | **Have (1.1.36)** | `podcast.py`: researched or read material, a two-host script (our own hosts, Asha and Dev), Gemini's two-voice speech (free tier works), the offline voice as fallback; WAV with transcript and sources in the Drive. | - |
 | AI Meeting Notes: record, transcribe, summarise, auto-join | **Have, without a bot (1.1.30)** | `meetings.py`: records the microphone and the computer's sound on this PC, no bot joins (see section 5). No auto-join by design. Meetily exports still import (`plugins/meetily.py`). | — |
-| Call For Me: AI places real phone calls | **Missing** | Needs a telephony provider (Twilio or similar), paid numbers, and per-country consent and robocall law. | L |
-| Download For Me + AI Drive | **Missing** | There is no file-finding download agent and no Drive view (the matches for "download for" are model downloads). | M |
+| Call For Me: AI places real phone calls | **Not built - owner's decision (2026-11-09)** | Skipped: telephony costs and consent law. | - |
+| Download For Me + AI Drive | **Have (1.1.36)** | `download_agent.py` + `drive.py`: finds candidate files on the web, the publisher's own site first, downloads only the one chosen; no local addresses at any redirect, size cap, SHA-256, Mark of the Web, never run. Drive holds everything SMARAN makes. | - |
 | AI Browser and Chrome extension sidebar | **Partial** | `LiveBrowser.jsx` drives a browser; there is no browser extension. | L |
 | Deep Research | **Have** | `answer_engine.py`. | — |
 | Fact check / Verify Content | **Have for Design pages (1.1.19)** | `fact_check.py`: Check facts on a Design page against the web, with sources. Slides do not exist yet (Phase 4). | — |
-| Sparkpages: shareable research pages | **Partial** | `ShareConversation.jsx` shares a chat, not a generated page. | M |
+| Sparkpages: shareable research pages | **Have (1.1.36)** | `research_pages.py`: researched with numbered sources, written to the answer engine's rules, one self-contained HTML file with no scripts - shared as a file, not a link that needs this PC on. | - |
 | Workflows triggered by schedule or new email | **Have (1.1.27)** | Dots run on a schedule and are also woken by a secret webhook URL or new email (read-only IMAP, filters by sender/subject) - `dot_triggers.py`. Events reach the dot as data, never instructions. | — |
 | Realtime Voice | **Have** | Gemini Live and the local call. | — |
-| GenMail: an email and calendar client | **Missing** | A whole product. | XL |
+| GenMail: an email and calendar client | **Partial (1.1.36)** | `mail_client.py`: any IMAP/SMTP provider with an app password - read as text (no remote images), search, attachments to the Drive, AI-drafted replies, Send only by the button, delete moves to Trash. No calendar. | M |
 | SecondBrain: knowledge from Gmail, Slack, Notion, CRMs | **Partial** | RAG over local files and MCP connectors; no connector sync. | L |
-| Hub: shared project files with instructions | **Partial** | Collections and workspace; no sharing. | M |
+| Hub: shared project files with instructions | **Partial (1.1.36)** | Team space shares Drive files and a board with teammates on the Wi-Fi; no per-project instructions. | M |
 | AgentBase: dashboards and CRMs from one sentence | **Partial** | Code and Design can build one; it isn't hosted or kept. | L |
 | GenTerminal: SSH terminal | **Have (1.1.19)** | SSH profiles in `terminal.py` and `TerminalPanel.jsx`. | — |
 | GenClipboard: clipboard history | **Have (1.1.19)** | `everyday.ClipboardHistory`: last 200 copies, memory only, passwords and private copies skipped; list in Settings -> General and by voice. | — |
 | Speakly: dictation into any app | **Have (1.1.19, 1.1.30)** | `dictation.py`: a shortcut, Hindi/Hinglish/English on this PC (GPU when present), typed into the window in front; clean-up, dictionary, snippets and command mode in 1.1.30 (section 4). | — |
 | Genspark Claw: personal assistant (local or cloud) | **Have, local only** | Dots plus voice; no cloud mode. | — |
-| Team plan: org-wide skills and sharing | **Missing** | SMARAN has a single owner. | XL |
+| Team plan: org-wide skills and sharing | **Partial (1.1.36)** | `team.py`: a team on this PC over Wi-Fi - one-time invites, member/viewer roles, a board and shared files; a team account reaches the Team space only (enforced in `lan_guard.py`). No online teams and no shared skills (owner's decision: no server). | L |
 
 ## 4. Wispr Flow
 
@@ -132,7 +132,7 @@ the end).
 
 ## Roadmap
 
-Status on 2026-11-09 (1.1.35): Phases 1-3 are shipped. Phase 4 shipped: Pages/Docs (1.1.22), Slides (1.1.23), Sheets (1.1.24). Phase 5: roles and tool allowlist per dot (1.1.25), skill review-then-publish (1.1.26), webhook and email triggers (1.1.27), Slack (1.1.28) and a computer per dot with takeover (1.1.35) - Phase 5 is complete. Clicky's buddy on every monitor (1.1.29). Wispr Flow and Granola's main features (1.1.30), per-app styles, own templates, recipes and Send to Slack/Telegram (1.1.33). Phases 6-7 not started.
+Status on 2026-11-09 (1.1.36): Phases 1-5 are shipped (Phase 5 finished with a computer per dot, 1.1.35). Phase 6 shipped in 1.1.36: podcasts, music, the Drive with a download agent, and shareable research pages. Phase 7, by the owner's choices: an email client (IMAP/SMTP) and a team on this PC over Wi-Fi shipped in 1.1.36; phone calls and a cloud runner were not built (costs, law, servers).
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

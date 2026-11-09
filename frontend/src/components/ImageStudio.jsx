@@ -147,6 +147,7 @@ const ImageStudio = () => {
   const [engine, setEngine] = useState(() => {
     try { const saved = localStorage.getItem('smaran.image.engine'); return saved === 'cloud' ? 'cloud' : 'local'; } catch { return 'local'; }
   });
+  const movedToCloud = React.useRef(false);
   const chooseEngine = (id) => {
     setEngine(id);
     try { localStorage.setItem('smaran.image.engine', id); } catch { /* private mode */ }
@@ -323,7 +324,9 @@ const ImageStudio = () => {
 
         {/* The packages the models need, with the installer; the models
             are read again once they are in. */}
-        <MediaPackages onStatus={(state) => {
+        <MediaPackages onUseCloud={() => chooseEngine('cloud')} onStatus={(state) => {
+          // Windows blocks this PC's engine: open the Cloud tab rather than a dead end.
+          if (state?.blocked_by_windows && !movedToCloud.current) { movedToCloud.current = true; chooseEngine('cloud'); }
           if (state?.installed && !(catalogue?.models || []).some((m) => m.runnable)) loadModels();
         }} />
 

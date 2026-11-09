@@ -290,6 +290,13 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
           }
           return parsed;
         })();
+      // A teammate (app/team.py) signing in here belongs in the Team space:
+      // every other screen is refused to a team account by the server.
+      if (data.user?.role === 'member' || data.user?.role === 'viewer') {
+        window.location.replace(`${window.location.pathname}#team`);
+        window.location.reload();
+        return;
+      }
       handleSignInSuccess({
         id: data.user?.id, name: data.user?.username, email: data.user?.email || email,
         provider: 'password', access_token: data.access_token,

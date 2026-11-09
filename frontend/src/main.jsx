@@ -36,9 +36,32 @@ if ('serviceWorker' in navigator) {
 async function initApp() {
   // The screen buddy's own small window (backend host_window.show_buddy)
   // loads this same page at #buddy and shows only the buddy.
+  // A teammate on the Wi-Fi (app/team.py) opens /?join=CODE or /#team and
+  // sees the Team space only - not the owner's app.
+  const teamPortal = new URLSearchParams(window.location.search).has('join') || window.location.hash === '#team';
+  // A teammate who opens the plain address lands in their Team space, not in
+  // an app whose every request the server refuses them. Asked only off this
+  // computer, and briefly, so the owner's own window starts as fast as ever.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  if (!teamPortal && !local && window.location.hash !== '#buddy') {
+    try {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 1500);
+      const res = await fetch('/api/auth/me', { credentials: 'include', signal: stop.signal });
+      clearTimeout(timer);
+      const me = res.ok ? await res.json() : null;
+      if (me && (me.role === 'member' || me.role === 'viewer')) {
+        window.location.replace(`${window.location.pathname}#team`);
+        window.location.reload();
+        return;
+      }
+    } catch { /* not answered: carry on as before */ }
+  }
   const view = window.location.hash === '#buddy'
     ? React.createElement(React.lazy(() => import('./components/BuddyOverlay.jsx')))
-    : <App />;
+    : teamPortal
+      ? React.createElement(React.lazy(() => import('./components/TeamView.jsx').then((m) => ({ default: m.TeamPortal }))))
+      : <App />;
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <ThemeProvider>

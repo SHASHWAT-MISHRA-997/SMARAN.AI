@@ -18,7 +18,7 @@ const INSTALL_POLL_MS = 1500;
 const gb = (bytes) => (bytes ? `${(bytes / 1e9).toFixed(1)} GB` : '-');
 const card = 'rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60';
 
-export default function MediaPackages({ onStatus }) {
+export default function MediaPackages({ onStatus, onUseCloud }) {
   const [install, setInstall] = useState(null);
   const [error, setError] = useState('');
   const polling = useRef(null);
@@ -73,6 +73,25 @@ export default function MediaPackages({ onStatus }) {
     return (
       <div className={`${card} flex items-center gap-2 p-4 text-sm text-zinc-500 dark:text-zinc-400`}>
         <Loader2 className="h-4 w-4 animate-spin" /> Checking what this computer can run...
+      </div>
+    );
+  }
+  // Windows' Smart App Control refuses the unsigned PyTorch files (WinError
+  // 4551). Reinstalling cannot fix that, so it is not offered: the Cloud is.
+  if (install?.blocked_by_windows) {
+    return (
+      <div className={`${card} space-y-3 p-4 sm:p-5`}>
+        <div className="flex items-center gap-2 text-sm font-bold text-zinc-900 dark:text-white">
+          <HardDriveDownload className="h-4 w-4 text-indigo-500" />
+          Windows is blocking this PC's picture and video engine
+        </div>
+        <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{install.blocker}</p>
+        {onUseCloud && (
+          <button type="button" onClick={onUseCloud}
+                  className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-500">
+            Use the Cloud - free, no key
+          </button>
+        )}
       </div>
     );
   }

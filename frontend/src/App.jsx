@@ -24,6 +24,9 @@ import TerminalPanel from './components/TerminalPanel';
 import SmaranDesignView from './components/SmaranDesignView';
 import ScheduledTasksView from './components/ScheduledTasksView';
 import DotsView from './components/DotsView';
+import DriveView from './components/DriveView';
+import MailView from './components/MailView';
+import TeamView from './components/TeamView';
 import PagesView from './components/PagesView';
 import { loadShortcuts, matches, SHORTCUTS_EVENT } from './utils/shortcuts';
 import ImageStudio from './components/ImageStudio';
@@ -653,7 +656,7 @@ const App = () => {
     // reaches that computer's engine perfectly well, and a standalone one
     // says so on the screen rather than being refused the destination.
     'images', 'videos', 'browser',
-    ...(isHandheld() ? [] : ['scheduled', 'dots'])]);
+    ...(isHandheld() ? [] : ['scheduled', 'dots', 'drive', 'mail', 'team'])]);
 
   const handleNavigate = (view) => {
     if (view === 'settings') {
@@ -763,6 +766,9 @@ const App = () => {
                 : activeView === 'pages' ? 'Pages'
                 : activeView === 'scheduled' ? 'Scheduled Tasks'
                 : activeView === 'dots' ? 'Dots'
+                : activeView === 'drive' ? 'Drive'
+                : activeView === 'mail' ? 'Mail'
+                : activeView === 'team' ? 'Team'
                 : activeView === 'images' ? 'Images'
                 : activeView === 'videos' ? 'Video'
                 : activeView === 'browser' ? 'Live Browser'
@@ -818,6 +824,9 @@ const App = () => {
           />
         )}
         {activeView === 'dots' && !isHandheld() && <DotsView />}
+        <KeepAlive active={activeView === 'drive'} seen={visitedViews.has('drive')}>{!isHandheld() && <DriveView />}</KeepAlive>
+        {activeView === 'mail' && !isHandheld() && <MailView />}
+        {activeView === 'team' && !isHandheld() && <TeamView />}
         <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}><PagesView /></KeepAlive>
         {activeView === 'dispatch' && (
           <DispatchView

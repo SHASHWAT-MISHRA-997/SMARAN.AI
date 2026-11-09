@@ -506,9 +506,26 @@ def _package_error() -> Optional[str]:
     return None
 
 
+#: Windows 11's Smart App Control refuses DLLs that are not signed - and the
+#: PyTorch wheels are not. Python reports it as WinError 4551. Reinstalling
+#: cannot help, so the screen must not offer that as the fix.
+WINDOWS_BLOCK = (
+    "Windows' Smart App Control is blocking the PyTorch files these packages need - they are not "
+    "signed by Microsoft, and Smart App Control refuses unsigned files. Reinstalling will not change "
+    "that. Pictures and videos still work: the Cloud tab makes them free, with no key. (Smart App "
+    "Control can be switched off in Windows Security, but Windows cannot switch it back on without "
+    "a reinstall - that is your call, not this app's.)")
+
+
+def blocked_by_windows(error: Optional[str]) -> bool:
+    text = str(error or "")
+    return "4551" in text or "Application Control policy" in text
+
+
 def status() -> dict:
     installed = ensure_on_path()
     package_error = _activation_error or _package_error()
+    windows_block = blocked_by_windows(package_error) or blocked_by_windows(_state["error"])
     interpreter = _python_that_can_install()
     with _lock:
         approx_total = int(APPROX_DOWNLOAD_GB * 1000 ** 3)
@@ -533,8 +550,9 @@ def status() -> dict:
             "torch_build": installed_torch_build(),
             "gpu_upgrade": package_error is None and installed_torch_build() == "cpu" and has_nvidia_card(),
             "approx_download_gb": APPROX_DOWNLOAD_GB,
-            "can_install": interpreter is not None,
-            "blocker": None if interpreter else _NO_INTERPRETER,
+            "can_install": interpreter is not None and not windows_block,
+            "blocked_by_windows": windows_block,
+            "blocker": WINDOWS_BLOCK if windows_block else (None if interpreter else _NO_INTERPRETER),
             # What pip actually counted. The file figures are exact; the one
             # for the whole install is measured against a size that was right
             # on one machine, so it is named an estimate and never shown at

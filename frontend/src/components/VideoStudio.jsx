@@ -39,6 +39,7 @@ const VideoStudio = () => {
   const [engine, setEngine] = useState(() => {
     try { return localStorage.getItem('smaran.video.engine') === 'cloud' ? 'cloud' : 'local'; } catch { return 'local'; }
   });
+  const movedToCloud = React.useRef(false);
   const chooseEngine = (id) => {
     setEngine(id);
     try { localStorage.setItem('smaran.video.engine', id); } catch { /* private mode */ }
@@ -232,7 +233,9 @@ const VideoStudio = () => {
         )}
 
         {/* One installer for images and video (MediaPackages). */}
-        <MediaPackages onStatus={(state) => {
+        <MediaPackages onUseCloud={() => chooseEngine('cloud')} onStatus={(state) => {
+          // Windows blocks this PC's engine: open the Cloud tab rather than a dead end.
+          if (state?.blocked_by_windows && !movedToCloud.current) { movedToCloud.current = true; chooseEngine('cloud'); }
           setInstall(state);
           if (state?.installed && !ready) readState();
         }} />

@@ -916,6 +916,14 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # A file that brings its own sandbox (a research page in the Drive, made
+    # from web sources - app/drive.py) keeps it. This middleware used to
+    # replace it with the app's own policy, which allows inline scripts: a
+    # page from the web would then have run as the app. It may be shown in a
+    # frame inside the app, and nowhere else.
+    if "sandbox" in (response.headers.get("Content-Security-Policy") or ""):
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        return response
     # `blob:` is needed in img-src/connect-src because the 3D avatar loader
     # unpacks textures embedded in the GLB into blob URLs and fetches them back.
     # Without it every texture fails and the character renders as grey clay.
@@ -1216,9 +1224,13 @@ def _local_owner(db: Session, device_fingerprint: str = None) -> User:
     one, and the phone paired to the former. Once someone has signed in here,
     they are the owner; until then, the device account is.
     """
+    # Never a team account (app/team.py). The newest session used to decide,
+    # and a teammate signing in over the Wi-Fi made them "the owner" of every
+    # request from this PC that carried no cookie - voice, jobs, the phone.
     signed_in = (db.query(User)
                  .filter(User.session_expires.isnot(None), User.session_expires > datetime.now(),
-                         ~User.username.like("device_%"))
+                         ~User.username.like("device_%"),
+                         User.role.notin_(("member", "viewer", "removed")))
                  .order_by(User.session_expires.desc()).first())
     return signed_in or _get_or_create_device_user(db, LOCAL_OWNER_DEVICE_ID, device_fingerprint)
 
@@ -5002,7 +5014,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                          "3:4": (896, 1152), "1:1": (1024, 1024)}
                 width, height = sizes.get(want_aspect or "1:1", (1024, 1024))
                 yield json.dumps({"token": "Making your image with %s - the prompt is sent to "
-                                           "NVIDIA to draw it.\n\n" % first["label"]}) + "\n"
+                                           "%s to draw it.\n\n" % (first["label"], first.get("sends_to", "NVIDIA"))}) + "\n"
                 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
                 target = os.path.join(settings.UPLOAD_DIR, "gen_%s.png" % uuid.uuid4().hex[:12])
                 cloud_prefs = {"image_source": "cloud"}
@@ -5034,7 +5046,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                         db_session.rollback()
                     finally:
                         db_session.close()
-                    yield json.dumps({"model_routed": made["model"], "execution_source": "Cloud API - Nvidia",
+                    yield json.dumps({"model_routed": made["model"],
+                                      "execution_source": "Cloud API - %s" % made["made_by"],
                                       "route_task": "image", "route_task_label": "making an image"}) + "\n"
                     yield json.dumps({"token": summary + "\n\n" + img_tag}) + "\n"
                     return
@@ -9993,6 +10006,16 @@ from app.computer_routes import router as _computer_router  # noqa: E402
 app.include_router(_computer_router)
 from app.dots import router as _dots_router  # noqa: E402
 app.include_router(_dots_router)
+# Drive, and what makes things into it: podcasts, music, research pages and
+# downloads (app/drive.py, app/studio.py).
+from app.drive import router as _drive_router  # noqa: E402
+app.include_router(_drive_router)
+from app.studio import router as _studio_router  # noqa: E402
+app.include_router(_studio_router)
+from app.mail_client import router as _mail_router  # noqa: E402  (Mail: IMAP/SMTP)
+app.include_router(_mail_router)
+from app.team import router as _team_router  # noqa: E402  (a team on this PC, over Wi-Fi)
+app.include_router(_team_router)
 from app.pages import router as _pages_router  # noqa: E402
 app.include_router(_pages_router)
 from app.meetings import router as _meetings_router  # noqa: E402

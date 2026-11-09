@@ -126,26 +126,14 @@ def public_email(config: Optional[Dict]) -> Optional[Dict]:
 
 
 def _text(value) -> str:
-    try:
-        return str(make_header(decode_header(value or "")))
-    except Exception:  # noqa: BLE001 - a broken header is still shown
-        return str(value or "")
+    from app.mail_client import header_text
+    return header_text(value)
 
 
 def _body(message) -> str:
-    part = None
-    if message.is_multipart():
-        for candidate in message.walk():
-            if candidate.get_content_type() == "text/plain" and not candidate.get_filename():
-                part = candidate
-                break
-    else:
-        part = message
-    if part is None:
-        return "(no plain text part)"
-    payload = part.get_payload(decode=True) or b""
-    text = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+    # The dot reads the plain part only, as it always has.
+    from app.mail_client import plain_body
+    return plain_body(message, html_fallback=False)
 
 
 def matches(config: Dict, sender: str, subject: str) -> bool:

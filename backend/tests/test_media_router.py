@@ -153,3 +153,33 @@ def test_the_reason_for_the_order_is_given(monkeypatch):
     big = media_router.hardware()
     assert big["strong"] and big["automatic"].startswith("This computer first")
 
+
+
+def test_with_no_key_and_a_blocked_local_engine_the_free_cloud_makes_it_and_says_so(tmp_path, monkeypatch):
+    """The owner's PC: no NVIDIA key, and Smart App Control blocks the PyTorch
+    files (WinError 4551), so the local engine cannot run. Chat's "make an
+    image" failed every time; the free cloud now makes it, named."""
+    monkeypatch.delenv("NVIDIA_API_KEY")
+    import app.imaging.engine as engine
+    monkeypatch.setattr(engine, "evaluate", lambda model, hw: {
+        "runnable": False, "reason": "[WinError 4551] An Application Control policy has blocked this file"})
+    from app import cloud_media
+    asked = []
+
+    def pollinations(provider, model, prompt, aspect, out_path, note, quality="standard"):
+        asked.append((provider, prompt, aspect))
+        with open(out_path, "wb") as fh:
+            fh.write(JPEG)
+        return {"path": out_path, "width": 1344, "height": 768, "seed": 7}
+    monkeypatch.setattr(cloud_media, "generate_image", pollinations)
+    said = []
+    made = media_router.generate_image("a fox", str(tmp_path / "f.png"), width=1344, height=768, progress=said.append)
+    assert asked == [("pollinations", "a fox", "16:9")]
+    assert made["made_by"] == "Pollinations (free cloud)" and made["where"] == "cloud"
+    assert any("pollinations.ai" in s for s in said)
+
+
+def test_the_free_cloud_never_jumps_ahead_of_a_working_pc_or_local_only():
+    rows = media_router.image_sources()
+    assert rows[-1]["provider"] == "pollinations"
+    assert all(r["provider"] != "pollinations" for r in media_router.image_sources(prefs={"image_source": "local"}))
