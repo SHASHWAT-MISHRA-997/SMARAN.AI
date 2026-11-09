@@ -2,11 +2,6 @@
 import os
 import shutil
 import tempfile
-import base64
-import io
-
-_caption_model = None
-_caption_processor = None
 
 
 def _transcript(video_id):
@@ -67,31 +62,16 @@ def _frames(video_path, count=8):
 
 
 def _caption_frames(frames):
-    """CPU fallback when the configured chat server is not multimodal."""
-    global _caption_model, _caption_processor
-    try:
-        import requests
-        service_url = os.getenv("LOCAL_IMAGE_SERVICE_URL", "http://media-generator:8002")
-        response = requests.post(f"{service_url}/caption", json={"frames": frames}, timeout=600)
-        if response.ok:
-            return "\n".join(response.json().get("captions", []))
-    except Exception:
-        pass
-    try:
-        from PIL import Image
-        from transformers import BlipForConditionalGeneration, BlipProcessor
-        if _caption_model is None:
-            _caption_processor = BlipProcessor.from_pretrained("Salesforce/blip-image-captioning-base")
-            _caption_model = BlipForConditionalGeneration.from_pretrained("Salesforce/blip-image-captioning-base")
-        captions = []
-        for index, encoded in enumerate(frames):
-            image = Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGB")
-            inputs = _caption_processor(images=image, return_tensors="pt")
-            output = _caption_model.generate(**inputs, max_new_tokens=35)
-            captions.append(f"Frame {index + 1}: {_caption_processor.decode(output[0], skip_special_tokens=True)}")
-        return "\n".join(captions)
-    except Exception:
-        return ""
+    """One sentence per frame, from the models that look at the screen (a
+    local vision model first, then a cloud key). Empty when none can see."""
+    from app import screen_vision
+    seen = []
+    for index, encoded in enumerate(frames):
+        result = screen_vision.ask("Describe this video frame in one sentence: what is happening.", encoded)
+        if not result.get("answer"):
+            break
+        seen.append(f"Frame {index + 1}: {result['answer'].strip()}")
+    return "\n".join(seen)
 
 
 def analyze_youtube_video(url, video_id):

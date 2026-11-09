@@ -1,17 +1,17 @@
 """Music from a description.
 
-Two engines, said plainly in the result:
+Two engines, both in the cloud, said plainly in the result:
 
   * Google Lyria (lyria-3-clip-preview: about 30 seconds) through the Gemini
-    key - a licensed model, run by Google. On 2026-11-09 the owner's key
-    answered "limit: 0" for it on the free tier: Lyria needs a Gemini plan
-    with billing. When it refuses for that reason the next engine is used and
-    the reason is passed on, not hidden.
-  * MusicGen on this computer (app/video/soundtrack.py, the same model that
-    scores generated videos): free, offline, about 2.4 GB fetched once if the
-    person asks for it.
+    key - a licensed model, run by Google. On the free tier it allows no
+    music ("limit: 0"): it needs a Gemini plan with billing. When it refuses,
+    the next engine is used and the reason is passed on, not hidden.
+  * MusicGen on Hugging Face (Meta's own demo): free, no key, on the same
+    shared daily GPU allowance as the free video.
 
-The track lands in the Drive with its description and which engine made it.
+The on-device MusicGen (a 2.4 GB download into the video packages) was removed
+with the local media engine (owner's decision, 2026-11-09). The track lands in
+the Drive with its description and which engine made it.
 """
 from __future__ import annotations
 
@@ -74,21 +74,14 @@ def _extension(mime: str) -> str:
 
 
 def status() -> Dict:
-    from app.video import soundtrack
-    local = soundtrack.status()
-    return {"lyria_key": bool(os.getenv("GEMINI_API_KEY", "").strip()),
-            "local": {"installed": local["installed"], "can_install": local["can_install"],
-                      "reason": local["reason"], "download_gb": local["approx_download_gb"]}}
+    return {"lyria_key": bool(os.getenv("GEMINI_API_KEY", "").strip()), "free_cloud": "MusicGen on Hugging Face"}
 
 
-def make(prompt: str, seconds: int = 30, emit: Emit = lambda _t: None,
-         use_local: bool = True) -> Dict:
-    from app import drive
-    from app.video import soundtrack
+def make(prompt: str, emit: Emit = lambda _t: None) -> Dict:
+    from app import cloud_media, drive
     prompt = " ".join(str(prompt or "").split())[:1000]
     if len(prompt) < 3:
         raise MusicError("Describe the music: style, mood, instruments, tempo.")
-    seconds = max(5, min(int(seconds or 30), 60))
     title = prompt[:60]
     emit("Asking Google's Lyria")
     try:
@@ -97,24 +90,12 @@ def make(prompt: str, seconds: int = 30, emit: Emit = lambda _t: None,
                          meta={"prompt": prompt, "engine": "Google Lyria (%s)" % LYRIA})
     except MusicError as why:
         lyria_said = str(why)
-    if not use_local:
-        raise MusicError(lyria_said)
-    state = soundtrack.status()
-    if not state["installed"]:
-        raise MusicError("%s The free music model on this computer (MusicGen, about %.1f GB) is not installed "
-                         "- install it here to make music offline." % (lyria_said, state["approx_download_gb"]))
-    emit("Composing on this computer with MusicGen (%s)" % lyria_said.rstrip("."))
+    emit("%s Using MusicGen on Hugging Face (free) instead." % lyria_said.rstrip("."))
     folder = tempfile.mkdtemp(prefix="smaran-music-")
-    out = os.path.join(folder, "track.wav")
     try:
-        soundtrack.generate_track(prompt, seconds, out, progress=emit)
-    except soundtrack.SoundtrackError as exc:
-        raise MusicError(str(exc)) from exc
-    return drive.add(name="Music - %s.wav" % title, kind="music", source=prompt, from_path=out,
-                     meta={"prompt": prompt, "engine": "MusicGen on this computer", "seconds": seconds,
-                           "why_not_lyria": lyria_said})
-
-
-def install_local(emit: Emit = lambda _t: None) -> Dict:
-    from app.video import soundtrack
-    return soundtrack.install(progress=emit)
+        path = cloud_media.generate_music(prompt, os.path.join(folder, "track.wav"), emit)
+    except cloud_media.CloudMediaError as exc:
+        raise MusicError("%s And MusicGen on Hugging Face could not make it: %s" % (lyria_said, exc)) from exc
+    return drive.add(name="Music - %s%s" % (title, os.path.splitext(path)[1]), kind="music", source=prompt,
+                     from_path=path, meta={"prompt": prompt, "engine": "MusicGen on Hugging Face (free)",
+                                            "why_not_lyria": lyria_said})

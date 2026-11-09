@@ -117,12 +117,28 @@ def test_a_local_link_is_refused_for_a_podcast():
 def test_music_says_why_when_neither_engine_can_play(monkeypatch):
     monkeypatch.setattr(music, "lyria", lambda prompt: (_ for _ in ()).throw(
         music.MusicError("Google's Lyria needs a Gemini plan with billing.")))
-    from app.video import soundtrack
-    monkeypatch.setattr(soundtrack, "status", lambda: {"installed": False, "can_install": False, "reason": "no",
-                                                       "approx_download_gb": 2.4})
+    from app import cloud_media
+    monkeypatch.setattr(cloud_media, "generate_music", lambda *a, **k: (_ for _ in ()).throw(
+        cloud_media.CloudMediaError("today's free GPU time is used up")))
     with pytest.raises(music.MusicError) as err:
         music.make("lo-fi piano beat")
-    assert "billing" in str(err.value) and "not installed" in str(err.value)
+    assert "billing" in str(err.value) and "free GPU time" in str(err.value)
+
+
+def test_without_lyria_the_free_cloud_makes_the_music(monkeypatch):
+    monkeypatch.setattr(music, "lyria", lambda prompt: (_ for _ in ()).throw(
+        music.MusicError("Google's Lyria needs a Gemini plan with billing.")))
+    from app import cloud_media, drive
+
+    def fake(prompt, out_path, note=lambda _m: None, should_stop=lambda: False):
+        open(out_path, "wb").write(b"RIFF....WAVE")
+        return out_path
+    monkeypatch.setattr(cloud_media, "generate_music", fake)
+    kept = []
+    monkeypatch.setattr(drive, "add", lambda *a, **k: kept.append(k) or {"id": "x", **k})
+    item = music.make("lo-fi piano beat")
+    assert item["meta"]["engine"] == "MusicGen on Hugging Face (free)"
+    assert "billing" in item["meta"]["why_not_lyria"]
 
 
 def test_lyria_music_is_kept_with_its_engine(monkeypatch):
@@ -163,6 +179,19 @@ def test_the_publishers_own_site_is_ranked_first():
         return '<a href="archives/python-docs-pdf-a4.zip">PDF A4</a>'
     found = download_agent.find("Python documentation PDF", search=search, get_page=page)
     assert found[0]["site"] == "python.org"
+
+
+def test_a_name_with_a_type_in_it_is_not_a_type_and_the_build_fits(monkeypatch):
+    monkeypatch.setattr(download_agent, "_machine_arch", lambda: "x64")
+    page = "https://7-zip.org/download.html"
+    found = [{"url": "https://7-zip.org/a/7za920.zip", "text": "Download", "ext": "zip", "page": page},
+             {"url": "https://7-zip.org/a/7z2301-arm64.exe", "text": "Download", "ext": "exe", "page": page},
+             {"url": "https://7-zip.org/a/7z2301-x64.exe", "text": "Download", "ext": "exe", "page": page}]
+
+    def best(request):
+        return max(found, key=lambda c: download_agent._score(request, c))["url"]
+    assert best("7-Zip installer for Windows").endswith("7z2301-x64.exe")
+    assert best("7-Zip portable zip").endswith(".zip")
 
 
 def test_downloads_never_reach_this_computer_or_the_network():

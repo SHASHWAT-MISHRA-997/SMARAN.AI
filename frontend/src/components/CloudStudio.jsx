@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cloud, Loader2, AlertCircle, Square, Play, Download } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { takeStudioPrompt } from '../utils/studioHandoff';
 
 /* Pictures and video made in the cloud, with the keys this computer holds.
 
@@ -33,7 +34,11 @@ export default function CloudVideo({ kind = 'video' }) {
   const [keyDrafts, setKeyDrafts] = useState({});
   const [keyBusy, setKeyBusy] = useState('');
   const [keyNote, setKeyNote] = useState('');
-  const [prompt, setPrompt] = useState('');
+  // Asked for by voice or chat ("ek sunset ki image banao"): the words arrive
+  // as the prompt, and it starts by itself once a provider is ready.
+  const handoff = kind === 'image' ? 'images' : 'videos';
+  const [prompt, setPrompt] = useState(() => takeStudioPrompt(handoff));
+  const autoStart = useRef(Boolean(prompt));
   const [duration, setDuration] = useState(4);
   const [aspect, setAspect] = useState('16:9');
   // Grok Imagine's Speed / Quality modes and four pictures per prompt.
@@ -144,6 +149,23 @@ export default function CloudVideo({ kind = 'video' }) {
       watch(data.job_id);
     } catch (err) { setJob(null); setError(err.message); }
   };
+
+  useEffect(() => {
+    const arrived = () => {
+      const next = takeStudioPrompt(handoff);
+      if (next) { setPrompt(next); autoStart.current = true; }
+    };
+    window.addEventListener('smaran:studio-prompt', arrived);
+    return () => window.removeEventListener('smaran:studio-prompt', arrived);
+  }, [handoff]);
+
+  useEffect(() => {
+    if (autoStart.current && prompt.trim() && provider && model && job?.status !== 'running') {
+      autoStart.current = false;
+      start();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provider, model, prompt]);
 
   const stop = () => job?.id && kind !== 'image' && fetchWithAuth(`${API_BASE}${jobsBase}/job/${job.id}/stop`, { method: 'POST' }).catch(() => {});
 

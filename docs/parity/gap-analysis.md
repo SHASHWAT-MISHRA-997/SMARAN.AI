@@ -72,9 +72,9 @@ Check it against genspark.ai before relying on any single row.
 | AI Docs | **Have (1.1.22)** | Pages: write in the app, Ask AI to draft or rewrite, export to Word/PDF without Office. | — |
 | Genspark Code / AI Developer: apps from a prompt | **Have** | SMARAN Code, `site_builder.py`, and the VS Code extension. | — |
 | Genspark Design / AI Designer | **Have** | `SmaranDesignView.jsx`. | — |
-| AI Image | **Have** | `ImageStudio.jsx` and `imaging/`. | — |
-| AI Video | **Have** | `VideoStudio.jsx`, `video/` and `director/`. | — |
-| AI Music | **Have (1.1.36)** | `music.py`: Google Lyria through the Gemini key when the plan allows it (the free tier allows none - said plainly), else MusicGen on this PC (`video/soundtrack.py`, needs the video packages). Tracks land in the Drive. | - |
+| AI Image | **Have, cloud only (1.1.37)** | `ImageStudio.jsx`, `imaging/routes.py`, `media_router.py`: FLUX.1-dev with a free NVIDIA key, else Pollinations with no key. The on-device engine (Stable Diffusion) was removed on the owner's decision (2026-11-09): Smart App Control blocks its unsigned PyTorch files. | - |
+| AI Video | **Have, cloud only (1.1.37)** | `VideoStudio.jsx`, `video/routes.py`, `cloud_media.py`: Wan 2.2 / LTX-Video on Hugging Face, free, no key (a few minutes of shared GPU a day per connection without a token); carry a clip on from its last frame. The on-device engine and the Director were removed (2026-11-09). | - |
+| AI Music | **Have (1.1.37)** | `music.py`: Google Lyria through the Gemini key when the plan allows it (the free tier allows none - said plainly), else MusicGen on Hugging Face, free, no key (`cloud_media.generate_music`). Tracks land in the Drive. | - |
 | AI Pods: a podcast from a topic or URL, two hosts | **Have (1.1.36)** | `podcast.py`: researched or read material, a two-host script (our own hosts, Asha and Dev), Gemini's two-voice speech (free tier works), the offline voice as fallback; WAV with transcript and sources in the Drive. | - |
 | AI Meeting Notes: record, transcribe, summarise, auto-join | **Have, without a bot (1.1.30)** | `meetings.py`: records the microphone and the computer's sound on this PC, no bot joins (see section 5). No auto-join by design. Meetily exports still import (`plugins/meetily.py`). | — |
 | Call For Me: AI places real phone calls | **Not built - owner's decision (2026-11-09)** | Skipped: telephony costs and consent law. | - |
@@ -132,7 +132,7 @@ the end).
 
 ## Roadmap
 
-Status on 2026-11-09 (1.1.36): Phases 1-5 are shipped (Phase 5 finished with a computer per dot, 1.1.35). Phase 6 shipped in 1.1.36: podcasts, music, the Drive with a download agent, and shareable research pages. Phase 7, by the owner's choices: an email client (IMAP/SMTP) and a team on this PC over Wi-Fi shipped in 1.1.36; phone calls and a cloud runner were not built (costs, law, servers).
+Status on 2026-11-09 (1.1.36): Phases 1-5 are shipped (Phase 5 finished with a computer per dot, 1.1.35). Phase 6 shipped in 1.1.36: podcasts, music, the Drive with a download agent, and shareable research pages. Phase 7, by the owner's choices: an email client (IMAP/SMTP) and a team on this PC over Wi-Fi shipped in 1.1.36; phone calls and a cloud runner were not built (costs, law, servers). Audit of 2026-11-09 (1.1.37): every Have row exercised against a running copy (41 API checks, 16 screens, chat and Design driven in the UI); fixed pictures attached in chat (they needed a Docker-only service), video frame captions without PyTorch, a 300 s stall in research planning, and download ranking. Not testable here without the owner's accounts: Slack/Telegram bots, a real mailbox, the Android app on a phone; music needs a paid Gemini plan or the video packages.
 
 Each phase ships on its own as a Store update. Phases are ordered by value
 to users against effort, and later phases build on earlier ones.

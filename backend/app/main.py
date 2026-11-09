@@ -83,7 +83,7 @@ from app.models_catalog import (
     mark_hf_repository_verified,
 )
 from app.web_search import perform_web_search
-from app.local_image import (generate_local_image, is_image_generation_request,
+from app.local_image import (is_image_generation_request,
                              clean_image_prompt, is_video_generation_request,
                              clean_video_prompt)
 from app.translator import SUPPORTED_LANGUAGES, INDIAN_LANGUAGES, detect_language, translate_text
@@ -751,15 +751,6 @@ try:
     app.include_router(video_router)
 except Exception as _video_exc:  # pragma: no cover
     logger.warning("Video generation unavailable: %s", _video_exc)
-
-# The Director: a script becomes shots, each shot a clip, the clips one file.
-# Planning needs neither torch nor a GPU, so it is registered separately and
-# stays useful on a machine that cannot render.
-try:
-    from app.director.routes import router as director_router
-    app.include_router(director_router)
-except Exception as _director_exc:  # pragma: no cover
-    logger.warning("Director unavailable: %s", _director_exc)
 
 # A folder the user opened, and edits waiting on their approval. No torch, no
 # GPU and nothing to download - it is the filesystem and a diff - so this is
@@ -2939,9 +2930,9 @@ def _auto_route_model(prompt: str, installed: list[str]) -> str:
     try:
         import psutil as _psutil
 
-        from app.video.hardware import probe as _probe
+        from app.utils import free_vram_gb as _free_vram
 
-        _machine_vram = float(_probe().vram_free_gb or 0.0)
+        _machine_vram = float(_free_vram())
         _machine_ram = _psutil.virtual_memory().total / (1024 ** 3)
     except Exception:
         _machine_vram = 0.0
@@ -3154,46 +3145,10 @@ def _is_vision_model(model_id: str) -> bool:
     return any(ind in mid for ind in vision_indicators)
 
 
-# How long a video job chat will start without asking first. Three hours is
-# already a long time to hold a GPU; a five minute clip on a 6 GB card is closer
-# to a week, and nobody types "5 minute video" meaning that.
-#
-# These two were deleted along with the fake-video drawer that sat beside them
-# (922c666), while the chat video path still used both. Asking chat for a video
-# then raised NameError before anything started.
-CHAT_VIDEO_AUTOSTART_LIMIT_SECONDS = 3 * 3600
-
 VIDEO_TAG_TEMPLATE = (
     "\n" + '<video controls style="max-width:100%" '
     'src="/api/video/file/{job_id}"></video>'
 )
-
-
-def call_sd_txt2img_bridge(prompt: str, aspect: str = None,
-                           target: str = None) -> str:
-    service_url = os.getenv("LOCAL_IMAGE_SERVICE_URL", "http://media-generator:8002")
-    try:
-        response = requests.post(
-            f"{service_url}/generate",
-            json={"prompt": prompt, "aspect": aspect, "target": target},
-            timeout=900,
-        )
-        if response.ok and response.json().get("filename"):
-            return f"![Generated Image](/api/static/{response.json()['filename']})"
-        if not response.ok:
-            raise RuntimeError(response.json().get("detail", "Local image generation failed"))
-    except Exception as exc:
-        logger.warning("Local media service request failed: %s, attempting in-process local engine", exc)
-        try:
-            filename = generate_local_image(prompt, settings.UPLOAD_DIR,
-                                            aspect=aspect, target=target)
-            return f"![Generated Image](/api/static/{filename})"
-        except Exception as local_err:
-            # This used to send the prompt to a free third-party site and show
-            # its picture under "Creating your image on this device". Nothing
-            # leaves this machine without saying so: hosted generation is
-            # app.media_router, named in the reply when it is used.
-            raise RuntimeError("the local image engine failed: %s" % local_err) from local_err
 
 
 _CLOUD_PROVIDER_ENDPOINTS = {
@@ -3586,6 +3541,7 @@ _CONTINUE_PROMPT = ("You were cut off by the length limit. Continue exactly wher
 
 
 _RESEARCH_MARK = "@@SMARAN_WEB_SOURCES@@"
+_RESEARCH_HELPER_SECONDS = 45
 
 #: Work where a fast first word matters more than long deliberation.
 _QUICK_TASKS = {"chat", "search", "writing", "vision"}
@@ -3608,8 +3564,13 @@ def _research_llm(selected_model: str = ""):
             for route in ranked[:3]:
                 began = time.time()
                 try:
-                    answer = await complete(messages, model=route["model"], provider=route["provider"],
-                                            api_key=route["api_key"], attempts=1, quick=True)
+                    # A few lines of JSON: a model silent for 45 s is skipped.
+                    # Without a limit one stalled Gemini model held a research
+                    # answer for the full 300 s request timeout (measured).
+                    answer = await _asyncio.wait_for(
+                        complete(messages, model=route["model"], provider=route["provider"],
+                                 api_key=route["api_key"], attempts=1, quick=True),
+                        timeout=_RESEARCH_HELPER_SECONDS)
                     logger.info("research helper %s/%s answered in %.1f s", route["provider"], route["model"],
                                 time.time() - began)
                     model_router.record_success(route["provider"], route["model"],
@@ -5002,282 +4963,75 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             return
         if is_image_generation_request(chat_req.prompt):
             clean_prompt = clean_image_prompt(chat_req.prompt)
-            # "a 4K portrait photo of a temple" says what it wants. Read it,
-            # rather than making the same square picture every time and never
-            # mentioning that the size asked for was ignored.
-            from app.image_plan import available_model
-            from app.image_plan import plan as plan_image
+            # "a portrait photo of a temple" says the shape it wants.
             from app.local_image import read_image_options
-
-            clean_prompt, want_aspect, want_target = read_image_options(clean_prompt)
-
+            clean_prompt, want_aspect, _want_target = read_image_options(clean_prompt)
+            # Pictures are made in the cloud only (owner's decision, 2026-11-09):
+            # NVIDIA's FLUX with a free key, else Pollinations with none.
             from app import media_router
+            sizes = {"16:9": (1344, 768), "9:16": (768, 1344), "4:3": (1152, 896),
+                     "3:4": (896, 1152), "1:1": (1024, 1024)}
+            width, height = sizes.get(want_aspect or "1:1", (1024, 1024))
             first = next((src for src in media_router.image_sources() if src["usable"]), None)
-            if first and first["kind"] == "cloud":
-                sizes = {"16:9": (1344, 768), "9:16": (768, 1344), "4:3": (1152, 896),
-                         "3:4": (896, 1152), "1:1": (1024, 1024)}
-                width, height = sizes.get(want_aspect or "1:1", (1024, 1024))
-                yield json.dumps({"token": "Making your image with %s - the prompt is sent to "
-                                           "%s to draw it.\n\n" % (first["label"], first.get("sends_to", "NVIDIA"))}) + "\n"
-                os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-                target = os.path.join(settings.UPLOAD_DIR, "gen_%s.png" % uuid.uuid4().hex[:12])
-                cloud_prefs = {"image_source": "cloud"}
-                try:
-                    loop = asyncio.get_running_loop()
-                    made = await loop.run_in_executor(None, lambda: media_router.generate_image(
-                        clean_prompt, target, width=width, height=height, prefs=cloud_prefs))
-                except Exception as cloud_error:  # noqa: BLE001 - this machine may still draw it
-                    made = None
-                    if media_router.load_prefs().get("image_source") == "cloud":
-                        yield json.dumps({"token": "Image generation failed: %s" % cloud_error}) + "\n"
-                        return
-                    yield json.dumps({"token": "The hosted model could not make it (%s). "
-                                               "Making it on this computer instead.\n\n" % cloud_error}) + "\n"
-                if made:
-                    filename = os.path.basename(made["path"])
-                    img_tag = "![Generated Image](/api/static/%s)" % filename
-                    summary = "Made by %s in %.1f s, %dx%d." % (made["made_by"], made["seconds"],
-                                                                 made["width"], made["height"])
-                    db_session = SessionLocal()
-                    try:
-                        db_session.add(ChatMessage(session_id=session.id, role="user", content=chat_req.prompt))
-                        db_session.add(ChatMessage(session_id=session.id, role="assistant",
-                                                   content=summary + "\n\n" + img_tag, references="[]",
-                                                   model_used=made["model"],
-                                                   response_time_ms=made["seconds"] * 1000))
-                        db_session.commit()
-                    except Exception:
-                        db_session.rollback()
-                    finally:
-                        db_session.close()
-                    yield json.dumps({"model_routed": made["model"],
-                                      "execution_source": "Cloud API - %s" % made["made_by"],
-                                      "route_task": "image", "route_task_label": "making an image"}) + "\n"
-                    yield json.dumps({"token": summary + "\n\n" + img_tag}) + "\n"
-                    return
-            elif media_router.load_prefs().get("image_source") == "cloud":
+            if not first:
                 reasons = "; ".join("%s: %s" % (src["label"], src["why"]) for src in media_router.image_sources())
-                yield json.dumps({"token": "No hosted image model can run right now - %s. "
-                                           "Allow this computer in Images settings, or fix the key." % reasons}) + "\n"
+                yield json.dumps({"token": "No image service can make it right now - %s." % reasons}) + "\n"
                 return
-
-            shape = plan_image(available_model(), want_aspect or "1:1")
-            yield json.dumps({"token": "Creating your image on this device: "
-                                       "%dx%d, %d steps.\n\n"
-                                       % (shape["width"], shape["height"],
-                                          shape["steps"])}) + "\n"
-            # Minutes rather than seconds, said before the wait rather than
-            # during it. A better picture is worth waiting for only if you
-            # know you are waiting for one.
-            if shape.get("speed_note"):
-                yield json.dumps({"token": shape["speed_note"] + "\n\n"}) + "\n"
-            if want_target:
-                # Said before it happens, not discovered from a filename.
-                yield json.dumps({"token":
-                    "It will be enlarged to %s afterwards. This card renders "
-                    "at %dx%d - enlarging adds pixels, not detail.\n\n"
-                    % (want_target, shape["width"], shape["height"])}) + "\n"
-
-            # A strong card should not quietly get the same picture as a weak
-            # one. If better weights would run here and are not installed, say
-            # so once - and do not fetch several gigabytes without being asked.
-            try:
-                from app.image_plan import better_model_available
-
-                upgrade = better_model_available()
-                if upgrade:
-                    yield json.dumps({"token": upgrade["reason"] + "\n\n"}) + "\n"
-            except Exception:  # noqa: BLE001
-                logger.debug("could not check for a better image model",
-                             exc_info=True)
+            yield json.dumps({"token": "Making your image with %s - the prompt is sent to %s to draw it.\n\n"
+                                       % (first["label"], first.get("sends_to", "NVIDIA"))}) + "\n"
+            os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+            target = os.path.join(settings.UPLOAD_DIR, "gen_%s.png" % uuid.uuid4().hex[:12])
             try:
                 loop = asyncio.get_running_loop()
-                # The chat model holds most of the card; the picture needs it.
-                await loop.run_in_executor(None, media_router.free_gpu_for_media)
-                img_tag = await loop.run_in_executor(
-                    None, call_sd_txt2img_bridge, clean_prompt,
-                    want_aspect, want_target)
-            except Exception as image_error:
-                logger.exception("Local image generation failed")
-                yield json.dumps({"token": "Image generation failed: " + str(image_error)}) + "\n"
+                made = await loop.run_in_executor(None, lambda: media_router.generate_image(
+                    clean_prompt, target, width=width, height=height))
+            except Exception as image_error:  # noqa: BLE001 - said, not hidden
+                yield json.dumps({"token": "Image generation failed: %s" % image_error}) + "\n"
                 return
+            filename = os.path.basename(made["path"])
+            img_tag = "![Generated Image](/api/static/%s)" % filename
+            summary = "Made by %s in %.1f s, %dx%d." % (made["made_by"], made["seconds"],
+                                                         made.get("width") or width, made.get("height") or height)
             db_session = SessionLocal()
             try:
-                db_session.add(ChatMessage(session_id=session.id, role="user",
-                                           content=chat_req.prompt))
+                db_session.add(ChatMessage(session_id=session.id, role="user", content=chat_req.prompt))
                 db_session.add(ChatMessage(session_id=session.id, role="assistant",
-                                           content="Generated image for: " + clean_prompt + "\n\n" + img_tag,
-                                           references="[]"))
+                                           content=summary + "\n\n" + img_tag, references="[]",
+                                           model_used=made["model"], response_time_ms=made["seconds"] * 1000))
                 db_session.commit()
             except Exception:
                 db_session.rollback()
             finally:
                 db_session.close()
-            yield json.dumps({"token": img_tag}) + "\n"
+            yield json.dumps({"model_routed": made["model"], "execution_source": "Cloud API - %s" % made["made_by"],
+                              "route_task": "image", "route_task_label": "making an image"}) + "\n"
+            yield json.dumps({"token": summary + "\n\n" + img_tag}) + "\n"
             return
 
-        # This used to call generate_fallback_video, which drew an eight-frame
-        # GIF of a blue circle sliding across a dark rectangle, captioned
-        # "SMARAN.AI VIDEO ENGINE" with your prompt printed under it, and
-        # returned that as "Generated Video". It had nothing to do with what
-        # was asked for. Meanwhile app/video - a real LTX-Video engine with
-        # hardware probing and a job runner - sat unused.
+        # Video is made in the cloud only (owner's decision, 2026-11-09): Wan 2.2
+        # or LTX-Video on Hugging Face's shared GPUs (app/cloud_media.py), free,
+        # no key, nothing billed.
         if is_video_generation_request(chat_req.prompt):
             import threading as _threading
             import uuid as _uuid
-            from app.video.planner import plan as plan_video
-            from app.video.routes import GenerateRequest, _jobs, _jobs_lock, _run
+            from app.local_image import read_video_options
+            from app.video.routes import CloudRequest, _jobs, _jobs_lock, _run_cloud
 
             clean_prompt = clean_video_prompt(chat_req.prompt)
-            # "a 5 second vertical video of a lantern" says what it wants. Read
-            # it, rather than making the same two second landscape clip whatever
-            # was asked for and never mentioning the difference.
-            from app.local_image import read_video_options
-
             clean_prompt, want_seconds, want_aspect = read_video_options(clean_prompt)
-            ready = plan_video("text-to-video")
-            if not ready.get("recommended"):
-                reason = (ready.get("candidates") or [{}])[0].get(
-                    "reason", "no video model can run on this machine")
-                # Somebody else's machine, when this one cannot - the free
-                # one: Wan 2.2 / LTX-Video on Hugging Face's shared GPUs
-                # (app/cloud_media.py), no key and nothing billed. This used
-                # to be Replicate, paid per video; removed on the owner's request.
-                from app.video.routes import CloudRequest, _jobs, _jobs_lock, _run_cloud
-                import threading as _threading
-                import uuid as _uuid
-                yield json.dumps({"token":
-                    "This machine cannot make it, so it is going to the free "
-                    "cloud video (Hugging Face) - about a minute.\n\n"}) + "\n"
-                job_id = _uuid.uuid4().hex[:12]
-                out_dir = os.path.join(settings.DATA_DIR, "video")
-                os.makedirs(out_dir, exist_ok=True)
-                with _jobs_lock:
-                    _jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None,
-                                     "error": None, "started": time.time(), "updated": time.time(),
-                                     "where": "cloud"}
-                cloud_req = CloudRequest(prompt=clean_prompt[:2000] if len(clean_prompt) >= 3 else "a short video",
-                                         provider="huggingface", model="wan-2.2",
-                                         duration=int(want_seconds) if want_seconds else 4,
-                                         aspect_ratio=want_aspect if want_aspect in ("16:9", "9:16", "1:1") else "16:9")
-                _threading.Thread(target=_run_cloud, args=(job_id, cloud_req, os.path.join(out_dir, job_id + ".mp4")),
-                                  daemon=True).start()
-                seen = 0
-                while True:
-                    await asyncio.sleep(2)
-                    with _jobs_lock:
-                        record = dict(_jobs.get(job_id) or {})
-                    messages = record.get("messages") or []
-                    for line in messages[seen:]:
-                        yield json.dumps({"token": str(line) + "\n"}) + "\n"
-                    seen = len(messages)
-                    if record.get("status") == "completed":
-                        yield json.dumps({"token": VIDEO_TAG_TEMPLATE.format(job_id=job_id)}) + "\n"
-                        return
-                    if not record or record.get("status") in ("failed", "stopped"):
-                        yield json.dumps({"token": "The free cloud video did not work: "
-                                                   + str(record.get("error") or "unknown error")
-                                                   + "\n\nOn this machine: " + reason}) + "\n"
-                        return
-
-                yield json.dumps(
-                    {"token": "I cannot make that video here: " + reason}) + "\n"
-
-                # A refusal that says "fetched on request" and offers no way
-                # to request it is a dead end. The installer has been
-                # reachable at POST /api/video/install the whole time and
-                # nothing in the interface ever called it.
-                from app.video.install import status as video_install_status
-                install = video_install_status()
-                if not install.get("installed"):
-                    if install.get("can_install"):
-                        hint = (
-                            "\n\nThey can be installed from Settings -> "
-                            "Model Matrix -> Video packages. About %.1f GB."
-                            % install.get("approx_download_gb", 3.0))
-                        yield json.dumps({"token": hint}) + "\n"
-                    elif install.get("blocker"):
-                        yield json.dumps(
-                            {"token": "\n\n" + install["blocker"]}) + "\n"
-                return
-
-            # Asked and answered before a single frame is rendered. A duration
-            # box that accepts five minutes, runs for hours and then fails is
-            # the fault this is here to prevent - and so is quietly returning
-            # two seconds and calling it done. The card's real limit is the
-            # final decode, which has to hold every frame at full size at once,
-            # and that is arithmetic, so the answer is immediate.
-            from app.video.continuity import plan_sequence
-            from app.video.planner import DEFAULT_ASPECT
-
-            seconds = want_seconds if want_seconds else 2.0
-            aspect = want_aspect or DEFAULT_ASPECT
-            shape = plan_sequence(seconds, aspect=aspect)
-            if not shape["possible"]:
-                yield json.dumps({"token":
-                    "I can't make that one here, and I'd rather say so now "
-                    "than after an hour of rendering.\n\n"
-                    + str(shape["reason"])}) + "\n"
-                return
-
-            # A long clip is possible as a chain of continuations, but the
-            # chain costs one full render per link and this card measures that
-            # in hours. Starting a multi-day job because the sentence contained
-            # "5 minute" would be the worst version of doing what was asked, so
-            # past a few hours it is quoted and left to the user.
-            if (shape["estimate_seconds"] is not None
-                    and shape["estimate_seconds"] > CHAT_VIDEO_AUTOSTART_LIMIT_SECONDS):
-                yield json.dumps({"token":
-                    "That works out at %d clips joined end to end - %s\n\n"
-                    "I haven't started it, because that is a long time to "
-                    "commit your GPU to without asking. Say the word and I "
-                    "will, or ask for something shorter and it starts now.\n"
-                    % (shape["chunks"], shape["estimate_text"].lower())}) + "\n"
-                return
-
+            yield json.dumps({"token": "Making it with the free cloud video (Hugging Face) - about a minute.\n\n"}) + "\n"
             job_id = _uuid.uuid4().hex[:12]
             out_dir = os.path.join(settings.DATA_DIR, "video")
             os.makedirs(out_dir, exist_ok=True)
-            out_path = os.path.join(out_dir, job_id + ".mp4")
             with _jobs_lock:
-                _jobs[job_id] = {"id": job_id, "status": "running", "messages": [],
-                                 "result": None, "error": None,
-                                 "started": time.time(), "updated": time.time()}
-            _threading.Thread(target=_run,
-                              # seconds is named rather than left to default.
-                              # The default is 1.0, which snaps to 17 frames
-                              # and produced a 0.7 second clip - not what
-                              # anybody asking for "a video" means, and short
-                              # enough to read as a failed render rather than
-                              # a finished one. Two seconds costs roughly two
-                              # and a half times the work, which the estimate
-                              # now tells the user about up front. The size is
-                              # refitted around this frame count, so it stays
-                              # inside what the card can decode.
-                              args=(job_id, GenerateRequest(prompt=clean_prompt,
-                                                            seconds=seconds,
-                                                            aspect=aspect), out_path),
+                _jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None,
+                                 "error": None, "started": time.time(), "updated": time.time(), "where": "cloud"}
+            cloud_req = CloudRequest(prompt=clean_prompt[:2000] if len(clean_prompt) >= 3 else "a short video",
+                                     provider="huggingface", model="wan-2.2",
+                                     duration=int(want_seconds) if want_seconds else 4,
+                                     aspect_ratio=want_aspect if want_aspect in ("16:9", "9:16", "1:1") else "16:9")
+            _threading.Thread(target=_run_cloud, args=(job_id, cloud_req, os.path.join(out_dir, job_id + ".mp4")),
                               daemon=True).start()
-
-            # This used to promise "a few minutes". On a 6 GB card a two second
-            # clip measured just over two hours, so that was not an
-            # approximation, it was wrong by two orders of magnitude - and a
-            # user told minutes abandons it, or restarts the app, long before
-            # there is anything to see. The job itself now states a figure
-            # calibrated on a timed run, and it is streamed from `messages`
-            # just below, so nothing is claimed here that the job cannot back.
-            # The settings are stated, not left to be discovered afterwards.
-            # A clip comes back at 1.7 seconds when 2 was asked for, because
-            # frames land on the model's 8n+1 grid; saying so up front is the
-            # difference between a known constraint and a broken feature.
-            yield json.dumps({"token": "Making this with %s on your own GPU: "
-                                       "%s, %dx%d, %.1f seconds at %d fps.\n\n"
-                                       % (ready["recommended"], aspect,
-                                          shape["width"], shape["height"],
-                                          shape["total_seconds"], shape["fps"])}) + "\n"
-            if shape.get("caveat"):
-                yield json.dumps({"token": shape["caveat"] + "\n\n"}) + "\n"
-
             seen = 0
             while True:
                 await asyncio.sleep(2)
@@ -5287,19 +5041,14 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 for line in messages[seen:]:
                     yield json.dumps({"token": str(line) + "\n"}) + "\n"
                 seen = len(messages)
-                # The job reports "completed" and "failed" - not "done" and
-                # "error", which is what I first wrote and would have left this
-                # polling a finished job for ever.
                 if record.get("status") == "completed":
                     tag = VIDEO_TAG_TEMPLATE.format(job_id=job_id)
                     db_session = SessionLocal()
                     try:
-                        db_session.add(ChatMessage(session_id=session.id, role="user",
-                                                   content=chat_req.prompt))
-                        db_session.add(ChatMessage(
-                            session_id=session.id, role="assistant",
-                            content="Generated video for: " + clean_prompt + tag,
-                            references="[]"))
+                        db_session.add(ChatMessage(session_id=session.id, role="user", content=chat_req.prompt))
+                        db_session.add(ChatMessage(session_id=session.id, role="assistant",
+                                                   content="Generated video for: " + clean_prompt + tag,
+                                                   references="[]"))
                         db_session.commit()
                     except Exception:
                         db_session.rollback()
@@ -5307,8 +5056,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                         db_session.close()
                     yield json.dumps({"token": tag}) + "\n"
                     return
-                if not record or record.get("status") == "failed":
-                    yield json.dumps({"token": "The video failed: "
+                if not record or record.get("status") in ("failed", "stopped"):
+                    yield json.dumps({"token": "The free cloud video did not work: "
                                                + str(record.get("error") or "unknown error")}) + "\n"
                     return
         start_time = time.time()
@@ -6862,6 +6611,7 @@ async def chat_vision_interaction(
 
     # Async generator to stream response via vLLM OpenAI-compatible endpoint
     async def vision_stream_generator():
+        nonlocal selected_model
         start_time = time.time()
         accumulated_response = ""
 
@@ -6932,9 +6682,18 @@ async def chat_vision_interaction(
                                     except Exception:
                                         continue
                 except Exception as he:
-                    cleaned_he = _clean_user_error(str(he))
-                    yield json.dumps({"error": f"vLLM vision streaming failure: {cleaned_he}"}) + "\n"
-                    return
+                    # No vLLM server - the desktop app has none. The models
+                    # that look at the screen (local, then a cloud key) can.
+                    from app import screen_vision
+                    seen = await asyncio.to_thread(screen_vision.ask, prompt, images_b64[0])
+                    if not seen.get("answer"):
+                        cleaned_he = _clean_user_error(str(seen.get("error") or he))
+                        yield json.dumps({"error": f"No model could look at this picture: {cleaned_he}"}) + "\n"
+                        return
+                    accumulated_response = seen["answer"]
+                    selected_model = seen.get("model") or selected_model
+                    yield json.dumps({"model_routed": seen.get("model"), "vision_mode": True}) + "\n"
+                    yield json.dumps({"token": accumulated_response}) + "\n"
             
             # Compute latency
             elapsed = (time.time() - start_time) * 1000.0
@@ -8917,10 +8676,9 @@ def _hardware_verdict_for(model_entry: dict) -> Optional[str]:
     try:
         import psutil
 
-        from app.video.hardware import probe
+        from app.utils import free_vram_gb
 
-        hardware = probe()
-        vram = float(hardware.vram_free_gb or 0.0)
+        vram = float(free_vram_gb())
         ram = psutil.virtual_memory().total / (1024 ** 3)
     except Exception:
         # If the machine cannot be measured, do not invent a verdict about it.

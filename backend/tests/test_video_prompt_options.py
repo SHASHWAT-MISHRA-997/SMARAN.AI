@@ -138,13 +138,7 @@ def test_the_chat_path_passes_the_choice_to_the_job():
     """Parsing it and then ignoring it would be worse than not parsing it."""
     source = (BACKEND / "app" / "main.py").read_text(encoding="utf-8")
     assert "read_video_options" in source, "chat never reads the options"
-    assert "seconds=seconds" in source and "aspect=aspect" in source, (
-        "the options are read but the job is still started with fixed settings"
-    )
-    assert "plan_sequence" in source, (
-        "the chat path starts the job without checking it can finish"
-    )
-    assert "CHAT_VIDEO_AUTOSTART_LIMIT_SECONDS" in source, (
-        "chat would start a multi-day render because a sentence said "
-        "'5 minute', without quoting the cost first"
-    )
+    assert "duration=int(want_seconds) if want_seconds else 4" in source, (
+        "the length asked for is read but the cloud job is started with a fixed one")
+    assert 'aspect_ratio=want_aspect if want_aspect in' in source, (
+        "the shape asked for is read but the cloud job ignores it")

@@ -103,12 +103,3 @@ def test_the_chat_route_refuses_before_anything_runs(store, monkeypatch):
 
 def test_the_store_rule_reaches_the_model():
     assert "sexually explicit" in cp.STORE_CHAT_RULE and "sex education" in cp.STORE_CHAT_RULE
-
-
-def test_a_flagged_picture_is_refused_not_saved():
-    from types import SimpleNamespace
-    from app.imaging import engine
-    with pytest.raises(engine.ImageError):
-        engine._refuse_flagged(SimpleNamespace(nsfw_content_detected=[True]))
-    engine._refuse_flagged(SimpleNamespace(nsfw_content_detected=[False]))
-    engine._refuse_flagged(SimpleNamespace())  # SDXL: no checker, nothing to report

@@ -322,14 +322,14 @@ def _gradio(space: str, endpoint: str, data: list, should_stop: Callable[[], boo
                     result = json.loads(payload)[0]
                     found = result.get("video") if isinstance(result, dict) and "video" in result else result
                     if not isinstance(found, dict) or not found.get("url"):
-                        raise CloudMediaError(f"{label} finished without a video.")
+                        raise CloudMediaError(f"{label} finished without a file.")
                     return found
     except httpx.ReadTimeout as exc:
         raise CloudMediaError(f"{label} on Hugging Face stopped answering - it is busy or today's free "
                               "GPU time is used up. Try again later.") from exc
     except (httpx.TransportError, OSError) as exc:
         raise CloudMediaError(f"The connection to {label} dropped - try again.") from exc
-    raise CloudMediaError(f"{label} stopped answering before the video was ready - try again.")
+    raise CloudMediaError(f"{label} stopped answering before it was ready - try again.")
 
 
 def _fitted(prompt: str, limit: int, where: str, note: Callable[[str], None]) -> str:
@@ -532,3 +532,22 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
                     handle.write(chunk)
         return {"path": out_path}
     raise CloudMediaError("Choose where to make it.")
+
+
+#: Meta's own MusicGen demo on Hugging Face's shared GPUs - free, no key. The
+#: same daily allowance as the free video (a token raises it).
+MUSICGEN_SPACE = "https://facebook-musicgen.hf.space"
+
+
+def generate_music(prompt: str, out_path: str, note: Callable[[str], None] = lambda _m: None,
+                   should_stop: Callable[[], bool] = lambda: False) -> str:
+    """A music clip from a description, made by MusicGen on Hugging Face (free).
+    Returns the path of the audio file written."""
+    prompt = _fitted(prompt, 1000, "MusicGen", note)
+    note("Composing with MusicGen on Hugging Face (free) - the description goes to Hugging Face.")
+    found = _gradio(MUSICGEN_SPACE, "predict_batched", [prompt, None], should_stop, "MusicGen")
+    ext = os.path.splitext(str(found.get("orig_name") or found.get("path") or ""))[1].lower()
+    if ext in (".wav", ".mp3", ".ogg", ".flac"):
+        out_path = os.path.splitext(out_path)[0] + ext
+    _download(found["url"], out_path, "MusicGen")
+    return out_path

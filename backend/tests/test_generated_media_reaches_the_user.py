@@ -82,16 +82,11 @@ def test_the_guard_still_exists_for_prompts_about_reading_an_image():
 # ---------------------------------------------------------------------------
 
 def test_images_are_written_to_the_directory_that_is_served():
-    from app import main
-
-    source = inspect.getsource(main.call_sd_txt2img_bridge)
-    assert "settings.UPLOAD_DIR" in source, (
-        "the image is written to a path built from DATA_DIR rather than the "
-        "directory /api/static is mounted on"
-    )
-    assert 'os.getenv("DATA_DIR"' not in source, (
-        "a relative DATA_DIR fallback resolves against the working directory, "
-        "which is how the file ended up somewhere it could not be served from"
+    """Chat's picture (made in the cloud) lands in UPLOAD_DIR, which
+    /api/static serves - not a path built from DATA_DIR."""
+    source = MAIN.read_text(encoding="utf-8")
+    assert 'target = os.path.join(settings.UPLOAD_DIR, "gen_%s.png"' in source, (
+        "the image is written somewhere other than the directory /api/static is mounted on"
     )
 
 
@@ -103,10 +98,9 @@ def test_the_static_mount_and_the_write_path_are_the_same_setting():
 
 
 def test_the_served_url_matches_the_filename_that_was_written():
-    from app import main
-
-    source = inspect.getsource(main.call_sd_txt2img_bridge)
-    assert "/api/static/{filename}" in source
+    source = MAIN.read_text(encoding="utf-8")
+    assert 'filename = os.path.basename(made["path"])' in source
+    assert '"![Generated Image](/api/static/%s)" % filename' in source
 
 
 # ---------------------------------------------------------------------------

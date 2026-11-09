@@ -489,37 +489,17 @@ def parse_file_content(file_path: str, file_type: str) -> str:
             raise ValueError(f"Could not parse video content: {str(e)}")
 
     elif file_type in ["png", "jpg", "jpeg", "webp", "bmp", "tiff"]:
+        import base64
+        with open(file_path, "rb") as f:
+            img_b64 = base64.b64encode(f.read()).decode("ascii")
+        name = os.path.basename(file_path)
         try:
-            import base64
-            import requests
-            with open(file_path, "rb") as f:
-                img_bytes = f.read()
-            service_url = os.getenv("LOCAL_IMAGE_SERVICE_URL", "http://media-generator:8002")
-            response = requests.post(
-                f"{service_url}/caption",
-                json={"frames": [base64.b64encode(img_bytes).decode("ascii")], "ocr": True},
-                timeout=600,
-            )
-            response.raise_for_status()
-            result = response.json()
-            captions = result.get("captions", [])
-            ocr_results = result.get("ocr", [])
-            evidence = [f"[Actual local image analysis for {os.path.basename(file_path)}]"]
-            if captions:
-                evidence.append("Visual description:\n" + "\n".join(captions))
-            if ocr_results:
-                evidence.append("Extracted text (OCR):\n" + "\n".join(ocr_results))
-            if not captions and not ocr_results:
-                raise ValueError("The local image analyzer returned no visual or OCR evidence.")
-            return "\n\n".join(evidence)
-        except Exception as e:
-            logger.error(f"Error calling local image analyzer: {e}")
-            raise ValueError(
-                f"[Image File: {os.path.basename(file_path)}] "
-                "Image analysis is currently unavailable for this file type. "
-                "The model cannot read this image directly. "
-                "Please use a vision-capable model for image analysis."
-            )
+            from app import screen_vision
+            return f"[Picture {name}, described by a vision model]\n{screen_vision.describe(img_b64)}"
+        except Exception as e:  # noqa: BLE001
+            logger.error("Could not describe image %s: %s", name, e)
+            raise ValueError(f"[Image File: {name}] No model could read this picture: {e} "
+                             "Add a Gemini key (free) in Model Hub, or install a vision model in Ollama.")
 
     elif file_type in ["txt", "md", "xml", "py", "cpp", "h", "json", "yaml", "yml", "log", "html", "htm"]:
         try:
@@ -973,6 +953,18 @@ def _nvml_gpus() -> list:
     except Exception:  # noqa: BLE001 - no NVIDIA driver, or no pynvml: nvidia-smi or WMI decide
         _nvml_state["ready"] = False
         return []
+
+
+def free_vram_gb() -> float:
+    """Free memory on the best graphics card, in GB (0.0 with none) - read
+    from the driver, not PyTorch, which most installs do not have."""
+    best = 0.0
+    for gpu in _get_static_gpus() or []:
+        try:
+            best = max(best, float(gpu.get("vram_total_gb") or 0) - float(gpu.get("vram_used_gb") or 0))
+        except (TypeError, ValueError):
+            continue
+    return round(best, 2)
 
 
 def _get_static_gpus():

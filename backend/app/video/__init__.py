@@ -1,9 +1,3 @@
-"""Video generation: hardware probing, a verified model registry and a planner."""
-
-# Packages fetched on demand live outside the bundle, so the path has to be
-# extended before anything tries to import torch.
-try:
-    from .install import ensure_on_path
-    ensure_on_path()
-except Exception:  # pragma: no cover
-    pass
+"""Video, made in the cloud (app/cloud_media.py): the job routes and the ffmpeg
+helpers that join and read clips. The on-device engine was removed on the
+owner's decision (2026-11-09)."""

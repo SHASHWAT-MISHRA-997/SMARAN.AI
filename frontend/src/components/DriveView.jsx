@@ -118,37 +118,21 @@ function PodcastMaker({ onMade }) {
 
 function MusicMaker({ onMade }) {
   const [prompt, setPrompt] = useState('');
-  const [seconds, setSeconds] = useState(30);
-  const [state, setState] = useState(null);
   const job = useJob(onMade);
-  const install = useJob(() => api('/api/studio/music/status').then(setState).catch(() => {}));
-  useEffect(() => { api('/api/studio/music/status').then(setState).catch(() => {}); }, []);
   return (
     <div className="space-y-3">
       <p className="text-xs text-zinc-500">
-        Google's Lyria with your Gemini key (it needs a Gemini plan with billing - the free tier allows no music),
-        or MusicGen free on this computer.
-        {state && !state.local.installed && ' MusicGen is not installed.'}
+        Google's Lyria with your Gemini key when your plan allows it (the free tier allows no music), otherwise
+        MusicGen on Hugging Face - free, no key. The description goes to Google or Hugging Face.
       </p>
       <textarea className={field} rows={3} placeholder="Style, mood, instruments, tempo - e.g. calm lo-fi beat with soft piano and rain, 80 bpm"
                 value={prompt} maxLength={1000} onChange={(e) => setPrompt(e.target.value)} />
       <div className="flex flex-wrap items-center gap-2">
-        <label className="text-xs text-zinc-500">Length (offline) <input type="number" min={5} max={60} value={seconds}
-          onChange={(e) => setSeconds(Number(e.target.value))} className={`${field} ml-1 inline w-20`} /> s</label>
         <button type="button" className={primary} disabled={job.running || prompt.trim().length < 3}
-                onClick={() => job.start(() => api('/api/studio/music', { method: 'POST', body: JSON.stringify({ prompt, seconds }) }))}>
+                onClick={() => job.start(() => api('/api/studio/music', { method: 'POST', body: JSON.stringify({ prompt }) }))}>
           {job.running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Music className="h-4 w-4" />} Make music
         </button>
-        {state && !state.local.installed && state.local.can_install && (
-          <button type="button" disabled={install.running} className="rounded-xl border border-zinc-300 px-3 py-2 text-xs dark:border-zinc-700"
-                  onClick={() => window.confirm(`Download MusicGen (about ${state.local.download_gb} GB) to make music on this computer?`)
-                    && install.start(() => api('/api/studio/music/install', { method: 'POST' }))}>
-            Install MusicGen ({state.local.download_gb} GB)
-          </button>
-        )}
       </div>
-      {state && !state.local.installed && !state.local.can_install && <p className="text-[11px] text-amber-500">{state.local.reason}</p>}
-      <Progress job={install} />
       <Progress job={job} />
     </div>
   );

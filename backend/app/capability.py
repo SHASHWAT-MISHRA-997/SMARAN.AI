@@ -103,10 +103,10 @@ def scan(force: bool = False) -> dict:
     if not force and _cache["value"] and now - _cache["at"] < _CACHE_SECONDS:
         return _cache["value"]
 
-    from app.video.hardware import probe
+    from app.utils import _get_static_gpus, free_vram_gb
 
-    hw = probe()
-    have = hw.vram_free_gb if hw.has_cuda else 0.0
+    have = free_vram_gb()
+    gpus = _get_static_gpus() or []
 
     caps: Dict[str, dict] = {}
 
@@ -146,57 +146,16 @@ def scan(force: bool = False) -> dict:
         "engine": "faster-whisper",
     }
 
-    # --- anything that needs torch --------------------------------------
-    torch_ready = hw.has_cuda and _module_present("diffusers")
-    if not torch_ready:
-        blocked = {
-            "available": False,
-            "reason": hw.reason or "The image and video packages are not installed.",
-            "engine": None,
-        }
-        for name in ("text-to-image", "image-to-image", "text-to-video",
-                     "image-to-video", "image-to-3d"):
-            caps[name] = dict(blocked)
-    else:
-        from app.imaging.registry import MODELS as IMAGE_MODELS
-        from app.video.registry import MODELS as VIDEO_MODELS
-
-        # The best model this card can carry, not the first that fits: a
-        # machine that grows should start using what it grew into.
-        def best(models, capability):
-            fitting = [
-                m for m in models
-                if capability in m.capabilities
-                and m.min_vram_gb is not None
-                and m.min_vram_gb <= have
-            ]
-            return max(fitting, key=lambda m: m.min_vram_gb) if fitting else None
-
-        for capability, models in (
-            ("text-to-image", IMAGE_MODELS),
-            ("image-to-image", IMAGE_MODELS),
-            ("text-to-video", VIDEO_MODELS),
-            ("image-to-video", VIDEO_MODELS),
-        ):
-            chosen = best(models, capability)
-            if chosen:
-                caps[capability] = {
-                    "available": True,
-                    "reason": "%s fits: needs about %.1f GB, %.1f GB free."
-                              % (chosen.display_name, chosen.min_vram_gb, have),
-                    "engine": chosen.id,
-                }
-            else:
-                candidates = [m for m in models if capability in m.capabilities]
-                smallest = min(
-                    (m for m in candidates if m.min_vram_gb is not None),
-                    key=lambda m: m.min_vram_gb, default=None,
-                )
-                caps[capability] = _requirement(
-                    smallest.min_vram_gb if smallest else None, have,
-                    smallest.display_name if smallest else capability,
-                )
-                caps[capability]["engine"] = None
+    # --- pictures and video: in the cloud --------------------------------
+    # The on-device engine was removed (owner's decision, 2026-11-09); these
+    # are made by named cloud services, free (app/media_router.py,
+    # app/cloud_media.py).
+    for name, how in (("text-to-image", "NVIDIA FLUX with a free key, else Pollinations (no key)."),
+                      ("text-to-video", "Wan 2.2 / LTX-Video on Hugging Face (free, no key)."),
+                      ("image-to-video", "Wan 2.2 / LTX-Video on Hugging Face (free, no key).")):
+        caps[name] = {"available": True, "reason": "Made in the cloud: " + how, "engine": "cloud"}
+    caps["image-to-image"] = {"available": False, "engine": None,
+                              "reason": "Changing a picture was done on this computer; that engine was removed."}
 
     # --- capabilities nothing here can serve yet -------------------------
     # Recorded rather than omitted. A machine that meets the figure gets a
@@ -211,7 +170,7 @@ def scan(force: bool = False) -> dict:
 
     result = {
         "scanned_at": now,
-        "hardware": hw.as_dict(),
+        "hardware": {"gpus": gpus, "vram_free_gb": have},
         "capabilities": caps,
         "available": sorted(k for k, v in caps.items() if v["available"]),
         "unavailable": sorted(k for k, v in caps.items() if not v["available"]),

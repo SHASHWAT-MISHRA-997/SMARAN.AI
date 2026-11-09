@@ -36,12 +36,3 @@ def test_a_long_prompt_is_accepted_and_errors_read_as_a_sentence():
     sentence = _validation_sentence([{"type": "string_too_long", "loc": ["body", "prompt"],
                                       "input": "x" * 30000, "ctx": {"max_length": 20000}}])
     assert sentence == "The prompt is too long: 30000 characters, and the most is 20000."
-
-
-def test_a_downloaded_model_is_known_from_the_folder(tmp_path, monkeypatch):
-    from huggingface_hub import constants
-    from app.imaging.engine import is_downloaded
-    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
-    assert not is_downloaded("org/model")
-    (tmp_path / "models--org--model" / "snapshots" / "abc").mkdir(parents=True)
-    assert is_downloaded("org/model")

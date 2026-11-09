@@ -1,8 +1,7 @@
 """What image and video generation will not make.
 
-The local image models run with their own safety checker off (it returns black
-frames for false positives, see imaging/engine.py), so the line is drawn here,
-on the request, before anything runs.
+Pictures and video are made by cloud services, each with its own rules; the
+app's own line is drawn here, on the request, before anything is sent.
 
 - Sexual content involving minors is refused in every edition.
 - The Microsoft Store edition also refuses explicit sexual content: Store
@@ -10,9 +9,7 @@ on the request, before anything runs.
   policies, and the Store copy is rated for a general audience to find.
 
 This reads the words of the request. It is a floor, not a guarantee about what
-a model draws, and the Store listing says so. In the Store edition the Stable
-Diffusion 1.5 safety checker is also on (imaging/engine.py); a flagged picture
-is refused, never handed back as a black frame.
+a model draws, and the Store listing says so.
 
 Chat gets the same two lines through chat_refusal() and STORE_CHAT_RULE.
 """

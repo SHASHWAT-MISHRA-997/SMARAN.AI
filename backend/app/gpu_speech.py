@@ -228,16 +228,64 @@ def device_and_compute() -> Tuple[str, str]:
 # ---------------------------------------------------------------------------
 # Installing the libraries
 #
-# Same shape as the video-package installer: a thread that outlives the
+# A thread that outlives the
 # request, progress the page can ask about, and pip's own words kept when it
 # fails rather than a code and a shrug.
 # ---------------------------------------------------------------------------
 
+import shutil
 import subprocess
 import threading
 
 _lock = threading.Lock()
 _state = {"status": "idle", "lines": [], "error": None}
+
+
+def _python_that_can_install() -> Optional[str]:
+    """An interpreter able to run pip, or None.
+
+    The frozen executable is not one: it is this application, and passing it
+    -m pip runs the application again. A separate Python has to be found, and
+    when there is none that is a fact worth stating rather than working around.
+    """
+    if not getattr(sys, "frozen", False):
+        return sys.executable
+
+    candidates = [shutil.which(name) for name in ("python", "python3")]
+    launcher = shutil.which("py")
+    if launcher:
+        try:
+            selected = subprocess.run(
+                [launcher, f"-{sys.version_info.major}.{sys.version_info.minor}",
+                 "-c", "import sys; print(sys.executable)"],
+                capture_output=True, timeout=25, text=True,
+            )
+            if selected.returncode == 0:
+                candidates.insert(0, selected.stdout.strip())
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    for found in candidates:
+        if not found:
+            continue
+        try:
+            probe = subprocess.run(
+                [found, "-c", "import pip, sys; print(sys.version_info[:2])"],
+                capture_output=True, timeout=25, text=True,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if probe.returncode == 0 and probe.stdout.strip() == str(sys.version_info[:2]):
+            return found
+    return None
+
+
+_NO_INTERPRETER = (
+    "No compatible Python with pip was found on this machine (Python "
+    f"{sys.version_info.major}.{sys.version_info.minor} is required), and the packaged app does "
+    "not carry one. Install Python from python.org and reopen this, or run "
+    "SMARAN.AI from source where the packages can be installed directly."
+)
+
 
 
 def status() -> dict:
@@ -281,9 +329,7 @@ def _install() -> None:
 
     # Not sys.executable: in the installed app that is SMARAN.AI.exe, and
     # "-m pip" ran the application again instead of pip - the button did
-    # nothing in every installed copy. The video installer already finds a
-    # Python with pip for exactly this reason; it is used here too.
-    from app.video.install import _NO_INTERPRETER, _python_that_can_install
+    # nothing in every installed copy, so a separate Python with pip is found.
     python = _python_that_can_install()
     if not python:
         with _lock:

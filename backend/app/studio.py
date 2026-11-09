@@ -62,7 +62,6 @@ class PodcastBody(BaseModel):
 
 class MusicBody(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=1000)
-    seconds: int = Field(30, ge=5, le=60)
 
 
 class PageBody(BaseModel):
@@ -97,19 +96,8 @@ async def music_status(_u=Depends(_user)):
 @router.post("/music")
 async def make_music(body: MusicBody, _u=Depends(_user)):
     from app import music
-    return _run("music", lambda emit: asyncio.to_thread(music.make, body.prompt, body.seconds, emit),
+    return _run("music", lambda emit: asyncio.to_thread(music.make, body.prompt, emit),
                 {"title": body.prompt[:80]})
-
-
-@router.post("/music/install")
-async def install_music(_u=Depends(_user)):
-    """Fetch the offline music model (about 2.4 GB). Only when asked."""
-    from app import music
-
-    async def work(emit):
-        await asyncio.to_thread(music.install_local, emit)
-        return {"installed": True}
-    return _run("music-install", work)
 
 
 @router.post("/page")

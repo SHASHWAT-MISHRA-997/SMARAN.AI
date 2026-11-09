@@ -104,18 +104,39 @@ def site(url: str) -> str:
     return ".".join(parts[-keep:])
 
 
+_ARCH = {"arm64": "arm64", "aarch64": "arm64", "arm": "arm", "x64": "x64", "amd64": "x64",
+         "x86_64": "x64", "x86": "x86", "win32": "x86", "i386": "x86"}
+
+
+def _machine_arch() -> str:
+    import platform
+    return _ARCH.get((platform.machine() or "").lower(), "x64")
+
+
 def _score(request: str, candidate: Dict) -> float:
-    words = set(re.findall(r"[a-z0-9]{3,}", request.lower())) - {"download", "the", "latest", "file", "official"}
+    asked = request.lower()
+    words = set(re.findall(r"[a-z0-9]{3,}", asked)) - {"download", "the", "latest", "file", "official"}
     text = (candidate["url"] + " " + candidate["text"] + " " + candidate.get("page_title", "")).lower()
     hits = sum(1 for w in words if w in text)
-    wanted = [e for e in FILE_TYPES if re.search(r"\b%s\b" % e, request.lower())]
+    # A type only when it stands as a type: the "zip" in "7-Zip" is a name,
+    # and read as a type it put a 2010 zip above the installer asked for.
+    wanted = [e for e in FILE_TYPES if re.search(r"(?<![\w-])\.?%s\b" % e, asked)]
+    if re.search(r"\b(installer|setup|install|program)\b", asked):
+        wanted += ["exe", "msi"]
+    # The build for this PC: an ARM installer on an x64 machine will not run.
+    fit = 0
+    if candidate["ext"] in PROGRAMS:
+        builds = re.findall(r"(arm64|aarch64|arm|x64|amd64|x86_64|x86|win32|i386)",
+                            candidate["url"].rsplit("/", 1)[-1].lower())
+        if builds:
+            fit = 1 if any(_ARCH.get(b) == _machine_arch() for b in builds) else -2
     # The publisher's own site first. Asked for the Python docs, the first
     # files found were on docs.pyth.onl - a copy - while docs.python.org had
     # them. A site whose name is one of the words asked for is very likely
     # the publisher's.
     own = 4 if site(candidate["url"]).split(".")[0] in words else 0
     same_page = 1 if site(candidate["url"]) == site(candidate.get("page", "")) else 0
-    return (hits + own + same_page + (3 if candidate["ext"] in wanted else 0)
+    return (hits + own + same_page + fit + (3 if candidate["ext"] in wanted else 0)
             - (1 if candidate["ext"] in ("png", "jpg", "gif", "svg") else 0))
 
 

@@ -8,7 +8,7 @@ from app.config import settings
 
 def _run_install(monkeypatch, tmp_path, python):
     monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
-    monkeypatch.setattr("app.video.install._python_that_can_install", lambda: python)
+    monkeypatch.setattr(gpu_speech, "_python_that_can_install", lambda: python)
     started = []
 
     class FakeProcess:

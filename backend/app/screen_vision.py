@@ -205,6 +205,22 @@ def look(question: str, monitor_at=None) -> dict:
     return result
 
 
+DESCRIBE = ("Describe this picture for someone who cannot see it: what it shows, people, objects, "
+            "colours and setting. Then copy out any text in it exactly, under the heading 'Text:'. "
+            "Say only what is visible; do not guess.")
+
+
+def describe(image_b64: str) -> str:
+    """What a picture shows, and its text - for a picture attached to a chat
+    or a frame of a video. Uses the same models as looking at the screen (a
+    local one first, then a cloud key), so it works wherever that does.
+    Raises ValueError, with the reason, when no model could see it."""
+    result = ask(DESCRIBE, image_b64)
+    if result.get("answer"):
+        return result["answer"].strip()
+    raise ValueError(result.get("error") or "No model that can see pictures is set up.")
+
+
 def ask(question: str, png_b64: str) -> dict:
     """Answer `question` about the screenshot.
 

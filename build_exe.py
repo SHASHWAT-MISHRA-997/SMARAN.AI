@@ -81,21 +81,15 @@ HIDDEN_IMPORTS = [
     "app.mcp.client",
     "app.mcp.manager",
     "app.mcp.routes",
-    # Video is imported the same way. It needs torch, which this build
-    # excludes on purpose, so the router registers and then reports that
-    # PyTorch is not installed - which is true and is what should be said.
+    # Pictures and video are registered the same way. Both are made in the
+    # cloud (the on-device engine was removed on 2026-11-09).
     "app.video",
-    "app.video.hardware",
-    "app.video.registry",
-    "app.video.planner",
     "app.video.routes",
-    "app.video.install",
+    "app.video.continuity",
     "app.capability",
     "app.tts",
     "app.tts.kokoro",
     "app.imaging",
-    "app.imaging.registry",
-    "app.imaging.engine",
     "app.imaging.routes",
     "app.media",
     "app.media.extract",
@@ -221,10 +215,8 @@ COLLECT_ALL = [
     # simply never cited a file the user had given it. Only visible in the
     # frozen app - from source, protobuf is on the path and this works.
     "google.protobuf",
-    # Pillow, whole. The app imports it at startup, so the bundled copy is the
-    # one the fetched image packages get - and PyInstaller had taken only the
-    # parts the app uses: torchvision stopped at "cannot import name
-    # 'ImageEnhance' from 'PIL'".
+    # Pillow, whole: picture handling across the app (screenshots, vision,
+    # the Drive) uses parts a static scan does not always see.
     "PIL",
     # PyMuPDF 2.0 activates its layout analyser on import, and that reads
     # ONNX models and YAML configs from pymupdf/layout/resources. Without
@@ -259,11 +251,9 @@ EXCLUDES = [
     "notebook",
     "pytest",
     "PyInstaller",
-    # Image and video generation import these from data/video-packages,
-    # installed at runtime against the matching CUDA torch. Bundling the
-    # build machine's copies put a second, mismatched diffusers ahead of
-    # that one on the import path, and dragged in scipy and pandas through
-    # it and networkx - 85 MB nothing else uses.
+    # Never used by the app (pictures and video are made in the cloud); left
+    # in, the build machine's copies drag in scipy, pandas and networkx -
+    # 85 MB nothing uses.
     "diffusers",
     "networkx",
     "accelerate",
