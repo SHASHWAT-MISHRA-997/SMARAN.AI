@@ -69,7 +69,10 @@ const UpdateNotice = () => {
 
   if (!info) return null;
 
-  const target = info.windows_url || info.release_page;
+  // With Smart App Control on, Windows refuses the unsigned installer: the
+  // signed Store copy is the one that will actually run.
+  const viaStore = Boolean(info.smart_app_control && info.store_url);
+  const target = viaStore ? info.store_url : (info.windows_url || info.release_page);
 
   /* The release notes are not shown here.
    *
@@ -113,6 +116,9 @@ const UpdateNotice = () => {
             <p className="mt-0.5 text-[11px] text-zinc-500">
               You are on {info.current_version}
             </p>
+            {viaStore && (
+              <p className="mt-1.5 text-[11px] leading-snug text-amber-300/90">{info.store_reason}</p>
+            )}
           </div>
 
           <button
@@ -129,7 +135,7 @@ const UpdateNotice = () => {
           {/* If the installer is already on disk, asking again to download it
               is asking for something that has happened. The notice then says
               what is actually outstanding: the restart. */}
-          {info.downloaded_path ? (
+          {info.downloaded_path && !viaStore ? (
             <button
               type="button"
               onClick={install}
@@ -152,7 +158,7 @@ const UpdateNotice = () => {
                          shadow-[0_0_20px_rgba(239,68,68,.3)]"
             >
               <ArrowDownToLine className="h-3.5 w-3.5" />
-              Download
+              {viaStore ? 'Get it from the Microsoft Store' : 'Download'}
             </a>
           )}
           <button

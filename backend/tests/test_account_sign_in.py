@@ -403,3 +403,11 @@ def test_reset_rejects_weak_password_without_changing_existing_password(client):
     register(client)
     assert answer(client, QUESTIONS, new_password='abc').status_code == 400
     assert sign_in(client).status_code == 200
+
+
+def test_two_people_with_the_same_display_name_both_get_accounts(client):
+    first = register(client, display_name="Asha")
+    second = register(client, email="other@example.com", display_name="Asha")
+    assert first.status_code == 200 and second.status_code == 200
+    assert first.json()["user"]["username"] == "Asha"
+    assert second.json()["user"]["username"] == "Asha 2"

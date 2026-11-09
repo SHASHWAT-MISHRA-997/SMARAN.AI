@@ -308,7 +308,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
         //
         // An installer already on disk is not fetched again - it is simply
         // ready to install.
-        if (data.update_available && !isMobile) {
+        // Not with Smart App Control on: Windows would block the unsigned
+        // installer, so the card offers the signed Store copy instead.
+        if (data.update_available && !isMobile && !data.smart_app_control) {
           if (data.downloaded_path) {
             setDownloaded({ path: data.downloaded_path });
           } else {
@@ -1966,7 +1968,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               : `Downloading v${updateInfo?.latest_version}...`)
                           : downloaded
                             ? "Downloaded. Restart to finish installing."
-                            : updateCheckedAt
+                            : updateInfo?.update_available && updateInfo?.smart_app_control
+                              ? updateInfo.store_reason
+                              : updateCheckedAt
                               ? `Last checked at ${updateCheckedAt}`
                               : "Connects to official release channels"}
                       </p>
@@ -2014,7 +2018,19 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         the app is running from, so the app has to close, and
                         that should be a moment somebody agrees to rather than
                         their window vanishing mid-sentence. */}
-                    {downloaded && !isMobile && (
+                    {updateInfo?.update_available && !isMobile && updateInfo?.smart_app_control && updateInfo?.store_url && (
+                      <a
+                        href={updateInfo.store_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={updateInfo.store_reason}
+                        className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-2 whitespace-nowrap transition shadow-lg shadow-red-600/25 cursor-pointer"
+                      >
+                        <ArrowDownToLine className="w-3.5 h-3.5" />
+                        Get v{updateInfo.latest_version} from the Microsoft Store
+                      </a>
+                    )}
+                    {downloaded && !isMobile && !updateInfo?.smart_app_control && (
                       <button
                         type="button"
                         onClick={installUpdate}

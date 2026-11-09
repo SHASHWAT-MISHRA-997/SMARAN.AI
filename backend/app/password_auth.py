@@ -236,7 +236,14 @@ def make_router(get_db, hash_password, verify_password, verify_password_strength
         db.add(user)
         db.flush()
         if payload.display_name and payload.display_name.strip():
-            user.username = payload.display_name.strip()[:80]
+            # The name is shown, and usernames are unique: two people called
+            # "Asha" were a 500 for the second one. Keep the name, make it
+            # distinct.
+            wanted = payload.display_name.strip()[:72]
+            name, n = wanted, 2
+            while db.query(User).filter(User.username == name, User.id != user.id).first():
+                name, n = "%s %d" % (wanted, n), n + 1
+            user.username = name
         user.password_hash = hash_password(payload.password)
         user.security_questions = questions
         user.failed_login_attempts = 0

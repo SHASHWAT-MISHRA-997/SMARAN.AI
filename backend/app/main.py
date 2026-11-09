@@ -635,6 +635,10 @@ def download_update(req: UpdateDownloadRequest):
         raise HTTPException(status_code=409,
                             detail="This is already the latest version.")
 
+    if req.platform != "android" and info.get("smart_app_control"):
+        # Windows would refuse the unsigned installer; don't fetch 270 MB of it.
+        raise HTTPException(status_code=409, detail=info.get("store_reason"))
+
     key = "android_url" if req.platform == "android" else "windows_url"
     url = info.get(key)
     if not url:

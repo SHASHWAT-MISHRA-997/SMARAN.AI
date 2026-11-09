@@ -54,6 +54,34 @@ _TIMEOUT_SECONDS = 8
 _cache: dict = {"checked_at": 0.0, "payload": None}
 
 
+STORE_URL = "https://apps.microsoft.com/detail/9P5GW587VP6G"
+SAC_MESSAGE = (
+    "Windows' Smart App Control is on, and it blocks installers that are not "
+    "code-signed, like this one. The Microsoft Store copy is signed, runs with "
+    "Smart App Control on, and updates itself.")
+
+
+def smart_app_control_on() -> bool:
+    """Whether Windows' Smart App Control is enforcing on this PC.
+
+    Windows keeps its state in VerifiedAndReputablePolicyState: 0 off,
+    1 on, 2 evaluation (watching, not blocking). Only "on" refuses unsigned
+    programs, so only that counts. Read, never changed - it is a security
+    setting and belongs to the person.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"SYSTEM\CurrentControlSet\Control\CI\Policy") as key:
+            value, _ = winreg.QueryValueEx(key, "VerifiedAndReputablePolicyState")
+        return int(value) == 1
+    except (OSError, ValueError, ImportError):
+        return False
+
+
 def _parse_version(text: str) -> tuple:
     """Turn '2.8.2' or 'v2.8.2-beta' into something comparable.
 
@@ -210,6 +238,13 @@ def check(force: bool = False) -> dict:
     # download something you had already downloaded, which is how a notice
     # becomes a thing people learn to close without reading.
     payload["downloaded_path"] = _already_downloaded(payload)
+
+    # An unsigned installer on a PC that refuses unsigned programs: point at
+    # the signed Store copy rather than fetch 270 MB that Windows will block.
+    if smart_app_control_on():
+        payload["smart_app_control"] = True
+        payload["store_url"] = STORE_URL
+        payload["store_reason"] = SAC_MESSAGE
 
     _cache["checked_at"] = now
     _cache["payload"] = payload
@@ -651,6 +686,9 @@ def install(path: str, after_this_closes: bool = False) -> dict:
     problem = _not_genuine(resolved)
     if problem:
         return {"started": False, "error": problem}
+
+    if smart_app_control_on():
+        return {"started": False, "error": SAC_MESSAGE, "store_url": STORE_URL}
 
     if after_this_closes and _start_once_this_process_is_gone(resolved):
         return {"started": True, "path": path, "deferred": True,
