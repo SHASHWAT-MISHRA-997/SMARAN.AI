@@ -38,6 +38,20 @@ const MODEL_STORE = 'sm_direct_model';
  * on a flag the host never sets would empty the list and look broken.
  */
 export const PROVIDERS = [
+  /* Works with no key at all, so the phone answers out of the box (and
+     Google Play's reviewers, who cannot sign up for keys, can try it).
+     Pollinations allows one free reply about every 45 seconds per
+     connection; the wait is shown and waited out. A free Gemini or Groq key
+     is the fast way. */
+  {
+    id: 'pollinations',
+    free_models: 'all',
+    label: 'Free AI - no key (Pollinations)',
+    free: true,
+    keyless: true,
+    keyUrl: '',
+    hint: 'No key needed. One reply about every 45 seconds; a free Gemini or Groq key is much faster.',
+  },
   {
     id: 'gemini',
     free_models: 'all',
@@ -129,7 +143,12 @@ export const PROVIDERS = [
   },
 ];
 
+/** Providers that answer without a key. */
+export const isKeyless = (provider) => Boolean(PROVIDERS.find((p) => p.id === provider)?.keyless);
+export const KEYLESS_DEFAULT = { provider: 'pollinations', model: 'openai-fast' };
+
 const OPENAI_COMPATIBLE = {
+  pollinations: 'https://text.pollinations.ai/openai',
   openai: 'https://api.openai.com/v1',
   cerebras: 'https://api.cerebras.ai/v1',
   mistral: 'https://api.mistral.ai/v1',
@@ -190,12 +209,13 @@ export const setModel = (id) => localStorage.setItem(MODEL_STORE, id || '');
 /** Is there a provider and a key to talk to right now? */
 export const isReady = () => {
   const provider = getProvider();
-  return Boolean(provider && loadKeys()[provider]);
+  return Boolean(provider && (loadKeys()[provider] || isKeyless(provider)));
 };
 
 /* ── listing what a key can actually run ───────────────────────────────── */
 
 export async function listModels(provider, key) {
+  if (provider === 'pollinations') return [{ id: 'openai-fast', free: true }];
   if (provider === 'gemini') {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
@@ -258,6 +278,7 @@ export const usable = (models) => {
 /* In order of preference, per provider: fast, free-tier, general models that
    follow instructions and answer in the language they are asked in. */
 const PREFERRED_DEFAULTS = {
+  pollinations: [/^openai-fast$/],
   groq: [/^llama-3\.3-70b-versatile$/, /^openai\/gpt-oss-120b$/, /^llama-3\.1-8b-instant$/, /^openai\/gpt-oss-20b$/],
   gemini: [/^gemini-2\.5-flash$/, /^gemini-2\.0-flash$/, /^gemini-flash-latest$/, /^gemini-2\.5-flash-lite$/],
   cerebras: [/^llama-3\.3-70b$/, /^gpt-oss-120b$/, /^llama3\.1-8b$/],
@@ -279,7 +300,7 @@ const PREFERRED_DEFAULTS = {
  * a wrong key, usually, and that is worth seeing rather than papering over.
  */
 export async function pickDefaultModel(provider, key) {
-  if (!provider || !key) return '';
+  if (!provider || (!key && !isKeyless(provider))) return '';
   let models;
   try {
     models = usable(await listModels(provider, key));
@@ -331,6 +352,12 @@ export async function streamReply(options) {
     return await streamWithLimit(options);
   } catch (error) {
     if (error?.stalled && !options.signal?.aborted) return streamWithLimit(options);
+    if (error?.retryAfter && !options.signal?.aborted) {
+      // The free AI asked to wait: said on screen, waited, asked again once.
+      options.onWait?.(error.retryAfter);
+      await new Promise((resolve) => setTimeout(resolve, error.retryAfter * 1000 + 500));
+      if (!options.signal?.aborted) return streamWithLimit(options);
+    }
     throw error;
   }
 }
@@ -427,10 +454,16 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
   if (!base) throw new Error('No provider is set up on this device yet.');
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
     body: JSON.stringify({ model, messages, stream: true, temperature: 0.6 }),
     signal,
   });
+  // The free no-key AI's limit: wait the time it names, then ask again.
+  if (res.status === 402 && isKeyless(provider)) {
+    const busy = new Error('The free no-key AI allows one reply about every 45 seconds.');
+    busy.retryAfter = Math.min(60, Number(res.headers.get('Retry-After')) || 46);
+    throw busy;
+  }
   // Named: "The provider refused the key" left nothing to go on.
   if (!res.ok) throw new Error(await readError(res, PROVIDERS.find((p) => p.id === provider)?.label || provider));
   return readSse(res, signal, (json) => {

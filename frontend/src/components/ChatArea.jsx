@@ -4226,14 +4226,11 @@ const ChatArea = ({
       return;
     }
 
-    if (!provider || !key) {
-      // NVIDIA used to be named here as a free option. It was removed from
-      // this app because its API cannot be called from a WebView, and the
-      // advice outlived it by a release.
-      fail('This device has no model set up yet. Open Settings → AI Provider, '
-        + 'pick one and paste its key — Google Gemini, Groq, OpenRouter and '
-        + 'Cerebras all have a free tier.');
-      return;
+    if (!provider || (!key && !standalone.isKeyless(provider))) {
+      /* No key yet: the free no-key AI answers, so the phone works out of the
+         box. It used to stop here with "set up a provider" - and Google
+         Play's reviewers, who cannot sign up for keys, could not try it. */
+      ({ provider, model } = standalone.KEYLESS_DEFAULT);
     }
     /* A key with no model was a dead end: the reply was an instruction to go
        and choose one. Anyone who has entered a key has said which provider
@@ -4259,6 +4256,8 @@ const ChatArea = ({
         key,
         messages: conversationFor(prompt),
         signal: controller.signal,
+        onWait: (seconds) => setMessages((prev) => prev.map((m) =>
+          m.id === assistantId ? { ...m, content: `The free no-key AI allows one reply about every 45 seconds - answering in ${seconds} s. (A free Gemini or Groq key in Settings → AI Provider is much faster.)`, isLoading: true } : m)),
         onToken: (chunk) => {
           sofar += chunk;
           setMessages((prev) => prev.map((m) =>
