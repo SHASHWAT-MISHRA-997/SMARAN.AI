@@ -489,17 +489,18 @@
         <h2><span class="sec-num">04</span> Model Hub</h2>
         <p>
           The Model Hub lists 63 models, filtered by what they are good at - reasoning, vision, code, text, audio,
-          video. It keeps three things apart: a model that is only in the catalogue, one you have downloaded, and one
+          video — plus a built-in <strong>HuggingFace GGUF Hub</strong> tab to search and pull quantized GGUF models directly into Ollama.
+          It keeps three things apart: a model that is only in the catalogue, one you have downloaded, and one
           that is actually running.
         </p>
         <div class="doc-grid">
           <div class="doc-card">
             <h3>Local models</h3>
-            <p>Downloaded through Ollama and kept on your drive. They cost nothing to run and work offline.</p>
+            <p>Downloaded through Ollama or pulled from HuggingFace GGUF Hub and kept on your drive. They cost nothing to run and work offline.</p>
           </div>
           <div class="doc-card">
             <h3>Cloud models</h3>
-            <p>Add a key for a provider such as Gemini, Groq or OpenRouter. The key is checked before it is saved, and the provider bills you directly, if at all.</p>
+            <p>Add a key for a provider such as Gemini, Groq or OpenRouter, or use the zero-key <strong>Pollinations</strong> cloud fallback. Keys are checked before saving.</p>
           </div>
           <div class="doc-card">
             <h3>Pictures and video</h3>
@@ -512,8 +513,8 @@
       <section class="doc-section" id="code-mode">
         <h2><span class="sec-num">05</span> SMARAN Code</h2>
         <p>
-          SMARAN Code works on a project folder: it reads the files, edits them, runs commands and tests, and fixes
-          what fails. Approvals are Manual, Smart or Off, and a whole run can be undone.
+          SMARAN Code works on a project folder with <code>repo_map</code>, <code>multi_edit</code>, and <code>run_python</code>:
+          it maps files, makes atomic multi-file edits, runs commands and tests, and fixes what fails. Approvals are Manual, Smart or Off, and a whole run can be undone.
         </p>
         <div class="callout callout-info">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
