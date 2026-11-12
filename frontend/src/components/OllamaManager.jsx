@@ -213,7 +213,9 @@ function Library({ onPull, pullNote, downloads, installedNames }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('popular');
   const [fitsOnly, setFitsOnly] = useState(true);
+  const [catalogMode, setCatalogMode] = useState('ollama'); // 'ollama' | 'hf_gguf'
   const [data, setData] = useState(null);
+  const [hfData, setHfData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const timer = useRef(null);
@@ -223,34 +225,71 @@ function Library({ onPull, pullNote, downloads, installedNames }) {
     timer.current = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const q = new URLSearchParams({ q: query.trim(), sort });
-        setData(await call(`/api/ollama/library?${q}`));
+        if (catalogMode === 'hf_gguf') {
+          const q = new URLSearchParams({ q: query.trim() || 'qwen', limit: '14' });
+          setHfData(await call(`/api/ollama/hf-gguf?${q}`));
+        } else {
+          const q = new URLSearchParams({ q: query.trim(), sort });
+          setData(await call(`/api/ollama/library?${q}`));
+        }
         setError('');
       } catch (e) { setError(e.message); } finally { setLoading(false); }
     }, query ? 350 : 0);
     return () => window.clearTimeout(timer.current);
-  }, [query, sort]);
+  }, [query, sort, catalogMode]);
 
   const shown = useMemo(() => {
     const list = data?.models || [];
     return fitsOnly ? list.filter((m) => m.approx.some((a) => a.fit === 'fits' || a.fit === 'partial') || !m.approx.length) : list;
   }, [data, fitsOnly]);
 
+  const shownHf = useMemo(() => {
+    const list = hfData?.models || [];
+    return fitsOnly ? list.filter((m) => m.fit?.status === 'fits' || m.fit?.status === 'partial') : list;
+  }, [hfData, fitsOnly]);
+
   const byName = query.trim();
   const looksLikeTag = /^[\w.-]+(\/[\w.-]+)?:[\w.-]+$/.test(byName) || /^hf\.co\/[\w.-]+\/[\w.-]+(:[\w.-]+)?$/.test(byName);
 
   return (
     <div className="space-y-3 p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setCatalogMode('ollama')}
+          className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+            catalogMode === 'ollama'
+              ? 'bg-indigo-600 text-white shadow'
+              : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+          }`}
+        >
+          Ollama Library
+        </button>
+        <button
+          type="button"
+          onClick={() => setCatalogMode('hf_gguf')}
+          className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+            catalogMode === 'hf_gguf'
+              ? 'bg-amber-600 text-white shadow'
+              : 'border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+          }`}
+        >
+          HuggingFace GGUF Hub (LM Studio style · 100% Free)
+        </button>
+      </div>
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search ollama.com - qwen3, coder, vision… or type an exact tag like glm4:9b"
+          <input value={query} onChange={(e) => setQuery(e.target.value)}
+                 placeholder={catalogMode === 'hf_gguf' ? "Search HuggingFace GGUF models - deepseek, qwen, llama, mistral, bartowski…" : "Search ollama.com - qwen3, coder, vision… or type an exact tag like glm4:9b"}
                  className="w-full rounded-xl border border-zinc-700 bg-zinc-900 py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-indigo-500" />
         </div>
-        <select value={sort} onChange={(e) => setSort(e.target.value)} className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-white">
-          <option value="popular">Most popular</option>
-          <option value="newest">Newest</option>
-        </select>
+        {catalogMode === 'ollama' && (
+          <select value={sort} onChange={(e) => setSort(e.target.value)} className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-white">
+            <option value="popular">Most popular</option>
+            <option value="newest">Newest</option>
+          </select>
+        )}
         <label className="flex items-center gap-2 text-xs text-zinc-300">
           <input type="checkbox" checked={fitsOnly} onChange={(e) => setFitsOnly(e.target.checked)} /> <Cpu className="h-3.5 w-3.5" /> Runs on this PC
         </label>
@@ -262,15 +301,60 @@ function Library({ onPull, pullNote, downloads, installedNames }) {
         </div>
       )}
       {pullNote && <p className={`text-[11px] ${pullNote.startsWith('Could not') || pullNote.includes('failed') ? 'text-rose-400' : 'text-indigo-300'}`}>{pullNote}</p>}
-      {data?.memory?.vram_gb != null && (
-        <p className="text-[10px] text-zinc-500">Sizes are coloured for this PC ({data.memory.vram_gb} GB GPU, {Math.round(data.memory.ram_gb || 0)} GB RAM): green fits the GPU, amber runs using RAM too, red is too large. Open a model for exact download sizes.</p>
+      {(data?.memory?.vram_gb != null || hfData?.memory?.vram_gb != null) && (
+        <p className="text-[10px] text-zinc-500">Sizes are coloured for this PC ({(data?.memory || hfData?.memory)?.vram_gb} GB GPU, {Math.round(((data?.memory || hfData?.memory)?.ram_gb) || 0)} GB RAM): green fits the GPU, amber runs using RAM too, red is too large.</p>
       )}
       {error && <p className="text-sm text-amber-300">{error}</p>}
-      {loading && !data && <p className="flex items-center gap-2 text-sm text-zinc-500"><RefreshCw className="h-4 w-4 animate-spin" /> Reading ollama.com…</p>}
-      {data && <p className="text-[11px] text-zinc-500">{shown.length} of {data.models.length} models{fitsOnly ? ' that run on this PC' : ''}</p>}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {shown.map((m) => <LibraryRow key={m.name} model={m} onPull={onPull} downloads={downloads} installedNames={installedNames} />)}
-      </div>
+      {loading && <p className="flex items-center gap-2 text-sm text-zinc-500"><RefreshCw className="h-4 w-4 animate-spin" /> Reading {catalogMode === 'hf_gguf' ? 'HuggingFace GGUF Hub…' : 'ollama.com…'}</p>}
+      {catalogMode === 'ollama' ? (
+        <>
+          {data && <p className="text-[11px] text-zinc-500">{shown.length} of {data.models.length} models{fitsOnly ? ' that run on this PC' : ''}</p>}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {shown.map((m) => <LibraryRow key={m.name} model={m} onPull={onPull} downloads={downloads} installedNames={installedNames} />)}
+          </div>
+        </>
+      ) : (
+        <>
+          {hfData && <p className="text-[11px] text-zinc-500">{shownHf.length} HuggingFace GGUF models ready for 1-click install</p>}
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {shownHf.map((m) => {
+              const state = downloads[m.ollama_tag];
+              const active = state && (state.status === 'downloading' || state.status === 'starting');
+              const installed = installedNames.has(m.ollama_tag);
+              return (
+                <div key={m.repo_id} className="flex flex-col justify-between gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-black text-white">{m.repo_id}</span>
+                      <span className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold ${(FIT[m.fit?.status] || FIT.unknown)[1]}`}>
+                        {m.param_size} · ~{m.approx_gb} GB · {(FIT[m.fit?.status] || FIT.unknown)[0]}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-zinc-400">
+                      {m.downloads.toLocaleString()} downloads · ❤️ {m.likes} · Tag: <code className="text-amber-300">{m.ollama_tag}</code>
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <a href={m.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-indigo-300 hover:text-white">
+                      HuggingFace card <ExternalLink className="h-3 w-3" />
+                    </a>
+                    {active ? (
+                      <span className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-300"><RefreshCw className="h-3.5 w-3.5 animate-spin" /> {state.percent || 0}%</span>
+                    ) : installed ? (
+                      <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" /> Installed</span>
+                    ) : (
+                      <button type="button" onClick={() => onPull(m.ollama_tag)}
+                              className="flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-amber-500">
+                        <Download className="h-3.5 w-3.5" /> Install GGUF
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -8,7 +8,8 @@ import {
   Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail
 } from 'lucide-react';
 import { isNativeApp } from '../utils/hostLink';
-import ModelHubModal from './ModelHubModal';
+import {lazyWorkspace} from './LazyWorkspace';
+const ModelHubModal=lazyWorkspace(()=>import('./ModelHubModal'),{dialog:true});
 import { SmaranLogo } from './SmaranLogo';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { asList, parseJsonResponse } from '../utils/api';
@@ -79,19 +80,19 @@ const RailBtn = ({ icon, label, onClick, active = false, danger = false, violet 
       aria-label={label}
       title={label}
       className={`
-        flex flex-col items-center justify-center gap-1 w-11 h-11 rounded-xl
+        flex flex-col items-center justify-center gap-1 w-10 h-10 rounded-xl
         transition-all duration-200 cursor-pointer group relative border
         ${active
-          ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/20'
+          ? 'bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white border-indigo-400/60 shadow-[0_0_18px_rgba(99,102,241,0.45)] scale-[1.03]'
           : danger
             ? 'text-rose-500 hover:bg-rose-500/15 border-transparent'
             : violet
               ? 'text-violet-600 dark:text-violet-400 hover:bg-violet-500/15 border-transparent'
-              : 'text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-white shadow-xs'
+              : 'text-zinc-700 dark:text-zinc-300 bg-white/90 dark:bg-zinc-900/90 border-zinc-200/80 dark:border-zinc-800/90 hover:border-indigo-500/40 hover:bg-indigo-50/60 dark:hover:bg-zinc-800/90 hover:text-indigo-600 dark:hover:text-white shadow-xs'
         }
       `}
     >
-      <span className="w-5 h-5 flex items-center justify-center">{icon}</span>
+      <span className="w-4.5 h-4.5 flex items-center justify-center group-hover:scale-110 transition-transform">{icon}</span>
     </button>
   </Tip>
 );
@@ -462,22 +463,29 @@ const Sidebar = ({
   const sidebarDesktop = (
     <aside className={`sidebar-desktop
       hidden md:flex flex-col shrink-0 z-40
-      bg-[#f3f4f6] dark:bg-[#171717] text-zinc-900 dark:text-zinc-100 sidebar-cyber-border
-      ${position === 'right' ? 'md:order-3 h-screen sticky top-0 border-l border-zinc-300/70 dark:border-zinc-800' : 'md:order-1 h-screen sticky top-0 border-r border-zinc-300/70 dark:border-zinc-800'}
+      bg-white/90 dark:bg-[#0d0e14]/95 backdrop-blur-2xl text-zinc-900 dark:text-zinc-100 sidebar-cyber-border
+      ${position === 'right' ? 'md:order-3 h-screen sticky top-0 border-l border-indigo-500/15 dark:border-indigo-500/20' : 'md:order-1 h-screen sticky top-0 border-r border-indigo-500/15 dark:border-indigo-500/20'}
       transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
-      ${expanded ? 'w-[304px]' : 'w-[64px]'}
+      ${expanded ? 'w-[280px]' : 'w-[62px]'}
     `}>
 
       {/* TOP: 3D Motion Logo + Toggle */}
       <div className={`
-        flex items-center shrink-0 h-[56px]
-        ${expanded ? 'px-5 justify-between' : 'justify-center px-0'}
+        flex items-center shrink-0 h-[58px] border-b border-zinc-200/60 dark:border-zinc-800/60
+        ${expanded ? 'px-4 justify-between' : 'justify-center px-0'}
       `}>
         {expanded ? (
           <>
-            <div className="flex-1 min-w-0 animate-in fade-in duration-200 select-none flex items-center">
-              <div className="text-[15px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 flex items-center">
-                <span>SMARAN.AI</span><ChevronDown className="ml-1 h-3.5 w-3.5 text-zinc-500" />
+            <div className="flex-1 min-w-0 animate-in fade-in duration-200 select-none flex items-center gap-2.5">
+              <Logo3DMotion size="sm" />
+              <div className="min-w-0">
+                <div className="text-sm font-black tracking-tight flex items-center gap-1">
+                  <span className="bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-400 bg-clip-text text-transparent">SMARAN</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-[10px] font-black text-indigo-500 dark:text-indigo-300">.AI</span>
+                </div>
+                <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 truncate">
+                  Neural OS v4
+                </div>
               </div>
             </div>
             <Tip label="Collapse sidebar">
@@ -486,7 +494,7 @@ const Sidebar = ({
                 aria-label="Collapse sidebar"
                 title="Collapse sidebar"
                 onClick={() => setExpanded(false)}
-                className="ml-2 p-1.5 rounded-lg text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition cursor-pointer"
+                className="ml-2 p-1.5 rounded-xl text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 transition cursor-pointer"
               >
                 <PanelLeftClose className="w-4.5 h-4.5" />
               </button>
@@ -499,7 +507,7 @@ const Sidebar = ({
               aria-label="Expand sidebar"
               title="Expand sidebar"
               onClick={() => setExpanded(true)}
-              className="p-2.5 rounded-xl text-indigo-600 dark:text-indigo-400 hover:text-white bg-zinc-200/80 dark:bg-zinc-900/80 hover:bg-indigo-600 border border-zinc-300 dark:border-zinc-800 hover:border-indigo-500 shadow-xs hover:scale-105 transition-all cursor-pointer flex items-center justify-center btn-lightning-hover"
+              className="p-2.5 rounded-xl text-indigo-600 dark:text-indigo-400 hover:text-white bg-zinc-200/80 dark:bg-zinc-900/90 hover:bg-indigo-600 border border-zinc-300 dark:border-indigo-500/30 hover:border-indigo-500 shadow-[0_0_15px_rgba(99,102,241,0.2)] hover:scale-105 transition-all cursor-pointer flex items-center justify-center btn-lightning-hover"
             >
               <PanelLeftOpen className="w-5 h-5" />
             </button>
@@ -555,14 +563,17 @@ const Sidebar = ({
       </div>
 
       {/* New conversation button */}
-      <div className={`shrink-0 ${expanded ? 'px-2 pb-1' : 'flex justify-center py-3 px-2'}`}>
+      <div className={`shrink-0 ${expanded ? 'px-2.5 pb-1.5' : 'flex justify-center py-2 px-2'}`}>
         {expanded ? (
           <button
             onClick={() => { onCreateSession(); onNavigate('chat'); }}
-            className="nav-neon sheen w-full flex items-center gap-3 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white font-normal text-sm rounded-lg px-3 py-2 transition cursor-pointer"
+            className="w-full flex items-center justify-between gap-2 bg-gradient-to-r from-indigo-600/15 via-violet-600/15 to-fuchsia-600/10 hover:from-indigo-600/25 hover:to-fuchsia-600/20 border border-indigo-500/30 text-indigo-950 dark:text-white font-bold text-xs rounded-xl px-3.5 py-2.5 shadow-[0_0_20px_rgba(99,102,241,0.12)] transition-all cursor-pointer group"
           >
-            <Plus className="w-4 h-4 text-indigo-500" />
-            <span>{activeSection === 'code' ? 'New coding task' : 'New chat'}</span>
+            <span className="flex items-center gap-2.5">
+              <Plus className="w-4 h-4 text-indigo-500 group-hover:rotate-90 transition-transform" />
+              <span>{activeSection === 'code' ? 'New Coding Mission' : 'New Neural Chat'}</span>
+            </span>
+            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-500 dark:text-indigo-300">Ctrl+N</span>
           </button>
         ) : (
           <RailBtn
@@ -574,67 +585,105 @@ const Sidebar = ({
         )}
       </div>
 
-      {/* Destinations and conversations scroll together.
-
-          They used to be two blocks: the destinations fixed with `shrink-0`,
-          the conversations `flex-1` underneath. The destinations always took
-          their full height first, so whatever was left went to the list -
-          measured at 245px on a 720px screen and 125px on a 600px one, about
-          two conversations out of forty. The list was scrollable the whole
-          time; there was just so little of it that it did not look like it,
-          which is why this was reported as "does not scroll".
-
-          Sharing one scroller means a short window costs the nav some room
-          rather than taking it all from the conversations. */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-      <div className={`shrink-0 ${expanded ? 'px-2 pb-2 space-y-0.5' : 'px-2 py-2 flex flex-col items-center gap-1'}`}>
+      {/* Destinations and conversations scroll together. */}
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain sm-inset-scroll">
+      <div className={`shrink-0 ${expanded ? 'px-2.5 pb-2 space-y-0.5' : 'px-2 py-1.5 flex flex-col items-center gap-1.5'}`}>
         {expanded ? <>
-          <button onClick={() => onNavigate('design')} className={`nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${activeView === 'design' ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white'}`}><Palette className="h-4 w-4"/> Design</button>
-          <button onClick={() => onNavigate('pages')} className={`nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${activeView === 'pages' ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white'}`}><FileText className="h-4 w-4"/> Pages</button>
-          <button onClick={() => onNavigate('plugins')} className={`nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${activeView === 'plugins' ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white'}`}><Blocks className="h-4 w-4"/> Plugins</button>
-          <button onClick={() => onNavigate('terminal')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Terminal className="h-4 w-4"/> Terminal</button>
-          <button onClick={() => onNavigate('images')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><ImageIcon className="h-4 w-4"/> Images</button>
-          <button onClick={() => onNavigate('videos')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Film className="h-4 w-4"/> Video</button>
-          <button onClick={() => onNavigate('browser')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Compass className="h-4 w-4"/> Live Browser</button>
-          {!handheld && <button onClick={() => onNavigate('scheduled')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Clock className="h-4 w-4"/> Scheduled</button>}
-          {!handheld && <button onClick={() => onNavigate('dots')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><CircleDot className="h-4 w-4"/> Dots</button>}
-          {!handheld && <button onClick={() => onNavigate('drive')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><HardDrive className="h-4 w-4"/> Drive</button>}
-          {!handheld && <button onClick={() => onNavigate('mail')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Mail className="h-4 w-4"/> Mail</button>}
-          {!handheld && <button onClick={() => onNavigate('team')} className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><Users className="h-4 w-4"/> Team</button>}
-          <button onClick={() => onNavigate('dispatch')} className="nav-neon sheen w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"><span className="flex items-center gap-3"><Smartphone className="h-4 w-4"/> Dispatch</span></button>
+          <p className="px-2.5 pt-2 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Studio & Creation</p>
+          {[
+            { id: 'design', label: 'Design Studio', badge: 'UI', icon: <Palette className="h-4 w-4 text-amber-400"/> },
+            { id: 'pages', label: 'Pages', badge: 'DOCS', icon: <FileText className="h-4 w-4 text-violet-400"/> },
+            { id: 'images', label: 'Images', badge: '4K', icon: <ImageIcon className="h-4 w-4 text-pink-400"/> },
+            { id: 'videos', label: 'Video', badge: 'GEN', icon: <Film className="h-4 w-4 text-rose-400"/> },
+          ].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => onNavigate(item.id)}
+              className={`nav-neon sheen w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                activeView === item.id
+                  ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
+                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">{item.icon}<span>{item.label}</span></span>
+              <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">{item.badge}</span>
+            </button>
+          ))}
+
+          <p className="px-2.5 pt-3 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Autonomous Agents</p>
+          {[
+            { id: 'browser', label: 'Live Browser', badge: 'AGENT', icon: <Compass className="h-4 w-4 text-cyan-400"/>, show: true },
+            { id: 'dots', label: 'Dots', badge: '24/7', icon: <CircleDot className="h-4 w-4 text-emerald-400"/>, show: !handheld },
+            { id: 'scheduled', label: 'Scheduled', badge: 'CRON', icon: <Clock className="h-4 w-4 text-amber-400"/>, show: !handheld },
+            { id: 'terminal', label: 'Terminal', badge: 'SHELL', icon: <Terminal className="h-4 w-4 text-emerald-400"/>, show: true },
+            { id: 'plugins', label: 'Plugins', badge: 'MCP', icon: <Blocks className="h-4 w-4 text-indigo-400"/>, show: true },
+          ].filter(x => x.show).map((item) => (
+            <button
+              key={item.id}
+              onClick={() => onNavigate(item.id)}
+              className={`nav-neon sheen w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                activeView === item.id
+                  ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
+                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">{item.icon}<span>{item.label}</span></span>
+              <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">{item.badge}</span>
+            </button>
+          ))}
+
+          <p className="px-2.5 pt-3 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Workspace & Mesh</p>
+          {[
+            { id: 'drive', label: 'Drive', badge: 'VAULT', icon: <HardDrive className="h-4 w-4 text-sky-400"/>, show: !handheld },
+            { id: 'mail', label: 'Mail', badge: 'INBOX', icon: <Mail className="h-4 w-4 text-rose-400"/>, show: !handheld },
+            { id: 'team', label: 'Team', badge: 'MESH', icon: <Users className="h-4 w-4 text-violet-400"/>, show: !handheld },
+            { id: 'dispatch', label: 'Dispatch', badge: 'LINK', icon: <Smartphone className="h-4 w-4 text-indigo-400"/>, show: true },
+          ].filter(x => x.show).map((item) => (
+            <button
+              key={item.id}
+              onClick={() => onNavigate(item.id)}
+              className={`nav-neon sheen w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                activeView === item.id
+                  ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
+                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">{item.icon}<span>{item.label}</span></span>
+              <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">{item.badge}</span>
+            </button>
+          ))}
           {openProject && (
             <>
-              <p className="px-3 pb-1 pt-4 text-xs font-medium text-zinc-500">Project</p>
+              <p className="px-2.5 pb-1 pt-3 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Active Project</p>
               <button
                 onClick={() => onOpenWorkspace?.()}
                 title={openProject.root}
-                className={`nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${activeView === 'chat' ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white'}`}
+                className={`nav-neon sheen w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-bold transition ${activeView === 'chat' ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white'}`}
               >
-                <FolderOpen className="h-4 w-4"/><span className="truncate">{openProject.name}</span>
+                <FolderOpen className="h-4 w-4 text-amber-400"/><span className="truncate">{openProject.name}</span>
               </button>
               <button
                 onClick={() => onOpenDirector?.()}
                 title="Split a project prompt across several models"
-                className="nav-neon sheen w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"
+                className="nav-neon sheen w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-bold transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"
               >
-                <Users className="h-4 w-4"/><span className="truncate">Director</span>
+                <Users className="h-4 w-4 text-indigo-400"/><span className="truncate">Director</span>
               </button>
             </>
           )}
         </> : <>
-          <RailBtn icon={<FileText className="h-5 w-5"/>} label="Pages" active={activeView === 'pages'} onClick={() => onNavigate('pages')}/>
-          <RailBtn icon={<Blocks className="h-5 w-5"/>} label="Plugins & Skills" active={activeView === 'plugins'} onClick={() => onNavigate('plugins')}/>
-          <RailBtn icon={<Terminal className="h-5 w-5"/>} label="Terminal" onClick={() => onNavigate('terminal')}/>
-          <RailBtn icon={<ImageIcon className="h-5 w-5"/>} label="Images" onClick={() => onNavigate('images')}/>
-          <RailBtn icon={<Film className="h-5 w-5"/>} label="Video" onClick={() => onNavigate('videos')}/>
-          <RailBtn icon={<Compass className="h-5 w-5"/>} label="Live Browser" onClick={() => onNavigate('browser')}/>
-          {!handheld && <RailBtn icon={<Clock className="h-5 w-5"/>} label="Scheduled" onClick={() => onNavigate('scheduled')}/>}
-          {!handheld && <RailBtn icon={<CircleDot className="h-5 w-5"/>} label="Dots" onClick={() => onNavigate('dots')}/>}
-          {!handheld && <RailBtn icon={<HardDrive className="h-5 w-5"/>} label="Drive" onClick={() => onNavigate('drive')}/>}
-          {!handheld && <RailBtn icon={<Mail className="h-5 w-5"/>} label="Mail" onClick={() => onNavigate('mail')}/>}
-          {!handheld && <RailBtn icon={<Users className="h-5 w-5"/>} label="Team" onClick={() => onNavigate('team')}/>}
-          {/* Every place the open sidebar lists; Dispatch was missing here. */}
-          <RailBtn icon={<Smartphone className="h-5 w-5"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
+          <RailBtn icon={<FileText className="h-4.5 w-4.5 text-violet-400"/>} label="Pages" active={activeView === 'pages'} onClick={() => onNavigate('pages')}/>
+          <RailBtn icon={<Blocks className="h-4.5 w-4.5 text-indigo-400"/>} label="Plugins & Skills" active={activeView === 'plugins'} onClick={() => onNavigate('plugins')}/>
+          <RailBtn icon={<Terminal className="h-4.5 w-4.5 text-emerald-400"/>} label="Terminal" active={activeView === 'terminal'} onClick={() => onNavigate('terminal')}/>
+          <RailBtn icon={<ImageIcon className="h-4.5 w-4.5 text-pink-400"/>} label="Images" active={activeView === 'images'} onClick={() => onNavigate('images')}/>
+          <RailBtn icon={<Film className="h-4.5 w-4.5 text-rose-400"/>} label="Video" active={activeView === 'videos'} onClick={() => onNavigate('videos')}/>
+          <RailBtn icon={<Compass className="h-4.5 w-4.5 text-cyan-400"/>} label="Live Browser" active={activeView === 'browser'} onClick={() => onNavigate('browser')}/>
+          {!handheld && <RailBtn icon={<Clock className="h-4.5 w-4.5 text-amber-400"/>} label="Scheduled" active={activeView === 'scheduled'} onClick={() => onNavigate('scheduled')}/>}
+          {!handheld && <RailBtn icon={<CircleDot className="h-4.5 w-4.5 text-emerald-400"/>} label="Dots" active={activeView === 'dots'} onClick={() => onNavigate('dots')}/>}
+          {!handheld && <RailBtn icon={<HardDrive className="h-4.5 w-4.5 text-sky-400"/>} label="Drive" active={activeView === 'drive'} onClick={() => onNavigate('drive')}/>}
+          {!handheld && <RailBtn icon={<Mail className="h-4.5 w-4.5 text-rose-400"/>} label="Mail" active={activeView === 'mail'} onClick={() => onNavigate('mail')}/>}
+          {!handheld && <RailBtn icon={<Users className="h-4.5 w-4.5 text-violet-400"/>} label="Team" active={activeView === 'team'} onClick={() => onNavigate('team')}/>}
+          <RailBtn icon={<Smartphone className="h-4.5 w-4.5 text-indigo-400"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
         </>}
       </div>
 
@@ -926,6 +975,10 @@ const Sidebar = ({
           </button>
         </div>
 
+        {isNativeApp() && <nav aria-label="Creative tools" className="px-3 pb-3 grid grid-cols-2 gap-2 border-b border-zinc-200 dark:border-zinc-800">
+          <button onClick={() => { onNavigate('images'); setMobileOpen(false); }} className="flex items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"><ImageIcon className="h-4 w-4"/> Images</button>
+          <button onClick={() => { onNavigate('videos'); setMobileOpen(false); }} className="flex items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"><Film className="h-4 w-4"/> Video</button>
+        </nav>}
         {/* Sites and Plugins & Skills are not on the phone.
             Both are computer features: one has a local model write an HTML
             page, the other runs programs that read files and execute

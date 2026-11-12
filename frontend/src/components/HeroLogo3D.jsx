@@ -24,8 +24,6 @@ const WORD = [
   ...'.AI'.split('').map((char) => ({ char, tone: 'cool' })),
 ];
 
-const TAGLINE = 'Meet SMARAN.AI, your personal AI assistant.';
-
 const HeroLogo3D = () => {
   const rootRef = useRef(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
@@ -156,7 +154,7 @@ const HeroLogo3D = () => {
       </div>
 
       {/* ── Wordmark ── */}
-      <div className="hero3d-wordwrap relative space-y-2 sm:space-y-3" style={{ perspective: '800px' }}>
+      <div className="hero3d-wordwrap relative space-y-2.5 sm:space-y-3" style={{ perspective: '800px' }}>
         {/* A soft aura rather than a panel: the light should look like it
             comes off the letters, not like a card behind them. */}
         <span className="hero3d-aura" aria-hidden="true" />
@@ -188,22 +186,6 @@ const HeroLogo3D = () => {
           </span>
           <span className="hero3d-sheen" aria-hidden="true" />
         </h1>
-
-        <p className="hero3d-tagline mx-auto max-w-md text-sm font-semibold leading-relaxed text-zinc-600 dark:text-zinc-400">
-          <span className="sr-only">{TAGLINE}</span>
-          <span aria-hidden="true">
-            {TAGLINE.split(' ').map((word, index) => (
-              <span
-                key={`${word}-${index}`}
-                className="hero3d-tagword"
-                style={{ animationDelay: `${700 + index * 55}ms` }}
-              >
-                {word}
-                {' '}
-              </span>
-            ))}
-          </span>
-        </p>
       </div>
     </div>
   );

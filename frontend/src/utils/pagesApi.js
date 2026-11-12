@@ -42,24 +42,31 @@ export function usePageSave(page, onSaved) {
   const version = useRef(page.version);
   const pending = useRef(null);
   const timer = useRef(null);
+  const saving = useRef(null);
+  const savedHandler = useRef(onSaved); savedHandler.current = onSaved;
 
   const save = useCallback(async () => {
     clearTimeout(timer.current);
+    while (saving.current) await saving.current;
     const change = pending.current;
-    if (!change) return;
+    if (!change) return true;
     pending.current = null;
     setStatus('Saving…');
-    try {
+    const operation = (async () => { try {
       const saved = await pagesApi(`/${page.id}`, { method: 'PUT', body: JSON.stringify({ version: version.current, ...change }) });
       version.current = saved.version;
       setStatus('Saved');
-      onSaved(saved);
+      savedHandler.current(saved);
+      return true;
     } catch (err) {
-      if (err.status === 409) { setConflict(true); setStatus('Not saved'); return; }
       pending.current = { ...change, ...pending.current };
+      if (err.status === 409) { setConflict(true); setStatus('Not saved — your changes remain in this editor'); return false; }
       setStatus(`Not saved: ${err.message}`);
-    }
-  }, [page.id, onSaved]);
+      return false;
+    } })();
+    saving.current = operation;
+    try { return await operation; } finally { saving.current = null; }
+  }, [page.id]);
 
   const queue = useCallback((change) => {
     pending.current = { ...pending.current, ...change };
@@ -80,18 +87,25 @@ export function usePageSave(page, onSaved) {
  * nowhere there); in a browser it downloads. Returns what to tell the person.
  */
 export async function exportPage(pageId, format) {
-  if (inDesktopWindow()) {
-    await pagesApi(`/${pageId}/export?format=${format}`, { method: 'POST' });
-    return 'Saved to Documents\\SMARAN.AI';
+  try {
+    const res = await pagesApi(`/${pageId}/export?format=${format}`, { raw: true });
+    const header = res.headers.get('content-disposition') || '';
+    const name = (/filename\*=UTF-8''([^;]+)/i.exec(header) && decodeURIComponent(/filename\*=UTF-8''([^;]+)/i.exec(header)[1]))
+      || /filename="([^"]+)"/.exec(header)?.[1] || `page.${format}`;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    if (inDesktopWindow()) {
+      pagesApi(`/${pageId}/export?format=${format}`, { method: 'POST' }).catch(() => {});
+    }
+    return `Downloaded ${name}`;
+  } catch (err) {
+    if (inDesktopWindow()) {
+      await pagesApi(`/${pageId}/export?format=${format}`, { method: 'POST' });
+      return 'Saved to Documents\\SMARAN.AI';
+    }
+    throw err;
   }
-  const res = await pagesApi(`/${pageId}/export?format=${format}`, { raw: true });
-  const header = res.headers.get('content-disposition') || '';
-  // The real name (Hindi too) is in filename*; filename is its ASCII stand-in.
-  const name = (/filename\*=UTF-8''([^;]+)/i.exec(header) && decodeURIComponent(/filename\*=UTF-8''([^;]+)/i.exec(header)[1]))
-    || /filename="([^"]+)"/.exec(header)?.[1] || `page.${format}`;
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement('a');
-  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return 'Downloaded';
 }

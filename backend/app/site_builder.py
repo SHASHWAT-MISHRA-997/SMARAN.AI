@@ -72,22 +72,21 @@ PROVIDER_ORDER: tuple[tuple[str, str], ...] = (
     ("gemini", "GEMINI_API_KEY"),
     ("openrouter", "OPENROUTER_API_KEY"),
     ("deepseek", "DEEPSEEK_API_KEY"),
-    ("mistral", "MISTRAL_API_KEY"),
+
     ("groq", "GROQ_API_KEY"),
-    ("cerebras", "CEREBRAS_API_KEY"),
-    ("together", "TOGETHER_API_KEY"),
+    ("cohere", "COHERE_API_KEY"),
+
+
     ("sambanova", "SAMBANOVA_API_KEY"),
     ("nvidia", "NVIDIA_API_KEY"),
 )
 
 _ENDPOINTS = {
+    "cohere": "https://api.cohere.ai/compatibility/v1",
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
-    "cerebras": "https://api.cerebras.ai/v1",
-    "together": "https://api.together.xyz/v1",
     "deepseek": "https://api.deepseek.com/v1",
     "sambanova": "https://api.sambanova.ai/v1",
-    "mistral": "https://api.mistral.ai/v1",
     "nvidia": "https://integrate.api.nvidia.com/v1",
     "openai": "https://api.openai.com/v1",
     "anthropic": "https://api.anthropic.com/v1",
@@ -100,6 +99,7 @@ _ENDPOINTS = {
 #: prefer. A provider that renames or retires a model therefore breaks
 #: nothing - the next pattern down is used instead.
 _PREFERENCES: dict[str, tuple[str, ...]] = {
+    "cohere": ("command-a-plus", "command-a", "command-r-plus"),
     "anthropic": ("sonnet-5", "opus-5", "sonnet", "opus", "haiku"),
     "openai": ("gpt-5", "gpt-4.1", "gpt-4o", "o3"),
     # No version numbers: they go stale. "pro" and "flash" are the two
@@ -108,10 +108,10 @@ _PREFERENCES: dict[str, tuple[str, ...]] = {
     "gemini": ("pro", "flash"),
     "openrouter": ("qwen3-coder", "coder", "deepseek", "llama-4", "70b", "72b"),
     "deepseek": ("chat", "coder"),
-    "mistral": ("large", "medium", "codestral"),
+
     "groq": ("70b", "maverick", "versatile", "8b"),
-    "cerebras": ("70b", "llama-4", "8b"),
-    "together": ("coder", "70b", "72b", "405b"),
+
+
     "sambanova": ("405b", "70b", "coder"),
     # Named families rather than "coder", which on this provider matched
     # bigcode/starcoder2-15b - a base code-completion model that finishes
@@ -221,6 +221,8 @@ def _list_models(provider: str, api_key: str) -> tuple[list[str], str]:
             if provider == "gemini":
                 response = client.get(f"{endpoint}/models",
                                       params={"key": api_key, "pageSize": 1000})
+            elif provider == "cohere":
+                response = client.get("https://api.cohere.com/v1/models", params={"endpoint": "chat", "page_size": 1000}, headers=headers)
             else:
                 response = client.get(f"{endpoint}/models", headers=headers)
         if response.status_code != 200:
@@ -238,6 +240,9 @@ def _list_models(provider: str, api_key: str) -> tuple[list[str], str]:
             if m.get("name")
             and "generateContent" in (m.get("supportedGenerationMethods") or [])
         ]
+    elif provider == "cohere":
+        ids = [m["name"] for m in payload.get("models", [])
+               if m.get("name") and not m.get("is_deprecated") and "chat" in (m.get("endpoints") or [])]
     else:
         ids = [str(m.get("id", "")) for m in payload.get("data", []) if m.get("id")]
     return ids, ("" if ids else "it reported no usable models")

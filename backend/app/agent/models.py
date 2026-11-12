@@ -62,26 +62,24 @@ class ProviderError(RuntimeError):
 #: are here because the editor extension has always offered keys for them, and
 #: a key the agent cannot use is worse than no field at all.
 OPENAI_COMPATIBLE = {
+    "cohere": "https://api.cohere.ai/compatibility/v1",
     "openai": "https://api.openai.com/v1",
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "deepseek": "https://api.deepseek.com/v1",
     "nvidia": "https://integrate.api.nvidia.com/v1",
-    "together": "https://api.together.xyz/v1",
-    "cerebras": "https://api.cerebras.ai/v1",
     "sambanova": "https://api.sambanova.ai/v1",
-    "mistral": "https://api.mistral.ai/v1",
     "huggingface": "https://router.huggingface.co/v1",
+    "free_cloud": "https://text.pollinations.ai/openai",
 }
 
 #: Where each provider's saved key is found. The Model Hub stores keys on the
 #: backend and loads them into these at start, so the agent can use the key the
 #: owner already saved instead of needing it passed in every request.
 KEY_ENV = {
+    "cohere": "COHERE_API_KEY",
     "openai": "OPENAI_API_KEY", "groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY",
-    "deepseek": "DEEPSEEK_API_KEY", "nvidia": "NVIDIA_API_KEY", "together": "TOGETHER_API_KEY",
-    "cerebras": "CEREBRAS_API_KEY", "sambanova": "SAMBANOVA_API_KEY", "mistral": "MISTRAL_API_KEY",
-    "huggingface": "HUGGINGFACE_API_KEY", "gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY", "nvidia": "NVIDIA_API_KEY", "sambanova": "SAMBANOVA_API_KEY", "huggingface": "HUGGINGFACE_API_KEY", "gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
 }
 
 
@@ -231,7 +229,14 @@ async def complete(messages: List[Dict], model: str = "",
             return _gemini(model, api_key, messages, quick=True) if quick else _gemini(model, api_key, messages)
         if provider == "anthropic":
             return _anthropic(model, api_key, messages)
-        return _ollama(model, messages, stop)
+        try:
+            return _ollama(model, messages, stop)
+        except Exception as ollama_err:
+            # 100% Free, Zero-Key, Zero-Credit-Card fallback when local Ollama isn't running or model isn't pulled yet
+            try:
+                return _openai_style("https://text.pollinations.ai/openai", "openai", "", messages, quick=quick)
+            except Exception:
+                raise ollama_err
 
     # Providers go busy. Gemini answered 503 "experiencing high demand" in the
     # middle of a run here, after the work was already done, and the run ended

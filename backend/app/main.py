@@ -1360,9 +1360,22 @@ async def delete_account(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Permanently delete current user account and all associated data."""
+    """Permanently delete the current account and its account-scoped data."""
     user_id = current_user.id
     username = current_user.username
+
+    # Keep the account available for retry if managed file cleanup fails.
+    # Never remove device-wide media or exported user originals here.
+    from app.account_storage import purge_account_files
+    documents = db.query(Document).filter(Document.user_id == user_id).all()
+    try:
+        for collection in db.query(Collection).filter(Collection.user_id == user_id).all():
+            rag_pipeline.delete_collection(collection.id, strict=True)
+        purge_account_files(settings.DATA_DIR, settings.UPLOAD_DIR, user_id,
+                            [document.file_path for document in documents])
+    except Exception:
+        logger.exception('Account storage cleanup failed for account id=%s', user_id)
+        raise HTTPException(503, 'Account deletion could not finish. Your account remains available; please retry.')
     
     # Delete associated data
     user_sessions = db.query(ChatSession).filter(ChatSession.user_id == user_id).all()
@@ -1387,8 +1400,8 @@ async def delete_account(
     db.commit()
     
     response.delete_cookie(key="session_token", path="/")
-    logger.info(f"User account permanently deleted: {username} (id={user_id})")
-    return {"status": "ok", "message": "Account and all associated data permanently deleted"}
+    logger.info('User account permanently deleted: id=%s', user_id)
+    return {"status": "ok", "message": "Account data deleted. Device-wide media libraries and exported copies are managed separately."}
 
 
 @app.get("/api/auth/me", response_model=UserResponse)
@@ -1451,6 +1464,107 @@ async def device_login(req: DeviceRequest, request: Request, db: Session = Depen
         email=user.email,
         email_verified=user.email_verified
     )
+
+
+class WindowSessionRequest(BaseModel):
+    email: Optional[str] = None
+    name: Optional[str] = None
+    provider: Optional[str] = None
+    device_fingerprint: Optional[str] = None
+
+
+@app.post("/api/auth/window-session")
+async def ensure_window_session(
+    req: WindowSessionRequest,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
+    session_token: Optional[str] = Cookie(None),
+):
+    """Ensure the signed-in SMARAN window on this computer has a live session token.
+
+    When the desktop window restarts after an update, a database snapshot restore,
+    or a WebView cookie wipe, localStorage still holds the signed-in profile
+    (smaran_google_user) so GoogleAuthGate lets the user in, while SQLite may have
+    no matching session_token - causing LocalGuard to reject Settings actions
+    (Screen lock, GPU speech install, etc.) with 'your sign-in has expired'.
+    """
+    client_ip = request.client.host if request.client else ""
+    if client_ip not in LOOPBACK_HOSTS and client_ip != "testclient":
+        raise HTTPException(status_code=403, detail="Window session sync is only available on this computer.")
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(status_code=403, detail="Cross-site session requests are refused.")
+
+    # 1. Check if caller already has a valid, unexpired session token
+    auth_header = request.headers.get("Authorization", "").strip()
+    candidates = []
+    if auth_header.startswith("Bearer "):
+        candidates.append(auth_header[7:].strip())
+    if session_token:
+        candidates.append(session_token)
+    user = None
+    for tok in candidates:
+        if not tok or tok in ("undefined", "null"):
+            continue
+        found = db.query(User).filter(User.session_token == tok).first()
+        if found and found.session_expires and found.session_expires > datetime.now():
+            user = found
+            break
+
+    # 2. Otherwise resolve or create the signed-in desktop owner account
+    email = (req.email or "").strip().lower()
+    if user is None and email:
+        user = db.query(User).filter(User.email == email).first()
+        if user is None:
+            uname = (req.name or "").strip() or f"{req.provider or 'local'}_{secrets.token_hex(8)}"
+            if db.query(User).filter(User.username == uname).first():
+                uname = f"{uname}_{secrets.token_hex(4)}"
+            user = User(
+                username=uname,
+                email=email,
+                role="user",
+                is_approved=True,
+                email_verified=True,
+            )
+            db.add(user)
+            db.flush()
+
+    fp = (req.device_fingerprint or request.headers.get("X-Device-Fingerprint") or "").strip() or None
+    if user is None:
+        user = _local_owner(db, fp)
+
+    if fp and not user.device_fingerprint:
+        user.device_fingerprint = fp
+
+    if not user.session_token or not user.session_expires or user.session_expires <= datetime.now():
+        user.session_token = generate_session_token()
+    user.session_expires = datetime.now() + timedelta(days=30)
+    user.last_login = datetime.now()
+    db.commit()
+    db.refresh(user)
+
+    token = user.session_token
+    response.set_cookie(
+        "session_token",
+        token,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        max_age=30 * 24 * 60 * 60,
+        path="/",
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "role": user.role,
+            "is_approved": user.is_approved,
+            "email_verified": bool(user.email_verified),
+        },
+    }
 
 def _clean_response_text(text: str) -> str:
     if not isinstance(text, str):
@@ -1773,7 +1887,7 @@ def get_documents(
         return db.query(Document).filter(
             Document.collection_id == col_id,
             Document.user_id == current_user.id,
-            (Document.session_id == session_id) | (Document.session_id == None)
+            Document.session_id == session_id
         ).all()
     return db.query(Document).filter(Document.collection_id == col_id, Document.user_id == current_user.id).all()
 
@@ -2181,11 +2295,9 @@ async def _extract_facts_via_cloud(prompt_text: str) -> str:
                 else:
                     endpoints = {
                         "groq": "https://api.groq.com/openai/v1",
+                        "cohere": "https://api.cohere.ai/compatibility/v1",
                         "openrouter": "https://openrouter.ai/api/v1",
                         "nvidia": "https://integrate.api.nvidia.com/v1",
-                        "cerebras": "https://api.cerebras.ai/v1",
-                        "together": "https://api.together.xyz/v1",
-                        "mistral": "https://api.mistral.ai/v1",
                         "deepseek": "https://api.deepseek.com/v1",
                         "openai": "https://api.openai.com/v1",
                     }
@@ -3153,13 +3265,11 @@ VIDEO_TAG_TEMPLATE = (
 
 _CLOUD_PROVIDER_ENDPOINTS = {
     "groq": "https://api.groq.com/openai/v1",
+    "cohere": "https://api.cohere.ai/compatibility/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "huggingface": "https://router.huggingface.co/v1",
-    "cerebras": "https://api.cerebras.ai/v1",
-    "together": "https://api.together.xyz/v1",
     "deepseek": "https://api.deepseek.com/v1",
     "sambanova": "https://api.sambanova.ai/v1",
-    "mistral": "https://api.mistral.ai/v1",
     "nvidia": "https://integrate.api.nvidia.com/v1",
     "openai": "https://api.openai.com/v1",
     "anthropic": "https://api.anthropic.com/v1",
@@ -3167,15 +3277,12 @@ _CLOUD_PROVIDER_ENDPOINTS = {
 }
 
 _CLOUD_PROVIDER_ENV_VARS = {
-    "groq": "GROQ_API_KEY",
+    "groq": "GROQ_API_KEY", "cohere": "COHERE_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
     "huggingface": "HUGGINGFACE_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
-    "together": "TOGETHER_API_KEY",
-    "cerebras": "CEREBRAS_API_KEY",
     "sambanova": "SAMBANOVA_API_KEY",
-    "mistral": "MISTRAL_API_KEY",
     "nvidia": "NVIDIA_API_KEY",
     "openai": "OPENAI_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
@@ -3275,6 +3382,8 @@ async def _fetch_cloud_provider_models(provider: str, api_key: str) -> tuple[lis
         async with httpx.AsyncClient(timeout=20.0) as client:
             if provider == "gemini":
                 response = await client.get(f"{endpoint}/models", params={"key": api_key, "pageSize": 1000})
+            elif provider == "cohere":
+                response = await client.get("https://api.cohere.com/v1/models", params={"endpoint": "chat", "page_size": 1000}, headers=headers)
             else:
                 response = await client.get(f"{endpoint}/models", headers=headers)
         if response.status_code != 200:
@@ -3285,6 +3394,9 @@ async def _fetch_cloud_provider_models(provider: str, api_key: str) -> tuple[lis
                 for m in response.json().get("models", [])
                 if m.get("name") and "generateContent" in (m.get("supportedGenerationMethods") or [])
             ]
+        elif provider == "cohere":
+            raw_models = [{"id": m["name"]} for m in response.json().get("models", [])
+                          if m.get("name") and not m.get("is_deprecated") and "chat" in (m.get("endpoints") or [])]
         else:
             raw_models = [m for m in response.json().get("data", []) if m.get("id")]
         if provider == "openai":
@@ -3417,11 +3529,25 @@ def _load_persisted_cloud_keys() -> None:
     Keys were previously kept in memory only, so every restart silently dropped
     them and the user had to paste the key again.
     """
+    for retired in ("TOGETHER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"):
+        os.environ.pop(retired, None)
     try:
         if not os.path.isfile(_CLOUD_KEYS_FILE):
             return
         with open(_CLOUD_KEYS_FILE, "r", encoding="utf-8") as handle:
             stored = json.load(handle)
+        removed = False
+        for retired in ("together", "mistral", "cerebras"):
+            if retired in stored:
+                stored.pop(retired)
+                removed = True
+        if removed:
+            with open(_CLOUD_KEYS_FILE, "w", encoding="utf-8") as handle:
+                json.dump(stored, handle, indent=2)
+            try:
+                os.chmod(_CLOUD_KEYS_FILE, 0o600)
+            except OSError:
+                pass
         for provider, api_key in (stored or {}).items():
             env_name = _CLOUD_PROVIDER_ENV_VARS.get(provider)
             # An explicit environment variable always wins over the saved file.
@@ -3806,11 +3932,10 @@ def _cloud_body(model: str, messages: list, temperature: float, section: str, pr
 
 
 #: Providers that refuse the stream_options field.
-_NO_STREAM_USAGE = {"mistral", "huggingface"}
+_NO_STREAM_USAGE = {"huggingface"}
 
 
-_CLOUD_AUTO_PROVIDER_ORDER = ("gemini", "groq", "cerebras", "together", "openrouter",
-                              "mistral", "deepseek", "nvidia", "sambanova", "openai", "anthropic")
+_CLOUD_AUTO_PROVIDER_ORDER = ("gemini", "groq", "openrouter", "cohere", "deepseek", "nvidia", "sambanova", "openai", "anthropic")
 _CLOUD_AUTO_MODEL_PREFERENCES = {
     # Concrete versions before the "-latest" aliases. The aliases have been
     # answering 503 while the versioned models they stand for reply in about
@@ -4010,7 +4135,11 @@ async def save_cloud_key_endpoint(request: Request, current_user: User = Depends
             "verified": False,
         }
 
-    models, free_only = await _fetch_cloud_provider_models(provider, api_key)
+    if provider == 'huggingface' and body.get('scope') == 'spaces':
+        from app.hf_media_key import verify
+        models, free_only = await verify(api_key)
+    else:
+        models, free_only = await _fetch_cloud_provider_models(provider, api_key)
     if not models:
         raise HTTPException(
             status_code=422,
@@ -4292,11 +4421,13 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     rag_session_docs = []
     active_rag_collections = list(dict.fromkeys(chat_req.collections))
     if chat_req.rag_enabled:
-        docs_query = db.query(Document).filter(Document.user_id == current_user.id, ((Document.session_id == session.id) | (Document.session_id == None)))
+        docs_query = db.query(Document).filter(Document.user_id == current_user.id, Document.session_id == session.id)
         if active_rag_collections:
             docs_query = docs_query.filter(Document.collection_id.in_(active_rag_collections))
         rag_session_docs = docs_query.order_by(Document.uploaded_at.asc()).all()
-        if not active_rag_collections:
+        if not rag_session_docs:
+            active_rag_collections = []
+        elif not active_rag_collections:
             active_rag_collections = sorted({doc.collection_id for doc in rag_session_docs})
 
     session_file_count = db.query(Document).filter(Document.user_id == current_user.id, Document.session_id == session.id).count()
@@ -5111,13 +5242,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
         if chat_req.cloud_provider or (auto_candidates and not chose_local_model):
             endpoints = {
                 'groq': 'https://api.groq.com/openai/v1',
+                "cohere": "https://api.cohere.ai/compatibility/v1",
                 'openrouter': 'https://openrouter.ai/api/v1',
                 'huggingface': 'https://router.huggingface.co/v1',
-                'cerebras': 'https://api.cerebras.ai/v1',
-                'together': 'https://api.together.xyz/v1',
                 'deepseek': 'https://api.deepseek.com/v1',
                 'sambanova': 'https://api.sambanova.ai/v1',
-                'mistral': 'https://api.mistral.ai/v1',
                 'nvidia': 'https://integrate.api.nvidia.com/v1',
                 'openai': 'https://api.openai.com/v1',
                 'anthropic': 'https://api.anthropic.com/v1',
@@ -6968,11 +7097,10 @@ def model_status(model: Optional[str] = None):
     engine = hw.get("engine", settings.INFERENCE_ENGINE)
 
     cloud_key_env = {
-        "groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY",
+        "groq": "GROQ_API_KEY", "cohere": "COHERE_API_KEY", "openrouter": "OPENROUTER_API_KEY",
         "huggingface": "HUGGINGFACE_API_KEY", "gemini": "GEMINI_API_KEY",
-        "deepseek": "DEEPSEEK_API_KEY", "together": "TOGETHER_API_KEY",
-        "cerebras": "CEREBRAS_API_KEY", "sambanova": "SAMBANOVA_API_KEY",
-        "mistral": "MISTRAL_API_KEY", "nvidia": "NVIDIA_API_KEY",
+        "deepseek": "DEEPSEEK_API_KEY", "sambanova": "SAMBANOVA_API_KEY",
+        "nvidia": "NVIDIA_API_KEY",
         "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
     }
     active_cloud = [provider for provider, env_name in cloud_key_env.items() if os.getenv(env_name, "").strip()]
@@ -8163,13 +8291,11 @@ async def compare_models_endpoint(
 
     endpoints = {
         "groq": "https://api.groq.com/openai/v1",
+        "cohere": "https://api.cohere.ai/compatibility/v1",
         "openrouter": "https://openrouter.ai/api/v1",
         "huggingface": "https://router.huggingface.co/v1",
-        "cerebras": "https://api.cerebras.ai/v1",
-        "together": "https://api.together.xyz/v1",
         "deepseek": "https://api.deepseek.com/v1",
         "sambanova": "https://api.sambanova.ai/v1",
-        "mistral": "https://api.mistral.ai/v1",
         "nvidia": "https://integrate.api.nvidia.com/v1",
         "openai": "https://api.openai.com/v1",
         "anthropic": "https://api.anthropic.com/v1",
@@ -9776,6 +9902,8 @@ from app.meetings import router as _meetings_router  # noqa: E402
 app.include_router(_meetings_router)
 from app.design_photos import router as _design_photos_router  # noqa: E402
 app.include_router(_design_photos_router)
+from app.design_projects import router as _design_projects_router  # noqa: E402
+app.include_router(_design_projects_router)
 
 
 # Register the SPA fallback last so it cannot swallow model-storage, engine

@@ -11,9 +11,9 @@ import { isNativeApp } from '../utils/hostLink';
    It runs on the computer. A phone paired with that computer drives the
    computer's browser; a phone on its own has nothing to drive. */
 
-const card = 'rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60';
-const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 '
-  + 'px-3 py-2.5 text-sm text-zinc-900 dark:text-white outline-none focus:border-indigo-500';
+const card = 'sm-glass-card rounded-2xl';
+const field = 'w-full rounded-xl border border-indigo-500/25 bg-white/90 dark:bg-zinc-950/90 '
+  + 'px-3.5 py-2.5 text-sm text-zinc-900 dark:text-white outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25';
 
 const EXAMPLES = [
   'Find today\'s top headline on bbc.com/news',
@@ -188,26 +188,31 @@ export default function LiveBrowser() {
   const ready = !statusError && (computer ? Boolean(status) : status?.available);
 
   return (
-    <div className="h-full overflow-y-auto p-4 sm:p-6">
+    <div className="h-full overflow-y-auto p-4 sm:p-6 sm-cyber-grid">
       <div className="mx-auto max-w-4xl space-y-5">
-        <div>
-          <h1 className="flex items-center gap-2 text-lg font-black text-zinc-900 dark:text-white">
-            <Globe className="h-5 w-5 text-indigo-500" /> Live Browser &amp; Computer use
-          </h1>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Give it a task and watch it work: SMARAN opens a browser window on your computer,
-            reads pages, clicks and types, and reports what it found - every step shown below.
-          </p>
-        </div>
+        <div className="sm-glass-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-cyan-600 dark:text-cyan-300">
+              <span className={`h-2 w-2 rounded-full ${running ? 'bg-rose-500 animate-ping' : 'bg-emerald-400'}`} />
+              <span>{computer ? 'FULL DESKTOP OPERATOR' : 'AUTONOMOUS WEB AGENT'}</span>
+            </div>
+            <h1 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white">
+              <Globe className="h-6 w-6 text-indigo-500" /> Live Browser &amp; Computer Use
+            </h1>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
+              Give it a mission and watch every live frame: SMARAN drives a real browser or desktop window on your computer, clicks, types, steers mid-flight, and reports verified findings.
+            </p>
+          </div>
 
-        <div className="inline-flex rounded-xl border border-zinc-300 dark:border-zinc-700 p-1" role="tablist" aria-label="What SMARAN drives">
-          {[['browser', 'Browser', Globe], ['computer', 'Whole computer', Monitor]].map(([id, label, Icon]) => (
-            <button key={id} type="button" role="tab" aria-selected={mode === id} disabled={running}
-                    onClick={() => { setMode(id); setSteps([]); setAnswer(null); setError(''); }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${mode === id ? 'bg-indigo-600 text-white' : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'}`}>
-              <Icon className="h-3.5 w-3.5" /> {label}
-            </button>
-          ))}
+          <div className="inline-flex rounded-2xl border border-indigo-500/25 bg-zinc-100/80 dark:bg-zinc-900/90 p-1 shadow-inner" role="tablist" aria-label="What SMARAN drives">
+            {[['browser', 'Browser', Globe], ['computer', 'Whole computer', Monitor]].map(([id, label, Icon]) => (
+              <button key={id} type="button" role="tab" aria-selected={mode === id} disabled={running}
+                      onClick={() => { setMode(id); setSteps([]); setAnswer(null); setError(''); }}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer ${mode === id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-[0_0_16px_rgba(99,102,241,0.4)]' : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'}`}>
+                <Icon className="h-3.5 w-3.5" /> {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {statusError && (

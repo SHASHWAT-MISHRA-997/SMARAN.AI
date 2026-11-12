@@ -35,18 +35,16 @@ const cloudProvider = ({ id, name, color, getKeyUrl, placeholder, purpose = '' }
 });
 
 const CLOUD_PROVIDERS = [
+  cloudProvider({ id: 'cohere', name: 'Cohere', color: 'from-teal-500/20 via-emerald-500/10 to-zinc-950/40 border-teal-500/40 text-teal-300', getKeyUrl: 'https://dashboard.cohere.com/api-keys', placeholder: 'Cohere API key' }),
   cloudProvider({ id: 'groq', name: 'Groq', color: 'from-orange-500/20 via-amber-500/10 to-orange-950/40 border-orange-500/40 text-orange-400', getKeyUrl: 'https://console.groq.com/keys', placeholder: 'gsk_...' }),
   cloudProvider({ id: 'openrouter', name: 'OpenRouter', color: 'from-purple-500/20 via-indigo-500/10 to-purple-950/40 border-purple-500/40 text-purple-400', getKeyUrl: 'https://openrouter.ai/keys', placeholder: 'sk-or-v1-...' }),
   cloudProvider({ id: 'gemini', name: 'Google AI Studio (Gemini)', color: 'from-blue-500/20 via-cyan-500/10 to-blue-950/40 border-cyan-500/40 text-cyan-400', getKeyUrl: 'https://aistudio.google.com/app/apikey', placeholder: 'AIzaSy...' }),
   cloudProvider({ id: 'openai', name: 'OpenAI API', color: 'from-emerald-500/20 via-teal-500/10 to-zinc-950/40 border-emerald-500/40 text-emerald-400', getKeyUrl: 'https://platform.openai.com/api-keys', placeholder: 'sk-...' }),
   cloudProvider({ id: 'anthropic', name: 'Anthropic Claude API', color: 'from-orange-500/20 via-amber-500/10 to-zinc-950/40 border-orange-500/40 text-orange-300', getKeyUrl: 'https://console.anthropic.com/settings/keys', placeholder: 'sk-ant-...' }),
-  cloudProvider({ id: 'cerebras', name: 'Cerebras Cloud', color: 'from-emerald-500/20 via-teal-500/10 to-emerald-950/40 border-emerald-500/40 text-emerald-400', getKeyUrl: 'https://cloud.cerebras.ai/', placeholder: 'csk-...' }),
   cloudProvider({ id: 'sambanova', name: 'SambaNova Cloud', color: 'from-pink-500/20 via-rose-500/10 to-pink-950/40 border-pink-500/40 text-pink-400', getKeyUrl: 'https://cloud.sambanova.ai/', placeholder: 'sn_...' }),
-  cloudProvider({ id: 'together', name: 'Together AI', color: 'from-blue-600/20 via-indigo-600/10 to-blue-950/40 border-blue-500/40 text-blue-400', getKeyUrl: 'https://api.together.ai/settings/api-keys', placeholder: 'tg_...' }),
   cloudProvider({ id: 'deepseek', name: 'DeepSeek Official', color: 'from-sky-500/20 via-blue-500/10 to-sky-950/40 border-sky-500/40 text-sky-400', getKeyUrl: 'https://platform.deepseek.com/api_keys', placeholder: 'sk-...' }),
   cloudProvider({ id: 'huggingface', name: 'Hugging Face Inference', color: 'from-yellow-500/20 via-amber-500/10 to-yellow-950/40 border-yellow-500/40 text-yellow-400', getKeyUrl: 'https://huggingface.co/settings/tokens', placeholder: 'hf_...' }),
   cloudProvider({ id: 'nvidia', name: 'NVIDIA Build (NIM)', color: 'from-green-500/20 via-emerald-500/10 to-green-950/40 border-green-500/40 text-green-400', getKeyUrl: 'https://build.nvidia.com/', placeholder: 'nvapi-...' }),
-  cloudProvider({ id: 'mistral', name: 'Mistral AI', color: 'from-orange-600/20 via-amber-600/10 to-orange-950/40 border-orange-500/40 text-orange-400', getKeyUrl: 'https://console.mistral.ai/api-keys/', placeholder: 'mistral_...' }),
   cloudProvider({ id: 'typesafe', name: 'TypeSafe Jev — fast safety decisions', color: 'from-lime-500/20 via-emerald-500/10 to-lime-950/40 border-lime-500/40 text-lime-400', getKeyUrl: 'https://typesafe.ai', placeholder: 'ts-...',
     purpose: 'Key saved. Jev adds a second, fast safety check: before Computer use clicks or types, and before SMARAN Code edits a file in Smart mode, it asks Jev whether the step is risky - and asks you when it is. It never makes anything less careful, and it is not a chat model.' }),
   cloudProvider({ id: 'pexels', name: 'Pexels — photos for Design Studio', color: 'from-teal-500/20 via-emerald-500/10 to-teal-950/40 border-teal-500/40 text-teal-400', getKeyUrl: 'https://www.pexels.com/api/', placeholder: 'Pexels API key',

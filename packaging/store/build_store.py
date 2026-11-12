@@ -8,6 +8,7 @@ import hashlib
 import json
 import shutil
 import subprocess
+import argparse
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from PIL import Image
@@ -37,47 +38,56 @@ def _makeappx() -> Path:
     return found[-1]
 
 
-def main():
-    if not (SOURCE / "SMARAN.AI.exe").is_file():
+def main(source: Path = SOURCE, output: Path = OUT):
+    source = source.resolve()
+    output = output.resolve()
+    if not source.is_relative_to(ROOT.resolve()) or not output.is_relative_to(ROOT.resolve()):
+        raise RuntimeError("Store source and output must stay inside the SMARAN.AI folder")
+    if not (source / "SMARAN.AI.exe").is_file():
         raise RuntimeError("Run build_exe.py first")
-    store_ui = OUT / "frontend"
+    store_ui = output / "frontend"
     if not (store_ui / "index.html").is_file():
         raise RuntimeError("Build frontend with VITE_STORE_BUILD=1 into build/microsoft-store/frontend first")
-    if STAGE.exists():
-        raise RuntimeError(f"Staging directory already exists: {STAGE}. Use a fresh staging directory to avoid stale files.")
-    OUT.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(SOURCE, STAGE, ignore=ignore)
+    stage = output / ("payload-" + datetime.now().strftime("%Y%m%d-%H%M%S"))
+    if stage.exists():
+        raise RuntimeError(f"Staging directory already exists: {stage}. Use a fresh staging directory to avoid stale files.")
+    output.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source, stage, ignore=ignore)
     def ignore_character_assets(directory, names):
         return [name for name in names if name in {"characters", "avatar-video"}]
-    shutil.copytree(store_ui, STAGE / "_internal" / "frontend_dist", ignore=ignore_character_assets)
-    shutil.copy2(Path(__file__).with_name("AppxManifest.xml"), STAGE / "AppxManifest.xml")
+    shutil.copytree(store_ui, stage / "_internal" / "frontend_dist")
+    shutil.copy2(Path(__file__).with_name("AppxManifest.xml"), stage / "AppxManifest.xml")
     for name in ("LICENSE", "THIRD-PARTY-NOTICES.md"):
-        shutil.copy2(ROOT / name, STAGE / name)
-    (STAGE / "STORE-EDITION.txt").write_text("Microsoft Store edition: uses the original Energy Core animation. Third-party character models and character videos are excluded. Non-commercial wake-word models are excluded; activate voice manually.\n", encoding="utf-8")
-    assets = STAGE / "Assets"
+        shutil.copy2(ROOT / name, stage / name)
+    (stage / "STORE-EDITION.txt").write_text("Microsoft Store edition: offers Energy Core, Myra and Amarya; owner confirmed redistribution permission on 2026-11-10. Non-commercial wake-word models are excluded; activate voice manually.\n", encoding="utf-8")
+    assets = stage / "Assets"
     assets.mkdir()
     with Image.open(ROOT / "smaran.ico") as original:
         icon = original.convert("RGBA")
         for name, size in (("StoreLogo", 50), ("Square44x44Logo", 44), ("Square150x150Logo", 150)):
             icon.resize((size, size), Image.Resampling.LANCZOS).save(assets / f"{name}.png")
-    files = list(STAGE.rglob("*"))
+    files = list(stage.rglob("*"))
     public_ca_files = {"_internal/certifi/cacert.pem", "_internal/grpc/_cython/_credentials/roots.pem"}
-    forbidden = [p for p in files if p.is_file() and (p.name in EXCLUDED or p.name.startswith(".env") or p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".jks", ".pfx", ".log"} or (p.suffix.lower() == ".pem" and p.relative_to(STAGE).as_posix() not in public_ca_files))]
+    forbidden = [p for p in files if p.is_file() and (p.name in EXCLUDED or p.name.startswith(".env") or p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".jks", ".pfx", ".log"} or (p.suffix.lower() == ".pem" and p.relative_to(stage).as_posix() not in public_ca_files))]
     if forbidden:
         raise RuntimeError(f"Forbidden package files: {forbidden}")
     sdk = _makeappx()
-    identity = ET.parse(STAGE / "AppxManifest.xml").getroot().find("{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity")
+    identity = ET.parse(stage / "AppxManifest.xml").getroot().find("{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity")
     version = identity.attrib["Version"]
-    package = OUT / f"SMARAN.AI_{version}_x64_store.msix"
-    with (OUT / "makeappx.log").open("w", encoding="utf-8") as log:
-        subprocess.run([str(sdk), "pack", "/v", "/o", "/d", str(STAGE), "/p", str(package)], stdout=log, stderr=subprocess.STDOUT, check=True)
+    package = output / f"SMARAN.AI_{version}_x64_store.msix"
+    with (output / "makeappx.log").open("w", encoding="utf-8") as log:
+        subprocess.run([str(sdk), "pack", "/v", "/o", "/d", str(stage), "/p", str(package)], stdout=log, stderr=subprocess.STDOUT, check=True)
     report = {"package": str(package), "package_version": version, "bytes": package.stat().st_size,
               "sha256": hashlib.file_digest(package.open("rb"), "sha256").hexdigest(),
               "excluded_wake_models": sorted(EXCLUDED), "signed": False,
-              "excluded_character_assets": ["characters", "avatar-video"],
+              "excluded_character_assets": [],
               "runtime_validation": "pending", "store_id": "9P5GW587VP6G"}
-    (OUT / "build-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (output / "build-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=SOURCE)
+    parser.add_argument("--output", type=Path, default=OUT)
+    args = parser.parse_args()
+    main(args.source, args.output)

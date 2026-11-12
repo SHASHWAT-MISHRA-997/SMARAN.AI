@@ -115,6 +115,19 @@ def test_a_known_provider_fills_in_its_servers(server):
     assert "password" not in acc and acc["help"]
 
 
+@pytest.mark.parametrize('address,expected',[
+    ('example@gmail.com','abcdefghijklmnop'),
+    ('example@outlook.com','abcd efgh ijkl mnop'),
+])
+def test_grouped_google_app_password_is_normalized_only_for_google(server,address,expected):
+    captured=[]
+    def imap(account):
+        captured.append(secret_store.open_secret(account['password']))
+        return FakeImap({})
+    mail_client.add_account(address,'abcd efgh ijkl mnop',imap=imap,smtp=lambda account:FakeSmtp())
+    assert captured==[expected]
+
+
 def test_the_newest_come_first_and_search_finds_words(server):
     _, acc = server
     rows = mail_client.messages(acc["id"])

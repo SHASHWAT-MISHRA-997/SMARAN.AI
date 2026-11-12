@@ -74,7 +74,7 @@ def _flux_size(width: int, height: int) -> tuple:
 
 
 def _nvidia_image(entry: Dict, prompt: str, width: int, height: int, seed: Optional[int],
-                  out_path: str, note: Callable[[str], None]) -> Dict:
+                  out_path: str, note: Callable[[str], None], should_stop: Callable[[], bool] = lambda: False) -> Dict:
     import httpx
 
     key = _nvidia_key()
@@ -91,12 +91,18 @@ def _nvidia_image(entry: Dict, prompt: str, width: int, height: int, seed: Optio
     headers = {"Authorization": "Bearer " + key, "Accept": "application/json",
                "Content-Type": "application/json", "NVCF-POLL-SECONDS": "5"}
     started = time.time()
+    if should_stop():
+        raise _SourceFailed(None, "Stopped.", kind="cancelled")
     response = httpx.post(NVIDIA_URL + entry["model"], headers=headers, json=body, timeout=60)
     # NVIDIA queues busy functions and answers 202 with an id to poll.
     request_id = response.headers.get("nvcf-reqid")
     while response.status_code == 202 and time.time() - started < CLOUD_TIMEOUT:
+        if should_stop():
+            raise _SourceFailed(None, "Stopped.", kind="cancelled")
         note("Waiting for %s…" % entry["label"])
         response = httpx.get(NVIDIA_STATUS + request_id, headers=headers, timeout=60)
+    if should_stop():
+        raise _SourceFailed(None, "Stopped.", kind="cancelled")
     if response.status_code != 200:
         try:
             detail = response.json().get("detail") or response.json().get("title") or ""
@@ -113,6 +119,8 @@ def _nvidia_image(entry: Dict, prompt: str, width: int, height: int, seed: Optio
     raw = base64.b64decode(encoded)
     # NVIDIA returns JPEG; keep the file honest about what it is.
     path = os.path.splitext(out_path)[0] + (".jpg" if raw[:3] == b"\xff\xd8\xff" else ".png")
+    if should_stop():
+        raise _SourceFailed(None, "Stopped.", kind="cancelled")
     with open(path, "wb") as handle:
         handle.write(raw)
     return {"path": path, "width": w, "height": h, "seed": body["seed"], "steps": body["steps"]}

@@ -1,0 +1,216 @@
+/* Premium Ultra-Modern Extensions & Plugins Hub Workspace */
+.extensions-workspace .extensions-content {
+  padding-bottom: calc(var(--sm-pet-h, 0px) + 50px);
+}
+
+.extensions-workspace .extensions-hero {
+  position: relative;
+  padding: 30px;
+  border: 1px solid rgba(168, 85, 247, 0.2);
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 90% 0%, rgba(147, 51, 234, 0.15), transparent 60%),
+              radial-gradient(ellipse at 10% 100%, rgba(59, 130, 246, 0.08), transparent 50%),
+              linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(248, 246, 255, 0.9));
+  box-shadow: 0 12px 40px -10px rgba(124, 58, 237, 0.1);
+  overflow: hidden;
+  backdrop-filter: blur(16px);
+}
+
+.extensions-hero > div {
+  min-width: 0;
+}
+
+.extensions-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  color: #9333ea;
+  margin-bottom: 14px;
+  text-transform: uppercase;
+}
+
+.extensions-workspace .extensions-hero h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -0.04em;
+  font-weight: 800;
+  margin-bottom: 10px;
+  background: linear-gradient(135deg, #18181b, #4b5563);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.extensions-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.extensions-overview > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(226, 218, 237, 0.8);
+  border-radius: 16px;
+  padding: 18px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.03);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.extensions-overview > div:hover {
+  transform: translateY(-2px);
+  border-color: rgba(168, 85, 247, 0.4);
+  box-shadow: 0 8px 30px -4px rgba(124, 58, 237, 0.12);
+}
+
+.extensions-overview svg {
+  color: #8b5cf6;
+}
+
+.extensions-overview span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  grid-row: 2;
+}
+
+.extensions-overview strong {
+  grid-column: 2;
+  grid-row: 1/3;
+  font-size: 28px;
+  font-weight: 800;
+  color: #4338ca;
+  letter-spacing: -0.03em;
+}
+
+.extensions-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 18px;
+  padding-top: 22px;
+}
+
+.extension-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 20px;
+  border: 1px solid rgba(229, 222, 237, 0.9);
+  border-radius: 20px;
+  padding: 22px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 30px rgba(66, 48, 82, 0.04);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+  backdrop-filter: blur(8px);
+}
+
+.extension-card:hover {
+  border-color: #a855f7;
+  transform: translateY(-3px);
+  box-shadow: 0 16px 40px -8px rgba(124, 58, 237, 0.16);
+}
+
+.extension-card > button {
+  min-width: 0;
+}
+
+.extension-card > div:last-child {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  border-top: 1px solid rgba(236, 229, 242, 0.8);
+  padding-top: 16px;
+  gap: 10px;
+}
+
+.extension-card > div:last-child > span {
+  margin-right: auto;
+}
+
+.extension-card button {
+  white-space: normal;
+}
+
+.extension-card > button > span:last-child {
+  overflow-wrap: anywhere;
+}
+
+/* Dark Theme Overrides - High Performance OLED Glow */
+.dark .extensions-workspace .extensions-hero {
+  background: radial-gradient(ellipse at 95% 0%, rgba(147, 51, 234, 0.25), transparent 65%),
+              radial-gradient(ellipse at 10% 100%, rgba(59, 130, 246, 0.12), transparent 50%),
+              linear-gradient(135deg, #13111a, #0d0b12);
+  border-color: rgba(168, 85, 247, 0.25);
+  box-shadow: 0 12px 40px -10px rgba(0, 0, 0, 0.5);
+}
+
+.dark .extensions-workspace .extensions-hero h2 {
+  background: linear-gradient(135deg, #ffffff, #d1d5db);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.dark .extensions-kicker {
+  color: #c084fc;
+}
+
+.dark .extensions-overview > div {
+  background: rgba(20, 17, 27, 0.85);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+
+.dark .extensions-overview > div:hover {
+  border-color: rgba(192, 132, 252, 0.45);
+  box-shadow: 0 8px 30px rgba(147, 51, 234, 0.2);
+}
+
+.dark .extensions-overview span {
+  color: #94a3b8;
+}
+
+.dark .extensions-overview strong {
+  color: #e9d5ff;
+}
+
+.dark .extension-card {
+  background: linear-gradient(145deg, rgba(23, 19, 31, 0.9), rgba(15, 12, 21, 0.95));
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+}
+
+.dark .extension-card:hover {
+  border-color: rgba(192, 132, 252, 0.5);
+  box-shadow: 0 16px 45px -8px rgba(147, 51, 234, 0.25);
+}
+
+.dark .extension-card > div:last-child {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 640px) {
+  .extensions-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .extensions-workspace .extensions-hero {
+    padding: 20px;
+  }
+  .extensions-overview > div {
+    padding: 14px;
+  }
+  .extension-card {
+    padding: 18px;
+  }
+  .extensions-card-grid {
+    grid-template-columns: 1fr;
+  }
+}

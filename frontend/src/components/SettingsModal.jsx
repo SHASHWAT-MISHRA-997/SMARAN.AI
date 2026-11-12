@@ -1,4 +1,5 @@
 import { MAKER_TITLE } from '../utils/selfFacts.js';
+import ReportReply from './ReportReply';
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, Terminal, Download, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut, ChevronDown } from "lucide-react";
 import { API_BASE, fetchWithAuth } from "../context/AuthContext";
@@ -178,7 +179,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
   const refreshGpu = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/speech/gpu`, { credentials: "include" });
+      const res = await fetchWithAuth(`${API_BASE}/api/speech/gpu`);
       if (res.ok) setGpu(await res.json());
     } catch  { /* no backend here; the section stays hidden */ }
   };
@@ -186,17 +187,32 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
   const installGpu = async () => {
     setGpuBusy(true);
     try {
-      await fetch(`${API_BASE}/api/speech/gpu/install`, {
-        method: "POST", credentials: "include",
+      const res = await fetchWithAuth(`${API_BASE}/api/speech/gpu/install`, {
+        method: "POST",
       });
-      await refreshGpu();
-    } catch  { /* the status below will say what happened */ }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setGpu((prev) => ({
+          ...(prev || {}),
+          status: "failed",
+          error: errData?.detail || `Install request failed (${res.status}).`,
+        }));
+      } else {
+        await refreshGpu();
+      }
+    } catch (err) {
+      setGpu((prev) => ({
+        ...(prev || {}),
+        status: "failed",
+        error: err?.message || "Could not start the graphics card installer.",
+      }));
+    }
     setGpuBusy(false);
   };
 
   const refreshLock = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/lock/status`, { credentials: "include" });
+      const res = await fetchWithAuth(`${API_BASE}/api/lock/status`);
       if (res.ok) setLockState(await res.json());
     } catch  { /* no backend here; the section stays hidden */ }
   };
@@ -217,7 +233,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
      sign of movement is indistinguishable from one that has died. */
   useEffect(() => {
     if (!isOpen || gpu?.status !== "installing") return undefined;
-    const timer = setInterval(refreshGpu, 2000);
+    const timer = setInterval(refreshGpu, 1500);
     return () => clearInterval(timer);
   }, [isOpen, gpu?.status]);
 
@@ -225,10 +241,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     setLockBusy(true);
     setLockNote("");
     try {
-      const res = await fetch(`${API_BASE}/api/lock/${path}`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/lock/${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
@@ -369,9 +384,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     setDownloaded(null);
     setDownloadProgress({ written: 0, total: null });
     try {
-      const res = await fetch(`${API_BASE}/api/updates/download`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/updates/download`, {
         method: "POST",
-        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ platform: isMobile ? "android" : "windows" }),
       });
@@ -424,9 +438,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     if (!downloaded?.path) return;
     setUpdateError("");
     try {
-      const res = await fetch(`${API_BASE}/api/updates/install`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/updates/install`, {
         method: "POST",
-        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: downloaded.path }),
       });
@@ -557,8 +570,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     if (!window.confirm(`Delete the downloaded files of ${m.name}? This cannot be undone.`)) return;
     setRemovingModel(m.id);
     try {
-      const res = await fetch(`${API_BASE}/api/models/delete`, {
-        method: 'DELETE', credentials: 'include',
+      const res = await fetchWithAuth(`${API_BASE}/api/models/delete`, {
+        method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model_id: m.id }),
       });
@@ -1097,13 +1110,13 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       {/* Offered only when it would change something. A machine
                           with no NVIDIA card, or one already using it, gets the
                           sentence above and no button to press. */}
-                      {gpu.has_card && !gpu.in_use && !gpu.installed && gpu.status !== "installing" && (
+                      {gpu.has_card && !gpu.in_use && (!gpu.installed || gpu.status === "failed") && gpu.status !== "installing" && (
                         <button
                           onClick={installGpu}
                           disabled={gpuBusy}
                           className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-black text-white hover:bg-indigo-500 disabled:opacity-40 transition"
                         >
-                          {gpuBusy ? "Starting…" : `Install (${gpu.approx_mb} MB)`}
+                          {gpuBusy ? "Starting…" : gpu.status === "failed" ? `Retry Install (${gpu.approx_mb} MB)` : `Install (${gpu.approx_mb} MB)`}
                         </button>
                       )}
                     </div>
@@ -1111,7 +1124,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     {/* Both numbers, before anything starts. The download and
                         what it leaves on the disk are not the same figure, and
                         the second is the one somebody with a full drive needs. */}
-                    {gpu.has_card && !gpu.in_use && !gpu.installed && gpu.status !== "installing" && (
+                    {gpu.has_card && !gpu.in_use && (!gpu.installed || gpu.status === "failed") && gpu.status !== "installing" && (
                       <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
                         Downloads about {gpu.approx_mb} MB and uses about
                         {" "}{(gpu.approx_disk_mb / 1000).toFixed(1)} GB on disk. Speech works
@@ -1475,9 +1488,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     <div className="space-y-3">
                       <p className="text-sm font-bold text-red-600 dark:text-red-400">Delete this account for good?</p>
                       <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                        Your chats, documents and memory for this account are deleted from
+                        Your chats, documents, memory and account-scoped saved work are deleted from
                         {isNativeApp() && !loadLink()?.url ? ' this phone' : ' this computer'}.
-                        Nothing is kept anywhere else. Type <b>DELETE</b> to confirm.
+                        Device-wide image/video libraries, exported copies, and data sent to a cloud provider are managed separately. Type <b>DELETE</b> to confirm.
                       </p>
                       <input
                         value={deleteWord}
@@ -2422,9 +2435,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
         {/* Modal Footer */}
         <div className="px-6 py-3.5 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-900/60 flex items-center justify-end gap-4 shrink-0">
-          {/* "Report inappropriate AI content" lived here: a link to a public
-              GitHub issue form, outside the app. Each AI reply now has its own
-              Report (ReportReply.jsx), private and in the app. */}
+          <ReportReply editableReply />
           <button
             onClick={onClose}
             className="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition"

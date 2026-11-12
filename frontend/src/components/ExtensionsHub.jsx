@@ -6,6 +6,7 @@ import {
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp, loadLink } from '../utils/hostLink';
 import LearnedSkills from './LearnedSkills';
+import './extensionsWorkspace.css';
 
 /** No computer behind the phone, so nothing on this screen can run. */
 const noBackend = () => isNativeApp() && !loadLink()?.url;
@@ -447,9 +448,9 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
   };
   const [title, subtitle] = SECTION_LABEL[section] || SECTION_LABEL.plugin;
   return (
-    <div className={embedded
+    <div className={['extensions-workspace',embedded
       ? 'h-full min-h-0 w-full overflow-hidden bg-zinc-50 dark:bg-zinc-950 p-3 sm:p-6 text-zinc-900 dark:text-zinc-100 transition-colors'
-      : 'fixed inset-0 z-[85] flex items-center justify-center bg-black/60 dark:bg-black/85 p-4 backdrop-blur-sm'}>
+      : 'fixed inset-0 z-[85] flex items-center justify-center bg-black/60 dark:bg-black/85 p-4 backdrop-blur-sm'].join(' ')}>
       <div className={embedded
         ? 'mx-auto flex h-full w-full max-w-6xl overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl'
         : 'flex h-[min(48rem,94vh)] w-full max-w-5xl overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-2xl'}>
@@ -506,9 +507,10 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
           </header>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-10 sm:py-8">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="extensions-content mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+              <div className="extensions-hero flex flex-wrap items-center justify-between gap-4">
                 <div>
+                  <p className="extensions-kicker"><Blocks size={13}/> CONNECT YOUR WORKSPACE</p>
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">{title}</h2>
                   <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{subtitle}</p>
                   {section !== 'skill' && (
@@ -521,6 +523,9 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                 </div>
               </div>
 
+              <div className="extensions-overview" aria-label="Extension library summary">
+                {[[Blocks,'Plugins',counts.plugin],[Wrench,'Integrations',counts.mcp],[Sparkles,'Skills',counts.skill],[Plug,'Connectors',counts.connector]].map(([Icon,label,count])=><div key={label}><Icon size={17}/><span>{label}</span><strong>{loading?'—':count}</strong></div>)}
+              </div>
               {noBackend() && (
                 <div className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-200">
                   <p className="font-bold">These run on a computer, not on the phone.</p>
@@ -604,7 +609,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                   </div>
                 )}
 
-                <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
+                <div className="extensions-card-grid">
                   {visible.map((row) => {
                     const state = (row.runtime_status === 'setup_required' && row.install ? STATE.not_installed : STATE[row.runtime_status]) || STATE.not_connected;
                     const on = row.runtime_status === 'active' || row.state === 'connected';
@@ -612,7 +617,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                     return (
                       <div
                         key={row.id || row.name}
-                        className="group flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-4 transition hover:bg-zinc-100/60 dark:hover:bg-zinc-900/30 rounded-xl px-2.5"
+                        className="extension-card group"
                       >
                         <button
                           type="button"

@@ -62,8 +62,9 @@ async def stop(job_id: str):
         if record["status"] != "running":
             return {"status": record["status"]}
         record["stop_requested"] = True
-        record["messages"].append("Stopping.")
-    return {"status": "stopping"}
+        record.update(status='stopped', updated=time.time(), error=None)
+        record["messages"].append("Stopped. No further requests will start; the provider may still finish an already submitted request.")
+    return {"status": "stopped"}
 
 
 @router.get("/job/{job_id}")
@@ -81,14 +82,14 @@ async def job(job_id: str):
 
 class CloudRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=20000)
-    provider: str = Field("huggingface", pattern=r"^(huggingface|pollinations)$")
+    provider: str = Field("huggingface", pattern=r"^(huggingface|pollinations|gemini)$")
     model: str = Field("", max_length=160)
     duration: Optional[int] = Field(None, ge=1, le=60)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
-    resolution: Optional[str] = Field(None, pattern=r"^\d{3,4}p$")
+    resolution: Optional[str] = Field(None, pattern=r"^(720p|1080p|4k)$")
     #: A voice-over and music under it (app/video/soundtrack.py).
-    narration: bool = True
-    music: bool = True
+    narration: bool = False
+    music: bool = False
 
 
 @router.get("/cloud")
@@ -136,9 +137,12 @@ def _lengthen(req: "CloudRequest", out_path: str, note, stopping) -> None:
 
 def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
     from app import cloud_media
+    pending_path = out_path.replace('.mp4', '.pending.mp4')
 
     def note(text: str) -> None:
         with _jobs_lock:
+            if _jobs[job_id].get('stop_requested'):
+                return
             _jobs[job_id]["messages"].append(text)
             _jobs[job_id]["updated"] = time.time()
 
@@ -147,15 +151,24 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
             return bool(_jobs[job_id].get("stop_requested"))
 
     try:
+        cloud_media._check_stopped(stopping)
         cloud_media.generate_video(req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
-                                   req.duration, out_path, note, should_stop=stopping)
+                                   req.duration, pending_path, note, should_stop=stopping, **({"resolution": req.resolution or "720p"} if req.provider == "gemini" else {}))
+        if stopping():
+            return
         if req.provider == "huggingface":
-            _lengthen(req, out_path, note, stopping)
+            _lengthen(req, pending_path, note, stopping)
         sound = {}
-        if not stopping():
+        if not stopping() and req.provider != "gemini":
             from app.video import soundtrack
-            sound = soundtrack.add(out_path, req.prompt, note, narration=req.narration, music=req.music)
+            sound = soundtrack.add(pending_path, req.prompt, note, narration=req.narration, music=req.music)
+        from app.media_library import remember
         with _jobs_lock:
+            if _jobs[job_id].get('stop_requested'):
+                return
+            os.replace(pending_path, out_path)
+            remember('video', job_id, directory=os.path.dirname(out_path), prompt=req.prompt, provider=getattr(req, 'provider', 'huggingface'),
+                     model=getattr(req, 'model', ''))
             _jobs[job_id].update(status="completed", result={"path": out_path, "model": req.model,
                                                             "where": req.provider, **sound})
     except Exception as exc:  # noqa: BLE001 - the words are the point
@@ -167,6 +180,8 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
         with _jobs_lock:
             _jobs[job_id].update(status=state, error=str(exc)[:500])
     finally:
+        if os.path.isfile(pending_path):
+            os.unlink(pending_path)
         with _jobs_lock:
             _jobs[job_id]["updated"] = time.time()
 
@@ -179,9 +194,12 @@ class ExtendRequest(BaseModel):
 
 def _run_extend(job_id: str, req: ExtendRequest, source_path: str, out_path: str) -> None:
     from app import cloud_media
+    pending_path = out_path.replace('.mp4', '.pending.mp4')
 
     def note(text: str) -> None:
         with _jobs_lock:
+            if _jobs[job_id].get('stop_requested'):
+                return
             _jobs[job_id]["messages"].append(text)
             _jobs[job_id]["updated"] = time.time()
 
@@ -190,8 +208,15 @@ def _run_extend(job_id: str, req: ExtendRequest, source_path: str, out_path: str
             return bool(_jobs[job_id].get("stop_requested"))
 
     try:
-        cloud_media.extend_video(source_path, req.prompt, req.duration, out_path, note, should_stop=stopping)
+        cloud_media._check_stopped(stopping)
+        cloud_media.extend_video(source_path, req.prompt, req.duration, pending_path, note, should_stop=stopping)
+        from app.media_library import remember
         with _jobs_lock:
+            if _jobs[job_id].get('stop_requested'):
+                return
+            os.replace(pending_path, out_path)
+            remember('video', job_id, directory=os.path.dirname(out_path), prompt=req.prompt, provider=getattr(req, 'provider', 'huggingface'),
+                     model=getattr(req, 'model', ''))
             _jobs[job_id].update(status="completed", result={"path": out_path, "extended_from": req.source})
     except Exception as exc:  # noqa: BLE001
         # Asked before taking the lock: stopping() takes it too, and the lock
@@ -202,6 +227,8 @@ def _run_extend(job_id: str, req: ExtendRequest, source_path: str, out_path: str
         with _jobs_lock:
             _jobs[job_id].update(status=state, error=str(exc)[:500])
     finally:
+        if os.path.isfile(pending_path):
+            os.unlink(pending_path)
         with _jobs_lock:
             _jobs[job_id]["updated"] = time.time()
 
@@ -227,6 +254,8 @@ async def cloud_extend(req: ExtendRequest):
 @router.post("/cloud/generate")
 async def cloud_generate(req: CloudRequest):
     _refuse_if_not_allowed(req.prompt)
+    if req.provider != 'gemini' and req.resolution in ('1080p','4k'):
+        raise HTTPException(400, 'The free motion model cannot provide the requested resolution. Choose Google native-audio video or change the requested size.')
     from app.config import settings
     job_id = uuid.uuid4().hex[:12]
     out_dir = os.path.join(settings.DATA_DIR, "video")
@@ -237,3 +266,7 @@ async def cloud_generate(req: CloudRequest):
     threading.Thread(target=_run_cloud, args=(job_id, req, os.path.join(out_dir, "%s.mp4" % job_id)),
                      daemon=True).start()
     return {"job_id": job_id, "status": "running"}
+
+
+from app.media_library import attach as _attach_library
+_attach_library(router, 'video', _jobs, _jobs_lock)

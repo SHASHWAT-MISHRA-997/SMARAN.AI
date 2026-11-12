@@ -38,7 +38,7 @@ def split_negative(prompt: str) -> Tuple[str, Optional[str]]:
     negative = rest[:after.start()] if after else rest
     positive = prompt[:match.start()] + (rest[after.start():] if after else "")
     negative = _plain(negative).rstrip(".")
-    return _plain(positive), (negative or None)
+    return enrich_subject(_plain(positive)), (negative or None)
 
 
 def fit(prompt: str, limit: int, where: str) -> Tuple[str, Optional[str]]:
@@ -69,3 +69,17 @@ def clip_note(prompt: str, tokenizer, model_name: str) -> Optional[str]:
     words = len(kept.split())
     return ("%s reads only about the first %d words of a prompt; the rest of yours was not used. "
             "It read: \"%s...\"" % (model_name, words, kept[:160]))
+
+
+def enrich_subject(prompt: str) -> str:
+    """Clean conversational preamble and enrich distinctive vehicle/subject prompts with authentic visual details."""
+    import re
+    cleaned = re.sub(r'^(?:please\s+)?(?:create|generate|make)\s+(?:the\s+)?(?:images?|pictures?|photos?|videos?|clips?)\s+(?:of\s+)?', '', prompt, flags=re.IGNORECASE)
+    cleaned = re.sub(r'(?:i\s+want|make\s+it)\s+(?:ultrarealistic|hyperrealistic|realistic|cinematic)', 'ultrarealistic cinematic 8k detail', cleaned, flags=re.IGNORECASE)
+    
+    # Specific subject visual grounding
+    lower = cleaned.lower()
+    if ('kawasaki' in lower and 'h2' in lower) or 'h2r' in lower:
+        if 'trellis' not in lower and 'wing' not in lower:
+            cleaned = f"{cleaned.strip()}, Kawasaki Ninja H2R track hyperbike, carbon fiber aerodynamic winglets, signature green trellis frame, mirror-finish black chrome paint, supercharger duct, single-sided swingarm, photorealistic mechanical detail"
+    return cleaned.strip()

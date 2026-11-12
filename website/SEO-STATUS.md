@@ -1,41 +1,11 @@
-# Search and AI-answer status — 9 November 2026
+# SEO status — 12 October 2026
 
-## On the site (in git; live after the next Netlify deploy)
+Production deploy: `6acc9e8e0d7be4b0a9d3a863`.
 
-- **Structured data** (index.html): `SoftwareApplication` with a full
-  description, alternate names (SMARAN AI, Smaran AI), languages, feature
-  list, banner screenshot, `installUrl` = Microsoft Store and `sameAs` =
-  Microsoft Store, GitHub downloads, VS Code Marketplace; author with
-  LinkedIn and GitHub. `FAQPage` gains "What is SMARAN.AI?", "Where do I get
-  SMARAN.AI for Windows?" and "Does SMARAN.AI speak Hindi?" - each also shown
-  in the page's visible FAQ, as Google requires.
-- **llms.txt** rewritten as the plain-text answer sheet for language models:
-  what it is, where to get it on each platform, features, privacy, FAQ.
-- **robots.txt** names the AI crawlers it welcomes (GPTBot, OAI-SearchBot,
-  ChatGPT-User, ClaudeBot, Claude-SearchBot, Claude-User, PerplexityBot,
-  Google-Extended, Applebot-Extended, Bingbot).
-- **Link previews**: og:image / twitter:image use the 1024x500 banner.
-- **sitemap.xml** lists the new delete-account page and llms.txt.
-- **IndexNow**: key file `<key>.txt` and `indexnow.py`, which announces every
-  sitemap page to Bing, Yandex, Seznam and Naver. Bing's index feeds ChatGPT
-  search and Copilot.
-- Stale claims removed: local picture/video generation (cloud only since
-  1.1.39), the .exe download (Windows is Microsoft Store only).
+Completed: homepage title with brand and platforms; WebSite structured data for SMARAN.AI / SMARAN AI; seven canonical pages; seven-page XML sitemap (home, about, community, docs, feature guide, terms, privacy); homepage footer link to privacy policy; privacy FAQ structured data corrected to acknowledge enabled cloud services. Removed the filename mistakenly used as a Google verification meta token; the existing HTML verification file remains available.
 
-## Elsewhere (live now)
+Checks: all seven pages, robots.txt, sitemap.xml and existing Google verification file returned HTTP 200 without an X-Robots-Tag noindex header. Local JSON-LD and XML parsing passed. Desktop 1.1.17 was published on 27 October 2026 and the site deployed from website/ directly. The Microsoft Store copy (1.1.16.0) is live, and the Windows download card links to it. No Store listing edits or duplicate submissions made.
 
-- Public GitHub repo SHASHWAT-MISHRA-997/SMARAN.AI-downloads: new README
-  (Store link, features, privacy), description, homepage and topics.
+Pending: Google account sign-in in the connected browser, Search Console ownership verification/status, sitemap submission and URL inspection/indexing request. These actions have NOT been completed. Actual Google indexing, positions, rich results and trending status are not guaranteed. No fake ratings, backlinks or reviews added.
 
-## After the deploy
-
-1. `python indexnow.py` (expects 200 or 202).
-2. Google Search Console: verify (google01fd0213beef9829.html is already
-   on the site), submit sitemap.xml, request indexing of the home page.
-3. Bing Webmaster Tools: sign in, import from Search Console, submit the
-   sitemap.
-
-Both need the owner's own sign-in. Rankings, rich results, "trending" and
-whether an AI assistant mentions the app cannot be guaranteed by anyone;
-these steps make the site easy to find, read and quote. No fake reviews,
-ratings or backlinks.
+Source changes are local and uncommitted. A future production Git deployment can replace the manually published snapshot; include these source changes when committing the next website update. Prepare the same snapshot using `python packaging/store/prepare-seo-site.py` while desktop 1.1.16 remains unpublished; update that preparation script when the public release changes.

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { isNativeApp } from '../utils/hostLink';
+import { isNativeApp, loadLink } from '../utils/hostLink';
+import { device } from '../utils/devicePlugin';
 import { FLOAT_VIEWS, getFloatView, setFloatView } from '../utils/floatView';
 import { heySmaranOn, setHeySmaran } from '../utils/wakeSetting';
 import {
@@ -16,6 +17,10 @@ function CallVoice() {
   const [engine, setEngine] = useState(() => (localStorage.getItem('sm_voice_engine') === 'gemini' ? 'gemini' : 'local'));
   const [live, setLive] = useState(null);
   useEffect(() => {
+    if (isNativeApp() && !loadLink()?.url) {
+      setLive({ available: false, reason: 'Pair this phone with SMARAN.AI on your PC to use Gemini Live.' });
+      return;
+    }
     fetchWithAuth(`${API_BASE}/api/voice/live/status`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setLive(d || { available: false, reason: 'Could not check.' }))
@@ -38,10 +43,11 @@ function CallVoice() {
       <label className="text-sm font-semibold text-ink block">Voice in calls</label>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <button type="button" onClick={() => choose('local')} className={card(engine === 'local')} aria-pressed={engine === 'local'}>
-          <div className="text-xs font-bold text-ink">This computer</div>
+          <div className="text-xs font-bold text-ink">{isNativeApp() ? 'This phone' : 'This computer'}</div>
           <div className="text-[11px] text-ink-muted mt-1">
-            Free. Your speech is understood on this computer and the chosen model answers. English replies are spoken
-            offline; Hindi, Hinglish and other languages by Microsoft&apos;s free online voices.
+            {isNativeApp()
+              ? 'Android handles voice input on this phone and your chosen AI model answers. Replies use the selected voice; cloud AI requests need an internet connection.'
+              : "Your speech is understood on this computer and the chosen model answers. English replies are spoken offline; Hindi, Hinglish and other languages use Microsoft's online voices."}
           </div>
         </button>
         <button type="button" onClick={() => choose('gemini')} disabled={!geminiReady && engine !== 'gemini'}
@@ -56,11 +62,11 @@ function CallVoice() {
       <p className="text-[11px] text-ink-faint">
         {engine === 'gemini'
           ? (geminiReady
-            ? 'On: calls are answered by Gemini Live. If it cannot be reached, the call shows why and carries on with This computer.'
+            ? 'On: calls are answered by Gemini Live. If it cannot be reached, the call shows why and uses the standard voice flow.'
             : `Chosen, but not available: ${live?.reason || 'checking…'}`)
           : (live && !geminiReady
             ? `Gemini Live is off. ${live.reason || ''}`
-            : 'Gemini Live is off: calls use This computer, and nothing you say is sent to Google.')}
+            : 'Gemini Live is off: calls use the standard voice flow and your chosen AI provider.')}
       </p>
       {engine === 'gemini' && (
         <label className="flex items-center justify-between gap-4 cursor-pointer pt-1">
@@ -90,6 +96,7 @@ function ReadAloudVoice() {
   const [voice, setVoice] = useState(() => (localStorage.getItem('sm_read_voice') === 'gemini' ? 'gemini' : 'standard'));
   const [gemini, setGemini] = useState(null);
   useEffect(() => {
+    if (isNativeApp() && !loadLink()?.url) { setGemini(false); return; }
     fetchWithAuth(`${API_BASE}/api/voice/live/status`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setGemini(Boolean(d?.available)))
@@ -105,7 +112,9 @@ function ReadAloudVoice() {
         <button type="button" onClick={() => choose('standard')} className={card(voice === 'standard')} aria-pressed={voice === 'standard'}>
           <div className="text-xs font-bold text-ink">Standard</div>
           <div className="text-[11px] text-ink-muted mt-1">
-            Starts in about a second. English offline on this computer; Hindi and other languages by Microsoft&apos;s free online voices.
+            {isNativeApp()
+              ? 'Reads replies aloud on this phone using the selected voice. Some voices require an internet connection.'
+              : "Starts in about a second. English offline on this computer; Hindi and other languages use Microsoft's online voices."}
           </div>
         </button>
         <button type="button" onClick={() => choose('gemini')} disabled={gemini === false && voice !== 'gemini'}
@@ -120,7 +129,7 @@ function ReadAloudVoice() {
       <p className="text-[11px] text-ink-faint">
         {voice === 'gemini'
           ? (gemini === false
-            ? 'Chosen, but there is no Gemini key - replies use Standard. Add one in Model Hub → Cloud Provider Keys.'
+            ? (isNativeApp() && !loadLink()?.url ? 'Gemini read-aloud requires a paired PC. Replies on this phone use Standard.' : 'Chosen, but there is no Gemini key - replies use Standard. Add one in Model Hub → Cloud Provider Keys.')
             : 'On: replies are read in the Gemini voice. If Google cannot answer (no connection, or the key’s free allowance is used up), Standard reads it instead.')
           : 'Gemini voice is off: nothing is sent to Google to read replies aloud.'}
       </p>
@@ -327,7 +336,9 @@ export default function VoicePreferences() {
             </option>
           ))}
         </select>
-        <p className="text-[11px] text-ink-faint">Audio is processed locally and never recorded silently in the background.</p>
+        <p className="text-[11px] text-ink-faint">{isNativeApp()
+          ? "Voice input uses Android's speech service. Your chosen AI provider receives the resulting text. No hidden recordings are saved."
+          : 'Audio is processed locally and never recorded silently in the background.'}</p>
       </div>
 
       {/* Persona Character & Gender */}
@@ -414,6 +425,20 @@ export default function VoicePreferences() {
               </div>
             )
           )}
+        </div>
+      )}
+
+      {isNativeApp() && (
+        <div className="border-b border-line pb-4 space-y-2">
+          <div className="text-sm font-semibold text-ink">Phone actions (optional)</div>
+          <p className="text-[11px] text-ink-muted">
+            With permission for each request, describe one screen, tap an exact label, scroll or type a draft using Android Accessibility. Screen images go only to your selected AI provider after you approve.
+            Read the disclosure before deciding whether to enable access. Chat and voice do not require it.
+          </p>
+          <button type="button" onClick={() => device.openAccessibilitySettings().catch(() => {})}
+                  className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white">
+            Review optional Accessibility access
+          </button>
         </div>
       )}
 

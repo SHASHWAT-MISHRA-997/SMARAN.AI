@@ -67,15 +67,6 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- A short buzz when "Hey SMARAN" is heard, so waking is felt at once. -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Listening while the app is not on screen.
-         Without a foreground service the activity is stopped the moment another
-         app opens, and a stopped activity hears nothing - so a second spoken
-         command never worked. Android 14 requires the microphone type to be
-         declared alongside the generic permission, and Android 13 requires
-         asking before a notification can be posted; the service cannot run
-         without its notification, so both are needed for it to start at all. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -87,7 +78,7 @@
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${smaranAppLabel}"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
@@ -104,7 +95,7 @@
             android:name=".MainActivity"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
-            android:label="@string/title_activity_main"
+            android:label="${smaranAppLabel}"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true">
@@ -144,29 +135,6 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- Keeps listening while another app is in front. Not exported: it is
-             started by this app and by its own notification action, and nothing
-             else has any business starting something that holds a microphone. -->
-        <service
-            android:name=".SmaranVoiceService"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
-
-        <!-- Presses the Skip button when "skip ad" is said, and nothing else. Off
-             until the user turns it on in Android's Accessibility settings;
-             only the system can bind it (BIND_ACCESSIBILITY_SERVICE). -->
-        <service
-            android:name=".SmaranAccessibility"
-            android:exported="false"
-            android:label="SMARAN.AI - skip ads and start Spotify songs when asked"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/smaran_accessibility" />
-        </service>
         <!-- Notification access, used only to press play/pause/next in the
              music app's own media session (Spotify has no other way in). It
              reads no notifications. Only the system may bind it. -->

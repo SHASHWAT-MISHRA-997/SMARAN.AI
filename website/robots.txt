@@ -1,39 +1,9 @@
-# Every crawler is welcome, including the AI assistants' crawlers that answer
-# questions about SMARAN.AI (ChatGPT, Claude, Gemini, Perplexity, Copilot).
 User-agent: *
 Allow: /
 
-User-agent: GPTBot
-Allow: /
-
-User-agent: OAI-SearchBot
-Allow: /
-
-User-agent: ChatGPT-User
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: Claude-SearchBot
-Allow: /
-
-User-agent: Claude-User
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-User-agent: Applebot-Extended
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
+# Sitemaps
 Sitemap: https://smaran-ai.netlify.app/sitemap.xml
 
-# A plain-text summary for language models:
+# AI Engine Guidance
+# Clean Markdown representation for LLMs
 # https://smaran-ai.netlify.app/llms.txt

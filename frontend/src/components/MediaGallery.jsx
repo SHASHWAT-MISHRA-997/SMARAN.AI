@@ -1,0 +1,67 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDownToLine, ArrowUpRight, Check, Film, FolderOpen, Grid2X2, Image as ImageIcon, LayoutList, Play, Search, SlidersHorizontal, X } from 'lucide-react';
+import MediaItemActions from './MediaItemActions';
+import './mediaStudio.css';
+
+const sizeLabel = bytes => !bytes ? '' : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
+const dateValue = item => item.created > 1e12 ? item.created : item.created * 1000;
+const displayName = item => /^Image [a-f0-9]{12}|^Video [a-f0-9]{12}/.test(item.name || '') && item.prompt
+  ? item.prompt.replace(/\s+/g, ' ').slice(0, 72) : item.name;
+
+export default function MediaGallery({ kind, items, loading, error, busy, onRetry, onRename, onDelete, onEdit, onCreate }) {
+  const video = kind === 'video';
+  const Icon = video ? Film : ImageIcon;
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState('newest');
+  const [view, setView] = useState('grid');
+  const [preview, setPreview] = useState(null);
+  const closeRef = useRef(null);
+  const shown = useMemo(() => items.filter(item => `${item.name} ${item.prompt || ''}`.toLowerCase().includes(search.toLowerCase())).sort((a,b) =>
+    sort === 'name' ? displayName(a).localeCompare(displayName(b)) : (dateValue(b) - dateValue(a)) * (sort === 'oldest' ? -1 : 1)), [items, search, sort]);
+  useEffect(() => {
+    if (!preview) return;
+    const previous = document.activeElement;
+    closeRef.current?.focus();
+    const key = event => {
+      if (event.key === 'Escape') setPreview(null);
+      if (event.key === 'Tab') {
+        const buttons = closeRef.current?.closest('[role="dialog"]')?.querySelectorAll('button,a[href],video[controls]');
+        if (!buttons?.length) return;
+        const first = buttons[0], last = buttons[buttons.length-1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('keydown', key); previous?.focus?.(); };
+  }, [preview]);
+  useEffect(() => { if (preview && !items.some(item => item.id === preview.id)) setPreview(null); }, [items, preview]);
+  return <section className="media-gallery" aria-label={`${video ? 'Video' : 'Image'} library`}>
+    <header className="media-gallery-heading">
+      <div><p className="studio-eyebrow"><FolderOpen size={13} /> YOUR COLLECTION</p>
+        <h2>{video ? 'Video' : 'Image'} library <span className="media-count">{items.length}</span></h2>
+        <p className="media-subtitle">Your ideas, saved. Pick up where you left off.</p></div>
+      <span className="media-local-badge"><Check size={12} /> On this device</span>
+    </header>
+    <div className="media-gallery-toolbar">
+      <label className="media-search"><Search size={16} /><input aria-label="Search saved creations" placeholder="Search your creations…" value={search} onChange={e=>setSearch(e.target.value)} /></label>
+      <label className="media-sort"><SlidersHorizontal size={14} /><select aria-label="Sort creations" value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option></select></label>
+      <div className="media-view-switch" aria-label="Library view"><button type="button" aria-label="Grid view" aria-pressed={view==='grid'} onClick={()=>setView('grid')}><Grid2X2 size={15}/></button><button type="button" aria-label="List view" aria-pressed={view==='list'} onClick={()=>setView('list')}><LayoutList size={16}/></button></div>
+    </div>
+    {error && <div className="media-library-error" role="alert">{error} {onRetry && <button type="button" onClick={onRetry}>Try again</button>}</div>}
+    {loading && !items.length ? <div className="media-gallery-grid" aria-label="Loading library">{[1,2,3].map(i=><div key={i} className="media-skeleton" />)}</div>
+      : !shown.length ? <div className="media-empty"><div className="media-empty-art"><span/><Icon size={34}/><span/></div><h3>{search ? 'No matching creations' : 'Make something worth keeping.'}</h3><p>{search ? 'Try another name or a word from your prompt.' : `Finished ${video ? 'videos' : 'images'} appear here automatically. Preview, rename and make new versions in one place.`}</p>{!search && onCreate && <button type="button" className="media-create-link" onClick={onCreate}>Create your first {kind} <ArrowUpRight size={15}/></button>}</div>
+      : <div className={`media-gallery-grid ${view==='list' ? 'media-gallery-list' : ''}`}>{shown.map(item=><article key={item.id} className={`media-creation-card ${view === 'list' ? 'media-creation-card-list' : ''}`}>
+
+        <div className="media-preview-wrap"><button type="button" className="media-preview-button" onClick={()=>setPreview(item)} aria-label={`Preview ${displayName(item)}`}>
+          {video ? <><video preload="metadata" muted playsInline src={`${item.url}#t=0.1`} /><span className="media-play"><Play size={20} fill="currentColor" /></span></> : <img loading="lazy" src={item.url} alt={displayName(item)} />}
+          <span className="media-preview-hint">{video ? 'Play video' : 'View image'} <ArrowUpRight size={13}/></span>
+        </button><span className="media-kind-label"><Icon size={11}/>{video ? 'VIDEO' : 'IMAGE'}</span><a className="media-card-download" href={item.url} download={item.downloadName || `smaran-${item.id}.${video?'mp4':'png'}`} aria-label={`Download ${displayName(item)}`}><ArrowDownToLine size={15}/></a></div>
+        <div className="media-card-content"><h3 title={displayName(item)}>{displayName(item)}</h3><p className="media-card-meta"><span>{item.provider || 'Saved creation'}</span><span>{new Date(dateValue(item)).toLocaleDateString(undefined,{month:'short',day:'numeric'})}{item.bytes || item.blob?.size ? ` · ${sizeLabel(item.bytes || item.blob.size)}` : ''}</span></p>
+          {item.prompt && <p className="media-card-prompt" title={item.prompt}>{item.prompt}</p>}
+          <MediaItemActions item={item} busy={busy===item.id} onRename={name=>onRename(item,name)} onDelete={()=>onDelete(item)} onEdit={onEdit}/>
+        </div></article>)}</div>}
+    {!!items.length && <p className="media-library-footnote">Editing a prompt creates a new version. Deleting here removes this device’s copy.</p>}
+    {preview && <div className="media-lightbox" onClick={()=>setPreview(null)}><div className="media-lightbox-dialog" role="dialog" aria-modal="true" aria-label={`Preview ${displayName(preview)}`} onClick={e=>e.stopPropagation()}><header><div><p className="studio-eyebrow">{video?'VIDEO':'IMAGE'} PREVIEW</p><h3>{displayName(preview)}</h3></div><button ref={closeRef} type="button" aria-label="Close preview" onClick={()=>setPreview(null)}><X size={22}/></button></header><div className="media-lightbox-stage">{video ? <video controls autoPlay playsInline src={preview.url}/> : <img src={preview.url} alt={displayName(preview)}/>}</div><footer><p>{preview.prompt || 'Saved on this device'}</p><a href={preview.url} download={preview.downloadName || `smaran-${preview.id}.${video?'mp4':'png'}`}><ArrowDownToLine size={16}/> Download original</a></footer></div></div>}
+  </section>;
+}

@@ -319,22 +319,26 @@ export default function DriveView() {
 
   const Maker = MAKERS.find((m) => m[0] === tab)[3];
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-2xl font-extrabold"><HardDrive className="h-6 w-6 text-indigo-500" /> Drive</h2>
-            <p className="mt-1 max-w-xl text-sm text-zinc-600 dark:text-zinc-400">Make podcasts, music and research pages, and fetch files from the web. Everything lands here, on this computer.</p>
+    <div className="h-full overflow-y-auto sm-cyber-grid">
+      <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
+        <div className="sm-glass-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-sky-600 dark:text-sky-300">
+              <span className="h-2 w-2 rounded-full bg-sky-400 animate-pulse" />
+              <span>NEURAL CREATION VAULT · PODCAST · MUSIC · RESEARCH</span>
+            </div>
+            <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white"><HardDrive className="h-6 w-6 text-indigo-500" /> Drive &amp; Creation Vault</h2>
+            <p className="mt-1 max-w-xl text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">Generate dual-host AI podcasts, studio music tracks, standalone research reports, and verified web downloads — stored locally on this computer.</p>
           </div>
           <button type="button" onClick={() => api('/api/drive/open-folder', { method: 'POST' }).catch((e) => setError(e.message))}
-                  className="flex items-center gap-1.5 rounded-xl border border-zinc-300 px-3 py-2 text-xs font-semibold dark:border-zinc-700"><FolderOpen className="h-4 w-4" /> Open folder</button>
+                  className="flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 px-3.5 py-2 text-xs font-black text-indigo-600 dark:text-indigo-300 cursor-pointer"><FolderOpen className="h-4 w-4" /> Open folder</button>
         </div>
 
-        <div className="space-y-3 rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="sm-glass-card space-y-4 rounded-3xl p-5">
+          <div className="flex flex-wrap gap-2">
             {MAKERS.map(([id, label, Icon]) => (
               <button key={id} type="button" onClick={() => setTab(id)}
-                      className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold ${tab === id ? 'bg-indigo-600 text-white' : 'border border-zinc-300 dark:border-zinc-700'}`}>
+                      className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer ${tab === id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-[0_0_18px_rgba(99,102,241,0.35)]' : 'border border-zinc-300 dark:border-zinc-700 hover:border-indigo-500/40'}`}>
                 <Icon className="h-3.5 w-3.5" /> {label}
               </button>
             ))}

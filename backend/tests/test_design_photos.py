@@ -4,6 +4,17 @@ import json
 
 from app import design_photos
 
+def test_descriptive_style_words_cannot_push_a_product_id_out_of_search():
+    query=design_photos._words('Create ultra realistic high quality attractive Kawasaki H2R motorcycle images')
+    assert 'kawasaki' in query and 'h2r' in query
+
+def test_last_resort_keeps_the_whole_page_topic(monkeypatch):
+    queries=[]
+    monkeypatch.setattr(design_photos,'_find_query',lambda query,used=None:queries.append(query) or None)
+    assert design_photos.find('An empty rooftop',topic='solar energy') is None
+    assert queries[-1]=='solar energy'
+    assert 'solar' not in queries
+
 
 def _fake(results, seen):
     class Resp(io.BytesIO):

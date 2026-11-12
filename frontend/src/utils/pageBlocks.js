@@ -25,7 +25,7 @@ export const BLOCK_TYPES = [
   { type: 'media', label: 'Picture, GIF or video', hint: 'A link to the file' },
 ];
 
-const MEDIA_LINE = /^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)\s*$/;
+const MEDIA_LINE = /^!\[([^\]]*)\]\((https?:\/\/[^)\s]+|\/api\/pages\/assets\/[a-f0-9]{64}\.(?:png|jpg|gif|webp|mp4|webm))?\)\s*$/;
 
 /** photo, gif or video: what the line says, else what the file is. Same as media_kind() in pages.py. */
 export function mediaKind(alt, url) {
@@ -52,7 +52,7 @@ export function parseBlocks(text) {
     }
     const heading = /^(#{1,3}) (.*)$/.exec(line);
     const media = MEDIA_LINE.exec(line.trim());
-    if (media) out.push(newBlock('media', media[1], { url: media[2], kind: mediaKind(media[1], media[2]) }));
+    if (media) out.push(newBlock('media', media[1], { url: media[2] || '', kind: mediaKind(media[1], media[2]) }));
     else if (heading) out.push(newBlock(`h${heading[1].length}`, heading[2]));
     // "* " as well as "- ": models write both, and the asterisks used to show.
     else if (/^[-*] \[( |x|X)\] /.test(line)) out.push(newBlock('todo', line.slice(6), { checked: /[xX]/.test(line[3]) }));

@@ -4,12 +4,10 @@ import WorkspacePanel from './components/WorkspacePanel';
 import DirectorPanel from './components/DirectorPanel';
 import ChatArea from './components/ChatArea';
 import CollectionManager from './components/CollectionManager';
-import SettingsModal from './components/SettingsModal';
 import RightPanel from './components/RightPanel';
 import StarfieldCanvas from './components/StarfieldCanvas';
 import ErrorBoundary from './components/ErrorBoundary';
 import AnalyticsModal from './components/AnalyticsModal';
-import ModelHubModal from './components/ModelHubModal';
 import DeveloperModal from './components/DeveloperModal';
 import DevicePairing from './components/DevicePairing';
 import PinLock from './components/PinLock';
@@ -21,17 +19,20 @@ import DesktopPet from './components/DesktopPet';
 import PipCompanion from './components/PipCompanion';
 import NoticeToast from './components/NoticeToast';
 import TerminalPanel from './components/TerminalPanel';
-import SmaranDesignView from './components/SmaranDesignView';
 import ScheduledTasksView from './components/ScheduledTasksView';
 import DotsView from './components/DotsView';
 import DriveView from './components/DriveView';
 import MailView from './components/MailView';
-import TeamView from './components/TeamView';
-import PagesView from './components/PagesView';
 import { loadShortcuts, matches, SHORTCUTS_EVENT } from './utils/shortcuts';
-import ImageStudio from './components/ImageStudio';
-import LiveBrowser from './components/LiveBrowser';
-import VideoStudio from './components/VideoStudio';
+import {lazyWorkspace} from './components/LazyWorkspace';
+const SmaranDesignView=lazyWorkspace(()=>import('./components/SmaranDesignView'));
+const TeamView=lazyWorkspace(()=>import('./components/TeamView'));
+const PagesView=lazyWorkspace(()=>import('./components/PagesView'));
+const ImageStudio=lazyWorkspace(()=>import('./components/ImageStudio'));
+const LiveBrowser=lazyWorkspace(()=>import('./components/LiveBrowser'));
+const VideoStudio=lazyWorkspace(()=>import('./components/VideoStudio'));
+const SettingsModal=lazyWorkspace(()=>import('./components/SettingsModal'),{dialog:true});
+const ModelHubModal=lazyWorkspace(()=>import('./components/ModelHubModal'),{dialog:true});
 import DispatchView from './components/DispatchView';
 import { API_BASE, fetchWithAuth, getCurrentUser } from './context/AuthContext';
 import { isNativeApp, loadLink } from './utils/hostLink';
@@ -796,6 +797,7 @@ const App = () => {
             onOpenAnalytics={() => setIsAnalyticsOpen(true)}
             onOpenWorkspace={() => setIsWorkspaceOpen(true)}
             onEnsureSession={handleCreateSession}
+            onNavigate={handleNavigate}
             performancePosition={performancePosition}
             activeSection={activeSection}
             onSectionChange={handleSectionChange}

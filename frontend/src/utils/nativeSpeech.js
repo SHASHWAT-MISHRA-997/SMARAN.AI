@@ -111,6 +111,7 @@ export const listen = async ({ language, onText, onEnd, continuous = false }) =>
   let finished = false;
   let stopping = false;
   let waitingToRestart = false;
+  let emptyTurns = 0;
   let completedText = '';
   let partialText = '';
   let restartTimer;
@@ -134,10 +135,17 @@ export const listen = async ({ language, onText, onEnd, continuous = false }) =>
     if (finished || stopping) return;
     waitingToRestart = false;
     partialText = '';
+    clearTimeout(resultTimer);
+    resultTimer = setTimeout(() => { void finish('timeout', 'The phone speech service did not respond. Stop other voice input and try again.'); }, 30000);
     await speech.start({ language });
   };
   const completeTurn = (reason) => {
     clearTimeout(resultTimer);
+    emptyTurns = reason === 'no-speech' ? emptyTurns + 1 : 0;
+    if (emptyTurns >= 3 && !text()) {
+      void finish('no-speech', 'No speech was detected. Speak near the phone microphone, check the selected recognition language and any connected headset, then try again.');
+      return;
+    }
     completedText = text();
     partialText = '';
     if (continuous && !stopping) {
@@ -191,6 +199,7 @@ export const listen = async ({ language, onText, onEnd, continuous = false }) =>
     }));
     handles.push(await speech.addListener('recognitionError', data => {
       if (finished) return;
+      if (data.retrySystem) { void startTurn().catch(error => finish('error',error.message)); return; }
       if (data.noSpeech) completeTurn('no-speech');
       else void finish('error', errorMessage(data.code));
     }));

@@ -3,15 +3,13 @@ import { isChatProvider } from '../utils/providerKinds';
 import { BarChart2, Check, Copy, Key, RefreshCw, Sparkles, X, Zap } from 'lucide-react';
 
 const PROVIDERS = [
+  ['cohere', 'Cohere'],
   ['groq', 'Groq'],
   ['openrouter', 'OpenRouter'],
   ['huggingface', 'Hugging Face'],
   ['gemini', 'Google Gemini'],
   ['deepseek', 'DeepSeek'],
-  ['together', 'Together AI'],
-  ['cerebras', 'Cerebras'],
   ['sambanova', 'SambaNova'],
-  ['mistral', 'Mistral AI'],
   ['nvidia', 'NVIDIA NIM'],
   ['openai', 'OpenAI'],
   ['anthropic', 'Anthropic'],

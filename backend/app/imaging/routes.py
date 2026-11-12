@@ -15,8 +15,9 @@ import time
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends, File, UploadFile
 from pydantic import BaseModel, Field
+from app.companion import get_current_user_dep
 
 logger = logging.getLogger(__name__)
 
@@ -76,12 +77,16 @@ async def file(job_id: str):
 
 class CloudImageRequest(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=20000)
-    provider: str = Field("nvidia", pattern=r"^(nvidia|pollinations)$")
+    provider: str = Field("nvidia", pattern=r"^(local|nvidia|pollinations|gemini)$")
     model: str = Field("", max_length=160)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
     # Grok Imagine makes four per prompt and has Speed and Quality modes.
     count: int = Field(1, ge=1, le=4)
+    image_size: str = Field("1K", pattern=r"^(1K|2K|4K)$")
+    allow_watermark: bool = False
     quality: str = Field("standard", pattern=r"^(speed|standard|quality)$")
+    reference_id: Optional[str] = Field(None,pattern=r'^[a-f0-9]{64}$')
+    reference_strength: float = Field(.3,ge=.15,le=.65)
 
 
 @router.get("/cloud")
@@ -97,22 +102,31 @@ async def cloud_status():
     return {"configured": any(p["ready"] and p["models"] for p in listed), "providers": listed}
 
 
-def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str) -> None:
+def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_path=None) -> None:
     from app import cloud_media
 
     def note(text: str) -> None:
         with _jobs_lock:
+            if _jobs[job_id].get("stop_requested"):
+                return
             _jobs[job_id]["messages"].append(text)
             _jobs[job_id]["updated"] = time.time()
 
+    def stopping() -> bool:
+        with _jobs_lock:
+            return bool(_jobs[job_id].get("stop_requested"))
+
     def make_one(path: str, provider: str, model: str) -> tuple:
+        cloud_media._check_stopped(stopping)
         try:
+            reference_options={'reference_path':reference_path,'reference_strength':req.reference_strength} if reference_path else {}
             made = cloud_media.generate_image(provider, model, req.prompt, req.aspect_ratio or "1:1",
-                                              path, note, req.quality)
+                                              path, note, req.quality, allow_watermark=req.allow_watermark, image_size=req.image_size, should_stop=stopping,**reference_options)
         except cloud_media.CloudMediaError as first:
+            cloud_media._check_stopped(stopping)
             # NVIDIA kept failing: made on Pollinations instead, and said so,
             # rather than a busy provider ending in no picture at all.
-            if provider != "nvidia":
+            if provider != "nvidia" or not req.allow_watermark:
                 raise
             note(f"{first} - making it on Pollinations instead.")
             provider = "pollinations"
@@ -121,7 +135,7 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str) -> None:
                 free = cloud_media._pollinations_models("image")  # noqa: SLF001
                 model = free[0]["id"] if free else "keyless"
             made = cloud_media.generate_image(provider, model, req.prompt, req.aspect_ratio or "1:1",
-                                              path, note, req.quality)
+                                              path, note, req.quality, allow_watermark=req.allow_watermark, image_size=req.image_size, should_stop=stopping)
         return made, provider, model
 
     files, last_error, used = [], None, (req.provider, req.model)
@@ -131,29 +145,60 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str) -> None:
     # Each one that fails is tried once more at the end: the free servers turn
     # a request away now and then and take the same one seconds later.
     for index in list(range(req.count)) + [None]:
+        if stopping():
+            break
         if index is None:
             if not failed:
                 break
             retry, failed = failed, []
         for i in ([index] if index is not None else retry):
+            if stopping():
+                break
             file_id = job_id if i == 0 else f"{job_id}-{i}"
+            pending = os.path.join(os.path.dirname(out_path), file_id + '.pending.png')
             if req.count > 1:
                 note(f"Picture {i + 1} of {req.count}{' (again)' if index is None else ''}…")
             # Once a picture is made, the others skip what failed for it (a
             # down NVIDIA, a used-up key) instead of waiting it out each time.
             provider, model = worked or (req.provider, req.model)
             try:
-                made, provider, model = make_one(base.replace(job_id, file_id) + ext, provider, model)
-                files.append(file_id)
+                made, provider, model = make_one(pending, provider, model)
+                from app.media_library import remember
+                produced = made.get('path', pending)
+                suffix = os.path.splitext(produced)[1].lower()
+                if suffix not in ('.png', '.jpg') or os.path.abspath(produced) != os.path.abspath(os.path.splitext(pending)[0] + suffix):
+                    raise cloud_media.CloudMediaError('The provider returned an unexpected file path.', retryable=False)
+                # Stop and commit share the lock: a late provider response can
+                # never resurrect a stopped job or publish an unfinished file.
+                with _jobs_lock:
+                    if _jobs[job_id].get('stop_requested'):
+                        break
+                    os.replace(produced, os.path.join(os.path.dirname(out_path), file_id + suffix))
+                    remember('image', file_id, directory=os.path.dirname(out_path), prompt=req.prompt, provider=provider, model=model)
+                    files.append(file_id)
+                    _jobs[job_id]['result'] = {'files': list(files), 'where': provider, 'model': model}
                 used = worked = tuple(made.get("used") or (provider, model))
             except Exception as exc:  # noqa: BLE001 - the others may still work
                 last_error = exc
+                if stopping():
+                    break
+                if not getattr(exc, 'retryable', True):
+                    with _jobs_lock:
+                        _jobs[job_id].update(status='completed' if files else 'failed', error=str(exc)[:500], updated=time.time())
+                    return
                 if index is not None:
                     failed.append(i)
                 note(f"Picture {i + 1} was not made: {str(exc)[:200]}")
+            finally:
+                for suffix in ('.png', '.jpg'):
+                    candidate = os.path.splitext(pending)[0] + suffix
+                    if os.path.isfile(candidate):
+                        os.unlink(candidate)
     files.sort(key=lambda f: int(f.split("-")[1]) if "-" in f else 0)
     with _jobs_lock:
-        if files:
+        if _jobs[job_id].get('stop_requested'):
+            _jobs[job_id].update(status='stopped', updated=time.time())
+        elif files:
             _jobs[job_id].update(status="completed", updated=time.time(),
                                  result={"files": files, "model": used[1], "where": used[0]})
         else:
@@ -161,8 +206,18 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str) -> None:
 
 
 @router.post("/cloud/generate")
-async def cloud_generate(req: CloudImageRequest):
+async def cloud_generate(req: CloudImageRequest,user=Depends(get_current_user_dep)):
     _refuse_if_not_allowed(req.prompt)
+    from app import cloud_media
+    reference_path=None
+    if req.reference_id:
+        if req.provider!='local':raise HTTPException(400,'Reference photos are supported only by This PC. No cloud upload was made.')
+        from app.image_references import resolve
+        reference_path=resolve(user.id,req.reference_id)
+    if req.provider == 'pollinations' and (req.model == 'keyless' or not cloud_media.pollinations_key()) and not req.allow_watermark:
+        raise HTTPException(400, 'The free basic service adds a visible logo. Choose Gemini/NVIDIA, or explicitly allow a watermark.')
+    if req.image_size != '1K' and req.provider != 'gemini':
+        raise HTTPException(400, 'This provider does not support the requested 2K/4K size. Choose Google Gemini or change the requested size.')
     from app.config import settings
     job_id = uuid.uuid4().hex[:12]
     out_dir = os.path.join(settings.DATA_DIR, "images")
@@ -170,9 +225,17 @@ async def cloud_generate(req: CloudImageRequest):
     with _jobs_lock:
         _jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None, "error": None,
                          "started": time.time(), "updated": time.time(), "where": "cloud"}
-    threading.Thread(target=_run_cloud, args=(job_id, req, os.path.join(out_dir, "%s.png" % job_id)),
+    threading.Thread(target=_run_cloud, args=(job_id, req, os.path.join(out_dir, "%s.png" % job_id),reference_path),
                      daemon=True).start()
     return {"job_id": job_id, "status": "running"}
+
+
+@router.post('/reference')
+async def upload_reference(file:UploadFile=File(...),user=Depends(get_current_user_dep)):
+    import asyncio
+    from app import image_references
+    data=await file.read(image_references.MAX_BYTES+1)
+    return await asyncio.to_thread(image_references.save,user.id,data)
 
 
 @router.post("/job/{job_id}/stop")
@@ -181,5 +244,13 @@ async def stop_job(job_id: str):
         record = _jobs.get(job_id)
         if not record:
             raise HTTPException(status_code=404, detail="No such job.")
+        if record['status'] != 'running':
+            return {'status': record['status']}
         record["stop_requested"] = True
-    return {"status": "stopping"}
+        record.update(status='stopped', updated=time.time(), error=None)
+        record['messages'].append('Stopped. No further requests will start; the provider may still finish an already submitted request.')
+    return {"status": "stopped"}
+
+
+from app.media_library import attach as _attach_library
+_attach_library(router, 'image', _jobs, _jobs_lock)

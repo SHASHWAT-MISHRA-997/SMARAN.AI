@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
-import ReportReply from './ReportReply';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -1303,13 +1302,6 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
               </button>
             )}
 
-            {/* Report: Google Play asks generative AI apps to let people flag a reply in the app. */}
-            {msg.role === 'assistant' && (
-              <ReportReply reply={msg.content} model={msg.backendModel || msg.model_used || msg.modelUsed || ''} />
-            )}
-
-
-
             {/* Edit (user messages only) */}
             {msg.role === 'user' && (
               <button
@@ -1381,8 +1373,10 @@ const ChatArea = ({
   onOpenModelHub,
   onOpenWorkspace,
   onEnsureSession,
+  onNavigate,
   performancePosition,
   activeSection = 'code',
+  onSectionChange,
 }) => {
   const { setTheme } = useTheme();
   const [messages, setMessages] = useState([]);
@@ -1721,18 +1715,24 @@ const ChatArea = ({
     model: standalone.getModel(),
   });
 
+  const sheetModelRequestRef = useRef(0);
   const loadSheetModels = async (providerId) => {
+    const request = ++sheetModelRequestRef.current;
+    setSheetModels([]);
+    setSheetError('');
     const key = standalone.loadKeys()[providerId];
-    if (!providerId || !key) { setSheetModels([]); return; }
+    if (!providerId || !key) { setSheetBusy(false); return; }
     setSheetBusy(true);
     setSheetError('');
     try {
-      setSheetModels(standalone.usable(await standalone.listModels(providerId, key)));
+      const models = standalone.usable(await standalone.listModels(providerId, key));
+      if (request === sheetModelRequestRef.current) setSheetModels(models);
     } catch (error) {
+      if (request !== sheetModelRequestRef.current) return;
       setSheetModels([]);
       setSheetError(error?.message || 'That provider would not list its models.');
     } finally {
-      setSheetBusy(false);
+      if (request === sheetModelRequestRef.current) setSheetBusy(false);
     }
   };
 
@@ -3536,6 +3536,19 @@ const ChatArea = ({
 
   const fetchUploadedFiles = async (collectionIds = null) => {
     try {
+      if (noBackend()) {
+        try {
+          const localDocs = JSON.parse(localStorage.getItem(`sm_local_docs_${activeSessionId || 'default'}`) || '[]');
+          setUploadedFiles(Array.isArray(localDocs) ? localDocs : []);
+        } catch {
+          setUploadedFiles([]);
+        }
+        return;
+      }
+      if (!activeSessionId) {
+        setUploadedFiles([]);
+        return;
+      }
       const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
       let targetIds = collectionIds && collectionIds.length > 0 ? collectionIds : activeCollections;
 
@@ -3561,16 +3574,14 @@ const ChatArea = ({
 
       const allDocs = [];
       for (const colId of targetIds) {
-        const url = activeSessionId 
-          ? `${API_BASE}/api/collections/${colId}/documents?session_id=${activeSessionId}`
-          : `${API_BASE}/api/collections/${colId}/documents`;
+        const url = `${API_BASE}/api/collections/${colId}/documents?session_id=${encodeURIComponent(activeSessionId)}`;
         const res = await fetch(url, {
           headers: authHeaders,
           credentials: 'include'
         });
         if (res.ok) {
           const docs = await parseJsonResponse(res);
-          allDocs.push(...asList(docs));
+          allDocs.push(...asList(docs).filter((d) => d.session_id === activeSessionId));
         }
       }
 
@@ -3585,6 +3596,14 @@ const ChatArea = ({
 
 
   const handleDeleteUploadedFile = async (docId) => {
+    if (noBackend()) {
+      const key = `sm_local_docs_${activeSessionId || 'default'}`;
+      const next = uploadedFiles.filter((f) => f.id !== docId);
+      setUploadedFiles(next);
+      try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
+      if (selectedFilePreview?.id === docId) setSelectedFilePreview(null);
+      return;
+    }
     try {
       const res = await fetch(`${API_BASE}/api/documents/${docId}`, {
         method: 'DELETE',
@@ -3639,6 +3658,43 @@ const ChatArea = ({
     setDirectUploadMessage(`Reading and indexing ${files.length} document(s) for search...`);
 
     try {
+      let sid = activeSessionId;
+      if (!sid) {
+        const created = await onEnsureSession?.();
+        sid = created?.id || ('session_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
+      }
+
+      if (noBackend()) {
+        const key = `sm_local_docs_${sid}`;
+        let existing = [];
+        try { existing = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+        const added = [];
+        for (const file of files) {
+          let text = '';
+          try {
+            text = await file.text();
+          } catch {
+            text = `[Binary file: ${file.name}, ${file.size} bytes]`;
+          }
+          added.push({
+            id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: file.name,
+            file_size: file.size,
+            session_id: sid,
+            uploaded_at: new Date().toISOString(),
+            content_preview: text.slice(0, 24000),
+          });
+        }
+        const merged = [...added, ...existing];
+        try { localStorage.setItem(key, JSON.stringify(merged)); } catch {}
+        setUploadedFiles(merged);
+        setIsRagEnabled(true);
+        setIsWebSearchEnabled(false);
+        setDirectUploadMessage(`Successfully indexed ${files.length} file(s) on this device!`);
+        setTimeout(() => setDirectUploadMessage(null), 4000);
+        return;
+      }
+
       // 1. Fetch existing collections
       const getColRes = await fetch(`${API_BASE}/api/collections`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -3680,8 +3736,8 @@ const ChatArea = ({
       for (const file of files) {
         const formData = new FormData();
         formData.append('file', file);
-        if (activeSessionId) {
-          formData.append('session_id', activeSessionId);
+        if (sid) {
+          formData.append('session_id', sid);
         }
 
         const uploadRes = await fetch(`${API_BASE}/api/collections/${targetCollectionId}/upload`, {
@@ -4131,16 +4187,24 @@ const ChatArea = ({
    * more, and eventually exceeds what the model can hold - and the oldest
    * turns are almost never what the next answer depends on.
    */
-  const conversationFor = (prompt) => {
+  const conversationFor = (prompt, ragDocs = null) => {
     const history = messagesRef.current
       .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
       .slice(-20)
       .map((m) => ({ role: m.role, content: String(m.content) }));
     /* Anything remembered goes in front of the model. Storing a fact that
        nothing ever reads would be the same broken promise with extra steps. */
-    const facts = (localStorage.getItem('sm_memory_enabled') !== 'false' ? localChat.loadFacts() : [])
+    const facts = (!ragDocs && localStorage.getItem('sm_memory_enabled') !== 'false' ? localChat.loadFacts() : [])
       .map((f) => `- ${f.content || f.fact || ''}`.trim())
       .filter((line) => line.length > 2);
+
+    const ragInstruction = Array.isArray(ragDocs) && ragDocs.length > 0
+      ? '\n\nSTRICT RAG MODE IS ON. The uploaded CONTEXT DOCUMENTS below are the ONLY permitted factual source. '
+        + 'Do not use general knowledge, stored user memory, web knowledge, or unstated assumptions. '
+        + 'Every factual claim must be directly supported by the supplied text and cite its real document name. '
+        + "If the context does not contain the answer, say exactly: 'No supported answer was found in the uploaded files.'\n\nCONTEXT DOCUMENTS:\n"
+        + ragDocs.map((d, i) => `Source [${i + 1}]: ${d.name}\n${d.content_preview || ''}`).join('\n\n')
+      : '';
 
     return [
       {
@@ -4164,22 +4228,18 @@ const ChatArea = ({
              phone guessed, and "how much does SMARAN cost" got "contact the
              team for pricing" when it is free. */
           + '\n\n' + SELF_FACTS
+          + ragInstruction
           + (facts.length
             ? ['', '', 'Things this person has asked you to remember:', ...facts].join('\n')
             : ''),
       },
-      ...history,
+      ...(ragDocs ? [] : history),
       { role: 'user', content: prompt },
     ];
   };
 
   /** Answer with no backend, streaming into the bubble already on screen. */
   const answerOnDevice = async ({ prompt, sessionId, assistantId, spoken, voiceSession }) => {
-    /* The model in the top bar answers. The phone kept a separate provider and
-       model of its own (Settings -> AI Provider), so with "GROQ · gpt-oss-120b"
-       chosen in Model Hub the reply could come from another model entirely,
-       and nothing on screen said which. A cloud model the phone holds a key
-       for is used as chosen; otherwise the phone's own choice, as before. */
     let provider = standalone.getProvider();
     let model = standalone.getModel();
     const picked = parseCloudModel(selectedModel);
@@ -4194,14 +4254,28 @@ const ChatArea = ({
         m.id === assistantId ? { ...m, content: text, isLoading: false } : m));
       setStreaming(false);
       streamingRef.current = false;
-      /* The voice screen is a separate surface and it only ever learned about
-         replies through the backend path. On a phone answering from the
-         device, nothing was ever handed to it - so Speak sat on "Waiting for
-         model response" for ever, including when the answer had already
-         arrived in the conversation behind it, and including when it had
-         failed outright. */
       if (spoken) setVoiceAiResponse(text);
     };
+
+    // Strict RAG gate on device: when "Answer from my files" is ON, never answer from general knowledge if no files are uploaded!
+    let deviceRagDocs = null;
+    if (!spoken && isRagEnabled) {
+      let localDocs = uploadedFiles.filter((f) => !f.session_id || f.session_id === sessionId);
+      if (!localDocs.length) {
+        try {
+          const stored = JSON.parse(localStorage.getItem(`sm_local_docs_${sessionId}`) || '[]');
+          if (Array.isArray(stored)) localDocs = stored;
+        } catch {}
+      }
+      if (!localDocs.length) {
+        const strictMsg = 'Answer from my files (RAG) is ON, so answers come only from files you have uploaded — and this chat has no uploaded files yet. Tap + → Attach files to upload a document, or turn "Answer from my files" OFF to ask normally.';
+        fail(strictMsg);
+        localChat.saveMessages(sessionId, messagesRef.current.map((m) =>
+          (m.id === assistantId ? { ...m, content: strictMsg, isLoading: false } : m)));
+        return;
+      }
+      deviceRagDocs = localDocs;
+    }
 
     /* "Ek photo banao…" / "make a video of…": made here, from the phone, the
        way the PC makes them - no PC and no AI key needed (utils/phoneMedia.js). */
@@ -4254,7 +4328,7 @@ const ChatArea = ({
         provider,
         model,
         key,
-        messages: conversationFor(prompt),
+        messages: conversationFor(prompt, deviceRagDocs),
         signal: controller.signal,
         onWait: (seconds) => setMessages((prev) => prev.map((m) =>
           m.id === assistantId ? { ...m, content: `The free no-key AI allows one reply about every 45 seconds - answering in ${seconds} s. (A free Gemini or Groq key in Settings → AI Provider is much faster.)`, isLoading: true } : m)),
@@ -5616,7 +5690,7 @@ const ChatArea = ({
             <X className="h-4 w-4" />
             <span>Close</span>
           </button>
-          <div className="w-full sm:max-w-lg max-h-[80vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-hidden"
+          <div className="w-full sm:max-w-lg h-[80vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-hidden"
                onClick={(e) => e.stopPropagation()}>
 
             <div className="flex items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
@@ -5639,7 +5713,7 @@ const ChatArea = ({
                   return (
                     <p className="px-4 py-6 text-xs text-zinc-500 leading-relaxed">
                       No provider has a key yet. Settings → AI Provider, paste one, and
-                      it appears here. Gemini, Groq, OpenRouter and Cerebras all have a
+                      it appears here. Gemini, Groq, OpenRouter and Cohere all have a
                       free tier.
                     </p>
                   );
@@ -5656,8 +5730,7 @@ const ChatArea = ({
                         type="button"
                         onClick={() => {
                           standalone.setProvider(p.id);
-                          // A model belongs to the provider it came from.
-                          standalone.setModel('');
+                          // Restore only this provider's remembered model.
                           refreshDeviceChoice();
                           setSheetFreeOnly(true);
                           loadSheetModels(p.id);
@@ -5668,7 +5741,7 @@ const ChatArea = ({
                             : 'text-zinc-700 dark:text-zinc-300 active:bg-zinc-100 dark:active:bg-zinc-900'}`}
                       >
                         <span className="flex-1 truncate">{p.label}</span>
-                        {p.free && <span className="text-[10px] font-black text-emerald-500">FREE TIER</span>}
+                        {p.free && <span className="text-[10px] font-black text-emerald-500">{p.id === 'cohere' ? 'TRIAL / PAID' : 'FREE TIER'}</span>}
                         {p.id === deviceChoice.provider && <Check className="w-4 h-4" />}
                       </button>
                     ))}
@@ -5698,6 +5771,7 @@ const ChatArea = ({
                         {current.label} bills every one of these.
                       </p>
                     )}
+                    {current?.id === 'cohere' && <p className="px-4 pb-2 text-[11px] text-zinc-500">Trial limits or production API billing depend on your Cohere key.</p>}
 
                     {sheetBusy && <p className="px-4 py-3 text-xs text-zinc-500">Asking {providerLabel(deviceChoice.provider)} what your key can run…</p>}
                     {!sheetBusy && sheetError && <p className="px-4 py-3 text-xs text-rose-500">{sheetError}</p>}
@@ -5705,7 +5779,7 @@ const ChatArea = ({
                       <p className="px-4 py-3 text-xs text-zinc-500">Nothing to show.</p>
                     )}
 
-                    {shown.slice(0, 200).map((m) => (
+                    {!sheetBusy && shown.slice(0, 200).map((m) => (
                       <button
                         key={m.id}
                         type="button"
@@ -5744,43 +5818,54 @@ const ChatArea = ({
               <HeroLogo3D />
             </div>
           ) : activeSection === 'code' ? (
-            <div className="min-h-full flex flex-col items-center justify-center text-center max-w-2xl mx-auto w-full space-y-5 px-3 py-8 select-none animate-in fade-in duration-300">
-              {/* Terminal Cloud Icon */}
-              <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-300 shadow-xl shadow-black/30">
-                <Terminal className="w-8 h-8 text-emerald-400" />
+            <div className="min-h-full flex flex-col items-center justify-center text-center max-w-4xl mx-auto w-full space-y-6 px-3 py-6 select-none animate-in fade-in duration-300">
+              {/* Futuristic Neural Code Header */}
+              <div className="relative flex flex-col items-center gap-3">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-black uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.18)]">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 -ml-4" />
+                  <span>AUTONOMOUS SOFTWARE ENGINEER · FULL-STACK & TERMINAL</span>
+                </div>
+                <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-zinc-900 to-indigo-950 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shadow-[0_0_35px_rgba(16,185,129,0.28)]">
+                  <Terminal className="w-8 h-8 text-emerald-400 drop-shadow-[0_0_10px_rgba(16,185,129,0.8)]" />
+                </div>
               </div>
 
               {/* Main Codex Prompt Heading */}
-              <div className="space-y-1.5">
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-zinc-900 dark:text-zinc-100">
-                  What should we build in {workspaceStatus?.open ? String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop() : 'SMARAN.AI'}?
+              <div className="space-y-2">
+                <h1 className="text-2xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-zinc-900 via-emerald-700 to-indigo-600 dark:from-white dark:via-emerald-200 dark:to-indigo-300 bg-clip-text text-transparent">
+                  What should we architect in {workspaceStatus?.open ? String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop() : 'SMARAN.AI'}?
                 </h1>
-                <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-                  Autonomous AI Coding Assistant ready for project commands, full-stack generation, tests, and debugging.
+                <p className="text-xs sm:text-sm font-semibold text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto leading-relaxed">
+                  Autonomous multi-file code editing, shell execution, live artifact preview, and self-healing test loops.
                 </p>
               </div>
 
               {/* Quick Starter Prompts for Developers */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-xl text-left pt-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-3xl text-left pt-1">
                 {[
                   {
-                    title: '⚡ Inspect Architecture',
-                    desc: 'Analyze workspace structure & dependencies',
+                    title: '⚡ Deep Architecture Audit',
+                    badge: 'REPO SCAN',
+                    desc: 'Map workspace structure, entrypoints, & data flow',
                     prompt: 'Inspect this workspace architecture, list key components, dependencies, and summarize the project design.'
                   },
                   {
-                    title: '🚀 Build API Feature',
-                    desc: 'Create production-ready backend service',
+                    title: '🚀 Ship Full-Stack Feature',
+                    badge: 'END-TO-END',
+                    desc: 'Build production API + UI with clean validation',
                     prompt: 'Design and implement a robust API service module with validation, error handling, and clean code.'
                   },
                   {
-                    title: '🧪 Generate Unit Tests',
-                    desc: 'Write automated test suite with edge cases',
+                    title: '🧪 Self-Healing Test Suite',
+                    badge: 'VERIFICATION',
+                    desc: 'Write automated unit & edge-case tests and run them',
                     prompt: 'Generate a comprehensive unit test suite covering key logic, edge cases, and mocking dependencies.'
                   },
                   {
-                    title: '🐛 Debug & Optimize',
-                    desc: 'Detect bottlenecks and fix bugs',
+                    title: '🐛 Performance & Security Fix',
+                    badge: 'OPTIMIZE',
+                    desc: 'Hunt bottlenecks, memory leaks, and vulnerabilities',
                     prompt: 'Analyze this project for performance bottlenecks, memory leaks, and unhandled edge cases, and propose fixes.'
                   },
                 ].map((item, idx) => (
@@ -5791,19 +5876,157 @@ const ChatArea = ({
                       setInput(item.prompt);
                       if (composerRef.current) composerRef.current.focus();
                     }}
-                    className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 hover:border-emerald-500/50 hover:bg-emerald-500/5 transition text-left group cursor-pointer shadow-sm"
+                    className="sm-portal-card p-4 rounded-2xl text-left group cursor-pointer"
                   >
-                    <div className="text-xs font-black text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-500 dark:group-hover:text-emerald-400 transition">{item.title}</div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">{item.desc}</div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs sm:text-sm font-black text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-500 dark:group-hover:text-emerald-400 transition">{item.title}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">{item.badge}</span>
+                    </div>
+                    <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 line-clamp-1 font-medium">{item.desc}</div>
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="min-h-full flex flex-col items-center justify-start sm:justify-center text-center max-w-2xl mx-auto w-full space-y-4 sm:space-y-6 px-2 py-6 sm:py-8 select-none animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="min-h-full flex flex-col items-center justify-start sm:justify-center text-center max-w-4xl mx-auto w-full space-y-5 sm:space-y-6 px-2 py-4 sm:py-6 select-none animate-in fade-in slide-in-from-bottom-4 duration-500">
               {/* Animated 3D hero: tumbling glass logo, orbiting rings,
                   energy arcs, and a wordmark that assembles itself. */}
               <HeroLogo3D />
+
+              {/* Interactive Neural Command Deck — Real-Working Studio & Agent Portals */}
+              <div className="w-full max-w-3xl space-y-3 pt-1">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[10px] font-black uppercase tracking-[0.22em] text-indigo-500 dark:text-indigo-400 flex items-center gap-1.5">
+                    <Sparkles className="w-3 h-3" /> Neural Command Deck · Instant Launch
+                  </span>
+                  <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
+                    Click any module or starter mission
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-left">
+                  {[
+                    {
+                      title: 'Deep Web Research',
+                      subtitle: 'Multi-source grounded citations & live verification',
+                      badge: 'LIVE WEB',
+                      accent: 'from-blue-500/20 to-indigo-500/10 border-blue-500/30 text-blue-400',
+                      icon: <Globe className="w-4 h-4 text-blue-400" />,
+                      onClick: () => {
+                        enableWebSearch(true);
+                        setInput('Research the latest breakthroughs in autonomous AI agents this week with verified citations and compare their architectures.');
+                        composerRef.current?.focus();
+                      },
+                    },
+                    {
+                      title: 'Pages, Decks & Sheets',
+                      subtitle: 'Create executive docs, slide decks & live spreadsheets',
+                      badge: 'STUDIO',
+                      accent: 'from-violet-500/20 to-fuchsia-500/10 border-violet-500/30 text-violet-400',
+                      icon: <FileText className="w-4 h-4 text-violet-400" />,
+                      onClick: () => onNavigate ? onNavigate('pages') : null,
+                    },
+                    {
+                      title: 'Autonomous Live Browser',
+                      subtitle: 'Watch AI navigate, click, extract & operate real sites',
+                      badge: 'AGENT',
+                      accent: 'from-cyan-500/20 to-teal-500/10 border-cyan-500/30 text-cyan-400',
+                      icon: <Eye className="w-4 h-4 text-cyan-400" />,
+                      onClick: () => onNavigate ? onNavigate('browser') : null,
+                    },
+                    {
+                      title: 'Always-On Dots Agents',
+                      subtitle: 'Deploy 24/7 autonomous monitors & computer workers',
+                      badge: 'SWARM',
+                      accent: 'from-emerald-500/20 to-teal-500/10 border-emerald-500/30 text-emerald-400',
+                      icon: <Bot className="w-4 h-4 text-emerald-400" />,
+                      onClick: () => onNavigate ? onNavigate('dots') : null,
+                    },
+                    {
+                      title: 'AI Design & Web Builder',
+                      subtitle: 'Generate interactive 3D/Web UIs & full-page apps',
+                      badge: 'CANVAS',
+                      accent: 'from-amber-500/20 to-orange-500/10 border-amber-500/30 text-amber-400',
+                      icon: <Code2 className="w-4 h-4 text-amber-400" />,
+                      onClick: () => onNavigate ? onNavigate('design') : null,
+                    },
+                    {
+                      title: 'Real-Time J.A.R.V.I.S. Voice',
+                      subtitle: 'Hands-free bilingual voice conversation & PC control',
+                      badge: 'VOICE OS',
+                      accent: 'from-rose-500/20 to-purple-500/10 border-rose-500/30 text-rose-400',
+                      icon: <Volume2 className="w-4 h-4 text-rose-400" />,
+                      onClick: () => openVoiceMode(),
+                    },
+                  ].map((card) => (
+                    <button
+                      key={card.title}
+                      type="button"
+                      onClick={card.onClick}
+                      className="sm-portal-card group rounded-2xl p-3.5 text-left cursor-pointer flex flex-col justify-between gap-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 w-full">
+                        <div className={`w-8 h-8 rounded-xl bg-gradient-to-br ${card.accent} border flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform`}>
+                          {card.icon}
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-indigo-500/10 dark:bg-white/5 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
+                          {card.badge}
+                        </span>
+                      </div>
+                      <div>
+                        <div className="text-xs sm:text-[13px] font-black text-zinc-900 dark:text-white group-hover:text-indigo-500 dark:group-hover:text-indigo-300 transition-colors">
+                          {card.title}
+                        </div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-snug mt-0.5 font-medium">
+                          {card.subtitle}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                {/* High-Curiosity Interactive Prompt Pills */}
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {[
+                    {
+                      label: '🌐 Deep-Research AI Market 2026',
+                      prompt: 'Conduct a deep web research analysis on the top AI agent platforms in 2026 with verified sources and comparison table.',
+                      web: true,
+                    },
+                    {
+                      label: '🎨 Build Interactive 3D Solar System HTML',
+                      prompt: 'Write a complete, single-file interactive 3D Solar System simulation in HTML/Three.js with orbit controls, planet telemetry cards, and neon HUD.',
+                      web: false,
+                    },
+                    {
+                      label: '📊 Executive Strategy & Revenue Model',
+                      prompt: 'Create a comprehensive SaaS go-to-market strategy, pricing tier matrix, and 12-month unit economics breakdown.',
+                      web: false,
+                    },
+                    {
+                      label: '⚡ Switch to Autonomous Code Mode',
+                      action: () => onSectionChange?.('code'),
+                    },
+                  ].map((pill) => (
+                    <button
+                      key={pill.label}
+                      type="button"
+                      onClick={() => {
+                        if (pill.action) {
+                          pill.action();
+                          return;
+                        }
+                        if (pill.web) enableWebSearch(true);
+                        setInput(pill.prompt);
+                        composerRef.current?.focus();
+                      }}
+                      className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-white/80 dark:bg-zinc-900/80 hover:bg-indigo-500/15 dark:hover:bg-indigo-500/20 text-zinc-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-200 border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-500/40 transition-all cursor-pointer shadow-xs"
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           )
         ) : (
@@ -6036,7 +6259,13 @@ const ChatArea = ({
                 </div>
               </>, document.body)}
             </div>
-            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!activeSessionId || directUploading} className="p-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl transition-colors cursor-pointer disabled:opacity-35" title="Attach Files">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={directUploading}
+              className="p-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl transition-colors cursor-pointer disabled:opacity-35"
+              title="Attach Files"
+            >
               <Upload className="w-4 h-4" />
             </button>
             {/* The folder icon that stood here did the same thing as the
@@ -6097,13 +6326,15 @@ const ChatArea = ({
                   ? (workspaceStatus?.open
                       ? `Ask SMARAN Code to build, test, refactor, or run tasks in ${String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop()}...`
                       : 'Ask SMARAN Code to write code, build apps, debug, or run terminal commands...')
-                  : activeSessionId
-                    ? isWebSearchEnabled ? 'Search the live web with SMARAN AI...' : isRagEnabled ? 'Ask from uploaded files...' : 'Ask SMARAN AI anything...'
-                    : 'Search the live web or ask SMARAN AI anything...'
+                  : isRagEnabled
+                    ? 'Ask from uploaded files...'
+                    : isWebSearchEnabled
+                      ? 'Search the live web...'
+                      : 'Ask SMARAN AI anything...'
               }
               disabled={streaming || directUploading}
               rows={1}
-              className="w-full bg-transparent border-none outline-none focus:outline-none focus:ring-0 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 font-semibold resize-none min-h-[38px] max-h-32 py-2 px-1 sm:px-2 leading-relaxed"
+              className="w-full bg-transparent border-none outline-none focus:outline-none focus:ring-0 text-[13px] sm:text-sm text-zinc-900 dark:text-zinc-100 font-semibold resize-none min-h-[38px] max-h-32 py-2 px-1 sm:px-2 leading-snug"
             />
             {isTranslating && (
               <span className="absolute right-10 sm:right-2 top-2 text-[10px] text-indigo-500 font-bold animate-pulse">Translating...</span>
@@ -6174,7 +6405,7 @@ const ChatArea = ({
                   <button
                     type="button"
                     onClick={() => { setMobileToolsOpen(false); fileInputRef.current?.click(); }}
-                    disabled={!activeSessionId || directUploading}
+                    disabled={directUploading}
                     className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
                   >
                     <Upload className="w-4 h-4 text-indigo-500 shrink-0" />
@@ -6184,7 +6415,7 @@ const ChatArea = ({
                   <button
                     type="button"
                     onClick={() => { enableRag(!isRagEnabled); setMobileToolsOpen(false); }}
-                    disabled={!activeSessionId || directUploading}
+                    disabled={directUploading}
                     className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
                   >
                     <Brain className="w-4 h-4 text-purple-500 shrink-0" />
@@ -6197,7 +6428,7 @@ const ChatArea = ({
                   <button
                     type="button"
                     onClick={() => { enableWebSearch(!isWebSearchEnabled); setMobileToolsOpen(false); }}
-                    disabled={!activeSessionId || directUploading}
+                    disabled={directUploading}
                     className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
                   >
                     <Globe className="w-4 h-4 text-blue-500 shrink-0" />
@@ -6233,7 +6464,7 @@ const ChatArea = ({
             <button
               type="button"
               onClick={() => enableRag(!isRagEnabled)}
-              disabled={!activeSessionId || directUploading}
+              disabled={directUploading}
               className={`h-8 px-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-35 shrink-0 flex items-center gap-1 text-xs font-bold ${
                 isRagEnabled
                   ? 'bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30'
@@ -6249,7 +6480,7 @@ const ChatArea = ({
             <button
               type="button"
               onClick={() => enableWebSearch(!isWebSearchEnabled)}
-              disabled={!activeSessionId || directUploading}
+              disabled={directUploading}
               className={`h-8 px-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-35 shrink-0 flex items-center gap-1 text-xs font-bold ${
                 isWebSearchEnabled
                   ? 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30'

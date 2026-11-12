@@ -342,7 +342,6 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     const known = saved === 'core'
       || MMD_CHARACTERS.some((c) => c.id === saved)
       || AVATAR_CHARACTERS.some((c) => c.id === saved);
-    if (import.meta.env.VITE_STORE_BUILD === '1') return 'core';
     return known ? saved : 'anime-girl';
   });
   // Background ambience. Each character has its own synthesised room tone,
@@ -357,8 +356,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   // The Store edition shows the Energy Core and nothing else. (A pet saved by
   // an earlier version used to be shown as a video character that does not
   // exist there, and the call screen crashed on opening.)
-  const [showAvatar, setShowAvatar] = useState(() => import.meta.env.VITE_STORE_BUILD !== '1'
-    && localStorage.getItem('sm_show_avatar') !== 'false');
+  const [showAvatar, setShowAvatar] = useState(() => localStorage.getItem('sm_show_avatar') !== 'false');
 
   // Start and switch the bed with the workspace and the chosen character.
   useEffect(() => {
@@ -728,6 +726,17 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               if (sessionId !== nativeSessionCountRef.current) return;
               nativeStopRef.current = null;
               if (reason === 'cancelled' || reason === 'manual') return;
+              // ERROR_NO_MATCH means the recognizer did start (and may even
+              // have seen microphone levels), but it did not produce words.
+              // It is not a missing microphone or recognizer. Keep the
+              // diagnosis honest and let the status card say that this turn
+              // was not transcribed instead of "Voice input unavailable".
+              if (reason === 'no-speech') {
+                setRecognizerStatus('no-speech');
+                setHeardNothing(true);
+                setRecognizerIssue(message || 'No words were transcribed in the last turn.');
+                return;
+              }
               if (message) {
                 setRecognizerStatus('unavailable');
                 setRecognizerIssue(message);
@@ -1812,6 +1821,14 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
         icon: 'loading',
       };
     }
+    if (isNativeApp() && recognizerStatus === 'no-speech') {
+      return {
+        label: 'No words transcribed — tap Try again',
+        detail: recognizerIssue || 'Voice input paused after three empty turns.',
+        tone: 'amber',
+        icon: 'error',
+      };
+    }
     const nativeRecognizerFailed = isNativeApp()
       && (recognizerStatus === 'unavailable' || recognizerStatus === 'error' || recognizerStatus === 'denied');
     /* Which failure-shaped condition is actually true, decided in one place.
@@ -2090,7 +2107,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               simply not a second badge in this header. */}
           {/* Character picker. Not in the Store edition, where the core is the
               only character and a one-item list is a control with no choice. */}
-          {!STORE_BUILD && (
+          {(
           <div className="voice-glass flex items-center gap-1 rounded-xl px-2 py-1 max-w-[130px] sm:max-w-none" title="Choose a character. Gemini Live uses the reference Aoede voice for Myra and Amarya, and Orus for Energy Core.">
             <UserRound className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <select
@@ -2334,7 +2351,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
                 worse than no button. */}
             {!micIsBlockedByOrigin()
               && (micStatus === 'denied' || micStatus === 'error' || micStatus === 'unavailable'
-                || recognizerStatus === 'unavailable' || recognizerStatus === 'error' || recognizerStatus === 'denied') && (
+                || recognizerStatus === 'unavailable' || recognizerStatus === 'error' || recognizerStatus === 'denied' || recognizerStatus === 'no-speech') && (
               <button
                 type="button"
                 onClick={allowMicrophone}

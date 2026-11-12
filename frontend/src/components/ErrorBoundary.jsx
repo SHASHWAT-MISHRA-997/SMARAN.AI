@@ -21,6 +21,7 @@ class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError) {
+      if (this.props.renderFallback) return this.props.renderFallback();
       return (
         <div className="h-screen w-screen flex items-center justify-center bg-zinc-50 dark:bg-zinc-950 p-4 font-sans relative overflow-hidden transition-colors duration-300">
           {/* Subtle glowing neon mesh background */}
@@ -39,10 +40,10 @@ class ErrorBoundary extends React.Component {
               Oops! Something went wrong.
             </h1>
             <p className="text-sm text-zinc-650 dark:text-zinc-400 leading-relaxed font-bold mb-4">
-              It looks like we hit a small snag. Our team is already looking into it to get you back on track as quickly as possible.
+              This screen could not finish loading. Reload the app to try again. Any unsaved changes on this screen may be lost.
             </p>
 
-            {this.state.error && (
+            {import.meta.env.DEV && this.state.error && (
               <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-left overflow-x-auto max-h-32 text-[11px] font-mono text-rose-400">
                 <span className="font-bold text-rose-300 block mb-1">{String(this.state.error?.message || this.state.error)}</span>
                 <span className="text-[10px] text-zinc-400 block whitespace-pre-wrap">{this.state.error?.stack}</span>

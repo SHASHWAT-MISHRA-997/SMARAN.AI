@@ -65,7 +65,7 @@ TOOL_GROUPS = {
     "browser": ("Use its own browser", ("browser_open", "browser_read", "browser_click", "browser_type",
                                         "browser_scroll", "browser_back")),
 }
-ALWAYS = ("list_files", "read_file", "search")
+ALWAYS = ("list_files", "repo_map", "read_file", "search")
 
 #: Specialists, OpenDots-style: what a dot is for, how it works, what it may use.
 ROLES = {

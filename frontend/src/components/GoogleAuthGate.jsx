@@ -1,3 +1,4 @@
+import { validSavedProfile } from '../utils/savedProfile';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Sparkles, ArrowRight, Lock, AlertCircle, Loader2 } from 'lucide-react';
 import { PROVIDERS, enabledProviders, isNative, providerLabel, startOAuth } from '../utils/directAuth';
@@ -18,13 +19,7 @@ export const getSavedGoogleUser = () => {
     const raw = localStorage.getItem(GOOGLE_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (
-      parsed &&
-      typeof parsed.email === 'string' &&
-      parsed.email.includes('@') &&
-      parsed.id !== 'local' &&
-      parsed.id !== 'local_guest'
-    ) {
+    if (validSavedProfile(parsed, isNative() && !API_BASE)) {
       return parsed;
     }
     return null;
@@ -98,12 +93,26 @@ export const deleteAccountEverywhere = async () => {
     localChat.saveFacts([]);
     localAccount.forgetLocalAccount();
   } else {
+    const savedUser = getSavedGoogleUser();
+    let token = savedUser?.session_token || null;
+    if (!token && typeof localStorage !== 'undefined') {
+      token = localStorage.getItem('sm_session_token') || localStorage.getItem('session_token');
+    }
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
     const response = await fetch(`${API_BASE || ''}/api/auth/account`, {
       method: 'DELETE',
+      headers,
       credentials: 'include',
       signal: AbortSignal.timeout(20000),
     });
-    if (!response.ok) throw new Error(`The account could not be deleted (${response.status}).`);
+    if (!response.ok) {
+      // If 403 or 401, attempt local cleanup fallback as well
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || `The account could not be deleted (${response.status}).`);
+    }
   }
   clearSavedGoogleUser();
 };

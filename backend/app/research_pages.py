@@ -29,19 +29,30 @@ class PageError(RuntimeError):
 
 
 STYLE = """
-:root{--ink:#18181b;--muted:#52525b;--line:#e4e4e7;--accent:#4f46e5;--bg:#fff}
-@media (prefers-color-scheme:dark){:root{--ink:#f4f4f5;--muted:#a1a1aa;--line:#27272a;--accent:#a5b4fc;--bg:#0b0b0f}}
+:root{--ink:#18181b;--muted:#52525b;--line:#e4e4e7;--accent:#6366f1;--bg:#fafafa;--card:#ffffff}
+@media (prefers-color-scheme:dark){:root{--ink:#f4f4f5;--muted:#a1a1aa;--line:#27272a;--accent:#818cf8;--bg:#09090d;--card:#12121a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
-font:16px/1.65 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-main{max-width:760px;margin:0 auto;padding:40px 20px 64px}
-h1{font-size:2rem;line-height:1.2;margin:0 0 8px}h2{margin-top:2rem}h3{margin-top:1.5rem}
-.meta{color:var(--muted);font-size:.875rem;margin-bottom:28px}
-a{color:var(--accent)}sup a{text-decoration:none;font-size:.75em;padding:0 1px}
-blockquote{margin:1rem 0;padding:.25rem 1rem;border-left:3px solid var(--accent);color:var(--muted)}
-pre{overflow:auto;background:rgba(127,127,127,.1);padding:12px;border-radius:8px}
-.sources{margin-top:40px;border-top:1px solid var(--line);padding-top:16px;font-size:.9rem}
-.sources li{margin:6px 0;word-break:break-word}.sources .d{color:var(--muted)}
-footer{margin-top:40px;color:var(--muted);font-size:.8rem}
+font:16px/1.7 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:44px 24px 72px}
+.spark-badge{display:inline-flex;align-items:center;gap:8px;font-size:.72rem;font-weight:700;letter-spacing:.12em;
+text-transform:uppercase;color:var(--accent);background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.3);
+padding:4px 12px;border-radius:999px;margin-bottom:14px}
+h1{font-size:2.15rem;line-height:1.2;margin:0 0 10px;letter-spacing:-.02em}
+h2{margin-top:2.2rem;padding-bottom:6px;border-bottom:1px solid var(--line);font-size:1.35rem}
+h3{margin-top:1.5rem;font-size:1.1rem}
+.meta{color:var(--muted);font-size:.875rem;margin-bottom:20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.domain-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:26px}
+.domain-pill{font-size:.75rem;padding:3px 10px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:var(--muted)}
+a{color:var(--accent)}sup a{text-decoration:none;font-size:.75em;padding:1px 4px;border-radius:4px;background:rgba(99,102,241,.14);font-weight:600}
+blockquote{margin:1rem 0;padding:.5rem 1rem;border-left:3px solid var(--accent);background:var(--card);border-radius:0 8px 8px 0;color:var(--muted)}
+pre{overflow:auto;background:var(--card);border:1px solid var(--line);padding:14px;border-radius:10px}
+table{width:100%;border-collapse:collapse;margin:1.2rem 0;font-size:.92rem}
+th,td{border:1px solid var(--line);padding:8px 12px;text-align:left}th{background:var(--card)}
+.sources{margin-top:44px;border-top:1px solid var(--line);padding-top:20px;font-size:.9rem}
+.sources-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;list-style:none;padding:0}
+.sources-grid li{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);word-break:break-word;font-size:.84rem}
+.sources .d{color:var(--muted);display:block;font-size:.75rem;margin-top:3px}
+footer{margin-top:44px;color:var(--muted);font-size:.8rem;border-top:1px solid var(--line);padding-top:16px}
 """
 
 
@@ -57,21 +68,26 @@ def render(title: str, markdown: str, sources: List[Dict], when: float = 0.0) ->
     body = _safe_links(pages._body_html(pages.blocks(markdown)))
     body = re.sub(r"\[(\d+)\]", lambda m: '<sup><a href="#src-%s">[%s]</a></sup>' % (m.group(1), m.group(1)), body)
     items = "".join(
-        '<li id="src-%d">[%d] <a href="%s">%s</a> <span class="d">%s%s</span></li>'
+        '<li id="src-%d"><strong>[%d]</strong> <a href="%s" target="_blank" rel="noopener">%s</a> <span class="d">%s%s</span></li>'
         % (int(s["n"]), int(s["n"]), html.escape(s.get("url", ""), quote=True)
            if str(s.get("url", "")).startswith(("http://", "https://")) else "#",
            html.escape(s.get("title") or s.get("url", "")), html.escape(s.get("domain", "")),
            (", " + html.escape(s["date"])) if s.get("date") else "")
         for s in sources)
+    domains = sorted({str(s.get("domain") or "").strip() for s in sources if s.get("domain")})[:10]
+    domain_pills = "".join('<span class="domain-pill">%s</span>' % html.escape(d) for d in domains)
     stamp = time.strftime("%d %B %Y", time.localtime(when or time.time()))
     return ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            "<title>%s</title><style>%s</style></head><body><main><h1>%s</h1>"
-            "<div class=\"meta\">Researched %s from %d sources</div>%s"
-            "<section class=\"sources\"><h2>Sources</h2><ol style=\"list-style:none;padding:0\">%s</ol></section>"
-            "<footer>Made with SMARAN.AI. Facts are cited to the sources above; check them before relying on them."
+            "<title>%s</title><style>%s</style></head><body><main>"
+            "<div class=\"spark-badge\">⚡ SMARAN Sparkpage · Multi-Source Verified Synthesis</div>"
+            "<h1>%s</h1>"
+            "<div class=\"meta\"><span>Researched %s</span> · <span>%d verified sources</span></div>"
+            "<div class=\"domain-row\">%s</div>%s"
+            "<section class=\"sources\"><h2>Verified Sources (%d)</h2><ol class=\"sources-grid\">%s</ol></section>"
+            "<footer>Made with SMARAN.AI Sparkpage Engine. Facts are cited to the sources above; check them before relying on them."
             "</footer></main></body></html>"
-            % (html.escape(title), STYLE, html.escape(title), stamp, len(sources), body, items))
+            % (html.escape(title), STYLE, html.escape(title), stamp, len(sources), domain_pills, body, len(sources), items))
 
 
 async def write(question: str, sources: List[Dict]) -> str:

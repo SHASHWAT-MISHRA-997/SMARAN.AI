@@ -133,10 +133,16 @@ def register_libraries() -> bool:
 
 
 def installed() -> bool:
-    """Whether the CUDA libraries are on this machine at all."""
+    """Whether the CUDA libraries (both cuBLAS and cuDNN) are on this machine."""
     for base in (cuda_root(), os.path.join(sys.prefix, "Lib", "site-packages")):
-        if os.path.isdir(os.path.join(base, "nvidia", "cublas")):
-            return True
+        cublas_bin = os.path.join(base, "nvidia", "cublas", "bin")
+        cudnn_bin = os.path.join(base, "nvidia", "cudnn", "bin")
+        if os.path.isdir(cublas_bin) and os.path.isdir(cudnn_bin):
+            try:
+                if os.listdir(cublas_bin) and os.listdir(cudnn_bin):
+                    return True
+            except OSError:
+                pass
     return False
 
 
@@ -251,32 +257,114 @@ def _python_that_can_install() -> Optional[str]:
     if not getattr(sys, "frozen", False):
         return sys.executable
 
+    import glob
+
     candidates = [shutil.which(name) for name in ("python", "python3")]
     launcher = shutil.which("py")
     if launcher:
-        try:
-            selected = subprocess.run(
-                [launcher, f"-{sys.version_info.major}.{sys.version_info.minor}",
-                 "-c", "import sys; print(sys.executable)"],
-                capture_output=True, timeout=25, text=True,
-            )
-            if selected.returncode == 0:
-                candidates.insert(0, selected.stdout.strip())
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+        for flag in (f"-{sys.version_info.major}.{sys.version_info.minor}", "-3"):
+            try:
+                selected = subprocess.run(
+                    [launcher, flag, "-c", "import sys; print(sys.executable)"],
+                    capture_output=True, timeout=25, text=True,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                if selected.returncode == 0 and selected.stdout.strip():
+                    candidates.insert(0, selected.stdout.strip())
+                    break
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
+    if local_app_data:
+        candidates.extend(sorted(
+            glob.glob(os.path.join(local_app_data, "Programs", "Python", "Python3*", "python.exe")),
+            reverse=True,
+        ))
     for found in candidates:
         if not found:
             continue
         try:
             probe = subprocess.run(
-                [found, "-c", "import pip, sys; print(sys.version_info[:2])"],
+                [found, "-c", "import pip, sys; print(sys.version_info[0])"],
                 capture_output=True, timeout=25, text=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except (OSError, subprocess.TimeoutExpired):
             continue
-        if probe.returncode == 0 and probe.stdout.strip() == str(sys.version_info[:2]):
+        if probe.returncode == 0 and probe.stdout.strip() == "3":
             return found
     return None
+
+
+def _install_wheels_from_pypi(target: str) -> Tuple[bool, str]:
+    """Download and unpack pure-DLL CUDA wheels directly from PyPI when pip is unavailable."""
+    import json
+    import tempfile
+    import urllib.request
+    import zipfile
+
+    plat_tag = "win_amd64" if sys.platform == "win32" else "manylinux"
+    os.makedirs(target, exist_ok=True)
+    for pkg in CUDA_PACKAGES:
+        _note(f"Collecting {pkg} from PyPI...")
+        try:
+            req = urllib.request.Request(
+                f"https://pypi.org/pypi/{pkg}/json",
+                headers={"User-Agent": "SMARAN.AI-CUDA-Installer/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                meta = json.loads(resp.read().decode("utf-8"))
+        except Exception as exc:
+            return False, f"Could not reach PyPI for {pkg}: {exc}"
+
+        urls = meta.get("urls") or []
+        wheel = next(
+            (u for u in urls if u.get("packagetype") == "bdist_wheel" and plat_tag in (u.get("filename") or "")),
+            None,
+        )
+        if not wheel:
+            return False, f"No compatible wheel found on PyPI for {pkg} ({plat_tag})."
+
+        wheel_url = wheel["url"]
+        filename = wheel.get("filename") or f"{pkg}.whl"
+        total_bytes = int(wheel.get("size") or 0)
+        total_mb = round(total_bytes / (1024 * 1024), 1) if total_bytes else 0
+        _note(f"Downloading {filename} ({total_mb} MB)...")
+
+        tmp_whl = os.path.join(tempfile.gettempdir(), f"smaran_{filename}")
+        try:
+            dl_req = urllib.request.Request(
+                wheel_url,
+                headers={"User-Agent": "SMARAN.AI-CUDA-Installer/1.0"},
+            )
+            downloaded = 0
+            last_pct = -10
+            with urllib.request.urlopen(dl_req, timeout=120) as stream, open(tmp_whl, "wb") as out_f:
+                while True:
+                    chunk = stream.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out_f.write(chunk)
+                    downloaded += len(chunk)
+                    if total_bytes > 0:
+                        pct = int((downloaded * 100) / total_bytes)
+                        if pct >= last_pct + 10:
+                            last_pct = pct
+                            done_mb = round(downloaded / (1024 * 1024), 1)
+                            _note(f"Downloading {pkg}: {done_mb} MB / {total_mb} MB ({pct}%)")
+            _note(f"Installing {pkg} into {target}...")
+            with zipfile.ZipFile(tmp_whl, "r") as zf:
+                zf.extractall(target)
+            _note(f"Successfully installed {pkg}")
+        except Exception as exc:
+            return False, f"Failed while installing {pkg}: {exc}"
+        finally:
+            try:
+                if os.path.exists(tmp_whl):
+                    os.remove(tmp_whl)
+            except OSError:
+                pass
+    return True, ""
 
 
 _NO_INTERPRETER = (
@@ -315,8 +403,8 @@ def _note(line: str) -> None:
         _state["lines"].append(line)
 
 
-def _install() -> None:
-    global _verdict
+def _install(allow_wheel_fallback: bool = False) -> None:
+    global _verdict, _registered
 
     with _lock:
         _state.update({"status": "installing", "lines": [], "error": None})
@@ -332,15 +420,52 @@ def _install() -> None:
     # nothing in every installed copy, so a separate Python with pip is found.
     python = _python_that_can_install()
     if not python:
+        if allow_wheel_fallback:
+            ok, err = _install_wheels_from_pypi(target)
+            if ok:
+                _registered = False
+                _verdict = None
+                register_libraries()
+                try:
+                    usable(force=True)
+                except Exception:
+                    pass
+                with _lock:
+                    _state.update({"status": "done", "error": None})
+                _note("Installed. Restart SMARAN.AI if the graphics card does not activate immediately.")
+                return
+            with _lock:
+                _state.update({"status": "failed", "error": err or _NO_INTERPRETER})
+            return
         with _lock:
             _state.update({"status": "failed", "error": _NO_INTERPRETER})
         return
     command = [python, "-m", "pip", "install", "--target", target,
                "--upgrade", *CUDA_PACKAGES]
     try:
-        process = subprocess.Popen(command, stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, text=True, bufsize=1)
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
     except OSError as exc:
+        if allow_wheel_fallback:
+            ok, err = _install_wheels_from_pypi(target)
+            if ok:
+                _registered = False
+                _verdict = None
+                register_libraries()
+                try:
+                    usable(force=True)
+                except Exception:
+                    pass
+                with _lock:
+                    _state.update({"status": "done", "error": None})
+                _note("Installed. Restart SMARAN.AI if the graphics card does not activate immediately.")
+                return
         with _lock:
             _state.update({"status": "failed", "error": "Could not start pip: %s" % exc})
         return
@@ -358,6 +483,21 @@ def _install() -> None:
     process.wait()
 
     if process.returncode != 0:
+        if allow_wheel_fallback:
+            _note("pip did not complete; switching to direct PyPI wheel installer...")
+            ok, err = _install_wheels_from_pypi(target)
+            if ok:
+                _registered = False
+                _verdict = None
+                register_libraries()
+                try:
+                    usable(force=True)
+                except Exception:
+                    pass
+                with _lock:
+                    _state.update({"status": "done", "error": None})
+                _note("Installed. Restart SMARAN.AI if the graphics card does not activate immediately.")
+                return
         blamed = [t for t in tail if any(m in t.lower() for m in
                   ("error", "could not", "no matching", "failed", "denied"))]
         reason = chr(10).join((blamed or tail)[-6:])[:900]
@@ -368,10 +508,14 @@ def _install() -> None:
                                        (chr(10) * 2 + reason) if reason else "")})
         return
 
-    # The libraries are here, but this process imported ctranslate2 long ago
-    # and the loader has already looked. Saying so is the honest end of this:
-    # a restart is not a suggestion, it is the requirement.
+    # Register the newly unpacked DLL directories immediately and re-probe.
+    _registered = False
     _verdict = None
+    register_libraries()
+    try:
+        usable(force=True)
+    except Exception:
+        pass
     with _lock:
         _state.update({"status": "done", "error": None})
     _note("Installed. Restart SMARAN.AI to use the graphics card - Windows "
@@ -383,5 +527,10 @@ def start_install() -> dict:
     with _lock:
         if _state["status"] == "installing":
             return {"started": False, "detail": "It is already installing."}
-    threading.Thread(target=_install, name="cuda-install", daemon=True).start()
+    threading.Thread(
+        target=_install,
+        kwargs={"allow_wheel_fallback": True},
+        name="cuda-install",
+        daemon=True,
+    ).start()
     return {"started": True}

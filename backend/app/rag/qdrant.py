@@ -105,7 +105,7 @@ class QdrantManager:
         except Exception as e:
             logger.error(f"Error deleting document {document_id} from Qdrant: {e}")
 
-    def delete_collection(self, collection_id: int):
+    def delete_collection(self, collection_id: int, *, strict: bool = False):
         try:
             col_name = self._get_collection_name(collection_id)
             if self.client.collection_exists(col_name):
@@ -113,3 +113,5 @@ class QdrantManager:
                 logger.info(f"Deleted Qdrant collection '{col_name}'")
         except Exception as e:
             logger.error(f"Error deleting collection {collection_id} from Qdrant: {e}")
+            if strict:
+                raise

@@ -222,7 +222,7 @@ function DotComputer({ dot }) {
     setError('');
     try {
       const out = await fn();
-      if (out && 'taken' in out) setState((s) => ({ ...(s || {}), ...out }));
+      if (out && 'taken' in out) setState((s) => ({ ...s, ...out }));
       await refresh();
     } catch (e) {
       setError(e.message);
@@ -426,28 +426,32 @@ export default function DotsView() {
   };
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-2xl font-extrabold"><CircleDot className="h-6 w-6 text-indigo-500" /> Dots</h2>
-            <p className="mt-1 max-w-xl text-sm text-zinc-600 dark:text-zinc-400">
-              Always-on agents, each with one goal. A dot checks in on its own, remembers what it did, follows
-              your rules, and asks you before anything that changes or sends something.
+    <div className="h-full overflow-y-auto sm-cyber-grid">
+      <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
+        <div className="sm-glass-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
+              <span className="h-2 w-2 rounded-full bg-emerald-400 -ml-4" />
+              <span>24/7 AUTONOMOUS AGENT SWARM</span>
+            </div>
+            <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white"><CircleDot className="h-6 w-6 text-indigo-500" /> Dots</h2>
+            <p className="mt-1 max-w-xl text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              Always-on autonomous agents, each with its own dedicated browser profile, private workspace folder, webhook/email triggers, and human-in-the-loop safety gates.
             </p>
           </div>
           {/* items-start + wrap: the open form goes below, instead of
               stretching Stop all into a tall red bar beside it. */}
           <div className="flex flex-wrap items-start gap-2">
             {dots?.length > 0 && (
-              <button type="button" onClick={stopAll} className="flex items-center gap-1.5 rounded-xl border border-rose-500/50 px-3 py-2 text-xs font-bold text-rose-500">
+              <button type="button" onClick={stopAll} className="flex items-center gap-1.5 rounded-xl border border-rose-500/50 bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2 text-xs font-black text-rose-500 cursor-pointer">
                 <OctagonX className="h-4 w-4" /> Stop all
               </button>
             )}
             <NewDot onMade={load} catalogue={catalogue} />
           </div>
         </div>
-        <p className="rounded-xl border border-zinc-200 dark:border-zinc-800 px-3 py-2 text-[11px] text-zinc-500">
+        <p className="sm-glass-card rounded-2xl px-4 py-3 text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
           Dots run on this computer, with your own models and keys, and only while SMARAN is running - there is no
           cloud computer behind them. In Settings → General (Desktop), turn on Keep running when the window is closed
           (closing then leaves SMARAN in the notification area) and Keep computer awake, so check-ins are not
@@ -457,7 +461,62 @@ export default function DotsView() {
         </p>
         {error && <p className="text-sm text-rose-500">{error}</p>}
         {dots === null && <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
-        {dots?.length === 0 && <p className="text-sm text-zinc-500">No dots yet. Make one with a single clear goal.</p>}
+        {dots?.length === 0 && (
+          <div className="space-y-3">
+            <p className="text-sm font-bold text-zinc-500">No dots yet. Make one with a single clear goal — or deploy a 1-click autonomous template below:</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                {
+                  name: 'AI & Tech Breakthrough Sentinel',
+                  badge: 'RESEARCHER',
+                  every_minutes: 180,
+                  role: 'researcher',
+                  goal: 'Check top AI engineering releases, GitHub trending repos, and model announcements, and summarize the top 3 actionable updates.',
+                  rules: 'Never post or send anything externally. Save concise bullet points.',
+                },
+                {
+                  name: 'Morning Executive Briefing',
+                  badge: 'DAILY BRIEF',
+                  every_minutes: 1440,
+                  role: 'general',
+                  goal: 'Compile a daily morning executive briefing covering major global tech/market news and key priorities stored in my workspace.',
+                  rules: 'Keep the report under 250 words with clear headings.',
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await api('', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          name: preset.name,
+                          goal: preset.goal,
+                          rules: preset.rules,
+                          every_minutes: preset.every_minutes,
+                          channel: 'app',
+                          role: preset.role,
+                          tools: null,
+                        }),
+                      });
+                      load();
+                    } catch (e) {
+                      setError(e.message);
+                    }
+                  }}
+                  className="sm-portal-card rounded-2xl p-4 text-left cursor-pointer group"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white group-hover:text-emerald-400 transition">{preset.name}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30">{preset.badge}</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2">{preset.goal}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {dots?.map((dot) => <Dot key={dot.id} dot={dot} onChange={load} catalogue={catalogue} />)}
       </div>
     </div>

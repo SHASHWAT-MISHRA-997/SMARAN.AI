@@ -252,3 +252,57 @@ async def library_tags(name: str, _user=Depends(get_current_user_dep)):
     memory = _memory_gb()
     return {"name": name, "memory": memory,
             "tags": [dict(t, fit=fit(t["size_bytes"], memory["vram_gb"], memory["ram_gb"])) for t in sized]}
+
+
+@router.get("/hf-gguf")
+async def hf_gguf_search(q: str = Query("qwen", max_length=80), limit: int = Query(12, ge=1, le=24),
+                         _user=Depends(get_current_user_dep)):
+    """Search HuggingFace's free public GGUF model catalog (LM Studio style) and map to 1-click hf.co/... Ollama tags."""
+    q = (q or "qwen").strip()
+    key = f"hf_gguf:{q.lower()}:{limit}"
+    hit = _cache.get(key)
+    memory = _memory_gb()
+    if hit and time.time() - hit[0] < _TTL:
+        raw_models = hit[1]
+    else:
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=5.0),
+                                         headers={"User-Agent": "SMARAN.AI"}) as client:
+                res = await client.get(
+                    "https://huggingface.co/api/models",
+                    params={
+                        "filter": "gguf",
+                        "search": q,
+                        "sort": "downloads",
+                        "direction": "-1",
+                        "limit": str(limit),
+                    },
+                )
+                raw_models = res.json() if res.status_code == 200 else []
+        except Exception:
+            raw_models = []
+        _cache[key] = (time.time(), raw_models)
+
+    out = []
+    for item in raw_models if isinstance(raw_models, list) else []:
+        repo_id = item.get("id") or item.get("modelId") or ""
+        if not repo_id:
+            continue
+        # Guess parameter size from repo name (e.g. 7B, 8B, 14B, 32B)
+        m_b = re.search(r"(\d+(?:\.\d+)?)\s*[bB]\b", repo_id)
+        param_tag = f"{m_b.group(1).lower()}b" if m_b else "7b"
+        est_gb = approx_q4_gb(param_tag) or 4.7
+        size_bytes = int(est_gb * 1e9)
+        hw_fit = fit(size_bytes, memory["vram_gb"], memory["ram_gb"])
+        out.append({
+            "repo_id": repo_id,
+            "ollama_tag": f"hf.co/{repo_id}:Q4_K_M",
+            "downloads": int(item.get("downloads") or 0),
+            "likes": int(item.get("likes") or 0),
+            "param_size": param_tag.upper(),
+            "approx_gb": round(est_gb, 1),
+            "fit": hw_fit,
+            "url": f"https://huggingface.co/{repo_id}",
+        })
+    return {"models": out, "memory": memory, "source": "https://huggingface.co/models?library=gguf"}
+

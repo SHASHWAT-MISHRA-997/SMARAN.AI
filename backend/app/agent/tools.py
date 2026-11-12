@@ -125,6 +125,25 @@ def read_file(workspace, path: str) -> str:
     return _clip(numbered) or "(the file is empty)"
 
 
+def _verify_syntax(path: str, content: str) -> str:
+    """DeepSeek Harness / OpenCode style immediate syntax check on written files."""
+    lower = (path or "").lower()
+    if lower.endswith(".py"):
+        import ast
+        try:
+            ast.parse(content, filename=path)
+            return " [AST Syntax OK]"
+        except SyntaxError as exc:
+            return " [SYNTAX ERROR at line %s: %s — fix this before continuing]" % (exc.lineno, exc.msg)
+    if lower.endswith(".json"):
+        try:
+            json.loads(content)
+            return " [JSON Syntax OK]"
+        except ValueError as exc:
+            return " [JSON SYNTAX ERROR: %s — fix this before continuing]" % exc
+    return ""
+
+
 def write_file(workspace, path: str, content: str) -> str:
     """Create or replace a file.
 
@@ -138,7 +157,7 @@ def write_file(workspace, path: str, content: str) -> str:
         raise ToolError("The write could not be prepared: %s" % json.dumps(proposal)[:200])
     workspace.apply(change_id)
     lines = content.count("\n") + 1
-    return "Wrote %s (%d lines)." % (path, lines)
+    return "Wrote %s (%d lines).%s" % (path, lines, _verify_syntax(path, content))
 
 
 def edit_file(workspace, path: str, find: str, replace: str, replace_all: str = "") -> str:
@@ -428,9 +447,140 @@ def browser_back(workspace) -> str:
     return dot_computer.tool(workspace, "back")
 
 
+def repo_map(workspace, path: str = "") -> str:
+    """Claude Code / OpenCode / Antigravity style AST Repository Symbol Map.
+
+    Extracts classes, functions, methods, and exports with line numbers across
+    Python, JS/TS/JSX/TSX, Go, Rust, and Java files so the agent understands
+    the architecture without reading every file in full.
+    """
+    import ast
+    import re as _re
+
+    root = workspace.resolve(path or ".")
+    out: List[str] = []
+    js_sym = _re.compile(
+        r"^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function\s+([A-Za-z0-9_$]+)|"
+        r"class\s+([A-Za-z0-9_$]+)|(?:const|let|var)\s+([A-Za-z0-9_$]+)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>)"
+    )
+    other_sym = _re.compile(
+        r"^\s*(?:pub\s+)?(?:fn|func|class|interface|struct|enum)\s+([A-Za-z0-9_]+)"
+    )
+    file_count = 0
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [
+            d for d in sorted(dirs)
+            if d not in {".git", "node_modules", "__pycache__", ".venv", "dist", "build", ".next", "coverage"}
+        ]
+        for name in sorted(files):
+            ext = os.path.splitext(name)[1].lower()
+            if ext not in {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".go", ".rs", ".java"}:
+                continue
+            full = os.path.join(base, name)
+            rel = os.path.relpath(full, workspace.root).replace("\\", "/")
+            try:
+                with open(full, "r", encoding="utf-8", errors="ignore") as fh:
+                    src = fh.read(200_000)
+            except OSError:
+                continue
+            symbols: List[str] = []
+            if ext == ".py":
+                try:
+                    tree = ast.parse(src)
+                    for node in tree.body:
+                        if isinstance(node, ast.ClassDef):
+                            methods = [
+                                n.name for n in node.body
+                                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                            ]
+                            m_str = (" [%s]" % ", ".join(methods[:8])) if methods else ""
+                            symbols.append("  L%d class %s%s" % (node.lineno, node.name, m_str))
+                        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            args = [a.arg for a in node.args.args[:6]]
+                            symbols.append("  L%d def %s(%s)" % (node.lineno, node.name, ", ".join(args)))
+                except SyntaxError:
+                    pass
+            elif ext in {".js", ".jsx", ".ts", ".tsx", ".mjs"}:
+                for lineno, line in enumerate(src.splitlines(), start=1):
+                    m = js_sym.match(line)
+                    if m:
+                        sym = m.group(1) or m.group(2) or m.group(3)
+                        kind = "class" if m.group(2) else "fn"
+                        symbols.append("  L%d %s %s" % (lineno, kind, sym))
+            else:
+                for lineno, line in enumerate(src.splitlines(), start=1):
+                    m = other_sym.match(line)
+                    if m:
+                        symbols.append("  L%d %s" % (lineno, m.group(0).strip()))
+            if symbols:
+                out.append("%s:\n%s" % (rel, "\n".join(symbols[:25])))
+                file_count += 1
+            if file_count >= 60:
+                break
+        if file_count >= 60:
+            break
+    if not out:
+        return "No code symbols found under %r." % (path or ".")
+    return _clip("\n\n".join(out))
+
+
+def multi_edit(workspace, path: str, edits: str) -> str:
+    """Apply multiple exact find/replace blocks to one file atomically.
+
+    `edits` is a JSON array of [{"find": "...", "replace": "..."}]. If any
+    block is missing or ambiguous, nothing is written.
+    """
+    try:
+        items = json.loads(edits) if isinstance(edits, str) else edits
+    except ValueError as exc:
+        return "edits must be valid JSON array of {\"find\": \"...\", \"replace\": \"...\"}: %s" % exc
+    if not isinstance(items, list) or not items:
+        return "Provide a non-empty JSON list of {\"find\": \"...\", \"replace\": \"...\"} objects."
+    current = workspace.read(path)["text"]
+    updated = current
+    for idx, item in enumerate(items, start=1):
+        if not isinstance(item, dict) or "find" not in item or "replace" not in item:
+            return "Edit #%d is missing 'find' or 'replace'." % idx
+        find_s = str(item["find"])
+        rep_s = str(item["replace"])
+        everywhere = str(item.get("replace_all", "")).strip().lower() in ("true", "yes", "1")
+        count = updated.count(find_s)
+        if count == 0:
+            return "Edit #%d failed: exact text not found in %s. Nothing was changed." % (idx, path)
+        if count > 1 and not everywhere:
+            return "Edit #%d failed: text appears %d times in %s. Add surrounding lines or set replace_all." % (
+                idx, count, path
+            )
+        updated = updated.replace(find_s, rep_s) if everywhere else updated.replace(find_s, rep_s, 1)
+    return write_file(workspace, path, updated)
+
+
+def run_python(workspace, code: str) -> str:
+    """ChatGPT Code Interpreter style local Python execution inside the workspace."""
+    import sys
+    script_path = workspace.resolve(".smaran_scratch_eval.py")
+    try:
+        with open(script_path, "w", encoding="utf-8") as fh:
+            fh.write(code or "")
+        from app.agent.sandbox import get_sandbox
+        cmd = '"%s" .smaran_scratch_eval.py' % sys.executable
+        res = get_sandbox().run_command(cmd, cwd=str(workspace.root))
+        return _clip(res.to_agent_string())
+    except Exception as exc:
+        return "Python execution failed: %s" % exc
+    finally:
+        try:
+            if os.path.exists(script_path):
+                os.remove(script_path)
+        except OSError:
+            pass
+
+
 TOOLS: Dict[str, tuple] = {
     "list_files":       (list_files,       ["path"],
                          "List files in the workspace. path is optional."),
+    "repo_map":         (repo_map,         ["path"],
+                         "AST symbol map of classes, functions, and line numbers across the repository. path is optional."),
     "read_file":        (read_file,        ["path"],
                          "Read a file. Returns it with line numbers."),
     "write_file":       (write_file,       ["path", "content"],
@@ -439,6 +589,10 @@ TOOLS: Dict[str, tuple] = {
                          "Replace an exact piece of text in a file. The text must "
                          "appear exactly once, unless you add replace_all \"true\" - "
                          "then every occurrence is replaced."),
+    "multi_edit":       (multi_edit,       ["path", "edits"],
+                         "Apply multiple find/replace edits to one file atomically; edits is a JSON array of {find, replace}."),
+    "run_python":       (run_python,       ["code"],
+                         "Execute Python code directly in the workspace for calculations, data analysis, or verification."),
     "search":           (search,           ["query"],
                          "Find which files contain a piece of text."),
     "run_command":      (run_command,      ["command"],
@@ -493,7 +647,7 @@ DOT_ONLY = {"browser_open", "browser_read", "browser_click", "browser_type", "br
 #: Tools that change something. Listed so the caller can decide which of them
 #: need a person to agree first - writing a file and reading one are not the
 #: same kind of act.
-MUTATING = {"write_file", "edit_file", "run_command", "git", "restore_snapshot", "start_process", "stop_process",
+MUTATING = {"write_file", "edit_file", "multi_edit", "run_command", "run_python", "git", "restore_snapshot", "start_process", "stop_process",
             "use_integration"}
 
 

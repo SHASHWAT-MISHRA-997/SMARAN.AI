@@ -123,13 +123,78 @@ export async function logoutUser() {
   }
 }
 
+let _windowSessionPromise = null;
+
+export async function ensureWindowSession(force = false) {
+  if (typeof window === 'undefined') return null;
+  let savedUser = null;
+  try {
+    const raw = localStorage.getItem('smaran_google_user');
+    if (raw) savedUser = JSON.parse(raw);
+  } catch {}
+  const existingToken =
+    savedUser?.session_token ||
+    localStorage.getItem('sm_session_token') ||
+    localStorage.getItem('session_token');
+  if (existingToken && !force) return existingToken;
+  if (!savedUser && !force) return null;
+  if (_windowSessionPromise) return _windowSessionPromise;
+
+  const deviceId = getDeviceId();
+  const deviceFingerprint = getDeviceFingerprint();
+  _windowSessionPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/window-session`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Device-ID': deviceId,
+          'X-Device-Fingerprint': deviceFingerprint,
+          ...(existingToken ? { Authorization: `Bearer ${existingToken}` } : {}),
+        },
+        body: JSON.stringify({
+          email: savedUser?.email || null,
+          name: savedUser?.name || savedUser?.username || null,
+          provider: savedUser?.provider || 'local',
+          device_fingerprint: deviceFingerprint,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.access_token) {
+          localStorage.setItem('sm_session_token', data.access_token);
+          if (savedUser) {
+            localStorage.setItem(
+              'smaran_google_user',
+              JSON.stringify({ ...savedUser, session_token: data.access_token })
+            );
+          }
+          return data.access_token;
+        }
+      }
+    } catch (e) {
+      console.warn('ensureWindowSession failed:', e);
+    } finally {
+      _windowSessionPromise = null;
+    }
+    return null;
+  })();
+  return _windowSessionPromise;
+}
+
 export async function getCurrentUser() {
   try {
+    await ensureWindowSession(false);
+    const token =
+      localStorage.getItem('sm_session_token') ||
+      localStorage.getItem('session_token');
     const res = await fetch(`${API_BASE}/api/auth/me`, {
       credentials: 'include',
       headers: {
         'X-Device-ID': getDeviceId(),
         'X-Device-Fingerprint': getDeviceFingerprint(),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       }
     });
     if (res.ok) {
@@ -144,17 +209,47 @@ export async function getCurrentUser() {
 export async function fetchWithAuth(url, options = {}) {
   const deviceId = getDeviceId();
   const deviceFingerprint = getDeviceFingerprint();
-  const headers = {
-    'X-Device-ID': deviceId,
-    'X-Device-Fingerprint': deviceFingerprint,
-    // Present only when this browser is a paired device, which is when the
-    // request is leaving the handset for the desktop over the LAN.
-    ...companionHeaders(),
-    ...options.headers,
+  let token = null;
+  let hasSavedProfile = false;
+  try {
+    const rawUser = localStorage.getItem('smaran_google_user');
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      hasSavedProfile = Boolean(parsed);
+      token = parsed?.session_token;
+    }
+    if (!token) {
+      token = localStorage.getItem('sm_session_token') || localStorage.getItem('session_token');
+    }
+  } catch {}
+  if (!token && hasSavedProfile) {
+    token = await ensureWindowSession(false);
+  }
+  const buildHeaders = (tok) => {
+    const authHeaders = tok && !options.headers?.Authorization ? { 'Authorization': `Bearer ${tok}` } : {};
+    return {
+      'X-Device-ID': deviceId,
+      'X-Device-Fingerprint': deviceFingerprint,
+      ...authHeaders,
+      ...companionHeaders(),
+      ...options.headers,
+    };
   };
-  return fetch(url, {
+  let res = await fetch(url, {
     ...options,
-    headers,
+    headers: buildHeaders(token),
     credentials: 'include',
   });
+  if (res.status === 403 && hasSavedProfile && !options._retriedSession) {
+    const refreshed = await ensureWindowSession(true);
+    if (refreshed) {
+      res = await fetch(url, {
+        ...options,
+        _retriedSession: true,
+        headers: buildHeaders(refreshed),
+        credentials: 'include',
+      });
+    }
+  }
+  return res;
 }

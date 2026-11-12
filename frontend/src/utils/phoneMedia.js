@@ -38,8 +38,11 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
  * result (seen on the phone, 2026-11-10). Fetched, the same request answers
  * HTTP 402 with Retry-After, which can be waited for.
  */
-export async function loadImage(url, { fetchImpl = fetch, timeoutMs = 120000 } = {}) {
+export async function loadImage(url, { fetchImpl = fetch, timeoutMs = 120000, signal } = {}) {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) controller.abort();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl(url, { signal: controller.signal });
@@ -58,15 +61,17 @@ export async function loadImage(url, { fetchImpl = fetch, timeoutMs = 120000 } =
       reader.readAsDataURL(blob);
     });
   } catch (error) {
+    if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
     if (error.name === 'AbortError') throw new Error('The picture service did not answer in time.');
     throw error;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
 /** `count` pictures, one after another, waiting out the free limit between them. */
-export async function makeImages(prompt, { count = 4, aspect = '1:1', onNote = () => {}, signal, load = loadImage, pause = wait } = {}) {
+export async function makeImages(prompt, { count = 4, aspect = '1:1', onNote = () => {}, onMade = async () => {}, signal, load = loadImage, pause = wait } = {}) {
   const made = [];
   let lastError = null;
   for (let i = 0; i < count; i += 1) {
@@ -75,10 +80,14 @@ export async function makeImages(prompt, { count = 4, aspect = '1:1', onNote = (
     onNote(count > 1 ? `Picture ${i + 1} of ${count}…` : 'Painting it…');
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        made.push(await load(url));
+        const source = await load(url, { signal });
+        if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
+        await onMade(source);
+        made.push(source);
         lastError = null;
         break;
       } catch (error) {
+        if (signal?.aborted || error.name === 'AbortError') throw new DOMException('Stopped', 'AbortError');
         lastError = error;
         if (signal?.aborted || !error.retryAfter) break;
         onNote(`Picture ${i + 1} of ${count}: the free service asks to wait ${error.retryAfter} s…`);

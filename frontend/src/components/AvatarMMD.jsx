@@ -13,7 +13,7 @@ import { MMDLoader } from 'three/examples/jsm/loaders/MMDLoader.js';
  * is really being said.
  */
 
-export const MMD_CHARACTERS = import.meta.env.VITE_STORE_BUILD === '1' ? [] : [
+export const MMD_CHARACTERS = [
   { id: 'evelyn', name: 'Amarya', gender: 'female', file: '/characters/evelyn/model.pmx' },
 ];
 

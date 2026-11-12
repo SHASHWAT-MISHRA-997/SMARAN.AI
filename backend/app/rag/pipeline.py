@@ -79,18 +79,24 @@ class RAGPipeline:
             except Exception as e:
                 logger.error(f"Chroma delete_document error: {e}")
 
-    def delete_collection(self, collection_id: int):
+    def delete_collection(self, collection_id: int, *, strict: bool = False):
         """Deletes a collection from the vector database(s)."""
+        if strict and self.chroma_manager is None:
+            raise RuntimeError('Local vector storage is unavailable for account cleanup')
         if self.use_qdrant:
             try:
-                self.qdrant_manager.delete_collection(collection_id)
+                self.qdrant_manager.delete_collection(collection_id, strict=strict)
             except Exception as e:
                 logger.error(f"Qdrant delete_collection error: {e}")
+                if strict:
+                    raise
         if self.chroma_manager:
             try:
-                self.chroma_manager.delete_collection(collection_id)
+                self.chroma_manager.delete_collection(collection_id, strict=strict)
             except Exception as e:
                 logger.error(f"Chroma delete_collection error: {e}")
+                if strict:
+                    raise
 
     def search(self, db: Session, query: str, collection_ids: List[int], limit: int = 5, session_id: str = None) -> List[Dict[str, Any]]:
         search_started = time.perf_counter()
@@ -104,7 +110,7 @@ class RAGPipeline:
         if session_id:
             allowed_doc_ids = {row[0] for row in db.query(Document.id).filter(
                 Document.collection_id.in_(collection_ids),
-                (Document.session_id == session_id) | (Document.session_id == None)
+                Document.session_id == session_id
             ).all()}
 
         # --- 1. Dense Semantic Search (Vector) ---
@@ -150,7 +156,7 @@ class RAGPipeline:
             chunks_query = db.query(DocumentChunk).join(Document, Document.id == DocumentChunk.document_id).filter(DocumentChunk.collection_id.in_(collection_ids))
             if session_id:
                 chunks_query = chunks_query.filter(
-                    (Document.session_id == session_id) | (Document.session_id == None)
+                    Document.session_id == session_id
                 )
             # Avoid rebuilding BM25 over an unbounded collection on every turn.
             # SQLite performs a fast keyword prefilter; BM25 then ranks the
@@ -206,7 +212,7 @@ class RAGPipeline:
             ).filter(DocumentChunk.collection_id.in_(collection_ids))
             if session_id:
                 fallback_query = fallback_query.filter(
-                    (Document.session_id == session_id) | (Document.session_id == None)
+                    Document.session_id == session_id
                 )
             fallback_chunks = fallback_query.order_by(
                 Document.uploaded_at.desc(), DocumentChunk.chunk_index.asc()
@@ -225,7 +231,7 @@ class RAGPipeline:
             docs_query = db.query(Document).filter(Document.id.in_(needed_doc_ids))
             if session_id:
                 docs_query = docs_query.filter(
-                    (Document.session_id == session_id) | (Document.session_id == None)
+                    Document.session_id == session_id
                 )
             docs = docs_query.all()
             for doc in docs:

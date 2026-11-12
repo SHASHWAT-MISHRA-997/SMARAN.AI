@@ -8,6 +8,9 @@ import './index.css';
 import { isHandheld } from './utils/device';
 import { installCompanionFetch } from './utils/companionAuth';
 import { installHaptics } from './utils/haptics';
+import { removeRetiredProviderSettings } from './utils/providerMigration.js';
+
+removeRetiredProviderSettings();
 
 // The paired phone proves itself on every request to its desktop, chat included.
 installCompanionFetch();

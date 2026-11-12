@@ -190,10 +190,10 @@ def blocks(text: str) -> List[Dict]:
             out.append({"type": "code", "language": line[3:].strip(), "text": "\n".join(body)})
             i += 1
             continue
-        media = re.match(r"^!\[([^\]]*)\]\((https?://[^)\s]+)\)\s*$", line.strip())
+        media = re.match(r"^!\[([^\]]*)\]\((https?://[^)\s]+|/api/pages/assets/[a-f0-9]{64}\.(?:png|jpg|gif|webp|mp4|webm))?\)\s*$", line.strip())
         match = re.match(r"^(#{1,3}) (.*)$", line)
         if media:
-            out.append({"type": "media", "text": media.group(1), "url": media.group(2),
+            out.append({"type": "media", "text": media.group(1), "url": media.group(2) or '',
                         "kind": media_kind(media.group(1), media.group(2))})
         elif match:
             out.append({"type": "h%d" % len(match.group(1)), "text": match.group(2)})
@@ -247,7 +247,7 @@ def _runs(text: str):
             yield part, False, False, False, False, None
 
 
-def to_docx(title: str, text: str) -> bytes:
+def to_docx(title: str, text: str, user_id=None) -> bytes:
     import docx
     from docx.shared import Pt
 
@@ -257,6 +257,21 @@ def to_docx(title: str, text: str) -> bytes:
               "numbered": "List Number", "quote": "Quote", "todo": "List Bullet"}
     for block in blocks(text):
         kind = block["type"]
+        if kind == 'media':
+            from app import page_assets
+            try:
+                data=page_assets.picture_bytes(block['url'],user_id)
+                if data:
+                    from docx.shared import Inches
+                    from PIL import Image
+                    image=Image.open(io.BytesIO(data))
+                    scale=min(6/image.width,8/image.height)
+                    document.add_picture(io.BytesIO(data),width=Inches(image.width*scale),height=Inches(image.height*scale))
+                    if block['text']: document.add_paragraph(block['text'])
+                else: document.add_paragraph('Video: '+block['text']+' (available in the SMARAN page)')
+            except Exception:
+                document.add_paragraph('Media unavailable: '+block['text'])
+            continue
         if kind == "divider":
             document.add_paragraph("―" * 20)
             continue
@@ -301,7 +316,7 @@ def _inline_html(line: str) -> str:
     return "".join(html)
 
 
-def _body_html(block_list: List[Dict]) -> str:
+def _body_html(block_list: List[Dict], user_id=None) -> str:
     """Blocks as HTML: the one rendering behind every HTML and PDF export."""
     inline = _inline_html
     body, open_list = [], ""
@@ -324,6 +339,19 @@ def _body_html(block_list: List[Dict]) -> str:
             body.append("<blockquote>%s</blockquote>" % inline(block["text"]))
         elif kind == "code":
             body.append("<pre><code>%s</code></pre>" % _html_escape(block["text"]))
+        elif kind == 'media':
+            from app import page_assets
+            try:
+                data=page_assets.picture_bytes(block['url'],user_id)
+                if data:
+                    import base64
+                    from PIL import Image
+                    mime=Image.MIME[Image.open(io.BytesIO(data)).format]
+                    source='data:'+mime+';base64,'+base64.b64encode(data).decode('ascii')
+                    body.append('<figure><img style="max-width:100%%;max-height:450px;object-fit:contain" src="%s"/><figcaption>%s</figcaption></figure>' % (source,_html_escape(block['text'])))
+                else: body.append('<p>Video: %s (available in the SMARAN page)</p>' % _html_escape(block['text']))
+            except Exception:
+                body.append('<p>Media unavailable: %s</p>' % _html_escape(block['text']))
         elif kind == "divider":
             body.append("<hr/>")
         elif block["text"].strip():
@@ -333,9 +361,9 @@ def _body_html(block_list: List[Dict]) -> str:
     return "".join(body)
 
 
-def to_html(title: str, text: str) -> str:
+def to_html(title: str, text: str, user_id=None) -> str:
     return ("<html><head><meta charset='utf-8'><title>%s</title></head><body><h1>%s</h1>%s</body></html>"
-            % (_html_escape(title), _html_escape(title), _body_html(blocks(text))))
+            % (_html_escape(title), _html_escape(title), _body_html(blocks(text),user_id)))
 
 
 def _render_pdf(parts: List[str], css: str, page_box, margin: float, background: str = "") -> bytes:
@@ -367,13 +395,13 @@ def _render_pdf(parts: List[str], css: str, page_box, margin: float, background:
     return doc.tobytes(garbage=3, deflate=True)
 
 
-def to_pdf(title: str, text: str) -> bytes:
+def to_pdf(title: str, text: str, user_id=None) -> bytes:
     import pymupdf
 
     css = ("body{font-family:sans-serif;font-size:11pt;line-height:1.45}"
            "pre{font-family:monospace;font-size:9pt;background:#f2f2f2}"
            "blockquote{color:#555;margin-left:12pt}")
-    return _render_pdf([to_html(title, text)], css, pymupdf.paper_rect("a4"), 54)
+    return _render_pdf([to_html(title, text,user_id)], css, pymupdf.paper_rect("a4"), 54)
 
 
 # --- slides ----------------------------------------------------------------------
@@ -423,20 +451,24 @@ def _fade_in(slide) -> None:
         after.addnext(transition)
 
 
-def _place_picture(slide, url: str) -> bool:
+def _place_picture(slide, url: str, user_id=None) -> bool:
     """A web picture on the right half of the slide; False when it will not come."""
     from pptx.util import Inches
     try:
-        request = urllib.request.Request(url, headers={"User-Agent": "SMARAN.AI slides"})
-        with urllib.request.urlopen(request, timeout=20) as response:
-            data = response.read(25 * 1024 * 1024)
-        slide.shapes.add_picture(io.BytesIO(data), Inches(7.3), Inches(1.9), width=Inches(5.4))
+        from app.page_assets import picture_bytes
+        from PIL import Image
+        data=picture_bytes(url,user_id)
+        if not data: return False
+        image=Image.open(io.BytesIO(data))
+        scale=min(5.4/image.width,5.0/image.height)
+        slide.shapes.add_picture(io.BytesIO(data), Inches(7.3), Inches(1.9),
+                                 width=Inches(image.width*scale),height=Inches(image.height*scale))
         return True
     except Exception:  # noqa: BLE001 - the slide still has its words
         return False
 
 
-def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME) -> bytes:
+def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None) -> bytes:
     from pptx import Presentation
     from pptx.enum.text import PP_ALIGN
     from pptx.util import Inches, Pt
@@ -463,8 +495,17 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME) -> bytes:
         item = dict(item, blocks=[b for b in item["blocks"] if b["type"] != "media"])
         # A picture or GIF takes the right half; a video, which PowerPoint
         # cannot stream from the web, becomes a link under the words.
-        picture = next((b for b in media if b.get("kind") != "video" and _place_picture(slide, b["url"])), None)
+        picture = next((b for b in media if b.get("kind") != "video" and _place_picture(slide, b["url"],user_id)), None)
         for clip in (b for b in media if b.get("kind") == "video"):
+            if clip['url'].startswith('/api/pages/assets/') and user_id is not None:
+                try:
+                    from app.page_assets import read
+                    data,mime=read(user_id,clip['url'])
+                    slide.shapes.add_movie(io.BytesIO(data),Inches(7.3),Inches(1.9),Inches(5.4),Inches(3.1),mime_type=mime)
+                    picture=clip
+                    continue
+                except Exception:
+                    pass
             item["blocks"].append({"type": "paragraph", "text": "[▶ %s](%s)" % (
                 clip["text"].split(":", 1)[-1].strip() or "Video", clip["url"])})
         if not item["blocks"]:
@@ -513,7 +554,7 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME) -> bytes:
     return out.getvalue()
 
 
-def to_slides_pdf(title: str, text: str, theme: str = DEFAULT_THEME) -> bytes:
+def to_slides_pdf(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None) -> bytes:
     """One 16:9 page per slide, in the deck's colours."""
     import pymupdf
 
@@ -527,7 +568,7 @@ def to_slides_pdf(title: str, text: str, theme: str = DEFAULT_THEME) -> bytes:
     for item in slides(title, text):
         cls = ' class="cover"' if item["cover"] else ""
         parts.append("<h1%s>%s</h1><div%s>%s</div>"
-                     % (cls, _inline_html(item["title"]), cls, _body_html(item["blocks"])))
+                     % (cls, _inline_html(item["title"]), cls, _body_html(item["blocks"],user_id)))
     return _render_pdf(parts, css, pymupdf.Rect(0, 0, 960, 540), 48, background=colours["bg"])
 
 
@@ -623,10 +664,31 @@ def create_page(body: NewPage, user=Depends(_user)):
 
 @router.post("/import")
 async def import_sheet(file: UploadFile = File(...), parent_id: Optional[str] = Form(None), user=Depends(_user)):
-    """An Excel (.xlsx) or CSV file as a new sheet."""
-    data = await file.read(sheets.MAX_UPLOAD + 1)
+    """Import editable Word, PowerPoint, Excel or CSV content without running macros."""
+    from app import page_import
+    data = await file.read(page_import.MAX_UPLOAD + 1)
+    if os.path.splitext(file.filename or '')[1].lower() in ('.docx','.pptx'):
+        title,content,warnings=await asyncio.to_thread(page_import.from_upload,file.filename,data,user.id)
+        made=create_page(NewPage(title=title,parent_id=parent_id or None,content=content),user)
+        return {**made,'import_warnings':warnings}
+    if (file.filename or '').lower().endswith(('.xlsx','.xlsm')):
+        page_import.guard_archive(data)
     title, content = sheets.from_upload(file.filename or "Sheet", data)
     return create_page(NewPage(title=title, parent_id=parent_id or None, content=content, kind="sheet"), user)
+
+
+@router.post('/assets')
+async def upload_page_media(file: UploadFile=File(...),user=Depends(_user)):
+    from app import page_assets
+    data=await file.read(page_assets.MAX_FILE+1)
+    return await asyncio.to_thread(page_assets.store,user.id,data,file.filename or 'Media')
+
+
+@router.get('/assets/{asset_id}')
+def page_media(asset_id: str,user=Depends(_user)):
+    from app import page_assets
+    data,mime=page_assets.read(user.id,'/api/pages/assets/'+asset_id)
+    return Response(data,media_type=mime,headers={'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'})
 
 
 @router.get("/search")
@@ -751,18 +813,18 @@ def _export(user_id: int, page_id: str, format: str):
     if format == "md":
         data, media, suffix = ("# %s\n\n%s" % (title, text)).encode("utf-8"), "text/markdown; charset=utf-8", ".md"
     elif format == "docx":
-        data, media, suffix = to_docx(title, text), \
+        data, media, suffix = to_docx(title, text,user_id), \
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"
     elif format == "pdf":
-        data, media, suffix = to_pdf(title, text), "application/pdf", ".pdf"
+        data, media, suffix = to_pdf(title, text,user_id), "application/pdf", ".pdf"
     elif format == "pptx":
-        data, media, suffix = (to_pptx(title, text, page.get("theme") or DEFAULT_THEME),
+        data, media, suffix = (to_pptx(title, text, page.get("theme") or DEFAULT_THEME,user_id),
                                "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx")
     elif format == "slides":
-        data, media, suffix = (to_slides_pdf(title, text, page.get("theme") or DEFAULT_THEME),
+        data, media, suffix = (to_slides_pdf(title, text, page.get("theme") or DEFAULT_THEME,user_id),
                                "application/pdf", " (slides).pdf")
     elif format == "html":
-        data, media, suffix = to_html(title, text).encode("utf-8"), "text/html; charset=utf-8", ".html"
+        data, media, suffix = to_html(title, text,user_id).encode("utf-8"), "text/html; charset=utf-8", ".html"
     else:
         raise HTTPException(status_code=400, detail="Export as md, docx, pdf, html, pptx or slides.")
     return data, media, _filename(title, suffix)
@@ -909,10 +971,13 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
     reply = re.sub(r"^```(?:markdown|md|csv)?\n([\s\S]*?)\n```$", r"\1", (reply or "").strip())
     if deck:
         reply = as_deck(reply)
+    if not sheet:
         # The empty media links become real, openly licensed files.
         from app import slide_media
         reply = slide_media.asked_for(reply, body.instruction)
-        reply = await asyncio.to_thread(slide_media.resolve, reply, page.get("title") or body.instruction[:60])
+        title=page.get('title') or ''
+        topic=body.instruction[:160] if title.lower() in ('','untitled','new deck','new page','notes') else title
+        reply = await asyncio.to_thread(slide_media.resolve, reply, topic)
     if sheet:
         reply = sheets.only_new_rows(reply, text)
     return {"text": reply, "model": _ANSWERED_BY.get("")}

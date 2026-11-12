@@ -145,7 +145,7 @@ def test_used_up_pollinations_credit_falls_back_to_the_keyless_picture(monkeypat
     monkeypatch.setattr(cloud_media.httpx, "get", fake_get)
     notes = []
     made = cloud_media.generate_image("pollinations", "free/model", "a red apple", "1:1",
-                                      str(tmp_path / "a.png"), notes.append)
+                                      str(tmp_path / "a.png"), notes.append, allow_watermark=True)
     assert calls == [True, False] and made["path"].endswith(".jpg")
     assert any("without the key" in n for n in notes)
 

@@ -15,8 +15,8 @@ the slide should show; resolve() finds a real, openly licensed file for each:
     photos Commons has none of come from the Design studio's own search
     (app/design_photos.py: Pexels with a key, else Openverse).
 
-A line nothing could be found for is dropped rather than left as a broken
-picture. Each file found is credited in the line's text.
+A missing file stays as an editable upload target instead of an unrelated
+picture. Each file found is credited in the page's text.
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def commons(query: str, kind: str, used: Optional[set] = None) -> Optional[Dict]
     search = ("%s filemime:image/gif" % words if kind == "gif" else "%s filetype:video" % words if kind == "video"
               else "%s filetype:bitmap" % words)
     params = {"action": "query", "format": "json", "generator": "search", "gsrsearch": search,
-              "gsrnamespace": "6", "gsrlimit": "10", "prop": "imageinfo", "iiprop": "url|mime|size",
+              "gsrnamespace": "6", "gsrlimit": "10", "prop": "imageinfo", "iiprop": "url|mime|size|extmetadata",
               # A photo at slide size, not the camera original (often 10-20 MB).
               **({"iiurlwidth": "1600"} if kind == "photo" else {})}
     try:
@@ -57,9 +57,15 @@ def commons(query: str, kind: str, used: Optional[set] = None) -> Optional[Dict]
         url, mime = info.get("url", ""), info.get("mime", "")
         if not url or url in (used or set()):
             continue
+        metadata=info.get('extmetadata') or {}
+        description=' '.join(str((metadata.get(key) or {}).get('value','')) for key in ('ImageDescription','ObjectName'))
+        title=page.get('title','').replace('File:','')
+        if not relevant(title+' '+re.sub('<[^>]+>',' ',description),query):
+            continue
         if kind == "gif" and mime != "image/gif":
             continue
-        if kind == "video" and not mime.startswith(("video/", "application/ogg")):
+        if kind == "video" and (not mime.startswith(("video/mp4", "video/webm")) or url.lower().endswith((".ogv", ".ogg"))): continue
+        if kind == "video" and not mime.startswith(("video/mp4", "video/webm")):
             continue
         if kind == "photo" and mime not in ("image/jpeg", "image/png", "image/webp"):
             continue
@@ -68,24 +74,13 @@ def commons(query: str, kind: str, used: Optional[set] = None) -> Optional[Dict]
             continue
         if kind == "photo" and info.get("thumburl"):
             url = info["thumburl"]
-        return {"url": url, "title": page.get("title", "").replace("File:", ""),
-                "page": info.get("descriptionurl", "")}
+        return {"url": url, "title": title, "page": info.get("descriptionurl", ""),
+                'license':re.sub('<[^>]+>',' ',str((metadata.get('LicenseShortName') or {}).get('value',''))).strip(),
+                'creator':re.sub('<[^>]+>',' ',str((metadata.get('Artist') or {}).get('value',''))).strip()[:150]}
     return None
 
 
-_FILLER = {"a", "an", "the", "of", "in", "on", "at", "with", "and", "for", "to", "showing", "shows", "vast",
-           "large", "beautiful", "modern", "close", "up", "view", "image", "photo", "picture"}
-
-
-def _shorter(query: str) -> List[str]:
-    """The description, then its key words, then the last two of them.
-
-    "vast solar farm in the Thar Desert" matched nothing on Commons and the
-    fallback search returned people standing by cars (2026-11-10); "solar
-    farm Thar Desert" and "solar farm" find solar farms."""
-    words = [w for w in re.findall(r"[\w'-]+", query) if w.lower() not in _FILLER]
-    tries = [query, " ".join(words), " ".join(words[:2]), " ".join(words[-2:])]
-    return [t for i, t in enumerate(tries) if t and t not in tries[:i]]
+from app.media_subject import relevant, shorter as _shorter
 
 
 def find(kind: str, query: str, topic: str = "", used: Optional[set] = None) -> Optional[Dict]:
@@ -101,7 +96,7 @@ def find(kind: str, query: str, topic: str = "", used: Optional[set] = None) -> 
         # which answers in about a second, is asked first.
         from app import design_photos
         photo = design_photos.find(query, used, topic=topic)
-        found = {"url": photo["url"], "title": photo.get("title", ""), "page": photo.get("page", "")} if photo else None
+        found = {key:photo.get(key,'') for key in ('url','title','page','creator','license')} if photo else None
     if not found and topic:
         found = commons("%s %s" % (topic, query), kind, used)
     return found
@@ -117,6 +112,8 @@ def asked_for(markdown: str, instruction: str) -> str:
     lines = (markdown or "").split("\n")
     have = {m.group(1).lower() for m in (MEDIA_LINE.match(line.strip()) for line in lines) if m}
     wanted = [k for k in ("gif", "video") if re.search(r"\b%ss?\b" % k, instruction or "", re.I) and k not in have]
+    if re.search(r'\b(images?|pictures?|photos?)\b',instruction or '',re.I) and not have.intersection({'photo','image','picture'}):
+        wanted.insert(0,'photo')
     if not wanted:
         return markdown
     titles = [i for i, line in enumerate(lines) if line.startswith("# ")]
@@ -142,7 +139,7 @@ def resolve(markdown: str, topic: str = "") -> str:
     jobs = {}
     for index, line in enumerate(lines):
         match = MEDIA_LINE.match(line.strip())
-        if match and not match.group(3).strip().startswith(("http://", "https://")):
+        if match and not match.group(3).strip().startswith(("http://", "https://", "/api/pages/assets/")):
             jobs[index] = (match.group(1).lower(), match.group(2).strip())
     if not jobs:
         return markdown
@@ -160,6 +157,12 @@ def resolve(markdown: str, topic: str = "") -> str:
         if hit and hit["url"] not in used:
             used.add(hit["url"])
             out.append("![%s: %s](%s)" % ("photo" if kind in ("image", "picture") else kind, what, hit["url"]))
+            if hit.get('page'):
+                label=re.sub(r'[\[\]\r\n]',' ',hit.get('title') or 'Media source')[:100]
+                out.append('Source: [%s](%s)%s' % (label,hit['page'],(' · '+hit.get('license','')+' · '+hit.get('creator','')).rstrip(' ·')))
         else:
             logger.info("no %s found for %r", kind, what)
+            # Keep an editable upload target; do not silently erase the
+            # requested media or substitute an unrelated search result.
+            out.append('![%s: %s]()' % (kind,what))
     return "\n".join(out)

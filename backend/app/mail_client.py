@@ -129,7 +129,7 @@ def _save(accounts: Dict[str, Dict]) -> None:
 
 
 def public(account: Dict) -> Dict:
-    out = {k: v for k, v in account.items() if k != "password"}
+    out = {k: v for k, v in account.items() if k not in ("password", "refresh_token")}
     out["help"] = APP_PASSWORD_HELP.get(account.get("imap_host", ""))
     return out
 
@@ -145,15 +145,55 @@ def preset_for(address: str) -> Optional[Dict]:
 Connect = Callable[[Dict], object]
 
 
+def _google_access_token(account: Dict) -> str:
+    import urllib.parse
+    import urllib.request
+    from app import secret_store
+    from app.direct_oauth import desktop_client_id, desktop_client_secret
+    refresh_enc = account.get("refresh_token") or account.get("password") or ""
+    refresh_token = secret_store.open_secret(refresh_enc) if refresh_enc else ""
+    if not refresh_token:
+        raise MailError("Google mail authorization expired. Please sign in with Google again.")
+    payload = urllib.parse.urlencode({
+        "client_id": desktop_client_id(),
+        "client_secret": desktop_client_secret(),
+        "refresh_token": refresh_token,
+        "grant_type": "refresh_token",
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://oauth2.googleapis.com/token",
+        data=payload,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        token = data.get("access_token", "")
+        if not token:
+            raise MailError("Google did not return a mail access token. Please sign in with Google again.")
+        return token
+    except MailError:
+        raise
+    except Exception as exc:
+        raise MailError("Could not refresh Google mail session. Please sign in with Google again.") from exc
+
+
 def _imap(account: Dict):
     box = imaplib.IMAP4_SSL(account["imap_host"], int(account["imap_port"]), timeout=TIMEOUT,
                             ssl_context=ssl.create_default_context())
+    if account.get("auth_type") == "oauth_google":
+        token = _google_access_token(account)
+        auth_bytes = f"user={account['user']}\x01auth=Bearer {token}\x01\x01".encode("utf-8")
+        box.authenticate("XOAUTH2", lambda _: auth_bytes)
+        return box
     from app import secret_store
     box.login(account["user"], secret_store.open_secret(account["password"]))
     return box
 
 
 def _smtp(account: Dict):
+    import base64
     from app import secret_store
     context = ssl.create_default_context()
     if account.get("smtp_security") == "starttls":
@@ -161,6 +201,14 @@ def _smtp(account: Dict):
         server.starttls(context=context)
     else:
         server = smtplib.SMTP_SSL(account["smtp_host"], int(account["smtp_port"]), timeout=TIMEOUT, context=context)
+    if account.get("auth_type") == "oauth_google":
+        token = _google_access_token(account)
+        server.ehlo()
+        auth_b64 = base64.b64encode(f"user={account['user']}\x01auth=Bearer {token}\x01\x01".encode("utf-8")).decode("ascii")
+        code, resp = server.docmd("AUTH", "XOAUTH2 " + auth_b64)
+        if code != 235:
+            raise smtplib.SMTPAuthenticationError(code, resp)
+        return server
     server.login(account["user"], secret_store.open_secret(account["password"]))
     return server
 
@@ -173,9 +221,11 @@ def _friendly(exc: Exception, what: str) -> MailError:
                          "your normal password." % what)
     if isinstance(exc, (socket.timeout, TimeoutError)):
         return MailError("%s did not answer in time." % what)
+    if isinstance(exc, ssl.SSLError):
+        return MailError("%s could not establish a trusted encrypted connection. Check the server name and certificate." % what)
     if isinstance(exc, OSError):
-        return MailError("%s could not be reached (%s)." % (what, text[:120]))
-    return MailError("%s: %s" % (what, text[:200]))
+        return MailError("%s could not be reached. Check the server settings and connection." % what)
+    return MailError("%s could not complete the request. Check your provider's account settings." % what)
 
 
 def add_account(address: str, password: str, name: str = "", imap_host: str = "", imap_port: int = 993,
@@ -189,6 +239,12 @@ def add_account(address: str, password: str, name: str = "", imap_host: str = ""
     if not password:
         raise MailError("Enter the app password.")
     preset = preset_for(address) or {}
+    # Google displays app passwords in four groups. Do not change whitespace
+    # for other providers, where it may be a meaningful part of the secret.
+    host = (imap_host or preset.get("imap_host", "")).strip().lower()
+    compact = re.sub(r"[\s-]+", "", password)
+    if host == "imap.gmail.com" and re.fullmatch(r"[A-Za-z]{16}", compact):
+        password = compact
     account = {
         "id": secrets.token_hex(5), "address": address, "name": name.strip()[:80],
         "imap_host": (imap_host or preset.get("imap_host", "")).strip(),
@@ -451,7 +507,7 @@ def send(account_id: str, to: str, subject: str, body: str, cc: str = "", in_rep
 
 # --- API -------------------------------------------------------------------------
 
-from fastapi import APIRouter, Depends, HTTPException  # noqa: E402
+from fastapi import APIRouter, Depends, HTTPException, Request  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 router = APIRouter(prefix="/api/mail", tags=["mail"])
@@ -562,3 +618,143 @@ async def draft(account_id: str, body: Draft, _u=Depends(_user)):
 async def send_message(account_id: str, body: Outgoing, _u=Depends(_user)):
     """Only the Send button, after the person has read what goes."""
     return await _call(send, account_id, body.to, body.subject, body.body, body.cc, body.in_reply_to, body.references)
+
+
+_oauth_pending: Dict[str, Dict] = {}
+
+
+class MailOAuthPoll(BaseModel):
+    ticket: str = Field(..., min_length=16, max_length=200)
+
+
+@router.post("/oauth/google/start")
+async def start_google_mail_oauth(request: Request, _u=Depends(_user)):
+    import base64
+    import hashlib
+    from urllib.parse import urlencode
+    from app.direct_oauth import desktop_client_id, desktop_client_secret
+
+    cid = desktop_client_id()
+    csecret = desktop_client_secret()
+    if not cid or not csecret:
+        raise HTTPException(status_code=503, detail="Google OAuth is not configured in this build. Use a 16-letter Google App Password below.")
+    now = time.monotonic()
+    for k in list(_oauth_pending):
+        if _oauth_pending[k]["expires"] <= now:
+            _oauth_pending.pop(k, None)
+    ticket = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(48)
+    state = secrets.token_urlsafe(32)
+    redirect = str(request.base_url).rstrip("/") + "/api/mail/oauth/google/callback"
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    _oauth_pending[ticket] = {
+        "state": state,
+        "verifier": verifier,
+        "redirect": redirect,
+        "client_id": cid,
+        "expires": now + 600,
+        "status": "pending",
+    }
+    url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
+        "client_id": cid,
+        "redirect_uri": redirect,
+        "response_type": "code",
+        "scope": "openid email profile https://mail.google.com/",
+        "access_type": "offline",
+        "prompt": "consent select_account",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    })
+    return {"ticket": ticket, "url": url, "interval": 2}
+
+
+@router.get("/oauth/google/callback")
+async def google_mail_oauth_callback(state: str = "", code: str = "", error: str = ""):
+    import httpx
+    from fastapi.responses import HTMLResponse
+    from app import secret_store
+    from app.direct_oauth import desktop_client_secret
+
+    flow = next((f for f in _oauth_pending.values() if f.get("state") == state and state), None)
+    if flow is None:
+        return HTMLResponse("<html><body style='background:#09090b;color:#f4f4f5;font-family:sans-serif;display:grid;place-items:center;height:100vh'><div><h2>Session expired</h2><p>Return to SMARAN.AI and try again.</p></div></body></html>", status_code=400)
+    if error or not code:
+        flow["status"] = "error"
+        flow["error"] = "Google mail sign-in was cancelled."
+        return HTMLResponse("<html><body style='background:#09090b;color:#f4f4f5;font-family:sans-serif;display:grid;place-items:center;height:100vh'><div><h2>Sign-in cancelled</h2><p>Return to SMARAN.AI.</p></div></body></html>")
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            tok_res = await client.post("https://oauth2.googleapis.com/token", data={
+                "client_id": flow["client_id"],
+                "client_secret": desktop_client_secret(),
+                "code": code,
+                "code_verifier": flow["verifier"],
+                "redirect_uri": flow["redirect"],
+                "grant_type": "authorization_code",
+            })
+            tokens = tok_res.json()
+            if tok_res.status_code >= 400 or not tokens.get("access_token"):
+                raise MailError("Google did not grant mail access.")
+            prof_res = await client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {tokens['access_token']}"},
+            )
+            profile = prof_res.json()
+            address = (profile.get("email") or "").strip()
+            name = (profile.get("name") or "").strip()[:80]
+            if not address:
+                raise MailError("Could not read your Gmail address from Google.")
+            refresh_token = tokens.get("refresh_token") or tokens["access_token"]
+            acc = {
+                "id": secrets.token_hex(5),
+                "address": address,
+                "name": name,
+                "imap_host": "imap.gmail.com",
+                "imap_port": 993,
+                "smtp_host": "smtp.gmail.com",
+                "smtp_port": 465,
+                "smtp_security": "ssl",
+                "user": address,
+                "auth_type": "oauth_google",
+                "refresh_token": secret_store.seal(refresh_token),
+                "password": secret_store.seal(refresh_token),
+                "added": time.time(),
+            }
+            with _lock:
+                all_acc = _load()
+                for existing_id, existing in list(all_acc.items()):
+                    if existing.get("address", "").lower() == address.lower():
+                        acc["id"] = existing_id
+                all_acc[acc["id"]] = acc
+                _save(all_acc)
+            flow["status"] = "complete"
+            flow["account"] = public(acc)
+    except Exception as exc:
+        flow["status"] = "error"
+        flow["error"] = str(exc)
+    ok = flow["status"] == "complete"
+    title = "Gmail connected to SMARAN.AI" if ok else "Gmail sign-in could not complete"
+    sub = "You can close this tab and return to SMARAN.AI." if ok else flow.get("error", "Please return to SMARAN.AI and try again.")
+    return HTMLResponse(
+        f"<!doctype html><html><head><meta charset='utf-8'><title>{title}</title></head>"
+        f"<body style='margin:0;min-height:100vh;display:grid;place-items:center;background:#09090b;color:#f4f4f5;font-family:system-ui,sans-serif'>"
+        f"<main style='max-width:420px;padding:32px;border:1px solid #27272a;border-radius:20px;background:#18181b;text-align:center'>"
+        f"<h1 style='font-size:20px;margin:0 0 12px'>{title}</h1><p style='color:#a1a1aa;margin:0 0 20px'>{sub}</p>"
+        f"<button onclick='window.close()' style='border:0;border-radius:10px;padding:10px 18px;background:#4f46e5;color:#fff;font-weight:600;cursor:pointer'>Close window</button>"
+        f"</main></body></html>"
+    )
+
+
+@router.post("/oauth/google/poll")
+async def poll_google_mail_oauth(body: MailOAuthPoll, _u=Depends(_user)):
+    flow = _oauth_pending.get(body.ticket)
+    if not flow:
+        raise HTTPException(status_code=410, detail="Sign-in session expired. Please try again.")
+    if flow["status"] == "error":
+        _oauth_pending.pop(body.ticket, None)
+        raise HTTPException(status_code=400, detail=flow.get("error", "Google sign-in failed."))
+    if flow["status"] != "complete":
+        return {"status": "pending", "interval": 2}
+    _oauth_pending.pop(body.ticket, None)
+    return {"status": "complete", "account": flow["account"]}

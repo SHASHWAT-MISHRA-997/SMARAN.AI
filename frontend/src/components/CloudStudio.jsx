@@ -1,6 +1,8 @@
+import { studioOptions } from '../utils/studioOptions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Cloud, Loader2, AlertCircle, Square, Play, Download } from 'lucide-react';
+import { Cloud, HardDrive, Loader2, AlertCircle, Square, Play, Download, Sparkles, ArrowRight } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import MediaLibrary from './MediaLibrary';
 import { takeStudioPrompt } from '../utils/studioHandoff';
 
 /* Pictures and video made in the cloud, with the keys this computer holds.
@@ -42,17 +44,43 @@ export default function CloudVideo({ kind = 'video' }) {
   // 10 s by default: the free models make 5-8 s at a time and the server
   // carries the clip on from its last frame to reach the length asked.
   const [duration, setDuration] = useState(10);
-  const [narration, setNarration] = useState(() => localStorage.getItem('sm_video_voice') !== 'off');
-  const [music, setMusic] = useState(() => localStorage.getItem('sm_video_music') !== 'off');
+  const [narration, setNarration] = useState(() => localStorage.getItem('sm_video_voice') === 'on');
+  const [music, setMusic] = useState(() => localStorage.getItem('sm_video_music') === 'on');
   const [aspect, setAspect] = useState('16:9');
   // Grok Imagine's Speed / Quality modes and four pictures per prompt.
   const [quality, setQuality] = useState(() => localStorage.getItem('sm_image_quality') || 'standard');
   // Four to choose from unless the person picked otherwise: one picture read
   // as "it only ever makes one" (2026-11-10).
+  const [allowWatermark, setAllowWatermark] = useState(false);
   const [count, setCount] = useState(() => Number(localStorage.getItem('sm_image_count') || 4));
   const [job, setJob] = useState(null);
+  const [libraryRevision, setLibraryRevision] = useState(0);
+  const [confirmPaid, setConfirmPaid] = useState(false);
   const [error, setError] = useState('');
+  const [stopping, setStopping] = useState(false);
+  const [nativeOutput, setNativeOutput] = useState(false);
+  const [reference, setReference] = useState(null);
+  const [referenceBusy, setReferenceBusy] = useState(false);
+  useEffect(()=>()=>{if(reference?.preview)URL.revokeObjectURL(reference.preview);},[reference]);
+  const uploadReference=async event=>{
+    const file=event.target.files?.[0];event.target.value='';
+    if(!file)return;
+    if(file.size>10*1024*1024){setError('Choose a reference photo under 10 MB.');return;}
+    setReferenceBusy(true);setError('');
+    try{
+      const form=new FormData();form.append('file',file);
+      const response=await fetchWithAuth(`${API_BASE}/api/image/reference`,{method:'POST',body:form});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.detail||'Could not save the local reference.');
+      if(alive.current)setReference({id:data.reference_id,preview:URL.createObjectURL(file),name:file.name});
+    }catch(failure){if(alive.current)setError(failure.message);}
+    finally{if(alive.current)setReferenceBusy(false);}
+  };
   const timer = useRef(null);
+  const watchEpoch = useRef(0);
+  const stopPending = useRef(false);
+  const promptRef = useRef(null);
+  const alive = useRef(true);
 
   const load = useCallback(() => fetchWithAuth(`${API_BASE}${K.base}/cloud`)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
@@ -65,8 +93,9 @@ export default function CloudVideo({ kind = 'video' }) {
     .catch(() => setLoadError('Could not reach SMARAN on this computer.')), [kind]);
 
   useEffect(() => {
+    alive.current = true;
     load();
-    return () => window.clearTimeout(timer.current);
+    return () => { alive.current = false; ++watchEpoch.current; window.clearTimeout(timer.current); };
   }, [load]);
 
   // Free first, and paid only where asked for: a paid provider is never
@@ -91,7 +120,7 @@ export default function CloudVideo({ kind = 'video' }) {
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/cloud/save-key`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: keyProvider, api_key: value }),
+        body: JSON.stringify({ provider: keyProvider, api_key: value, ...(keyProvider === 'huggingface' ? { scope: 'spaces' } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The key was not accepted.');
@@ -107,35 +136,67 @@ export default function CloudVideo({ kind = 'video' }) {
   };
 
   const watch = useCallback((id) => {
+    const epoch = ++watchEpoch.current;
+    window.clearTimeout(timer.current);
     const tick = async () => {
       try {
         const res = await fetchWithAuth(`${API_BASE}${jobsBase}/job/${id}`);
+        if (!alive.current || epoch !== watchEpoch.current) return;
+        if (res.status === 404) { localStorage.removeItem(`sm_studio_job_${kind}`); setJob(null); setStopping(false); return; }
+        if (!res.ok) throw new Error('Could not check generation progress.');
         const record = await res.json();
+        if (!alive.current || epoch !== watchEpoch.current) return;
         setJob({ ...record, id });
         if (record.status === 'running') timer.current = window.setTimeout(tick, POLL_MS);
-        else if (record.status !== 'completed') setError(record.error || `The ${K.noun} was not made.`);
-      } catch (err) { setError(err.message); }
+        else {
+          localStorage.removeItem(`sm_studio_job_${kind}`);
+          setStopping(false);
+          if (record.status === 'completed' || record.status === 'stopped') setLibraryRevision(v => v + 1);
+          if (record.status === 'failed') setError(record.error || `The ${K.noun} was not made.`);
+        }
+      } catch (err) {
+        if (!alive.current || epoch !== watchEpoch.current) return;
+        setError(err.message);
+        timer.current = window.setTimeout(tick, POLL_MS * 2);
+      }
     };
     tick();
-  }, []);
+  }, [jobsBase, K.noun, kind]);
 
-  const start = async (event) => {
+  useEffect(() => {
+    const id = localStorage.getItem(`sm_studio_job_${kind}`);
+    if (/^[a-f0-9]{12}$/.test(id || '')) watch(id);
+    return () => { ++watchEpoch.current; window.clearTimeout(timer.current); };
+  }, [kind, watch]);
+
+  const start = async (event, approved = false) => {
     event?.preventDefault();
     if (!prompt.trim() || job?.status === 'running') return;
+    if(referenceBusy)return;
+    if(reference && provider!=='local'){setError('Choose This PC to use your reference photo. It is never sent to a cloud provider.');return;}
+    if (incompatibleSize) return;
+    if (/paid/i.test(chosen?.cost || '') && !approved) { setConfirmPaid(true); return; }
+    setConfirmPaid(false);
+    stopPending.current = false;
+    setStopping(false);
     setError('');
     setJob({ status: 'running', messages: [`Sending to ${chosen?.label || 'the cloud'}…`] });
     try {
+      const requested = studioOptions(prompt);
       const res = await fetchWithAuth(`${API_BASE}${K.base}/cloud/generate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(kind === 'video'
-          ? { prompt: prompt.trim(), provider, model, duration: Number(duration), aspect_ratio: aspect, narration, music }
-          : { prompt: prompt.trim(), model, aspect_ratio: aspect,
-              provider, count: Number(count), quality }),
+          ? { prompt: prompt.trim(), provider, model, duration: requested.duration || Number(duration), aspect_ratio: requested.aspect || aspect, resolution: nativeOutput && provider !== 'gemini' ? undefined : requested.videoResolution || (provider === 'gemini' ? '720p' : undefined), narration, music }
+          : { prompt: prompt.trim(), model, aspect_ratio: requested.aspect || aspect,
+              provider, count: Number(count), quality, image_size: nativeOutput && provider !== 'gemini' ? '1K' : requested.imageSize || '1K', allow_watermark: allowWatermark,
+              ...(reference?{reference_id:reference.id,reference_strength:.3}:{}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `The ${K.noun} could not be started.`);
-      watch(data.job_id);
-    } catch (err) { setJob(null); setError(err.message); }
+      localStorage.setItem(`sm_studio_job_${kind}`, data.job_id);
+      if (stopPending.current) await stopKnownJob(data.job_id);
+      else if (alive.current) watch(data.job_id);
+    } catch (err) { setJob(null); setStopping(false); setError(err.message); }
   };
 
   /* Grok Imagine's "extend from frame": the finished clip's last frame is
@@ -143,6 +204,8 @@ export default function CloudVideo({ kind = 'video' }) {
   const extend = async () => {
     if (!job?.id || !prompt.trim()) return;
     const source = job.id;
+    stopPending.current = false;
+    setStopping(false);
     setError('');
     setJob({ status: 'running', messages: ['Continuing the video from its last frame…'] });
     try {
@@ -152,8 +215,10 @@ export default function CloudVideo({ kind = 'video' }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The video could not be continued.');
-      watch(data.job_id);
-    } catch (err) { setJob(null); setError(err.message); }
+      localStorage.setItem(`sm_studio_job_${kind}`, data.job_id);
+      if (stopPending.current) await stopKnownJob(data.job_id);
+      else if (alive.current) watch(data.job_id);
+    } catch (err) { setJob(null); setStopping(false); setError(err.message); }
   };
 
   useEffect(() => {
@@ -173,7 +238,31 @@ export default function CloudVideo({ kind = 'video' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider, model, prompt]);
 
-  const stop = () => job?.id && kind !== 'image' && fetchWithAuth(`${API_BASE}${jobsBase}/job/${job.id}/stop`, { method: 'POST' }).catch(() => {});
+  const stopKnownJob = async id => {
+    window.clearTimeout(timer.current);
+    ++watchEpoch.current;
+    try {
+      const response = await fetchWithAuth(`${API_BASE}${jobsBase}/job/${id}/stop`, { method: 'POST', signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error('Could not confirm cancellation. Try Stop again.');
+      const result = await response.json();
+      if (alive.current) {
+        setJob(previous=>({...previous,id,status:result.status}));
+        setError(''); setLibraryRevision(v=>v+1); watch(id);
+      }
+    } catch (err) { if(alive.current) {setError(err.message); watch(id);} }
+    finally { if(alive.current) setStopping(false); }
+  };
+  const stop = () => {
+    stopPending.current = true;
+    setStopping(true);
+    if (job?.id) void stopKnownJob(job.id);
+  };
+  const focusPrompt = () => { promptRef.current?.scrollIntoView({behavior:'smooth',block:'center'}); promptRef.current?.focus(); };
+  const editPrompt = value => {setPrompt(value); focusPrompt();};
+  const requestedOutput = studioOptions(prompt);
+  const localSize = ({'1:1':'768 × 768','16:9':'1024 × 576','9:16':'576 × 1024'})[requestedOutput.aspect || aspect] || '768 × 768';
+  const incompatibleSize = provider !== 'gemini' && !nativeOutput && (kind === 'video' ? requestedOutput.videoResolution && requestedOutput.videoResolution !== '720p' : requestedOutput.imageSize && requestedOutput.imageSize !== '1K');
+  useEffect(()=>setNativeOutput(false),[prompt,provider]);
 
   if (loadError) return <p className={`${card} p-4 text-sm text-amber-600`}>{loadError}</p>;
   if (!info) return <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Checking what can make it…</p>;
@@ -222,10 +311,22 @@ export default function CloudVideo({ kind = 'video' }) {
   );
   return (
     <div className="space-y-4">
-      <form onSubmit={start} className={`${card} space-y-3 p-4 sm:p-5`}>
-        <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} disabled={running}
+      <form onSubmit={start} className="studio-composer space-y-4 p-5 sm:p-6">
+        <div className="studio-composer-heading"><h2><Sparkles className="mr-2 inline h-4 w-4 text-violet-400"/>Describe your {kind === 'video' ? 'scene' : 'vision'}</h2><span className="studio-eyebrow">{kind === 'video' ? 'MOTION & STORY' : 'IMAGE GENERATION'}</span></div>
+        <label className="studio-prompt-label" htmlFor={`studio-prompt-${kind}`}>Your prompt</label>
+        <textarea ref={promptRef} data-studio-prompt id={`studio-prompt-${kind}`} value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} disabled={running}
                   placeholder={K.placeholder}
                   className={`${field} resize-y`} />
+        {kind==='image'&&(provider==='local'||reference)&&<div className="studio-reference">
+          {reference&&<img src={reference.preview} alt="Your local reference photo"/>}
+          <div><strong>Reference photo · stays on this PC</strong><p>For an exact product shape, upload a photo you can use. Low-strength generation keeps more of its geometry; logos and specifications still need checking.</p>
+            <label className="studio-reference-upload">{referenceBusy?'Saving reference…':reference?'Replace reference':'Upload reference photo'}<input type="file" className="sr-only" aria-label="Upload local reference photo" accept="image/png,image/jpeg,image/webp" disabled={running||referenceBusy} onChange={uploadReference}/></label>
+            {reference&&<button type="button" disabled={running} onClick={()=>setReference(null)}>Clear reference</button>}
+          </div>
+        </div>}
+        <div className="studio-output-preview" aria-label="Requested output"><span>{requestedOutput.aspect || aspect}</span>{kind === 'video' ? <span>{requestedOutput.duration || duration} seconds</span> : <span>{count} {Number(count) === 1 ? 'image' : 'images'}</span>}<span>{provider === 'local' ? localSize : nativeOutput && provider !== 'gemini' ? 'Native supported size' : kind === 'video' ? requestedOutput.videoResolution || 'Native supported size' : requestedOutput.imageSize || '1K'}</span>{(requestedOutput.aspect || requestedOutput.duration || requestedOutput.videoResolution || requestedOutput.imageSize) && <small>Prompt settings shown; unsupported sizes need your choice</small>}</div>
+        {incompatibleSize && <div className="studio-compatibility" role="status"><strong>Your prompt asks for {kind === 'video' ? requestedOutput.videoResolution : requestedOutput.imageSize} output.</strong>{chosen?.label} does not support that requested size here. Choose its native output size, or use a provider that supports your request.
+          <div><button type="button" onClick={()=>setNativeOutput(true)}>Use supported size <ArrowRight size={12}/></button>{usable.some(p=>p.id==='gemini') && <button type="button" onClick={()=>setProvider('gemini')}>Choose Google Gemini <ArrowRight size={12}/></button>}</div></div>}
         <div className="grid gap-3 sm:grid-cols-3">
           {(
             <div className="sm:col-span-3 flex flex-wrap gap-2">
@@ -273,43 +374,46 @@ export default function CloudVideo({ kind = 'video' }) {
           <div className="text-xs font-bold text-zinc-500">
             <label>Length
               {provider === 'huggingface' ? (
-                <select value={duration} onChange={(e) => setDuration(Number(e.target.value))} disabled={running} className={`${field} mt-1`}>
+                <select value={requestedOutput.duration || duration} onChange={(e) => setDuration(Number(e.target.value))} disabled={running || Boolean(requestedOutput.duration)} title={requestedOutput.duration ? 'Length is set in your prompt' : ''} className={`${field} mt-1`}>
+                  {requestedOutput.duration && ![5,10,15].includes(requestedOutput.duration) && <option value={requestedOutput.duration}>{requestedOutput.duration} seconds (from prompt)</option>}
                   <option value={5}>5 seconds</option><option value={10}>10 seconds</option><option value={15}>15 seconds</option>
                 </select>
               ) : (
-                <input type="number" min={1} max={60} value={duration} onChange={(e) => setDuration(e.target.value)} disabled={running} className={`${field} mt-1`} />
+                <input type="number" min={1} max={60} value={requestedOutput.duration || duration} onChange={(e) => setDuration(e.target.value)} disabled={running || Boolean(requestedOutput.duration)} title={requestedOutput.duration ? 'Length is set in your prompt' : ''} className={`${field} mt-1`} />
               )}
             </label>
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-normal">
               <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={narration} disabled={running}
+                <input type="checkbox" checked={narration} disabled={running || provider === 'gemini'}
                        onChange={(e) => { setNarration(e.target.checked); localStorage.setItem('sm_video_voice', e.target.checked ? 'on' : 'off'); }} />
-                Voice-over
+                Narrator voice-over (not character dialogue)
               </label>
               <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={music} disabled={running}
+                <input type="checkbox" checked={music} disabled={running || provider === 'gemini'}
                        onChange={(e) => { setMusic(e.target.checked); localStorage.setItem('sm_video_music', e.target.checked ? 'on' : 'off'); }} />
                 Music
               </label>
             </div>
           </div>) : <div className="hidden sm:block" />}
           <label className="text-xs font-bold text-zinc-500">Shape
-            <select value={aspect} onChange={(e) => setAspect(e.target.value)} disabled={running} className={`${field} mt-1`}>
+            <select value={requestedOutput.aspect || aspect} onChange={(e) => setAspect(e.target.value)} disabled={running || Boolean(requestedOutput.aspect)} title={requestedOutput.aspect ? 'Shape is set in your prompt' : ''} className={`${field} mt-1`}>
               <option value="16:9">16:9 wide</option><option value="9:16">9:16 phone / reels</option><option value="1:1">1:1 square</option>
             </select>
           </label>
           <div className="flex items-end">
             {running ? (
-              <button type="button" onClick={stop} disabled={kind === 'image'} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/50 px-4 py-2 text-sm font-bold text-rose-500">
-                <Square className="h-4 w-4" /> Stop
+              <button type="button" onClick={stop} disabled={stopping} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/50 px-4 py-3 text-sm font-bold text-rose-500 disabled:opacity-50">
+                {stopping ? <Loader2 className="h-4 w-4 animate-spin"/> : <Square className="h-4 w-4" />} {stopping ? 'Cancelling…' : 'Stop generation'}
               </button>
             ) : (
-              <button type="submit" disabled={!prompt.trim() || !model} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">
-                <Play className="h-4 w-4" /> Make it in the cloud
+              <button type="submit" disabled={!prompt.trim() || !model || incompatibleSize} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-violet-900/10 transition hover:bg-violet-500 disabled:opacity-40">
+                <Sparkles className="h-4 w-4" /> Generate {kind}
               </button>
             )}
           </div>
         </div>
+        {kind === 'image' && provider === 'pollinations' && <label className="flex gap-2 text-xs text-amber-600"><input type="checkbox" checked={allowWatermark} onChange={e => setAllowWatermark(e.target.checked)} />Allow basic fallback with a visible Pollinations logo</label>}
+        {kind === 'video' && <p className="text-xs text-zinc-500">{provider === 'gemini' ? 'Native character dialogue and scene audio. Specify each speaker’s exact lines, language, pacing and camera moves in the prompt. Extra narrator/music is not added. Prompt resolution is honored; Google 1080p/4K video is upscaled.' : 'Silent motion model: does not generate lip-synced character dialogue. Optional narrator/music is separate. For natural dialogue choose Google native-audio video.'}</p>}
         {chosen?.key_optional && !chosen.has_key && (
           <details className="text-xs">
             <summary className="cursor-pointer font-bold text-zinc-500">More free {K.noun}s each day - add a free {chosen.label} token</summary>
@@ -327,7 +431,7 @@ export default function CloudVideo({ kind = 'video' }) {
             {keyNote && <p className="mt-1 text-[11px] text-zinc-500">{keyNote}</p>}
           </details>
         )}
-        <p className="flex items-center gap-1.5 text-[11px] text-zinc-500"><Cloud className="h-3.5 w-3.5" /> {`The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</p>
+        <p className="flex items-center gap-1.5 text-[11px] text-zinc-500">{provider === 'local' ? <><HardDrive className="h-3.5 w-3.5"/>Your prompt stays on this PC. Uses your local GPU, with no per-generation API fee or provider logo. Keep the PC on.</> : <><Cloud className="h-3.5 w-3.5" />{`The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</>}</p>
         {keyPanel && (
           <details className="text-xs">
             <summary className="cursor-pointer font-bold text-zinc-500">Other providers (optional, your own key)</summary>
@@ -335,11 +439,13 @@ export default function CloudVideo({ kind = 'video' }) {
           </details>
         )}
       </form>
+      {error && <div role="alert" className="media-library-error"><div className="flex items-start gap-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0"/><div><strong>Generation needs attention</strong><p className="mt-1">{error}</p>{/quota|credit|billing/i.test(error) && <p className="mt-2 text-xs">This provider cannot generate with the current quota. Select another available provider, or review your account’s media API access before trying again.</p>}</div></div></div>}
 
       {job && (
-        <div className={`${card} space-y-2 p-4`}>
+        <div className="studio-job-card space-y-2" role="status" aria-live="polite">
+          <div className="studio-job-heading"><span><i className="studio-job-dot"/>{running ? stopping ? 'Cancelling generation' : `Creating your ${kind}` : job.status === 'stopped' ? 'Generation stopped' : job.status === 'completed' ? 'Your creation is ready' : 'Generation finished without an output'}</span>{job.started && <span className="text-xs font-normal text-zinc-500">{chosen?.label}</span>}</div>
           {job.messages?.slice(-4).map((m, i) => <p key={i} className="text-xs text-zinc-500">{m}</p>)}
-          {running && <p className="flex items-center gap-2 text-xs text-indigo-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Working…</p>}
+          {running && <><div className="studio-job-track"><span/></div><p className="text-xs text-zinc-500">{stopping ? 'Confirming cancellation…' : 'Waiting for the provider. You can stop this request at any time.'}</p></>}
           {job.status === 'completed' && (
             <>
               {kind === 'video'
@@ -353,7 +459,7 @@ export default function CloudVideo({ kind = 'video' }) {
                       {/* Shown since a real run was watched end to end: a 1.9 s
                           LTX clip continued by Wan 2.2 into a 3.9 s video, the
                           join seamless and the new part doing what was asked. */}
-                      <button type="button" onClick={extend} disabled={!prompt.trim()}
+                      <button type="button" onClick={extend} disabled={!prompt.trim() || provider === 'gemini'}
                               title="Carries on from the last frame, doing what the prompt box now says, and joins the two"
                               className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 px-2.5 py-1 text-xs font-bold text-indigo-500 disabled:opacity-40">
                         <Play className="h-3.5 w-3.5" /> Continue this video
@@ -378,7 +484,12 @@ export default function CloudVideo({ kind = 'video' }) {
           )}
         </div>
       )}
-      {error && <p className={`${card} flex items-start gap-2 p-3 text-sm text-rose-600`}><AlertCircle className="mt-0.5 h-4 w-4" /> {error}</p>}
+      {confirmPaid && <div role="dialog" aria-label="Confirm paid generation" className={`${card} space-y-2 p-4 text-sm`}>
+        <p>Generate with {chosen?.label}, {model}? This uses your API quota and can incur provider charges. Consumer-app free credits do not apply.</p>
+        <button type="button" onClick={()=>start(undefined,true)} className="mr-4 font-bold text-indigo-500">Confirm generation</button>
+        <button type="button" onClick={()=>setConfirmPaid(false)}>Cancel</button>
+      </div>}
+      <MediaLibrary kind={kind} revision={libraryRevision} onEdit={editPrompt} onCreate={focusPrompt} onDelete={() => { setJob(null); localStorage.removeItem(`sm_studio_job_${kind}`); }} />
     </div>
   );
 }

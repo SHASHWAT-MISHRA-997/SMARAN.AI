@@ -1,9 +1,9 @@
 # Google Play — SMARAN.AI
 
 Everything Play Console asks for, ready to paste. Package `ai.smaran.app`.
-Upload `SMARAN.AI-<version>-play.aab` (built with `VITE_STORE_BUILD=1`, the
-same edition as the Microsoft Store: no Myra/Amarya characters, whose
-licences do not allow store distribution - see THIRD-PARTY-NOTICES.md).
+Upload `SMARAN.AI-<version>-play.aab` after validating it. The Store edition
+includes Energy Core, Myra and Amarya under the owner's confirmed redistribution
+permission; it excludes the non-commercial wake-word models.
 
 Graphics are in `packaging/play/graphics/`: `icon-512.png`, `feature-1024x500.png`
 and phone screenshots `phone-*.png` (1080 x 1920 or 1080 x 2400, 9:16 / 9:20).
@@ -28,13 +28,13 @@ Your own AI assistant: chat, voice and Hindi, with free AI models you choose.
 SMARAN.AI is a personal AI assistant that answers from your phone and, if you like, from your own computer. It is free, it has no ads and no paid tier, and it never sends your chats to us.
 
 CHAT WITH THE AI YOU CHOOSE
-Bring a free key from Google Gemini, Groq or OpenRouter - or Cerebras, Mistral, Together, Cohere, SiliconFlow, DeepSeek, OpenAI or Anthropic - and talk to the models they offer. The app shows which models are free. Your messages go straight from the phone to the provider you picked; nothing passes through a server of ours.
+Bring a key from Google Gemini, Groq, OpenRouter or Cohere and talk to the models they offer. Your messages go straight from the phone to the provider you picked; nothing passes through a server of ours. Provider availability, quotas and terms are set by that provider.
 
 SPEAK, HANDS-FREE
 Tap Speak and just talk. The Energy Core listens, thinks and answers out loud, and a call remembers what you talked about last time. It understands English, Hindi and Hinglish - and Tamil, Telugu, Marathi, Gujarati, Bengali, Kannada, Malayalam and more - and answers in the language you use.
 
 MAKE PICTURES AND VIDEOS
-Describe it - "a cosy café in Mumbai on a rainy evening" - and get four pictures to choose from, or a short video clip, made free in the cloud right from your phone. Ask in chat ("ek photo banao…") or open Images and Video.
+Describe an image or short video and create it with a configured provider or a compatible local PC. Ask in chat ("ek photo banao…") or open Images and Video. Output quality, availability and any quota depend on the selected provider or local hardware.
 
 IT DOES THINGS ON YOUR PHONE
 "Open WhatsApp", "YouTube pe lo-fi music chalao", "play Arijit Singh on Spotify" - spoken or typed, commands are carried out on the phone instead of being answered with instructions.
@@ -54,11 +54,11 @@ Website: https://smaran-ai.netlify.app
 
 **Category**: Productivity. **Tags**: AI assistant, Chatbot, Productivity, Voice assistant.
 **Contact email**: the developer's address. **Website**: https://smaran-ai.netlify.app
-**Privacy policy**: https://smaran-ai.netlify.app/privacy.html
+**Privacy policy**: https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/
 
 ## App content (Policy > App content)
 
-**Privacy policy**: https://smaran-ai.netlify.app/privacy.html
+**Privacy policy**: https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/
 
 **Ads**: No, the app does not contain ads.
 

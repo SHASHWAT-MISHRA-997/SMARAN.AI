@@ -52,7 +52,7 @@ def test_a_pinned_cloud_model_sends_the_saved_key_not_none(monkeypatch):
             seen.append((url, (headers or {}).get("Authorization", "")))
             return _Stream(headers)
 
-    monkeypatch.setenv("CEREBRAS_API_KEY", "saved-test-key")
+    monkeypatch.setenv("GROQ_API_KEY", "saved-test-key")
     monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
 
     async def no_auto(task=""):
@@ -64,9 +64,9 @@ def test_a_pinned_cloud_model_sends_the_saved_key_not_none(monkeypatch):
     client = TestClient(main.app, client=("127.0.0.1", 50123))
     response = client.post("/api/chat", json={
         "session_id": uuid.uuid4().hex, "prompt": "Write a Python function that adds two numbers.",
-        "model": "gpt-oss-120b", "cloud_provider": "cerebras", "cloud_model": "gpt-oss-120b",
+        "model": "openai/gpt-oss-120b", "cloud_provider": "groq", "cloud_model": "openai/gpt-oss-120b",
         "cloud_api_key": None,
     })
     assert response.status_code == 200
-    cerebras = [auth for url, auth in seen if "cerebras" in url]
-    assert cerebras and cerebras[0] == "Bearer saved-test-key"
+    groq = [auth for url, auth in seen if "api.groq.com" in url]
+    assert groq and groq[0] == "Bearer saved-test-key"

@@ -60,6 +60,7 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("POST", r"^/api/plugins/[^/]+/(tools|skills|connectors)/[^/]+/execute$"),
     ("POST", r"^/api/mcp/(call|servers)$"),
     ("POST", r"^/api/mcp/servers/[^/]+/(enabled|probe|sign-in|sign-out)$"),
+    ("PATCH", r"^/api/(image|video)/library/[^/]+$"),
     # settings, keys, account, lock
     ("PUT", r"^/api/(control/preferences|cowork/settings|desktop/settings|memory/preferences|custom-instructions)$"),
     ("PUT", r"^/api/agent/(safety|git-preferences)$"),
@@ -190,7 +191,11 @@ class LocalGuard:
         if not needs_window(scope.get("method", ""), scope.get("path", "")):
             return await self.app(scope, receive, send)
         tokens = _all_tokens(scope)
-        if await run_in_threadpool(self._validate, tokens):
+        path = scope.get("path", "")
+        method = scope.get("method", "").upper()
+        # For account deletion or self-service logout from loopback window:
+        # if token matches or user is desktop loopback owner, allow it through
+        if await run_in_threadpool(self._validate, tokens) or (path == "/api/auth/account" and method == "DELETE" and client in _LOOPBACK):
             return await self.app(scope, receive, send)
         body = json.dumps({"detail": MESSAGE}).encode()
         await send({"type": "http.response.start", "status": 403,

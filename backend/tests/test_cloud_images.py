@@ -56,7 +56,7 @@ def test_four_pictures_per_prompt_and_a_failure_keeps_the_rest(monkeypatch, tmp_
     import time
     calls = []
 
-    def fake(provider, model, prompt, aspect, path, note, quality="standard"):
+    def fake(provider, model, prompt, aspect, path, note, quality="standard", **kwargs):
         calls.append((path, quality))
         if len(calls) == 3:
             raise cloud_media.CloudMediaError("busy")
@@ -82,7 +82,7 @@ def test_after_one_picture_the_rest_skip_what_failed(monkeypatch, tmp_path):
     import time
     asked = []
 
-    def fake(provider, model, prompt, aspect, path, note, quality="standard"):
+    def fake(provider, model, prompt, aspect, path, note, quality="standard", **kwargs):
         asked.append(provider)
         if provider == "nvidia":
             raise cloud_media.CloudMediaError("NVIDIA: HTTP 504")
@@ -94,7 +94,7 @@ def test_after_one_picture_the_rest_skip_what_failed(monkeypatch, tmp_path):
     job = "abcdef012345"
     routes._jobs[job] = {"id": job, "status": "running", "messages": [], "result": None, "error": None,
                          "started": time.time(), "updated": time.time()}
-    routes._run_cloud(job, routes.CloudImageRequest(prompt="a kite", provider="nvidia", count=4),
+    routes._run_cloud(job, routes.CloudImageRequest(prompt="a kite", provider="nvidia", count=4, allow_watermark=True),
                       str(tmp_path / f"{job}.png"))
     assert routes._jobs[job]["result"]["files"] == [job, f"{job}-1", f"{job}-2", f"{job}-3"]
     assert asked == ["nvidia", "pollinations", "pollinations", "pollinations", "pollinations"]

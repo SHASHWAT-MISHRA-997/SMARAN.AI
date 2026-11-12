@@ -323,7 +323,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
 
   const exportAs = async (format) => {
     setExporting(format);
-    try { await save(); setStatus(await exportPage(page.id, format)); } catch (err) { setStatus(`Export failed: ${err.message}`); } finally { setExporting(''); }
+    try { if (await save() === false) throw new Error('Save your current edits successfully before exporting. They remain open in the editor.'); setStatus(await exportPage(page.id, format)); } catch (err) { setStatus(`Export failed: ${err.message}`); } finally { setExporting(''); }
   };
 
   const b = box(sel);

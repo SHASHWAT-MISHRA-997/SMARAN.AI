@@ -1,14 +1,22 @@
 apply plugin: 'com.android.application'
 
 android {
+    if (project.hasProperty('smaranReviewDemo')) { testBuildType 'release' }
     namespace = "ai.smaran.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "ai.smaran.app"
+        // Optional isolated installation for review footage. No real account,
+        // keys, chats or photos are copied from the normal application.
+        if (project.hasProperty('smaranReviewDemo')) {
+            applicationIdSuffix ".review"
+        }
+        manifestPlaceholders.smaranAppLabel = project.hasProperty('smaranReviewDemo')
+            ? "SMARAN.AI Demo" : "@string/app_name"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21201
-        versionName "1.1.41"
+        versionCode 21212
+        versionName "1.1.52"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Vosk (the offline "Hey SMARAN" listener) is the only native code in
         // the app, and every phone sold in years is arm64 or armv7. x86_64 (Intel
@@ -124,6 +132,7 @@ def voskModel = [
 def voskAssets = layout.buildDirectory.dir('generated/vosk-assets')
 
 tasks.register('prepareWakeWordModel') {
+    doNotTrackState("OneDrive virtual file placeholders")
     def zip = rootProject.file(".vosk-cache/${voskModel.name}.zip")
     def outDir = voskAssets.get().dir('vosk-en-in').asFile
     inputs.property('sha256', voskModel.sha256)
@@ -181,6 +190,7 @@ def owwModels = [
 def owwAssets = layout.buildDirectory.dir('generated/oww-assets')
 
 tasks.register('prepareOpenWakeWord') {
+    doNotTrackState("OneDrive virtual file placeholders")
     def outDir = owwAssets.get().dir('oww').asFile
     inputs.property('models', owwModels.toString())
     outputs.dir(outDir)

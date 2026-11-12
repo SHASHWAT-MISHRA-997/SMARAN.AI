@@ -41,6 +41,20 @@ const BLOCK_STYLE = {
 /** One block: a text box while it has focus, its formatted words otherwise. */
 function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDown, onOpenPage, registerInput, titles }) {
   const node = useRef(null);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [mediaError, setMediaError] = useState('');
+  const uploadMedia = async event => {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file) return;
+    if (file.size > 25*1024*1024) { setMediaError('Choose a file under 25 MB.'); return; }
+    setMediaBusy(true); setMediaError('');
+    try {
+      const form = new FormData(); form.append('file', file);
+      const asset = await pagesApi('/assets', { method: 'POST', body: form });
+      onChange({ url: asset.url, kind: asset.kind, text: block.text || asset.name });
+    } catch (error) { setMediaError(error.message); }
+    finally { setMediaBusy(false); }
+  };
   const editing = focused || !block.text;
   // A ref callback, not an effect: it runs before the editor's layout effect
   // that puts the caret in this block. Registered from an effect, a new
@@ -81,6 +95,11 @@ function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDow
                  }}
                  className="w-full rounded-xl border border-dashed border-zinc-400/60 bg-transparent px-3 py-3 text-sm outline-none" />
         )}
+        {(!block.url || focused) && <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-400/30 px-3 py-2 text-xs">
+          <Upload className="h-3.5 w-3.5" /> {mediaBusy ? 'Saving media…' : block.url ? 'Replace media file' : 'Upload image, GIF or video'}
+          <input type="file" className="sr-only" aria-label="Upload page media" disabled={mediaBusy} accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm" onChange={uploadMedia} />
+        </label>}
+        {mediaError && <p role="alert" className="mt-1 text-xs text-rose-500">{mediaError}</p>}
       </div>
     );
   }
@@ -353,7 +372,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   const exportAs = async (format) => {
     setExporting(format);
     try {
-      await save();
+      if (await save() === false) throw new Error('Save your current edits successfully before exporting. They remain open in the editor.');
       if (format.startsWith('send-')) {
         // To whoever paired the Telegram or Slack bot (Settings -> Gateway & Bots).
         const to = format.slice(5);
@@ -639,25 +658,33 @@ export default function PagesView() {
   const toggle = (id) => setOpen((o) => { const next = new Set(o); if (next.has(id)) next.delete(id); else next.add(id); return next; });
 
   return (
-    <div className="flex h-full min-h-0">
-      <aside className={`${current ? 'hidden sm:flex' : 'flex'} w-full shrink-0 flex-col border-r sm:w-64 border-zinc-200 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-950/40`}>
-        <div className="flex items-center justify-between px-3 pb-2 pt-4">
-          <h2 className="flex items-center gap-2 text-sm font-extrabold"><FileText className="h-4 w-4 text-indigo-500" /> Pages</h2>
-          <div className="flex items-center gap-0.5">
-            <button type="button" title="Open an Excel or CSV file as a sheet" onClick={() => importInput.current?.click()} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><Upload className="h-4 w-4" /></button>
-            <input ref={importInput} type="file" accept=".xlsx,.xlsm,.csv" hidden aria-label="Open Excel or CSV"
+    <div className="flex h-full min-h-0 sm-cyber-grid">
+      <aside className={`${current ? 'hidden sm:flex' : 'flex'} w-full shrink-0 flex-col border-r sm:w-68 border-indigo-500/15 bg-white/85 dark:border-indigo-500/20 dark:bg-[#0d0e15]/90 backdrop-blur-xl`}>
+        <div className="flex items-center justify-between px-3.5 pb-2.5 pt-4 border-b border-zinc-200/60 dark:border-zinc-800/60">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-indigo-500/20 to-violet-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <FileText className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
+            </div>
+            <div>
+              <h2 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white">Pages Studio</h2>
+              <p className="text-[10px] font-semibold text-zinc-500">Docs · Slide Decks · Sheets</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            <button type="button" title="Import Word, PowerPoint, Excel or CSV" aria-label="Import Word, PowerPoint, Excel or CSV" onClick={() => importInput.current?.click()} className="rounded-lg p-1.5 hover:bg-indigo-500/15 hover:text-indigo-400 transition"><Upload className="h-4 w-4" /></button>
+            <input ref={importInput} type="file" accept=".docx,.pptx,.xlsx,.xlsm,.csv" hidden aria-label="Import Office document"
                    onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} />
-            <button type="button" title="New sheet" onClick={addSheet} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><Sheet className="h-4 w-4" /></button>
-            <button type="button" title="New deck (slides)" onClick={addDeck} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><Presentation className="h-4 w-4" /></button>
-            <button type="button" title="New page" onClick={() => add(null)} className="rounded-lg p-1 hover:bg-zinc-200 dark:hover:bg-zinc-800"><FilePlus2 className="h-4 w-4" /></button>
+            <button type="button" title="New sheet" onClick={addSheet} className="rounded-lg p-1.5 hover:bg-emerald-500/15 hover:text-emerald-400 transition"><Sheet className="h-4 w-4" /></button>
+            <button type="button" title="New deck (slides)" onClick={addDeck} className="rounded-lg p-1.5 hover:bg-violet-500/15 hover:text-violet-400 transition"><Presentation className="h-4 w-4" /></button>
+            <button type="button" title="New page" onClick={() => add(null)} className="rounded-lg p-1.5 hover:bg-indigo-500/15 hover:text-indigo-400 transition"><FilePlus2 className="h-4 w-4" /></button>
           </div>
         </div>
-        <label className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-zinc-200 px-2 py-1.5 text-sm dark:border-zinc-800">
-          <Search className="h-3.5 w-3.5 text-zinc-500" />
-          <input value={query} onChange={(e) => { setQuery(e.target.value); setAnswer(null); }} placeholder="Search, or ask a question" aria-label="Search pages"
-                 onKeyDown={(e) => { if (e.key === 'Enter' && query.trim()) askPages(); }} className="w-full bg-transparent outline-none" />
+        <label className="mx-3 my-2.5 flex items-center gap-2 rounded-xl border border-indigo-500/20 bg-zinc-50/80 dark:bg-zinc-900/80 px-2.5 py-2 text-xs shadow-inner">
+          <Search className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+          <input value={query} onChange={(e) => { setQuery(e.target.value); setAnswer(null); }} placeholder="Search or ask AI across pages…" aria-label="Search pages"
+                 onKeyDown={(e) => { if (e.key === 'Enter' && query.trim()) askPages(); }} className="w-full bg-transparent outline-none font-medium" />
           <button type="button" title="Ask AI across all pages and meetings (Enter)" disabled={!query.trim() || answer?.busy} onClick={askPages}
-                  className="rounded p-0.5 text-indigo-500 hover:bg-zinc-200 disabled:opacity-40 dark:hover:bg-zinc-800">
+                  className="rounded-lg p-1 text-indigo-500 hover:bg-indigo-500/15 disabled:opacity-40">
             {answer?.busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           </button>
         </label>
@@ -711,6 +738,7 @@ export default function PagesView() {
           <button type="button" onClick={() => setCurrent(null)} className="m-3 rounded-lg px-2 py-1 text-xs font-bold text-indigo-600 sm:hidden dark:text-indigo-300">← All pages</button>
         )}
         {error && <p className="mx-6 mt-4 text-sm text-rose-500">{error}</p>}
+        {current?.import_warnings?.length>0&&<div role="status" className="mx-6 mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300">{current.import_warnings.map((warning,index)=><p key={index}>{warning}</p>)}</div>}
         {current?.kind === 'sheet' ? (
           <SheetView key={current.id} page={current} onSaved={onSaved} onTitle={onTitle} />
         ) : current ? (
@@ -718,13 +746,68 @@ export default function PagesView() {
                   themes={themes} startWithAi={Boolean(current.startWithAi)}
                   onCreateChild={async (parentId) => { const child = await create(parentId); return child; }} />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-zinc-500">
-            <FileText className="h-10 w-10 text-indigo-500" />
-            <p className="max-w-sm text-sm">Write notes, plans and documents here. Type <b>/</b> for headings, lists, to-dos and code, or ask AI to draft. Each # heading is also a slide: Present it, or export to PowerPoint. Sheets work out formulas and charts, and open Excel files. Everything stays on this computer.</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <button type="button" onClick={() => add(null)} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"><Plus className="h-4 w-4" /> New page</button>
-              <button type="button" onClick={addDeck} className="flex items-center gap-2 rounded-xl border border-indigo-500 px-4 py-2 text-sm font-bold text-indigo-600 dark:text-indigo-300"><Presentation className="h-4 w-4" /> New deck</button>
-              <button type="button" onClick={addSheet} className="flex items-center gap-2 rounded-xl border border-indigo-500 px-4 py-2 text-sm font-bold text-indigo-600 dark:text-indigo-300"><Sheet className="h-4 w-4" /> New sheet</button>
+          <div className="flex h-full flex-col items-center justify-center gap-6 p-6 sm:p-10 text-center max-w-3xl mx-auto">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-300">
+              <Sparkles className="h-3 w-3" /> Neural Document · Slide · Spreadsheet Studio
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-2xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-zinc-900 via-indigo-600 to-violet-600 dark:from-white dark:via-indigo-200 dark:to-violet-300 bg-clip-text text-transparent">
+                Build Docs, Slide Decks &amp; Live Sheets
+              </h1>
+              <p className="max-w-xl mx-auto text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Write notes, plans and documents here. Type <b>/</b> for headings, lists, to-dos and code, or ask AI to draft. Each <code>#</code> heading becomes a live slide you can Present or export to PowerPoint, Word, or PDF.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button type="button" onClick={() => add(null)} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-[0_0_24px_rgba(99,102,241,0.35)] cursor-pointer"><Plus className="h-4 w-4" /> New page</button>
+              <button type="button" onClick={addDeck} className="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 px-4 py-2.5 text-xs sm:text-sm font-black text-indigo-600 dark:text-indigo-300 cursor-pointer"><Presentation className="h-4 w-4" /> New deck</button>
+              <button type="button" onClick={addSheet} className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-300 cursor-pointer"><Sheet className="h-4 w-4" /> New sheet</button>
+            </div>
+
+            {/* 1-Click Real Working Starter Blueprints */}
+            <div className="w-full pt-2 text-left">
+              <p className="mb-2.5 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-400 text-center">1-Click Instant Starter Blueprints</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {[
+                  {
+                    title: '📊 Executive Strategy Deck',
+                    badge: 'SLIDE DECK',
+                    desc: '6-slide executive pitch with problem, architecture, traction & roadmap',
+                    action: async () => {
+                      const page = await create(null, {
+                        title: 'Executive AI Strategy Deck',
+                        content: '# Executive AI Strategy 2026\n- Vision: Autonomous workflows with verified grounding\n- 10x faster execution across code, research & operations\n\n# Core Problem & Opportunity\n- Fragmented tools slow down engineering and research teams\n- Unified local + cloud neural workspace eliminates context switching\n\n# Architecture & Security\n- Local-first SQLite vault + encrypted credential store\n- Multi-model routing across Ollama, Gemini, Claude & OpenAI\n\n# 90-Day Execution Roadmap\n- [ ] Phase 1: Core workspace & autonomous agents\n- [ ] Phase 2: Team Wi-Fi mesh & mobile companion dispatch\n- [ ] Phase 3: Enterprise KPI telemetry & automated reporting',
+                      });
+                      if (page) setCurrent(page);
+                    },
+                  },
+                  {
+                    title: '🧠 System Architecture RFC',
+                    badge: 'TECH SPEC',
+                    desc: 'Engineering specification with API contracts, diagrams & checklist',
+                    action: async () => {
+                      const page = await create(null, {
+                        title: 'System Architecture RFC',
+                        content: '# System Architecture RFC\n> Status: Draft · Owner: Engineering Team\n\n## 1. Objective & Scope\nDefine a high-reliability, low-latency autonomous service architecture with strict verification gates.\n\n## 2. Core Components\n- **API Gateway**: FastAPI async streaming endpoints\n- **Agent Loop**: Tool-calling state machine with Smart approval mode\n- **Storage Layer**: Local SQLite + vector hybrid retrieval\n\n## 3. Readiness Checklist\n- [ ] Unit & integration tests passing\n- [ ] Latency benchmarked under p95 target\n- [ ] Security & auth boundary audit complete',
+                      });
+                      if (page) setCurrent(page);
+                    },
+                  },
+                ].map((tpl) => (
+                  <button
+                    key={tpl.title}
+                    type="button"
+                    onClick={tpl.action}
+                    className="sm-portal-card rounded-2xl p-4 text-left cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white group-hover:text-indigo-400 transition">{tpl.title}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 border border-indigo-500/30">{tpl.badge}</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{tpl.desc}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         )}

@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">SMARAN.AI</string>
     <string name="title_activity_main">SMARAN.AI</string>
-    <string name="accessibility_description">Lets SMARAN.AI press two things when you ask: the Skip button on an ad (\"skip ad\"), and the song you asked for in Spotify, since Spotify will not start a song for another app. Only then does it look at the app in front, just to find that button. It also notes which music app you last opened (only its name, kept on this phone), so \"play\" resumes that app. It sends nothing anywhere and never presses anything else - no purchases, no payments, no messages.</string>
+    <string name="accessibility_description">Optional phone help, only when requested and confirmed: read one visible screen, tap an exact label, scroll or type a draft. A screen image is sent to your selected Gemini, OpenRouter, Groq or Cohere provider only after permission for that capture; it may contain private chats or photos. No continuous capture or screen history is kept. Password and security screens are refused. Messages are not automatically sent and purchases are not made. Skip-ad and Spotify controls are also available when requested.</string>
 </resources>

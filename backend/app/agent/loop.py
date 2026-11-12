@@ -193,7 +193,7 @@ def parse_tool_call(text: str) -> Optional[Dict]:
 
 
 #: Arguments that are code, where whitespace must survive.
-_EXACT_ARGUMENTS = {"content", "find", "replace"}
+_EXACT_ARGUMENTS = {"content", "find", "replace", "edits", "code"}
 
 #: <integrations/> or <integrations></integrations> - a tool with no arguments.
 _BARE_TAG = re.compile(r"<([a-z_]+)\s*(?:/>|>\s*</\1\s*>)", re.IGNORECASE)

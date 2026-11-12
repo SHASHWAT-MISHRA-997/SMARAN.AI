@@ -81,15 +81,21 @@ HIDDEN_IMPORTS = [
     "app.mcp.client",
     "app.mcp.manager",
     "app.mcp.routes",
-    # Pictures and video are registered the same way. Both are made in the
-    # cloud (the on-device engine was removed on 2026-11-09).
+    # Video is imported the same way. It needs torch, which this build
+    # excludes on purpose, so the router registers and then reports that
+    # PyTorch is not installed - which is true and is what should be said.
     "app.video",
+    "app.video.hardware",
+    "app.video.registry",
+    "app.video.planner",
     "app.video.routes",
-    "app.video.continuity",
+    "app.video.install",
     "app.capability",
     "app.tts",
     "app.tts.kokoro",
     "app.imaging",
+    "app.imaging.registry",
+    "app.imaging.engine",
     "app.imaging.routes",
     "app.media",
     "app.media.extract",
@@ -215,8 +221,10 @@ COLLECT_ALL = [
     # simply never cited a file the user had given it. Only visible in the
     # frozen app - from source, protobuf is on the path and this works.
     "google.protobuf",
-    # Pillow, whole: picture handling across the app (screenshots, vision,
-    # the Drive) uses parts a static scan does not always see.
+    # Pillow, whole. The app imports it at startup, so the bundled copy is the
+    # one the fetched image packages get - and PyInstaller had taken only the
+    # parts the app uses: torchvision stopped at "cannot import name
+    # 'ImageEnhance' from 'PIL'".
     "PIL",
     # PyMuPDF 2.0 activates its layout analyser on import, and that reads
     # ONNX models and YAML configs from pymupdf/layout/resources. Without
@@ -251,9 +259,11 @@ EXCLUDES = [
     "notebook",
     "pytest",
     "PyInstaller",
-    # Never used by the app (pictures and video are made in the cloud); left
-    # in, the build machine's copies drag in scipy, pandas and networkx -
-    # 85 MB nothing uses.
+    # Image and video generation import these from data/video-packages,
+    # installed at runtime against the matching CUDA torch. Bundling the
+    # build machine's copies put a second, mismatched diffusers ahead of
+    # that one on the import path, and dragged in scipy and pandas through
+    # it and networkx - 85 MB nothing else uses.
     "diffusers",
     "networkx",
     "accelerate",
@@ -271,35 +281,6 @@ def _ensure_frontend_built() -> None:
                    check=True, shell=os.name == "nt")
 
 
-def _remove_dir(path: Path, attempts: int = 10) -> None:
-    """Delete a build folder, waiting out a scanner holding a file in it.
-
-    rmtree(ignore_errors=True) failed silently while Windows Defender still
-    held files Vite had just written, and the next step stopped on "Cannot
-    create a file when that file already exists" - pointing at the wrong
-    thing. Retried here, then said plainly if it still cannot be removed.
-    """
-    import stat
-    import time
-
-    def writable_then_retry(function, failed_path, _exc):
-        # A read-only file or folder: rmtree cannot delete it on Windows, and
-        # with ignore_errors it said nothing, so the scan wait ran out instead.
-        try:
-            os.chmod(failed_path, stat.S_IWRITE)
-            function(failed_path)
-        except OSError:
-            pass
-
-    for attempt in range(attempts):
-        shutil.rmtree(path, onexc=writable_then_retry)
-        if not path.exists():
-            return
-        time.sleep(0.6 * (attempt + 1))   # about 30 s in all - a scan of a fresh build took over 10
-    raise RuntimeError("Could not remove %s - a program is holding a file in it. "
-                       "Close it (or wait for the antivirus scan) and build again." % path)
-
-
 def build(onefile: bool = False, output_root: str = ROOT, incremental: bool = False) -> int:
     _ensure_frontend_built()
     output = Path(output_root).resolve()
@@ -314,11 +295,11 @@ def build(onefile: bool = False, output_root: str = ROOT, incremental: bool = Fa
     web_snapshot = output / "build" / "frontend_dist"
     if not web_snapshot.resolve().is_relative_to(output):
         raise ValueError("Frontend snapshot escapes its output root")
-    _remove_dir(web_snapshot)
+    shutil.rmtree(web_snapshot, ignore_errors=True)
     shutil.copytree(FRONTEND_DIST, web_snapshot)
     # PyInstaller owns this scratch output. Existing dist artifacts remain
     # available until a replacement has built successfully.
-    _remove_dir(scratch)
+    shutil.rmtree(scratch, ignore_errors=True)
     corpus_dir = _ensure_nltk_data()
 
     sep = ";" if os.name == "nt" else ":"
@@ -384,6 +365,16 @@ def build(onefile: bool = False, output_root: str = ROOT, incremental: bool = Fa
     print("[build] running PyInstaller...")
     result = subprocess.run(cmd, cwd=ROOT)
     if result.returncode == 0:
+        # Ensure pymupdf-layout ONNX files with URL-encoded '%2B' also exist with literal '+'
+        _onnx_dir = os.path.join(scratch, APP_NAME, "_internal", "pymupdf", "layout", "resources", "onnx")
+        if os.path.isdir(_onnx_dir):
+            for _fname in os.listdir(_onnx_dir):
+                if "%2B" in _fname:
+                    _dst_name = _fname.replace("%2B", "+")
+                    _src_p = os.path.join(_onnx_dir, _fname)
+                    _dst_p = os.path.join(_onnx_dir, _dst_name)
+                    if not os.path.exists(_dst_p):
+                        shutil.copy2(_src_p, _dst_p)
         # Into the place the installer and everything else expect.
         produced = os.path.join(scratch, APP_NAME)
         final = os.path.join(output, "dist", APP_NAME)

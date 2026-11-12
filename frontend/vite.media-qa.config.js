@@ -1,0 +1,5 @@
+import base from './vite.config.js';
+import fs from 'node:fs';
+const sample=fs.readFileSync(new URL('./tests/media-qa.mp4',import.meta.url));
+base.plugins.push({name:'isolated-video-clip',configureServer(server){server.middlewares.use((req,res,next)=>{if(!/^\/api\/video\/file\/fixture/.test(req.url))return next();res.setHeader('Content-Type','video/mp4');res.end(sample);});}});
+export default {...base,plugins:[...base.plugins,{name:'isolated-media-artwork',configureServer(server){server.middlewares.use((req,res,next)=>{if(!/^\/api\/image\/file\/fixture/.test(req.url))return next();res.setHeader('Content-Type','image/svg+xml');res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="s" x2="0.7" y2="1"><stop stop-color="#426a84"/><stop offset="1" stop-color="#ddb999"/></linearGradient></defs><path fill="url(#s)" d="M0 0h800v600H0z"/><circle cx="590" cy="190" r="64" fill="#f5ddba"/><path d="M0 390 180 245 350 420 550 310 800 425V600H0" fill="#29474b"/><path d="M0 470Q300 360 800 490V600H0" fill="#1c343f"/><text x="30" y="560" fill="#dde7e9" font-family="sans-serif" font-size="20">UI TEST ARTWORK</text></svg>');});}}]};

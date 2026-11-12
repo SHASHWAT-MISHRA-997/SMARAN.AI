@@ -150,33 +150,112 @@ def perform_web_search(query: str, max_results: int = 5) -> List[Dict[str, str]]
         except Exception as e:
             print(f"[WebSearch] Primary DuckDuckGo search error: {e}")
 
-    # Method 2: Fallback Wikipedia / DuckDuckGo Instant Answers API
-    if len(results) < 2:
-        try:
-            api_url = f"https://api.duckduckgo.com/?q={urllib.parse.quote(clean_query)}&format=json&no_html=1"
-            with httpx.Client(timeout=5.0, headers=HEADERS) as client:
-                res = client.get(api_url).json()
-                abstract = res.get("AbstractText")
-                abstract_url = res.get("AbstractURL")
-                if abstract and abstract_url:
-                    results.insert(0, {
-                        "title": res.get("Heading") or "Web Summary",
-                        "snippet": abstract,
-                        "url": abstract_url
-                    })
-                
-                # Related Topics
-                for topic in res.get("RelatedTopics", []):
-                    if isinstance(topic, dict) and topic.get("Text") and topic.get("FirstURL"):
+    # Method 2: Multi-Source 100% Free Public Knowledge APIs (Wikipedia, ArXiv, GitHub, HackerNews, DuckDuckGo Instant)
+    if len(results) < max_results:
+        q_lower = clean_query.lower()
+        with httpx.Client(timeout=5.0, follow_redirects=True, headers=HEADERS) as client:
+            # 2a. Wikipedia Search API (100% Free, Zero Key)
+            try:
+                wiki_url = (
+                    "https://en.wikipedia.org/w/api.php?action=query&list=search"
+                    f"&srsearch={urllib.parse.quote(clean_query)}&utf8=1&format=json&srlimit=2"
+                )
+                w_res = client.get(wiki_url).json()
+                for hit in (w_res.get("query", {}).get("search") or [])[:2]:
+                    title = hit.get("title", "")
+                    snippet = re.sub(r"<[^>]+>", "", hit.get("snippet", "")).strip()
+                    if title and snippet:
                         results.append({
-                            "title": topic.get("Text")[:60] + "...",
-                            "snippet": topic.get("Text"),
-                            "url": topic.get("FirstURL")
+                            "title": f"{title} — Wikipedia",
+                            "snippet": snippet,
+                            "url": f"https://en.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}",
                         })
-                        if len(results) >= max_results:
-                            break
-        except Exception as e:
-            print(f"[WebSearch] Fallback API error: {e}")
+            except Exception:
+                pass
+
+            # 2b. ArXiv Scientific Papers API (when academic/AI/science query or site:arxiv.org)
+            if any(k in q_lower for k in ("arxiv", "paper", "research", "study", "model", "neural", "quantum", "algorithm", "llm", "transformer")) or len(results) < 3:
+                try:
+                    clean_arxiv_q = re.sub(r"site:\S+", "", clean_query).strip() or clean_query
+                    arxiv_url = f"https://export.arxiv.org/api/query?search_query=all:{urllib.parse.quote(clean_arxiv_q)}&start=0&max_results=2"
+                    a_xml = client.get(arxiv_url).text
+                    for entry in re.findall(r"<entry>(.*?)</entry>", a_xml, re.DOTALL)[:2]:
+                        t_m = re.search(r"<title>(.*?)</title>", entry, re.DOTALL)
+                        s_m = re.search(r"<summary>(.*?)</summary>", entry, re.DOTALL)
+                        l_m = re.search(r"<id>(https?://arxiv\.org/abs/[^<]+)</id>", entry)
+                        if t_m and s_m and l_m:
+                            results.append({
+                                "title": "[ArXiv Paper] " + re.sub(r"\s+", " ", t_m.group(1)).strip(),
+                                "snippet": re.sub(r"\s+", " ", s_m.group(1)).strip()[:450],
+                                "url": l_m.group(1).strip(),
+                            })
+                except Exception:
+                    pass
+
+            # 2c. GitHub Public Repositories API (when open-source / github / code library query)
+            if any(k in q_lower for k in ("github", "open source", "opensource", "repo", "library", "framework", "agent", "cli", "sdk")):
+                try:
+                    clean_gh_q = re.sub(r"site:\S+", "", clean_query).strip() or clean_query
+                    gh_url = f"https://api.github.com/search/repositories?q={urllib.parse.quote(clean_gh_q)}&sort=stars&order=desc&per_page=2"
+                    gh_res = client.get(gh_url, headers={**HEADERS, "Accept": "application/vnd.github+json"}).json()
+                    for repo in (gh_res.get("items") or [])[:2]:
+                        full_name = repo.get("full_name", "")
+                        desc = repo.get("description") or ""
+                        stars = repo.get("stargazers_count", 0)
+                        html_url = repo.get("html_url", "")
+                        if full_name and html_url:
+                            results.append({
+                                "title": f"{full_name} (★ {stars:,}) — GitHub",
+                                "snippet": f"{desc} [Language: {repo.get('language') or 'Multi'}, Stars: {stars:,}]".strip(),
+                                "url": html_url,
+                            })
+                except Exception:
+                    pass
+
+            # 2d. HackerNews Algolia API (for developer / tech community discussions)
+            if any(k in q_lower for k in ("reddit", "hackernews", "ycombinator", "discussion", "review", "vs", "comparison", "experience")) or len(results) < 2:
+                try:
+                    clean_hn_q = re.sub(r"site:\S+", "", clean_query).strip() or clean_query
+                    hn_url = f"https://hn.algolia.com/api/v1/search?query={urllib.parse.quote(clean_hn_q)}&tags=story&hitsPerPage=2"
+                    hn_res = client.get(hn_url).json()
+                    for hit in (hn_res.get("hits") or [])[:2]:
+                        title = hit.get("title") or ""
+                        url_hit = hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID')}"
+                        points = hit.get("points") or 0
+                        comments = hit.get("num_comments") or 0
+                        if title and url_hit:
+                            results.append({
+                                "title": f"{title} (HN: {points} pts, {comments} comments)",
+                                "snippet": f"Hacker News community discussion ({points} points, {comments} comments): {title}",
+                                "url": url_hit,
+                            })
+                except Exception:
+                    pass
+
+            # 2e. DuckDuckGo Instant Answers API fallback
+            if len(results) < 2:
+                try:
+                    api_url = f"https://api.duckduckgo.com/?q={urllib.parse.quote(clean_query)}&format=json&no_html=1"
+                    res = client.get(api_url).json()
+                    abstract = res.get("AbstractText")
+                    abstract_url = res.get("AbstractURL")
+                    if abstract and abstract_url:
+                        results.insert(0, {
+                            "title": res.get("Heading") or "Web Summary",
+                            "snippet": abstract,
+                            "url": abstract_url
+                        })
+                    for topic in res.get("RelatedTopics", []):
+                        if isinstance(topic, dict) and topic.get("Text") and topic.get("FirstURL"):
+                            results.append({
+                                "title": topic.get("Text")[:60] + "...",
+                                "snippet": topic.get("Text"),
+                                "url": topic.get("FirstURL")
+                            })
+                            if len(results) >= max_results:
+                                break
+                except Exception as e:
+                    print(f"[WebSearch] Fallback API error: {e}")
 
     # De-duplicate by URL
     seen_urls = set()

@@ -768,7 +768,11 @@ final class DeviceActions {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
             | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {
-            context.startActivity(intent);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
+                options.setLaunchDisplayId(VoiceAI.displayId);
+                context.startActivity(intent, options.toBundle());
+            } else context.startActivity(intent);
             return true;
         } catch (Exception e) {
             Log.w(TAG, "activity start refused", e);
@@ -900,7 +904,11 @@ final class DeviceActions {
             case "say":     return command.argument;
             case "skip_ad": {
                 String result = SmaranAccessibility.skipAd();
-                if ("not-enabled".equals(result)) SmaranAccessibility.openSettings(context);
+                // Background commands must not jump past the in-app disclosure.
+                if ("not-enabled".equals(result)) {
+                    return "Accessibility is off. Open SMARAN.AI, then Settings, Voice and Speech, "
+                        + "and Review optional Accessibility access. Chat and voice still work without it.";
+                }
                 return SmaranAccessibility.describe(result);
             }
             default:        return "";

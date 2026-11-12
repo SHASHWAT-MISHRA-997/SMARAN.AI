@@ -50,6 +50,7 @@ import sys as _sys
 _sys.modules.setdefault("google._upb._message", None)
 
 import chromadb
+from chromadb.errors import NotFoundError
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,9 @@ class ChromaManager:
     def add_chunks(self, collection_id: int, document_id: int, chunk_ids: list[str], texts: list[str], embeddings: list[list[float]]):
         try:
             col_name = self._get_collection_name(collection_id)
-            collection = self.client.get_or_create_collection(name=col_name)
+            # Embeddings come from SMARAN's selected local provider. Never
+            # instantiate a persisted remote-code embedding function here.
+            collection = self.client.get_or_create_collection(name=col_name, embedding_function=None)
             
             metadatas = [{"document_id": document_id, "chunk_index": idx} for idx in range(len(texts))]
             
@@ -80,19 +83,7 @@ class ChromaManager:
             except Exception as dim_err:
                 err_msg = str(dim_err)
                 if "dimension" in err_msg.lower() or "embedding" in err_msg.lower():
-                    logger.warning(f"Chroma dimension mismatch detected for '{col_name}': {err_msg}. Recreating collection with correct dimensions...")
-                    try:
-                        self.client.delete_collection(name=col_name)
-                    except Exception:
-                        pass
-                    collection = self.client.get_or_create_collection(name=col_name)
-                    collection.add(
-                        ids=chunk_ids,
-                        embeddings=embeddings,
-                        metadatas=metadatas,
-                        documents=texts
-                    )
-                    logger.info(f"Successfully recreated and added {len(texts)} chunks to Chroma collection '{col_name}' with correct embedding dimensions")
+                    raise ValueError('The embedding model does not match this collection. Existing indexed documents were preserved. Select the original embedding model before adding more documents.') from dim_err
                 else:
                     raise dim_err
             
@@ -106,7 +97,7 @@ class ChromaManager:
             col_name = self._get_collection_name(collection_id)
             # Check if collection exists
             try:
-                collection = self.client.get_collection(name=col_name)
+                collection = self.client.get_collection(name=col_name, embedding_function=None)
             except ValueError:
                 # Collection does not exist in Chroma (empty)
                 return []
@@ -141,7 +132,7 @@ class ChromaManager:
         try:
             col_name = self._get_collection_name(collection_id)
             try:
-                collection = self.client.get_collection(name=col_name)
+                collection = self.client.get_collection(name=col_name, embedding_function=None)
                 # Delete chunks matching document_id
                 collection.delete(where={"document_id": document_id})
                 logger.info(f"Deleted chunks for document {document_id} from Chroma collection '{col_name}'")
@@ -151,13 +142,18 @@ class ChromaManager:
         except Exception as e:
             logger.error(f"Error deleting document from Chroma: {e}")
 
-    def delete_collection(self, collection_id: int):
+    def delete_collection(self, collection_id: int, *, strict: bool = False):
         try:
             col_name = self._get_collection_name(collection_id)
             try:
                 self.client.delete_collection(name=col_name)
                 logger.info(f"Deleted Chroma collection '{col_name}'")
+            except NotFoundError:
+                pass  # Already absent: deletion is safe to retry.
             except ValueError:
-                pass
+                if strict:
+                    raise
         except Exception as e:
             logger.error(f"Error deleting collection from Chroma: {e}")
+            if strict:
+                raise

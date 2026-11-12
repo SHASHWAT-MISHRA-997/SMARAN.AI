@@ -18,8 +18,8 @@ const CHANNELS = [
   ['phone', 'Notify my paired phone'],
   ['telegram', 'Telegram bot'],
 ];
-const card = 'rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/60';
-const field = 'w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-white';
+const card = 'sm-glass-card rounded-2xl';
+const field = 'w-full rounded-xl border border-indigo-500/25 bg-white/90 px-3.5 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-indigo-500/25 dark:bg-zinc-950/90 dark:text-white';
 
 const placeholders = (prompt) => [...new Set((prompt.match(/\{([a-z_]+)\}/gi) || []).map((p) => p.slice(1, -1)))];
 
@@ -223,16 +223,33 @@ export default function ScheduledTasksView() {
     : { name: '', schedule: 'daily at 08:00', prompt: '', channel: 'ui', recipient: '' });
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="h-full overflow-y-auto sm-cyber-grid">
       <div className="mx-auto max-w-4xl space-y-5 px-4 py-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="flex items-center gap-2 text-lg font-bold text-zinc-900 dark:text-white"><CalendarClock className="h-5 w-5 text-indigo-500" /> Scheduled jobs</h1>
-            <p className="text-xs text-zinc-500">SMARAN runs these on schedule while it is open on this computer, and delivers the result where you choose.</p>
+        <div className="sm-glass-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-amber-600 dark:text-amber-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>CHRONOS AUTONOMOUS SCHEDULER</span>
+            </div>
+            <h1 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white">
+              <CalendarClock className="h-6 w-6 text-indigo-500" /> Scheduled Jobs
+            </h1>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-xl leading-relaxed">
+              SMARAN runs these recurring missions on schedule while open on this computer, and delivers results to your app history, paired phone, or Telegram bot.
+            </p>
           </div>
-          <button type="button" onClick={() => start(null)} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-indigo-500">
-            <Plus className="h-4 w-4" /> New job
-          </button>
+          <div className="flex items-center gap-2.5">
+            {Array.isArray(jobs) && (
+              <div className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs font-black text-indigo-600 dark:text-indigo-300">
+                <span>{jobs.filter((j) => j.enabled).length} Active</span>
+                <span className="opacity-40">·</span>
+                <span>{jobs.length} Total</span>
+              </div>
+            )}
+            <button type="button" onClick={() => start(null)} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-[0_0_20px_rgba(99,102,241,0.35)] cursor-pointer">
+              <Plus className="h-4 w-4" /> New job
+            </button>
+          </div>
         </div>
 
         {draft && <Editor key={draft.name + draft.schedule} draft={draft} onClose={() => setDraft(null)} onSaved={() => { setDraft(null); load(); }} />}
@@ -244,13 +261,16 @@ export default function ScheduledTasksView() {
 
         {blueprints.length > 0 && (
           <div>
-            <h2 className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-zinc-500"><Sparkles className="h-3.5 w-3.5" /> Blueprints</h2>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <h2 className="mb-2.5 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.18em] text-indigo-500 dark:text-indigo-400"><Sparkles className="h-3.5 w-3.5" /> Instant Automation Blueprints</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {blueprints.map((bp) => (
                 <button key={bp.id} type="button" onClick={() => start(bp)}
-                        className={`${card} p-3 text-left transition hover:border-indigo-500`}>
-                  <p className="text-sm font-bold text-zinc-900 dark:text-white">{bp.name}</p>
-                  <p className="text-[11px] text-zinc-500">{bp.schedule}</p>
+                        className="sm-portal-card rounded-2xl p-4 text-left cursor-pointer group">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <p className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white group-hover:text-indigo-400 transition">{bp.name}</p>
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 border border-indigo-500/25">CRON</span>
+                  </div>
+                  <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">{bp.schedule}</p>
                 </button>
               ))}
             </div>

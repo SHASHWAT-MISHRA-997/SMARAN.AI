@@ -31,13 +31,7 @@ logger = logging.getLogger(__name__)
 _API = "https://api.openverse.org/v1/images/"
 _CACHE: Dict[str, Optional[dict]] = {}
 _LOCK = threading.Lock()
-_STOP = {"a", "an", "the", "of", "with", "and", "for", "in", "on", "at", "to", "image", "photo", "picture",
-         "background", "hero", "banner", "img", "icon", "logo", "our", "your", "my"}
-
-
-def _words(alt: str) -> str:
-    words = [w for w in re.findall(r"[a-zA-Z]{3,}", (alt or "").lower()) if w not in _STOP]
-    return " ".join(words[:4])
+from app.media_subject import design_words as _words, photo_queries
 
 
 _UNSAFE = re.compile(
@@ -96,29 +90,9 @@ def find(alt: str, used: Optional[set] = None, topic: str = "") -> Optional[dict
     search that finds nothing is tried again without its first word - but the
     page's `topic` ("wedding") is never dropped: "first look" without it found
     a LEGO book cover on a wedding page. No photo beats the wrong one."""
-    topic_words = [w for w in _words(topic).split() if w][:1]
-    words = [w for w in _words(alt).split() if w not in topic_words]
-    # Never below two words in all when there were more: one ("exchange")
-    # matches anything. Decided once, from the length searched first.
-    shortest = 1 if len(topic_words + words) == 1 else 2
-    # Shorter searches keep words that sit together, from either end:
-    # "tea gardens kanchenjunga" found nothing, and dropping only from the front
-    # never tried "tea gardens". At most six searches for one photo.
-    tried = 0
-    for size in range(len(words), 0, -1):
-        if len(topic_words) + size < shortest:
-            break
-        for start in range(len(words) - size + 1):
-            if tried >= 6:
-                break
-            tried += 1
-            found = _find_query(" ".join(topic_words + words[start:start + size]), used)
-            if found:
-                return found
-    # Last, the topic alone: a wedding photo for "First look" on a wedding
-    # page is on the subject; a LEGO cover never was.
-    if topic_words:
-        return _find_query(topic_words[0], used)
+    for query in photo_queries(alt,topic):
+        found=_find_query(query,used)
+        if found:return found
     return None
 
 

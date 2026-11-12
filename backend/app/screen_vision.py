@@ -35,9 +35,9 @@ CLOUD_VISION = {
     # OpenRouter's free vision models first: the others are billed to the key.
     "openrouter": ("google/gemma-4", "nemotron-3-nano-omni", "google/gemini-2.5-flash", "google/gemini",
                    "openai/gpt-4o-mini", "meta-llama/llama-4", "qwen/qwen2.5-vl"),
-    "mistral": ("pixtral", "mistral-small", "mistral-medium"),
+
     "groq": ("llama-4-scout", "llama-4-maverick"),
-    "together": ("Llama-4", "Qwen2.5-VL", "Vision"),
+
     # On the NVIDIA key's free credits. Listed by NVIDIA for this key and
     # tested with a picture (27 Sep 2026).
     "nvidia": ("llama-4-maverick", "gemma-4", "llama-3.2-90b-vision", "llama-3.2-11b-vision"),

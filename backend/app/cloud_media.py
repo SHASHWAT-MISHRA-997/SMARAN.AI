@@ -109,6 +109,10 @@ def providers(kind: str) -> List[Dict]:
     """What can make an image (or a video) here, best first."""
     listed: List[Dict] = []
     if kind == "image":
+        from app.local_media import provider as local_provider
+        local = local_provider()
+        if local:
+            listed.append(local)
         listed.append({
             "id": "nvidia", "label": "NVIDIA", "ready": bool(nvidia_key()), "cost": "free",
             "why": "" if nvidia_key() else "Needs your NVIDIA key (free) - the same one chat can use.",
@@ -142,6 +146,15 @@ def providers(kind: str) -> List[Dict]:
             "models": [{"id": "keyless", "label": "Pollinations basic",
                         "note": "no key; lower quality, with a watermark"}],
         })
+    listed.append({
+        "id": "gemini", "label": "Google Gemini", "ready": bool(_key("GEMINI_API_KEY")),
+        "cost": "paid API; billing required", "why": "Use your Gemini API key; consumer app credits do not apply.",
+        "key_url": "https://aistudio.google.com/apikey", "key_provider": "gemini",
+        "models": ([{"id": "gemini-3.1-flash-image", "label": "Gemini Flash Image",
+                     "note": "prompt-following images; no Pollinations logo; SynthID retained"}]
+                   if kind == "image" else [{"id": "gemini-omni-1.2-flash", "label": "Gemini Omni Flash",
+                     "note": "native dialogue and audio; 3–15 s; cinematic camera prompts"}]),
+    })
     return listed
 
 
@@ -149,6 +162,28 @@ def providers(kind: str) -> List[Dict]:
 
 class CloudMediaError(RuntimeError):
     """A failure in words someone can act on. Never carries a key."""
+    def __init__(self, message, *, retryable=True, status=None):
+        super().__init__(message)
+        self.retryable = retryable
+        self.status = status
+
+
+def _check_stopped(should_stop):
+    if should_stop and should_stop():
+        raise CloudMediaError("Stopped.", retryable=False)
+
+
+def _cancel_wait(seconds, should_stop):
+    if should_stop is None:
+        time.sleep(seconds)
+        return
+    remaining = seconds
+    while remaining > 0:
+        _check_stopped(should_stop)
+        pause = min(0.2, remaining)
+        time.sleep(pause)
+        remaining -= pause
+    _check_stopped(should_stop)
 
 
 def _describe(status: int, provider: str, body: str) -> str:
@@ -175,7 +210,17 @@ QUALITY_STEPS = {"speed": 16, "standard": 28, "quality": 50}
 
 
 def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path: str,
-                   note: Callable[[str], None], quality: str = "standard") -> Dict:
+                   note: Callable[[str], None], quality: str = "standard", allow_watermark: bool = False, image_size: str = "1K", should_stop: Optional[Callable[[], bool]] = None, reference_path=None, reference_strength=.3) -> Dict:
+    _check_stopped(should_stop)
+    if provider == 'local':
+        from app.local_media import generate_image as local_image
+        return local_image(model,prompt,aspect,out_path,note,quality,random.randint(1,2**31-1),should_stop,reference_path,reference_strength)
+    if reference_path:
+        raise CloudMediaError('Reference photos stay on this PC. Choose the local image engine.',retryable=False)
+    if provider == "gemini":
+        result = _gemini_image(model, prompt, aspect, out_path, note, image_size)
+        _check_stopped(should_stop)
+        return result
     width, height = SIZES.get(aspect or "1:1", SIZES["1:1"])
     seed = random.randint(1, 2 ** 31 - 1)
     # FLUX and Pollinations take no negative prompt; a "Negative prompt:"
@@ -191,28 +236,26 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
             or media_router.CLOUD_IMAGE_MODELS[0]
         entry = {**entry, "steps": QUALITY_STEPS.get(quality, entry["steps"])}
         note(f"Making it on NVIDIA ({entry['label']})…")
-        # NVIDIA's gateway answers 504 now and then on a request that goes
-        # through a moment later - measured: fail, then 8.6 s success, same
-        # prompt. Three tries before it is called a failure.
-        # Measured: about one request in four comes back 504 with
-        # "nvcf-status: errored", sometimes several in a row, and the same
-        # request succeeds a moment later - so five tries, further apart.
-        waits = (3, 5, 8, 10)
+        # One bounded retry for transient gateway errors; never loop forever.
+        waits = (3,)
         for attempt in range(len(waits) + 1):
+            _check_stopped(should_stop)
             try:
-                return media_router._nvidia_image(entry, prompt, width, height, seed, out_path, note)
+                return media_router._nvidia_image(entry, prompt, width, height, seed, out_path, note,
+                    **({'should_stop': should_stop} if should_stop is not None else {}))
             except media_router._SourceFailed as exc:  # noqa: SLF001
+                _check_stopped(should_stop)
                 if exc.status in (502, 503, 504) and attempt < len(waits):
                     note("NVIDIA was busy; trying again…")
-                    time.sleep(waits[attempt])
+                    _cancel_wait(waits[attempt], should_stop)
                     continue
-                raise CloudMediaError(f"NVIDIA: {exc}") from None
+                raise CloudMediaError(f"NVIDIA: {exc}", retryable=False, status=exc.status) from None
             except (httpx.TransportError, OSError) as exc:
                 # "[Errno 11001] getaddrinfo failed" was shown as the answer
                 # when the connection blinked. Tried again, then said plainly.
                 if attempt < len(waits):
                     note("The connection dropped; trying again…")
-                    time.sleep(waits[attempt])
+                    _cancel_wait(waits[attempt], should_stop)
                     continue
                 raise CloudMediaError("Could not reach NVIDIA - check the internet connection and try again.") from exc
     if provider == "pollinations":
@@ -234,6 +277,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
             headers = {}
         response = None
         for attempt in range(3):
+            _check_stopped(should_stop)
             try:
                 response = httpx.get(url, params=params, headers=headers, timeout=180, follow_redirects=True)
                 # The keyless server answers 500 now and then and the same
@@ -241,14 +285,14 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                 if response.status_code >= 500 and attempt < 2:
                     note("Pollinations was busy; trying again…")
                     params = {**params, "seed": random.randint(1, 2 ** 31 - 1)}
-                    time.sleep(3)
+                    _cancel_wait(3, should_stop)
                     continue
                 break
             except (httpx.TransportError, OSError) as exc:
                 if attempt:
                     raise CloudMediaError("Could not reach Pollinations - check the internet connection and try again.") from exc
                 note("The connection dropped; trying again…")
-                time.sleep(3)
+                _cancel_wait(3, should_stop)
         # Keyless: Pollinations lets one connection make one free picture
         # about every 45 seconds (was 15) and answers 402 with Retry-After to
         # the rest. The time it asks for is waited, then it is asked again.
@@ -261,7 +305,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                 except ValueError:
                     pause = 46
                 note("Pollinations allows one free picture about every 45 seconds - waiting %d s…" % pause)
-                time.sleep(pause + 1)
+                _cancel_wait(pause + 1, should_stop)
                 try:
                     response = httpx.get(url, params=params, headers=headers, timeout=180, follow_redirects=True)
                 except (httpx.TransportError, OSError) as exc:
@@ -270,10 +314,13 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
         # keyless picture costs no credit, so it is made that way instead of
         # ending in an error (seen: NVIDIA 504 -> Pollinations 402 -> nothing).
         if headers and response.status_code in (401, 402, 403, 429):
+            if not allow_watermark:
+                raise CloudMediaError(_describe(response.status_code, 'Pollinations', response.text) + ' A logo-bearing fallback was not used.')
             note(f"{_describe(response.status_code, 'Pollinations', response.text)} Making it without the key…")
-            return generate_image("pollinations", "keyless", prompt, aspect, out_path, note, quality)
+            return generate_image("pollinations", "keyless", prompt, aspect, out_path, note, quality, allow_watermark=True, should_stop=should_stop)
         if response.status_code != 200 or not response.headers.get("content-type", "").startswith("image/"):
-            raise CloudMediaError(_describe(response.status_code, "Pollinations", response.text))
+            raise CloudMediaError(_describe(response.status_code, "Pollinations", response.text), retryable=False, status=response.status_code)
+        _check_stopped(should_stop)
         ext = ".png" if response.content[:4] == b"\x89PNG" else ".jpg"
         path = os.path.splitext(out_path)[0] + ext
         with open(path, "wb") as handle:
@@ -364,8 +411,8 @@ def _space_error(label: str, payload: str) -> str:
                 " Without a token, everyone on your internet connection shares a few minutes of free GPU a day."
                 " A free Hugging Face token (read access is enough) gives you your own - paste it under"
                 " \"More free videos each day\" in this tab.")
-        return (f"{label} on Hugging Face refused it without giving a reason - almost always today's free "
-                f"GPU time being used up, sometimes the Space being busy.{hint}")
+        return (f"{label} on Hugging Face refused this request without a reason. Possible causes include free "
+                f"GPU quota, a busy Space, or a provider error. The exact cause is unknown.{hint}")
     return f"{label} on Hugging Face: {text[:300]}"
 
 
@@ -501,7 +548,10 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
 
 def generate_video(provider: str, model: str, prompt: str, aspect: str, duration: Optional[int],
                    out_path: str, note: Callable[[str], None],
-                   should_stop: Callable[[], bool] = lambda: False) -> Dict:
+                   should_stop: Callable[[], bool] = lambda: False, resolution: str = "720p") -> Dict:
+    _check_stopped(should_stop)
+    if provider == "gemini":
+        return _gemini_video(model, prompt, aspect, duration, out_path, note, should_stop, resolution)
     if provider == "huggingface":
         try:
             return _hf_video(model, prompt, aspect, duration, out_path, note, should_stop)
@@ -555,3 +605,67 @@ def generate_music(prompt: str, out_path: str, note: Callable[[str], None] = lam
         out_path = os.path.splitext(out_path)[0] + ext
     _download(found["url"], out_path, "MusicGen")
     return out_path
+
+
+def _google_response(response):
+    if response.status_code != 200:
+        # Provider bodies may contain request details; never echo keys or private prompts.
+        messages = {400: "Google rejected these generation settings or the prompt.",
+                    401: "Google did not accept the API key.", 403: "Google API access or billing is not enabled.",
+                    404: "This Google model is unavailable to this account.",
+                    429: "Google API quota or rate limit reached. Check media API quota and billing; a chat key alone does not guarantee media access."}
+        raise CloudMediaError(messages.get(response.status_code, "Google generation failed. Please retry later."),
+                              retryable=response.status_code >= 500, status=response.status_code)
+    return response.json()
+
+def _gemini_image(model, prompt, aspect, out_path, note, image_size):
+    if model != "gemini-3.1-flash-image":
+        raise CloudMediaError("Choose a supported Gemini image model.")
+    key = _key("GEMINI_API_KEY")
+    if not key: raise CloudMediaError("Add your Gemini API key first.")
+    note("Generating with Google Gemini Image; API billing applies. No Pollinations fallback.")
+    data = _google_response(httpx.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        headers={"x-goog-api-key": key}, timeout=240,
+        json={"contents": [{"parts": [{"text": prompt}]}],
+              "generationConfig": {"responseModalities": ["TEXT", "IMAGE"],
+                                   "imageConfig": {"aspectRatio": aspect or "1:1", "imageSize": image_size}}}))
+    import base64
+    for candidate in data.get("candidates", []):
+        for part in candidate.get("content", {}).get("parts", []):
+            raw = part.get("inlineData") or part.get("inline_data") or {}
+            if raw.get("mimeType", raw.get("mime_type", "")).startswith("image/") and raw.get("data"):
+                # Normalize to PNG to keep stored extension and served MIME accurate.
+                import io
+                from PIL import Image
+                image = Image.open(io.BytesIO(base64.b64decode(raw["data"], validate=True)))
+                image.save(out_path, format="PNG")
+                return {"path": out_path, "used": ["gemini", model]}
+    raise CloudMediaError("Google returned no image. Check the prompt or safety restrictions.")
+
+def _gemini_video(model, prompt, aspect, duration, out_path, note, should_stop, resolution):
+    if model != "gemini-omni-1.2-flash":
+        raise CloudMediaError("Choose the supported Google native-audio video model.")
+    if aspect not in ("16:9", "9:16") or not 3 <= int(duration or 10) <= 15:
+        raise CloudMediaError("Google video supports 16:9 or 9:16 and 3–15 seconds.")
+    key = _key("GEMINI_API_KEY")
+    if not key: raise CloudMediaError("Add your Gemini API key first.")
+    if should_stop(): raise CloudMediaError("Stopped.")
+    note("Generating video with native audio on Google. Characters and dialogue follow your prompt; API billing applies.")
+    data = _google_response(httpx.post("https://generativelanguage.googleapis.com/v1beta/interactions",
+        headers={"x-goog-api-key": key}, timeout=900,
+        json={"model": model, "input": prompt,
+              "response_format": {"type": "video", "aspect_ratio": aspect,
+                                  "duration": f"{int(duration or 10)}s", "resolution": resolution}}))
+    if should_stop(): raise CloudMediaError("Stopped.")
+    import base64
+    for step in data.get("steps", []):
+        if step.get("type") != "model_output": continue
+        for part in step.get("content", []):
+            if part.get("type") == "video" and part.get("data"):
+                raw = base64.b64decode(part["data"], validate=True)
+                if len(raw) < 12 or raw[4:8] != b'ftyp':
+                    raise CloudMediaError("Google returned an invalid MP4.")
+                with open(out_path, "wb") as handle: handle.write(raw)
+                return {"path": out_path, "native_audio": True}
+    raise CloudMediaError("Google returned no video. No substitute clip or voice-over was made.")

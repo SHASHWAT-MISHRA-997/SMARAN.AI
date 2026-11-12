@@ -1,44 +1,32 @@
 # SMARAN.AI
 
-> SMARAN.AI is a free, private AI assistant for Windows, Android and Linux, made by Shashwat Mishra (India). It chats, talks hands-free in English, Hindi and Hinglish, answers from the web with sources and from your own documents, and runs local AI models offline (through Ollama) or cloud models with your own API keys. No ads, no analytics, no paid tier.
+> A personal AI assistant that runs on your own computer and phone.
+> Free for Windows, Linux and Android, with a command-line client and a VS Code extension.
 
-Also written "SMARAN AI" or "Smaran AI". Not affiliated with other products of a similar name.
+## Overview
+SMARAN.AI is a local-first AI assistant by Shashwat Mishra. Local models run on your own hardware through Ollama, so a conversation with a local model stays on your machine. Cloud models are optional and use your own API keys. The app is free; there is no paid tier. Signing in uses a local account or Google.
 
-## Where to get it
-- Windows 10/11: Microsoft Store - https://apps.microsoft.com/detail/9P5GW587VP6G (product ID 9P5GW587VP6G). Signed by Microsoft and updated by the Store.
-- Android 7.0+: APK from https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest (file SMARAN-AI.apk).
-- Linux x86-64 (glibc 2.28+): AppImage, .deb, .rpm or tar.gz from the same releases page.
-- Command line (`smaran`) for Windows and Linux, from the same releases page.
-- VS Code extension "SMARAN.AI Codex": https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex
+## Key Capabilities
+- **Model Hub**: 63 models, each showing its memory requirement (4 GB to 512 GB) before you download it. Local models run offline through Ollama; cloud models use your own keys.
+- **Voice**: offline speech-to-text and an offline English voice on the computer; optional Gemini Live voice calls (audio goes to Google during a call). "Hey SMARAN" wake word on the phone and the PC.
+- **Web answers**: with Web on, it searches, reads the best pages and cites every sentence; how deep to search and where is chosen from the question.
+- **Documents**: answers from the files you add, and says so when the answer is not in them.
+- **Pictures and video**: made on this computer, or free in the cloud (FLUX, Pollinations, Wan 2.2 / LTX-Video on Hugging Face).
+- **Computer use and SMARAN Code**: works in a real browser and on your desktop with every step shown; a coding agent with approvals and one-click undo. It never types passwords and asks before paying, buying, restarting or shutting down.
+- **Phone pairing**: an Android app that works on its own or paired with your PC.
+- **Telegram bot**: on your own bot token, answered by your computer.
+- **Privacy**: chats, memory and documents are stored on your own disk. The app sends no usage data. Data leaves the machine only for features you turn on: cloud models, web search, Gemini voice, cloud pictures and video, and reading aloud in languages other than English.
+
+## Installation & System Requirements
+- **Platforms**:
+  - Windows 10/11 (64-bit) via `SMARAN.AI-Setup.exe`
+  - Linux x86-64 (glibc 2.28+): AppImage, .deb, .rpm or tar.gz
+  - Android 7.0+ (APK)
+  - Command line (`smaran`) for Windows and Linux
+- **Memory**: the smallest models in the hub ask for 4 GB; each model shows its own requirement.
+- **GPU**: optional. An NVIDIA card speeds up local pictures, video and speech; without one they run on the processor where supported.
+
+## Links & Official Resources
 - Website: https://smaran-ai.netlify.app/
-
-## What it does
-- **Chat with the model you choose**: local models offline through Ollama (the model hub lists 63, each with its memory requirement), or cloud models with your own key - Google Gemini, Groq, OpenRouter, Cerebras, Mistral, Together, Cohere, SiliconFlow, DeepSeek, OpenAI, Anthropic, NVIDIA.
-- **Voice**: tap Speak for a hands-free conversation; replies are spoken in the language you use (English, Hindi, Hinglish, Tamil, Telugu, Marathi, Gujarati, Bengali, Kannada, Malayalam and more). Optional Gemini Live calls. Calls remember earlier conversations.
-- **Web answers with sources**: with Web on, it searches, reads the best pages and cites every sentence.
-- **Your documents**: answers from files you add, and says so when the answer is not in them.
-- **Work tools**: meeting notes without a bot in the call, dictation into any app, pages, slides and spreadsheets, Dots (AI helpers that run on a schedule with the tools you allow), deep research reports, podcasts.
-- **SMARAN Code**: an AI coding agent with approvals and one-click undo; computer use in a real browser with every step shown. It never types passwords and asks before paying, buying, restarting or shutting down.
-- **Pictures, video and music**: made in the free cloud (NVIDIA FLUX or Pollinations pictures, Hugging Face video and music).
-- **Phone app**: works on its own with your own AI key, or paired with your PC over Wi-Fi; carries out phone commands such as "open WhatsApp" or "YouTube pe lo-fi chalao".
-- **Team**: share the PC's assistant with people on the same Wi-Fi, with member and viewer roles.
-
-## Privacy
-Chats, memory, documents and the account are stored on your own computer or phone; there is no SMARAN server that holds them. The app sends no usage data. Data leaves the device only for features you turn on (cloud models, web search, voices other than English, Gemini Live, cloud pictures and video), and then goes to that service. You can report an AI reply with the Report button and delete your account in Settings > Account. Privacy policy: https://smaran-ai.netlify.app/privacy.html - account deletion: https://smaran-ai.netlify.app/delete-account.html
-
-## Requirements
-- Local models: the smallest ask for 4 GB of memory; each model shows its own requirement. A GPU makes them faster but is not required.
-- Cloud models need only an internet connection and a key (Gemini and Groq have free tiers).
-
-## Frequently asked
-- **Is SMARAN.AI free?** Yes. Every feature is free; there is no paid tier. Cloud providers bill you directly if you use a paid key.
-- **Does it work offline?** Yes, with local models through Ollama on the computer. Cloud models, web search and some voices need a connection.
-- **Who made it?** Shashwat Mishra, an independent developer from India. About: https://smaran-ai.netlify.app/about.html - LinkedIn: https://www.linkedin.com/in/sm980/
-- **Is it open source?** No. The builds are free to download; the source code is private.
-
-## Pages
-- Home and downloads: https://smaran-ai.netlify.app/
-- Documentation: https://smaran-ai.netlify.app/docs.html
-- About: https://smaran-ai.netlify.app/about.html
-- Privacy: https://smaran-ai.netlify.app/privacy.html
-- Terms: https://smaran-ai.netlify.app/terms.html
+- Downloads: https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest
+- Latest Windows Installer: https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-Setup.exe

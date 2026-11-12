@@ -36,6 +36,14 @@ import { floatsAtAll } from './floatView';
  * to hide: an app holding the microphone while you are elsewhere should be
  * visibly doing so, and the notification carries the button that stops it.
  */
+async function assistantSession() {
+  try {
+    const direct = await import('./standalone');
+    const provider = direct.getProvider();
+    return { provider, model: direct.getModel(), key: direct.loadKeys()[provider] || '' };
+  } catch { return {}; }
+}
+
 export async function startBackgroundListening() {
   if (!isNativeApp()) return false;
   try {
@@ -43,7 +51,7 @@ export async function startBackgroundListening() {
     // that closed the app whenever a voice call was opened: Android refuses a
     // microphone service to an app that does not hold the microphone.
     if (!(await ensureMicrophone())) return false;
-    return Boolean((await device.startListeningService())?.listening);
+    return Boolean((await device.startListeningService({ assistant: await assistantSession() }))?.listening);
   } catch {
     return false;
   }
@@ -70,7 +78,7 @@ export async function startWakeListening({ auto = false } = {}) {
   if (!isNativeApp()) return { listening: false, reason: 'not-native' };
   try {
     if (!(await ensureMicrophone())) return { listening: false, reason: 'microphone-permission' };
-    const result = await device.startListeningService({ auto });
+    const result = await device.startListeningService({ auto, assistant: await assistantSession() });
     return { listening: Boolean(result?.listening), reason: result?.reason };
   } catch (error) {
     return { listening: false, reason: String(error?.message || error) };
@@ -306,6 +314,15 @@ export async function handleIfDeviceCommand(utterance) {
     // The desktop page still knows the time; the model does not.
     const spoken = await answerLiveQuestion(utterance, new Date(), { network: false });
     return spoken ? { spoken, floated: false, startsPlayback: false } : null;
+  }
+  if (/\b(pc|computer|laptop|desktop)\b/i.test(String(utterance || ''))) return null;
+  // The same permission state is used in the full app and the floating service.
+  try {
+    if (/^(yes|yes please|confirm|haan|ha|han|हाँ|हां)[.!।]?$/i.test(String(utterance).trim()) && floatsAtAll()) await armFloating();
+    const result = await device.phoneAssistant({ text: utterance, assistant: await assistantSession() });
+    if (result?.handled) return { ...result, floated: false, startsPlayback: false };
+  } catch (error) {
+    if (!/not implemented|not available|not a function/i.test(String(error?.message || ''))) return { spoken: 'Phone permission check failed. Nothing was changed. Please try again.', floated: false };
   }
   // The answer to a question just asked - "which song?" - completes it.
   // Only the very next thing said, and only for a minute: anything later

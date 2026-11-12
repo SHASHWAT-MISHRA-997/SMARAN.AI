@@ -5,8 +5,10 @@ import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import GenerationProgress, { htmlProgress } from './GenerationProgress';
 import { takeStudioPrompt } from '../utils/studioHandoff';
-import { Sparkles, Plus, Code2, ArrowUp, FileText, Smartphone, Presentation, LayoutGrid, Film, Monitor, User, Box, Search, Mail, Palette, BookOpen, ChevronDown, X, Check, RefreshCw, ArrowRight } from 'lucide-react';
+import { Sparkles, Code2, ArrowUp, FileText, Smartphone, Presentation, LayoutGrid, Film, Monitor, User, Box, Search, Mail, Palette, BookOpen, ChevronDown, X, Check, RefreshCw } from 'lucide-react';
 import { withImageFallback, withMatchingPhotos } from '../utils/designImages';
+import { useDesignProjects } from '../utils/designProjects';
+import DesignLibrary from './DesignLibrary';
 
 // One photo per alt text from Openverse (backend app/design_photos.py).
 const fetchPhotos = (alts, topic = '') => fetchWithAuth(`${API_BASE}/api/design/photos`, {
@@ -363,11 +365,18 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
      a design. Everything below keeps it in place. */
   const [result, setResult] = useState(() => lastDesign().result);
   const [generating, setGenerating] = useState(false);
+  const library = useDesignProjects({prompt,result,system:selectedSystem.id,codeMode,generating,handed:Boolean(handed.current)}, saved => {
+    setPrompt(saved.prompt); setResult(saved.result); setCodeMode(saved.codeMode);
+    setSelectedSystem(DESIGN_SYSTEMS.find(system=>system.id===saved.system)||DESIGN_SYSTEMS[0]);
+  });
 
   // Keep the finished design, so leaving the page does not lose it.
   useEffect(() => {
-    if (!generating && result) {
-      try { localStorage.setItem(LAST_DESIGN_KEY, JSON.stringify({ prompt, result: result.slice(0, 400000) })); } catch { /* storage full: not worth failing over */ }
+      if (!generating) {
+        try {
+          if(result)localStorage.setItem(LAST_DESIGN_KEY, JSON.stringify({ prompt, result: result.slice(0, 400000) }));
+          else localStorage.removeItem(LAST_DESIGN_KEY);
+        } catch { /* The durable library reports storage failures separately. */ }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [generating, result]);
@@ -737,6 +746,11 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
 
       {/* Hero Center Section */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 flex flex-col items-center justify-start">
+        <div className="w-full mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <span role="status">{library.status}</span>
+          <button type="button" onClick={()=>setActiveTab('projects')} className="text-indigo-500 dark:text-indigo-300">Open my library</button>
+          {library.error&&<p role="alert" className="w-full text-rose-500">{library.error} <button type="button" className="underline" onClick={()=>library.refresh().catch(()=>{})}>Retry</button></p>}
+        </div>
         <h2 className="text-3xl sm:text-4xl font-serif tracking-tight text-zinc-900 dark:text-white mb-6 text-center">
           What should we create?
         </h2>
@@ -997,7 +1011,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     stopGenerating();
                     abortRef.current = null;
                     setGenerating(false);
-                    setResult('');
+                    library.startNew(true).catch(error=>setGenError(error.message));
                     setGenError('');
                     setFacts(null);
                   }}
@@ -1220,89 +1234,8 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
           </div>
         )}
 
-        {/* 3. PROJECTS TAB */}
-        {activeTab === 'projects' && (
-          <div className="w-full mb-6 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between mb-3 px-1">
-              <span className="text-[11px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-                Example Projects & Prototypes
-              </span>
-              <button
-                onClick={() => {
-                  setPrompt('Create an innovative responsive SaaS design project with modern aesthetics');
-                  setActiveTab('templates');
-                }}
-                className="text-xs font-bold text-indigo-500 hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" /> Start New Design
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {[
-                {
-                  id: 'proj-1',
-                  name: 'Neon Fintech Mobile App',
-                  system: 'Cyberpunk Neon',
-                  mode: 'Visual',
-                  time: 'Example template',
-                  prompt: 'Mobile crypto wallet and real-time transaction graphs with neon theme.',
-                },
-                {
-                  id: 'proj-2',
-                  name: 'SaaS Metrics Dashboard',
-                  system: 'Nordic SaaS',
-                  mode: 'Code',
-                  time: 'Example template',
-                  prompt: 'Multi-tenant analytics overview with responsive charts and dark mode.',
-                },
-                {
-                  id: 'proj-3',
-                  name: 'Executive Portfolio',
-                  system: 'Minimal Clean',
-                  mode: 'Visual',
-                  time: 'Example template',
-                  prompt: 'Architectural portfolio featuring masonry grid and typography tokens.',
-                },
-              ].map((proj) => (
-                <div
-                  key={proj.id}
-                  className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#1b1c20] hover:border-indigo-500/50 transition-all flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-bold text-sm text-zinc-900 dark:text-white truncate">
-                        {proj.name}
-                      </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-semibold">
-                        {proj.system}
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed mb-3">
-                      {proj.prompt}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800/60 text-xs">
-                    <span className="text-[10px] text-zinc-400">{proj.time}</span>
-                    <button
-                      onClick={() => {
-                        setPrompt(proj.prompt);
-                        const sys = DESIGN_SYSTEMS.find((s) => s.name === proj.system) || DESIGN_SYSTEMS[0];
-                        setSelectedSystem(sys);
-                        setCodeMode(proj.mode === 'Code');
-                        setActiveTab('templates');
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                    >
-                      Use example <ArrowRight className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Saved projects: real work, never example placeholders. */}
+        {activeTab === 'projects' && <DesignLibrary library={library} onOpened={()=>setActiveTab('templates')}/>} 
       </main>
 
       {/* Bottom Dock Navigation matching Claude Design Studio */}
@@ -1311,7 +1244,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
           {[
             { id: 'templates', label: 'Templates' },
             { id: 'systems', label: 'Design systems' },
-            { id: 'projects', label: 'Projects' },
+            { id: 'projects', label: 'My library' },
           ].map((tab) => (
             <button
               key={tab.id}

@@ -11,6 +11,8 @@
 export const FLOAT_VIEW_KEY = 'sm_float_view';
 export const FLOAT_VIEW_EVENT = 'smaran:float-view';
 
+
+
 export const FLOAT_VIEWS = [
   { id: 'myra', label: 'Myra', hint: 'The animated character. Lightest on battery.' },
   { id: 'amarya', label: 'Amarya', hint: 'The 3D character.' },
@@ -55,5 +57,5 @@ export function floatsAtAll() {
 
 /** True when the floating window should draw a character or core over the page. */
 export function drawsFigure(view = getFloatView()) {
-  return view === 'myra' || view === 'amarya' || view === 'core';
+  return ['core', 'myra', 'amarya'].includes(view);
 }

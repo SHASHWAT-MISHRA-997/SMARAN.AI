@@ -1,3 +1,4 @@
+import { REMOVED_CLOUD_PROVIDERS } from './providerKinds.js';
 /**
  * Talking to a model with no backend in the middle.
  *
@@ -77,36 +78,8 @@ export const PROVIDERS = [
     hint: 'Many models behind one key, several free.',
   },
   {
-    /* Added after checking each one from a page, which is what a phone is:
-       all five answered 401 to a made-up key, meaning the browser let the
-       request out and the host rejected the key. NVIDIA is the only one that
-       never left the device. */
-    id: 'cerebras',
-    free_models: 'all',
-    label: 'Cerebras',
-    free: true,
-    keyUrl: 'https://cloud.cerebras.ai/',
-    hint: 'Free tier, and the fastest of these.',
-  },
-  {
-    id: 'mistral',
-    free_models: 'all',
-    label: 'Mistral',
-    free: true,
-    keyUrl: 'https://console.mistral.ai/api-keys/',
-    hint: 'Free "Experiment" tier. Requires opting in to training on your data.',
-  },
-  {
-    id: 'together',
-    free_models: 'some',
-    label: 'Together AI',
-    free: true,
-    keyUrl: 'https://api.together.ai/settings/api-keys',
-    hint: 'A few models free, the rest billed.',
-  },
-  {
     id: 'cohere',
-    free_models: 'all',
+    free_models: 'trial',
     label: 'Cohere',
     free: true,
     keyUrl: 'https://dashboard.cohere.com/api-keys',
@@ -150,9 +123,6 @@ export const KEYLESS_DEFAULT = { provider: 'pollinations', model: 'openai-fast' 
 const OPENAI_COMPATIBLE = {
   pollinations: 'https://text.pollinations.ai/openai',
   openai: 'https://api.openai.com/v1',
-  cerebras: 'https://api.cerebras.ai/v1',
-  mistral: 'https://api.mistral.ai/v1',
-  together: 'https://api.together.xyz/v1',
   cohere: 'https://api.cohere.ai/compatibility/v1',
   siliconflow: 'https://api.siliconflow.cn/v1',
   groq: 'https://api.groq.com/openai/v1',
@@ -164,13 +134,15 @@ const OPENAI_COMPATIBLE = {
 
 export const loadKeys = () => {
   try {
-    return JSON.parse(localStorage.getItem(KEY_STORE) || '{}') || {};
+    const keys = JSON.parse(localStorage.getItem(KEY_STORE) || '{}') || {};
+    return Object.fromEntries(Object.entries(keys).filter(([id]) => !REMOVED_CLOUD_PROVIDERS.has(id)));
   } catch {
     return {};
   }
 };
 
 export const saveKey = (provider, key) => {
+  if (REMOVED_CLOUD_PROVIDERS.has(provider)) throw new Error('This cloud provider has been removed.');
   const all = loadKeys();
   if (key && key.trim()) all[provider] = key.trim();
   else delete all[provider];
@@ -178,8 +150,23 @@ export const saveKey = (provider, key) => {
   return all;
 };
 
-export const getProvider = () => localStorage.getItem(PROVIDER_STORE) || '';
-export const setProvider = (id) => localStorage.setItem(PROVIDER_STORE, id || '');
+export const getProvider = () => {
+  const id = localStorage.getItem(PROVIDER_STORE) || '';
+  return REMOVED_CLOUD_PROVIDERS.has(id) ? '' : id;
+};
+const modelChoices = () => {
+  try { return JSON.parse(localStorage.getItem('sm_direct_models') || '{}') || {}; } catch { return {}; }
+};
+export const setProvider = (id) => {
+  const previous = getProvider();
+  const models = modelChoices();
+  const previousModel = localStorage.getItem(MODEL_STORE) || '';
+  if (previous && previousModel) models[previous] = previousModel;
+  const provider = REMOVED_CLOUD_PROVIDERS.has(id) ? '' : id || '';
+  localStorage.setItem('sm_direct_models', JSON.stringify(models));
+  localStorage.setItem(PROVIDER_STORE, provider);
+  localStorage.setItem(MODEL_STORE, models[provider] || '');
+};
 /* Models built for one language. ALLaM answers in Arabic; asked "Speak in
    Hinglish" it apologised - in Arabic. It was never chosen by anybody: the
    default picker below sorted small models first and then alphabetically, and
@@ -204,7 +191,14 @@ export const getModel = () => {
   }
   return id;
 };
-export const setModel = (id) => localStorage.setItem(MODEL_STORE, id || '');
+export const setModel = (id) => {
+  localStorage.setItem(MODEL_STORE, id || '');
+  const provider = getProvider();
+  if (!provider) return;
+  const models = modelChoices();
+  if (id) models[provider] = id; else delete models[provider];
+  localStorage.setItem('sm_direct_models', JSON.stringify(models));
+};
 
 /** Is there a provider and a key to talk to right now? */
 export const isReady = () => {
@@ -214,10 +208,28 @@ export const isReady = () => {
 
 /* ── listing what a key can actually run ───────────────────────────────── */
 
+const fetchCatalog = (url, options = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(20000) });
+
 export async function listModels(provider, key) {
+  if (REMOVED_CLOUD_PROVIDERS.has(provider)) throw new Error('This cloud provider has been removed.');
   if (provider === 'pollinations') return [{ id: 'openai-fast', free: true }];
+  if (provider === 'cohere') {
+    const models = [];
+    let page = '';
+    do {
+      const query = new URLSearchParams({ endpoint: 'chat', page_size: '1000', ...(page ? { page_token: page } : {}) });
+      const res = await fetchCatalog(`https://api.cohere.com/v1/models?${query}`, { headers: { Authorization: `Bearer ${key}` } });
+      if (!res.ok) throw new Error(`Cohere would not list its models (${res.status}). Check the key.`);
+      const data = await res.json();
+      models.push(...(data.models || []).filter((m) => m.name && !m.is_deprecated && (m.endpoints || []).includes('chat')).map((m) => ({ id: m.name })));
+      const next = data.next_page_token || '';
+      if (next === page) break;
+      page = next;
+    } while (page);
+    return models;
+  }
   if (provider === 'gemini') {
-    const res = await fetch(
+    const res = await fetchCatalog(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
     if (!res.ok) throw new Error(`Google would not list its models (${res.status}). Check the key.`);
     const data = await res.json();
@@ -227,7 +239,7 @@ export async function listModels(provider, key) {
   }
 
   if (provider === 'anthropic') {
-    const res = await fetch('https://api.anthropic.com/v1/models', {
+    const res = await fetchCatalog('https://api.anthropic.com/v1/models', {
       headers: {
         'x-api-key': key,
         'anthropic-version': '2023-06-01',
@@ -240,11 +252,11 @@ export async function listModels(provider, key) {
   }
 
   if (provider === 'openrouter') {
-    const res = await fetch('https://openrouter.ai/api/v1/models', {
+    const res = await fetchCatalog('https://openrouter.ai/api/v1/models', {
       headers: key ? { Authorization: `Bearer ${key}` } : {},
     });
     if (!res.ok) throw new Error(`OpenRouter would not list its models (${res.status}).`);
-    return ((await res.json()).data || []).map((m) => ({
+    return ((await res.json()).data || []).filter((m) => !m.architecture?.output_modalities || m.architecture.output_modalities.includes('text')).map((m) => ({
       id: m.id,
       free: String(m.pricing?.prompt ?? '') === '0' || m.id.endsWith(':free'),
     }));
@@ -252,7 +264,7 @@ export async function listModels(provider, key) {
 
   const base = OPENAI_COMPATIBLE[provider];
   if (!base) throw new Error(`${provider} is not a provider this knows.`);
-  const res = await fetch(`${base}/models`, {
+  const res = await fetchCatalog(`${base}/models`, {
     headers: key ? { Authorization: `Bearer ${key}` } : {},
   });
   if (!res.ok) throw new Error(`That provider would not list its models (${res.status}). Check the key.`);
@@ -280,9 +292,9 @@ export const usable = (models) => {
 const PREFERRED_DEFAULTS = {
   pollinations: [/^openai-fast$/],
   groq: [/^llama-3\.3-70b-versatile$/, /^openai\/gpt-oss-120b$/, /^llama-3\.1-8b-instant$/, /^openai\/gpt-oss-20b$/],
-  gemini: [/^gemini-2\.5-flash$/, /^gemini-2\.0-flash$/, /^gemini-flash-latest$/, /^gemini-2\.5-flash-lite$/],
-  cerebras: [/^llama-3\.3-70b$/, /^gpt-oss-120b$/, /^llama3\.1-8b$/],
-  openrouter: [/^meta-llama\/llama-3\.3-70b-instruct:free$/, /^deepseek\/deepseek-chat.*:free$/,
+  gemini: [/^gemini-3\.7-flash$/, /^gemini-3\.5-flash$/, /^gemini-flash-latest$/, /^gemini-2\.5-flash$/],
+  cohere: [/^command-a-plus-05-2026$/, /^command-a-03-2025$/, /^command-r-plus/],
+  openrouter: [/^google\/gemma-4-26b-a4b-it:free$/, /^google\/gemma-4-31b-it:free$/, /^nvidia\/nemotron-3\.5-super-vl:free$/, /^meta-llama\/llama-3\.3-70b-instruct:free$/, /^deepseek\/deepseek-chat.*:free$/,
     /^google\/gemini-2\.0-flash.*:free$/, /^qwen\/qwen3.*:free$/, /^mistralai\/mistral-small.*:free$/],
 };
 

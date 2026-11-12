@@ -165,11 +165,22 @@ export default function TeamView() {
     .catch((e) => setError(e.message)), []);
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load]);
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-5 px-4 py-6 sm:px-8">
-        <div>
-          <h2 className="flex items-center gap-2 text-2xl font-extrabold"><Users className="h-6 w-6 text-indigo-500" /> Team</h2>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">People on your Wi-Fi, with accounts of their own on this computer: a shared board and shared files. No server, nothing online.</p>
+    <div className="h-full overflow-y-auto sm-cyber-grid">
+      <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
+        <div className="sm-glass-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-violet-600 dark:text-violet-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>LOCAL WI-FI MESH WORKSPACE · ZERO CLOUD</span>
+            </div>
+            <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white"><Users className="h-6 w-6 text-indigo-500" /> Team Mesh</h2>
+            <p className="mt-1 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">Collaborate with teammates on your Wi-Fi with isolated accounts, a live shared board, and instant file sharing — hosted 100% on this computer.</p>
+          </div>
+          {admin && (
+            <div className="px-3.5 py-2 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 text-xs font-black text-indigo-600 dark:text-indigo-300">
+              {admin.members?.length || 0} Teammates · {space?.files?.length || 0} Shared Files
+            </div>
+          )}
         </div>
         {error && <p className="text-xs text-rose-500">{error}</p>}
         {admin && <Admin admin={admin} onChange={load} />}

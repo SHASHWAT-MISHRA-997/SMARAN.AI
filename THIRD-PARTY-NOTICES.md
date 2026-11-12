@@ -75,3 +75,13 @@ of this repository or its installer. Some carry restrictions that MIT does not
 — Ideogram 4, for example, publishes its inference code under Apache-2.0 but
 its weights under a non-commercial agreement. Check the licence of any model
 before relying on it commercially.
+
+## Optional local SDXL images
+
+The optional local image worker uses separately installed PyTorch (BSD-style),
+Hugging Face Diffusers/Transformers/Accelerate (Apache-2.0), and Pillow (HPND).
+These runtimes and model weights are not embedded in the Store installer.
+The original stabilityai/stable-diffusion-xl-base-1.0 model is governed by the
+CreativeML Open RAIL++-M license; its original LICENSE.md accompanies the local
+model download. Model source: https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0
+The local worker retains AI-generated metadata and does not add a visible logo.

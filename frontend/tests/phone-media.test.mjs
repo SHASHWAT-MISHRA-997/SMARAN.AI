@@ -2,6 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { imageUrl, loadImage, makeImages, makeVideo } from '../src/utils/phoneMedia.js';
 
+test('Stop aborts the image HTTP request rather than waiting for its timeout', async () => {
+  const controller = new AbortController();
+  let entered;
+  const started = new Promise(resolve => { entered = resolve; });
+  const request = loadImage('https://example.invalid/image', { signal: controller.signal,
+    fetchImpl: async (_url, {signal}) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), {once:true});
+      entered();
+    }) });
+  await started; controller.abort();
+  await assert.rejects(request, error => error.name === 'AbortError');
+});
+
+test('a late image is not saved after cancellation and the batch ends', async () => {
+  const controller = new AbortController();
+  let calls = 0, saved = 0;
+  await assert.rejects(makeImages('mountain', {count:4,signal:controller.signal,
+    load: async () => {calls++; controller.abort(); return 'late';},
+    onMade: async () => {saved++;} }), error => error.name === 'AbortError');
+  assert.equal(calls,1); assert.equal(saved,0);
+});
+
+test('each finished image is saved before the next batch item starts', async () => {
+  const events=[];
+  await makeImages('mountain',{count:2,load:async()=>{events.push('generated');return 'image';},onMade:async()=>events.push('saved')});
+  assert.deepEqual(events,['generated','saved','generated','saved']);
+});
+
 test('a picture URL carries the description, size and seed', () => {
   const url = new URL(imageUrl('a red fox', '9:16', 7));
   assert.equal(url.hostname, 'image.pollinations.ai');
