@@ -24,11 +24,6 @@
   <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.52 Desktop Workspace" width="960" />
 </p>
 
-<details>
-<summary><strong>Explore more v1.1.52 screenshots — Workspace Modules, Settings, Model Hub, Voice, Pairing & Mobile</strong></summary>
-
-<br />
-
 | Workspace Modules & Sidebar | Settings & Preferences |
 | :---: | :---: |
 | <img src="docs/images/workspace-sidebar.jpg" alt="SMARAN.AI Workspace Sidebar Modules" width="460" /> | <img src="docs/images/settings.jpg" alt="SMARAN.AI Settings & Preferences" width="460" /> |
@@ -42,8 +37,6 @@
 | PC-to-Phone Pairing | Responsive Mobile View | Sign-In & Profile |
 | :---: | :---: | :---: |
 | <img src="docs/images/pairing.png" alt="Device Pairing" width="300" /> | <img src="docs/images/mobile.png" alt="Mobile Telemetry Sheet" width="240" /> | <img src="docs/images/sign-in.png" alt="Sign In" width="300" /> |
-
-</details>
 
 ---
 
