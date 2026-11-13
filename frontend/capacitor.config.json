@@ -3,7 +3,18 @@
   "appName": "SMARAN.AI",
   "webDir": "../backend/frontend_dist",
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": true,
+    "buildOptions": {
+      "keystorePath": "keystore/smaran-release.jks",
+      "keystoreAlias": "smaran",
+      "keystorePassword": "${env.KEYSTORE_PASSWORD}",
+      "keyPassword": "${env.KEY_PASSWORD}"
+    }
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "scrollEnabled": true,
+    "limitsNavBarToVisibleBounds": true
   },
   "server": {
     "androidScheme": "https",
@@ -12,6 +23,26 @@
   "plugins": {
     "CapacitorHttp": {
       "enabled": false
+    },
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "launchAutoHide": true,
+      "backgroundColor": "#000000",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#000000"
+    },
+    "Keyboard": {
+      "resize": "body",
+      "style": "DARK",
+      "resizeOnFullScreen": true
+    },
+    "App": {
+      "launchAutoHide": true
     }
   }
 }

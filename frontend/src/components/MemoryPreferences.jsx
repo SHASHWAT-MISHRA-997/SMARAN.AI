@@ -91,7 +91,17 @@ const MemoryPreferences = () => {
   }, []);
 
   useEffect(() => {
-    if (noBackend()) return;
+    if (noBackend()) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('smaran_memory_prefs_v1') || 'null');
+        if (saved) {
+          if (typeof saved.search_chats === 'boolean') setSearchAndReference(saved.search_chats);
+          if (typeof saved.generate === 'boolean') setGenerateMemory(saved.generate);
+          if (typeof saved.sensitive === 'boolean') setSensitiveTopics(saved.sensitive);
+        }
+      } catch {}
+      return;
+    }
     fetchWithAuth(`${API_BASE}/api/memory/preferences`).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!d?.preferences) return;
       setSearchAndReference(d.preferences.search_chats);
@@ -102,6 +112,14 @@ const MemoryPreferences = () => {
 
   const savePrefs = async (update) => {
     setPrefsError('');
+    if (noBackend()) {
+      try {
+        const cur = JSON.parse(localStorage.getItem('smaran_memory_prefs_v1') || '{}');
+        const next = { search_chats: searchAndReference, generate: generateMemory, sensitive: sensitiveTopics, ...cur, ...update };
+        localStorage.setItem('smaran_memory_prefs_v1', JSON.stringify(next));
+      } catch {}
+      return;
+    }
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/memory/preferences`, {
         method: 'PUT',
@@ -110,9 +128,11 @@ const MemoryPreferences = () => {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-      setSearchAndReference(data.preferences.search_chats);
-      setGenerateMemory(data.preferences.generate);
-      setSensitiveTopics(data.preferences.sensitive);
+      if (data?.preferences) {
+        if (typeof data.preferences.search_chats === 'boolean') setSearchAndReference(data.preferences.search_chats);
+        if (typeof data.preferences.generate === 'boolean') setGenerateMemory(data.preferences.generate);
+        if (typeof data.preferences.sensitive === 'boolean') setSensitiveTopics(data.preferences.sensitive);
+      }
     } catch (e) {
       setPrefsError(`Not saved: ${e.message}`);
     }

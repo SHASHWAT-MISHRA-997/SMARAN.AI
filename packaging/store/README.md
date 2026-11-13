@@ -27,9 +27,8 @@ construction.
 
 - Excludes `hey_smaran.onnx` and `hey_jarvis_v0.1.onnx` because of their
   non-commercial licensing. Voice starts manually.
-- Includes Energy Core, Myra and Amarya under the owner's confirmed
-  redistribution permission. The non-commercial wake-word models remain
-  excluded and voice starts manually.
+- Excludes third-party character models and videos whose distribution rights
+  have not been established. The voice UI selects the Energy Core animation.
 - Provides a Settings link for reporting inappropriate AI content to the public
   `SMARAN.AI-downloads` issue tracker. No chat or credentials are automatically
   placed into the public report.
@@ -68,9 +67,10 @@ sections were Complete, and submission 1152921505702098502 was submitted for
 certification. Partner Center shows In certification / Pre-processing. Automatic
 publication after certification is selected. The app is not live yet.
 
-The current public privacy policy is https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/.
-The Netlify site remains separately live; its current billing state must not be
-used to claim a deployment occurred.
+Privacy policy is live at https://smaran-ai.netlify.app/privacy.html. The policy
+now discloses the website visit/download counters. Production Netlify deploy:
+6acc92c2aee712d8792620ce. Public desktop download labels remain v1.1.15 until a
+separate desktop release is actually published.
 
 Six current screenshots replaced the older three. The prepared Images
 screenshot was excluded because it shows a package-loading error. A fresh

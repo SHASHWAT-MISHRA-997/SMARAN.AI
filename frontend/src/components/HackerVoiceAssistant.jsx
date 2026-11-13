@@ -284,6 +284,15 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
      Android answers "denied" without showing anything once the prompt has
      been refused twice, so on a phone a plain retry could never succeed. */
   const allowMicrophone = async () => {
+    setRecognizerStatus('idle');
+    setRecognizerIssue('');
+    setVoiceIssue('');
+    setHeardNothing(false);
+    nativeEndRunRef.current = 0;
+    if (voiceStateRef.current === 'error') {
+      setVoiceState('listening');
+      voiceStateRef.current = 'listening';
+    }
     if (isNativeApp() && micStatus === 'denied') {
       if (await nativeSpeech.ensureMicrophone()) {
         setMicRetry((n) => n + 1);
@@ -732,9 +741,21 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
               // diagnosis honest and let the status card say that this turn
               // was not transcribed instead of "Voice input unavailable".
               if (reason === 'no-speech') {
-                setRecognizerStatus('no-speech');
+                nativeEndRunRef.current += 1;
+                if (nativeEndRunRef.current < 4 && isOpen && !isMutedRef.current && voiceStateRef.current !== 'thinking' && voiceStateRef.current !== 'speaking') {
+                  setHeardNothing(false);
+                  setRecognizerStatus('active');
+                  setRecognizerIssue('');
+                  setTimeout(() => {
+                    if (isOpen && !isMutedRef.current && voiceStateRef.current !== 'thinking' && voiceStateRef.current !== 'speaking') {
+                      startNative();
+                    }
+                  }, 600);
+                  return;
+                }
                 setHeardNothing(true);
-                setRecognizerIssue(message || 'No words were transcribed in the last turn.');
+                setRecognizerStatus('no-speech');
+                setRecognizerIssue('Paused during silence — tap Try again to resume listening.');
                 return;
               }
               if (message) {
@@ -1823,10 +1844,10 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     }
     if (isNativeApp() && recognizerStatus === 'no-speech') {
       return {
-        label: 'No words transcribed — tap Try again',
-        detail: recognizerIssue || 'Voice input paused after three empty turns.',
+        label: 'Paused — tap Try again',
+        detail: recognizerIssue || 'Tap Try again to resume listening.',
         tone: 'amber',
-        icon: 'error',
+        icon: 'listening',
       };
     }
     const nativeRecognizerFailed = isNativeApp()
@@ -1852,12 +1873,9 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     // that, rather than borrowing the language of a failure.
     if (outcome === 'no-speech') {
       return {
-        label: 'No speech detected',
-        detail: uploadStatus === 'unavailable'
-          ? `${voiceIssue} Recorded-audio transcription is not available on this device, `
-            + 'so only the on-device recogniser is in use.'
-          : voiceIssue || 'Nothing was heard in the last turn. Still listening.',
-        tone: 'amber',
+        label: 'Listening — speak anytime',
+        detail: 'Still listening for your voice.',
+        tone: 'emerald',
         icon: 'listening',
       };
     }
@@ -2279,8 +2297,12 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
             gesture bar does not sit on the send button. */}
         <div className="voice-footer shrink-0 flex flex-col items-center gap-2 px-4 pb-2">
 
-        {/* Live status, kept small and out of the way. */}
-        <div className="voice-glass flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-mono font-bold pointer-events-none">
+        {/* Live status, kept small and out of the way; clickable to retry when paused. */}
+        <button
+          type="button"
+          onClick={allowMicrophone}
+          className="voice-glass flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-mono font-bold transition hover:bg-white/10"
+        >
           <span className={`${statusToneClasses[currentVoiceStatus.tone]} flex items-center gap-1.5`}>
             {currentVoiceStatus.icon === 'loading' ? (
               <RefreshCw className="w-3 h-3 animate-spin" />
@@ -2291,7 +2313,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
             )}
             {currentVoiceStatus.label.toUpperCase()}
           </span>
-        </div>
+        </button>
 
         {/* Message box, centred under the character. Hidden while pinned:
             at 300 wide it covered her completely, and typing is what the full

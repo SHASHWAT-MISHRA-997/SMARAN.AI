@@ -27,12 +27,6 @@ import java.util.Locale;
 })
 public class SmaranSpeech extends Plugin {
     private static final String TAG = "SmaranSpeech";
-    private static SmaranSpeech activePlugin;
-    private static boolean floating;
-    static void setFloating(boolean value) {
-        floating = value;
-        if (value && activePlugin != null) activePlugin.release();
-    }
     private SpeechRecognizer recognizer;
     private int generation;
     private TextToSpeech tts;
@@ -41,8 +35,6 @@ public class SmaranSpeech extends Plugin {
     @Override
     public void load() {
         super.load();
-        activePlugin = this;
-        SpeechEngine.warm(getActivity());
         initTts();
     }
 
@@ -122,10 +114,6 @@ public class SmaranSpeech extends Plugin {
             return;
         }
         getActivity().runOnUiThread(() -> {
-            if (floating) {
-                call.reject("Voice input is handled by the background assistant while floating.");
-                return;
-            }
             release();
             final int session = generation;
             try {
@@ -133,13 +121,9 @@ public class SmaranSpeech extends Plugin {
                 // spoken language is installed. Forcing it selected an English
                 // offline model even for Hindi/Hinglish. Use the configured
                 // system speech service, which can resolve the requested locale.
-                final String lang = call.getString("language", Locale.getDefault().toLanguageTag());
-                final SpeechEngine.Choice choice = SpeechEngine.open(getActivity(),lang);
-                recognizer = choice.recognizer;
-                Log.i(TAG,"Recognition engine: " + (choice.local ? "on-device" : "system"));
+                recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
 
                 recognizer.setRecognitionListener(new RecognitionListener() {
-                    private float peakLevel = -100f;
                     private void state(String status) {
                         if (session == generation) {
                             notifyListeners("listeningState", new JSObject().put("status", status));
@@ -171,7 +155,7 @@ public class SmaranSpeech extends Plugin {
                         Log.i(TAG, "onEndOfSpeech");
                         state("processing"); 
                     }
-                    @Override public void onRmsChanged(float level) { peakLevel = Math.max(peakLevel, level); }
+                    @Override public void onRmsChanged(float level) {}
                     @Override public void onBufferReceived(byte[] buffer) {}
                     @Override public void onEvent(int eventType, Bundle params) {}
                     @Override public void onPartialResults(Bundle bundle) { results(bundle, false); }
@@ -179,12 +163,7 @@ public class SmaranSpeech extends Plugin {
 
                     @Override public void onError(int code) {
                         if (session != generation) return;
-                        Log.w(TAG, "SpeechRecognizer error code: " + code + "; input peak=" + Math.round(peakLevel));
-                        if (SpeechEngine.retrySystem(choice,code)) {
-                            release();
-                            notifyListeners("recognitionError",new JSObject().put("code",code).put("retrySystem",true));
-                            return;
-                        }
+                        Log.w(TAG, "SpeechRecognizer error code: " + code);
                         boolean noSpeech = code == SpeechRecognizer.ERROR_NO_MATCH
                             || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
                         notifyListeners("recognitionError", new JSObject()
@@ -199,14 +178,20 @@ public class SmaranSpeech extends Plugin {
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
 
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, choice.language);
-                // Use the explicit locale. Automatic language-switch requests are not
-                // implemented consistently by installed speech services and can yield
-                // repeated NO_MATCH without usable transcription on some phones.
-                intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+                String lang = call.getString("language", Locale.getDefault().toLanguageTag());
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                // LANGUAGE_PREFERENCE is a response field, and the former
+                // EXTRA_ADDITIONAL_LANGUAGES string was not a recognition API.
+                if (Build.VERSION.SDK_INT >= 34) {
+                    // Do not restrict detection to the reply language or a
+                    // two-language allowlist: a user may switch languages.
+                    intent.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true);
+                    intent.putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
+                        RecognizerIntent.LANGUAGE_SWITCH_BALANCED);
+                }
 
                 recognizer.startListening(intent);
-                Log.i(TAG, "recognizer.startListening called with language: " + choice.language);
+                Log.i(TAG, "recognizer.startListening called with language: " + lang);
                 call.resolve();
             } catch (Exception error) {
                 Log.e(TAG, "recognizer startListening failed", error);
@@ -354,7 +339,6 @@ public class SmaranSpeech extends Plugin {
     }
 
     @Override protected void handleOnDestroy() {
-        if (activePlugin == this) activePlugin = null;
         getActivity().runOnUiThread(() -> {
             release();
             if (tts != null) {

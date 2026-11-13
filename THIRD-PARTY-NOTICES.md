@@ -40,13 +40,6 @@ notice does not grant rights to the asset.
 Myra's avatar-video clips have no documented redistribution license in this
 repository and are also excluded from the Store edition.
 
-## Speak backgrounds
-
-`frontend/public/scenes/*.jpg` (the worlds Myra and Amarya stand in) were
-generated for SMARAN.AI on 2026-11-09 with the FLUX model through
-Pollinations.ai, from text prompts; no photograph or artwork of anyone else
-was used. The Pollinations mark in the corner was cropped off.
-
 ## Not bundled — installed by the user, and not covered by this repository
 
 These are separate projects that SMARAN.AI can drive when you install them.
@@ -75,13 +68,3 @@ of this repository or its installer. Some carry restrictions that MIT does not
 — Ideogram 4, for example, publishes its inference code under Apache-2.0 but
 its weights under a non-commercial agreement. Check the licence of any model
 before relying on it commercially.
-
-## Optional local SDXL images
-
-The optional local image worker uses separately installed PyTorch (BSD-style),
-Hugging Face Diffusers/Transformers/Accelerate (Apache-2.0), and Pillow (HPND).
-These runtimes and model weights are not embedded in the Store installer.
-The original stabilityai/stable-diffusion-xl-base-1.0 model is governed by the
-CreativeML Open RAIL++-M license; its original LICENSE.md accompanies the local
-model download. Model source: https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0
-The local worker retains AI-generated metadata and does not add a visible logo.

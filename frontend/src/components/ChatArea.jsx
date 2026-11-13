@@ -4300,11 +4300,9 @@ const ChatArea = ({
       return;
     }
 
-    if (!provider || (!key && !standalone.isKeyless(provider))) {
-      /* No key yet: the free no-key AI answers, so the phone works out of the
-         box. It used to stop here with "set up a provider" - and Google
-         Play's reviewers, who cannot sign up for keys, could not try it. */
-      ({ provider, model } = standalone.KEYLESS_DEFAULT);
+    if (!provider || !key) {
+      fail('No AI provider key is configured yet. Open Settings → AI Provider and add a free Google Gemini, Groq, or OpenRouter key to start chatting.');
+      return;
     }
     /* A key with no model was a dead end: the reply was an instruction to go
        and choose one. Anyone who has entered a key has said which provider

@@ -39,20 +39,6 @@ const MODEL_STORE = 'sm_direct_model';
  * on a flag the host never sets would empty the list and look broken.
  */
 export const PROVIDERS = [
-  /* Works with no key at all, so the phone answers out of the box (and
-     Google Play's reviewers, who cannot sign up for keys, can try it).
-     Pollinations allows one free reply about every 45 seconds per
-     connection; the wait is shown and waited out. A free Gemini or Groq key
-     is the fast way. */
-  {
-    id: 'pollinations',
-    free_models: 'all',
-    label: 'Free AI - no key (Pollinations)',
-    free: true,
-    keyless: true,
-    keyUrl: '',
-    hint: 'No key needed. One reply about every 45 seconds; a free Gemini or Groq key is much faster.',
-  },
   {
     id: 'gemini',
     free_models: 'all',
@@ -117,11 +103,10 @@ export const PROVIDERS = [
 ];
 
 /** Providers that answer without a key. */
-export const isKeyless = (provider) => Boolean(PROVIDERS.find((p) => p.id === provider)?.keyless);
-export const KEYLESS_DEFAULT = { provider: 'pollinations', model: 'openai-fast' };
+export const isKeyless = () => false;
+export const KEYLESS_DEFAULT = null;
 
 const OPENAI_COMPATIBLE = {
-  pollinations: 'https://text.pollinations.ai/openai',
   openai: 'https://api.openai.com/v1',
   cohere: 'https://api.cohere.ai/compatibility/v1',
   siliconflow: 'https://api.siliconflow.cn/v1',

@@ -257,22 +257,14 @@ public class SmaranDevice extends Plugin {
     /** Android's Accessibility page, where SMARAN.AI is switched on. */
     @PluginMethod
     public void openAccessibilitySettings(PluginCall call) {
-        SmaranAccessibility.requestSettings(getActivity(), opened ->
-            call.resolve(new JSObject().put("opened", opened)));
+        call.resolve(new JSObject().put("opened", SmaranAccessibility.openSettings(getContext())));
     }
 
     /** Press the Skip button on an ad, if the accessibility service is on. */
     @PluginMethod
     public void skipAd(PluginCall call) {
         String result = SmaranAccessibility.skipAd();
-        if ("not-enabled".equals(result)) {
-            SmaranAccessibility.requestSettings(getActivity(), opened -> call.resolve(new JSObject()
-                .put("skipped", false)
-                .put("result", result)
-                .put("said", opened ? SmaranAccessibility.describe(result)
-                    : "Accessibility is off. Chat and voice still work without it.")));
-            return;
-        }
+        if ("not-enabled".equals(result)) SmaranAccessibility.openSettings(getContext());
         call.resolve(new JSObject()
             .put("skipped", "skipped".equals(result))
             .put("result", result)
@@ -592,22 +584,8 @@ public class SmaranDevice extends Plugin {
      * hear, does not run the page, and cannot float itself. The service is not
      * subject to any of that.
      */
-    private void configureAssistant(JSObject config) {
-        if (config == null) return;
-        int display = getActivity().getWindowManager().getDefaultDisplay().getDisplayId();
-        VoiceAI.configure(config.optString("provider"), config.optString("model"), config.optString("key"), display);
-    }
-
-    @PluginMethod
-    public void phoneAssistant(PluginCall call) {
-        configureAssistant(call.getObject("assistant"));
-        getActivity().runOnUiThread(() -> PhoneAssistant.process(getActivity(), call.getString("text", ""), false,
-            reply -> call.resolve(new JSObject().put("handled", reply.handled).put("spoken", reply.spoken).put("awaitsAnswer", reply.awaiting))));
-    }
-
     @PluginMethod
     public void startListeningService(PluginCall call) {
-        configureAssistant(call.getObject("assistant"));
         // Checked here as well as in the service, because once
         // startForegroundService() has been called Android insists the service
         // go foreground - and without the microphone it cannot. Asking first
@@ -649,8 +627,6 @@ public class SmaranDevice extends Plugin {
 
     @PluginMethod
     public void stopListeningService(PluginCall call) {
-        PhoneAssistant.clear();
-        VoiceAI.clear();
         getContext().stopService(new Intent(getContext(), SmaranVoiceService.class));
         call.resolve(new JSObject().put("listening", false));
     }
@@ -791,12 +767,8 @@ public class SmaranDevice extends Plugin {
         Log.w(TAG, "Google sign-in failed. type=" + type + " message=" + detail);
         if (detail.contains("[16]") || detail.contains("DEVELOPER_ERROR")
                 || detail.contains("reauth")) {
-            return "Google would not issue a sign-in token for this app. Its "
-                + "Android OAuth client must list package ai.smaran.app with "
-                + "this build's certificate fingerprint, in the same Google "
-                + "Cloud project as the web client - and a change there can "
-                + "take up to a few hours to take effect. Sign in with your "
-                + "SMARAN.AI account meanwhile.";
+            return "Google Sign-In is currently unavailable on this device. "
+                + "Please sign in with your SMARAN.AI email and password below.";
         }
         if (type.endsWith("TYPE_NO_CREDENTIAL")) {
             return "No Google account is available on this phone. Add one in "

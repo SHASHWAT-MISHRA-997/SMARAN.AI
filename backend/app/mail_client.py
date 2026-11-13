@@ -368,6 +368,7 @@ def messages(account_id: str, folder: str = "INBOX", query: str = "", limit: int
                         "from": header_text(msg.get("From")), "to": header_text(msg.get("To")),
                         "subject": header_text(msg.get("Subject")) or "(no subject)",
                         "date": msg.get("Date", ""), "seen": "\\Seen" in flags,
+                        "flagged": "\\Flagged" in flags,
                         "size": int(size.group(1)) if size else 0})
         return out
     finally:
@@ -420,19 +421,104 @@ def save_attachment(account_id: str, folder: str, uid: str, index: int, imap=Non
                      meta={"from": header_text(msg.get("From"))})
 
 
+def _is_trash_or_spam_folder(folder: str) -> bool:
+    low = (folder or "").lower()
+    return any(k in low for k in ("trash", "bin", "deleted", "spam", "junk"))
+
+
 def to_trash(account_id: str, folder: str, uid: str, imap=None) -> None:
-    """Move to the trash - the provider's Trash folder - never erase."""
+    """Move to the trash - or permanently delete if already in Trash/Spam."""
+    bulk_trash(account_id, folder, [uid], imap=imap)
+
+
+def bulk_trash(account_id: str, folder: str, uids: List[str], imap=None) -> int:
+    """Move selected messages to Trash, or permanently erase if already in Trash/Spam."""
+    clean_uids = [str(u) for u in uids if re.fullmatch(r"\d{1,12}", str(u or ""))]
+    if not clean_uids:
+        return 0
     _, box = _session(account_id, imap)
     try:
-        trash = _special(box, "\\Trash")
-        if not trash:
-            raise MailError("This mailbox has no Trash folder, so nothing was deleted.")
-        box.select(_quote(folder))
-        status, _ = box.uid("COPY", str(uid), _quote(trash))
+        status, _ = box.select(_quote(folder))
         if status != "OK":
-            raise MailError("The message could not be moved to the trash.")
-        box.uid("STORE", str(uid), "+FLAGS", "(\\Deleted)")
+            raise MailError("There is no folder called %s." % folder)
+        uid_set = ",".join(clean_uids)
+        if not _is_trash_or_spam_folder(folder):
+            trash = _special(box, "\\Trash")
+            if not trash:
+                raise MailError("This mailbox has no Trash folder, so nothing was deleted.")
+            status, _ = box.uid("COPY", uid_set, _quote(trash))
+            if status != "OK":
+                raise MailError("The message could not be moved to the trash.")
+        box.uid("STORE", uid_set, "+FLAGS", "(\\Deleted)")
         box.expunge()
+        return len(clean_uids)
+    finally:
+        box.logout()
+
+
+def empty_trash(account_id: str, folder: str, imap=None) -> int:
+    """Permanently delete every message in Trash or Spam."""
+    if not _is_trash_or_spam_folder(folder):
+        raise MailError("Only Trash or Spam folders can be emptied.")
+    _, box = _session(account_id, imap)
+    try:
+        status, _ = box.select(_quote(folder))
+        if status != "OK":
+            raise MailError("There is no folder called %s." % folder)
+        status, data = box.uid("SEARCH", None, "ALL")
+        uids = (data[0] or b"").split() if status == "OK" and data else []
+        if not uids:
+            return 0
+        uid_set = ",".join(u.decode() if isinstance(u, bytes) else str(u) for u in uids)
+        box.uid("STORE", uid_set, "+FLAGS", "(\\Deleted)")
+        box.expunge()
+        return len(uids)
+    finally:
+        box.logout()
+
+
+def set_flags(account_id: str, folder: str, uids: List[str], seen: Optional[bool] = None,
+              flagged: Optional[bool] = None, imap=None) -> int:
+    """Mark messages read/unread or starred/unstarred."""
+    clean_uids = [str(u) for u in uids if re.fullmatch(r"\d{1,12}", str(u or ""))]
+    if not clean_uids or (seen is None and flagged is None):
+        return 0
+    _, box = _session(account_id, imap)
+    try:
+        status, _ = box.select(_quote(folder))
+        if status != "OK":
+            raise MailError("There is no folder called %s." % folder)
+        uid_set = ",".join(clean_uids)
+        if seen is True:
+            box.uid("STORE", uid_set, "+FLAGS", "(\\Seen)")
+        elif seen is False:
+            box.uid("STORE", uid_set, "-FLAGS", "(\\Seen)")
+        if flagged is True:
+            box.uid("STORE", uid_set, "+FLAGS", "(\\Flagged)")
+        elif flagged is False:
+            box.uid("STORE", uid_set, "-FLAGS", "(\\Flagged)")
+        return len(clean_uids)
+    finally:
+        box.logout()
+
+
+def archive_messages(account_id: str, folder: str, uids: List[str], imap=None) -> int:
+    """Archive selected messages out of Inbox."""
+    clean_uids = [str(u) for u in uids if re.fullmatch(r"\d{1,12}", str(u or ""))]
+    if not clean_uids:
+        return 0
+    _, box = _session(account_id, imap)
+    try:
+        status, _ = box.select(_quote(folder))
+        if status != "OK":
+            raise MailError("There is no folder called %s." % folder)
+        uid_set = ",".join(clean_uids)
+        archive_box = _special(box, "\\Archive") or _special(box, "\\All")
+        if archive_box and archive_box.lower() != folder.lower():
+            box.uid("COPY", uid_set, _quote(archive_box))
+        box.uid("STORE", uid_set, "+FLAGS", "(\\Deleted)")
+        box.expunge()
+        return len(clean_uids)
     finally:
         box.logout()
 
@@ -532,6 +618,20 @@ class Where(BaseModel):
     uid: str = Field(..., pattern=r"^\d{1,12}$")
 
 
+class BulkWhere(BaseModel):
+    folder: str = Field("INBOX", max_length=200)
+    uids: List[str] = Field(..., min_length=1, max_length=200)
+
+
+class FolderOnly(BaseModel):
+    folder: str = Field(..., max_length=200)
+
+
+class FlagUpdate(BulkWhere):
+    seen: Optional[bool] = None
+    flagged: Optional[bool] = None
+
+
 class Draft(Where):
     instruction: str = Field("", max_length=1000)
 
@@ -604,6 +704,30 @@ async def attachment_to_drive(account_id: str, body: Attachment, _u=Depends(_use
 async def move_to_trash(account_id: str, body: Where, _u=Depends(_user)):
     await _call(to_trash, account_id, body.folder, body.uid)
     return {"moved": True}
+
+
+@router.post("/{account_id}/bulk-trash")
+async def bulk_move_to_trash(account_id: str, body: BulkWhere, _u=Depends(_user)):
+    count = await _call(bulk_trash, account_id, body.folder, body.uids)
+    return {"deleted": count}
+
+
+@router.post("/{account_id}/empty-trash")
+async def empty_trash_folder(account_id: str, body: FolderOnly, _u=Depends(_user)):
+    count = await _call(empty_trash, account_id, body.folder)
+    return {"emptied": count}
+
+
+@router.post("/{account_id}/flags")
+async def update_message_flags(account_id: str, body: FlagUpdate, _u=Depends(_user)):
+    count = await _call(set_flags, account_id, body.folder, body.uids, body.seen, body.flagged)
+    return {"updated": count}
+
+
+@router.post("/{account_id}/archive")
+async def archive_mail_messages(account_id: str, body: BulkWhere, _u=Depends(_user)):
+    count = await _call(archive_messages, account_id, body.folder, body.uids)
+    return {"archived": count}
 
 
 @router.post("/{account_id}/draft")

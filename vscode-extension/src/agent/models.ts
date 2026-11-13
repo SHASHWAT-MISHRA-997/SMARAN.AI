@@ -204,19 +204,6 @@ function contentOrThrow(provider: string, status: number, body: string): unknown
         try {
             const parsed = JSON.parse(body);
             detail = parsed?.error?.message || parsed?.detail || detail;
-            /* OpenRouter says only "Provider returned error" and puts what the
-               model's host actually said in metadata.raw - "temporarily
-               rate-limited upstream", for one. That is the part worth reading. */
-            const raw = parsed?.error?.metadata?.raw;
-            if (raw && /^provider returned error$/i.test(String(detail).trim())) {
-                const said = typeof raw === 'string' ? raw : JSON.stringify(raw);
-                const host = parsed?.error?.metadata?.provider_name;
-                detail = `${host ? `${host}: ` : ''}${said.slice(0, 240)}`;
-            }
-            if (status === 429) {
-                detail += ' This model is busy or rate-limited right now (free models often are) and waiting did '
-                    + 'not help. Try again in a minute, or pick another model with the chip beside Send.';
-            }
             // Groq hands back what the model wrote when it rejects a garbled
             // call; it is often readable with a little leniency.
             if (typeof parsed?.error?.failed_generation === 'string') failedGeneration = parsed.error.failed_generation;
@@ -228,12 +215,6 @@ function contentOrThrow(provider: string, status: number, body: string): unknown
             detail += ' LM Studio has no engine installed for this model. In LM Studio open '
                 + 'Settings → Runtime and install llama.cpp, or run `lms runtime get llama.cpp`, '
                 + 'then send the task again.';
-        }
-        /* NVIDIA's catalogue lists models an account cannot call, and says so
-           as "Function '<uuid>': Not found for account '<id>'" - an id that
-           means nothing to anyone, and the account id is not theirs to see. */
-        if (status === 404 && /not found for account|model .*(not found|does not exist)|no endpoints found/i.test(String(detail))) {
-            detail = 'That model is listed, but your account cannot use it. Pick another model with the chip beside Send.';
         }
         const error = new Error(`${provider} refused the request (HTTP ${status}). ${detail}`);
         (error as Error & { status?: number }).status = status;
@@ -603,26 +584,18 @@ export async function complete(messages: Message[], choice: Choice, tools?: Nati
             if (attempt < 3 && /returned reasoning without a final answer|Failed to parse tool call|tool_use_failed/.test((error as Error).message)) {
                 continue;
             }
-            /* Out of room with nothing written: a thinking model (openrouter/free
-               routes to them) spent the whole reply budget on its hidden
-               reasoning. Asked again with twice the room, it gets to the answer. */
-            if (attempt < 4 && /ran out of room before finishing its reply/.test((error as Error).message)
-                    && (choice.maxTokens || 4096) < 32768) {
-                choice = { ...choice, maxTokens: Math.min(32768, (choice.maxTokens || 4096) * 2) };
-                continue;
-            }
             if (attempt < 4 && (error as Error & { transient?: boolean }).transient) {
                 await new Promise((r) => setTimeout(r, [2000, 5000, 10000][attempt - 1]));
                 continue;
             }
-            if (attempt < 5 && status && RETRYABLE.has(status)) {
+            if (attempt < 4 && status && RETRYABLE.has(status)) {
                 // The wait the provider asks for ("Please try again in 7.2s"),
                 // up to 30 s. A fixed 3 s was shorter than Groq's per-minute
                 // token window, so a free-tier run died half-way. With no
                 // wait named - Gemini's "high demand" 503 - 5, 15, then 30 s:
                 // two tries 3 s apart ended a web-app build half-written.
                 const named = /(?:try again|retry) in/i.test((error as Error).message);
-                await new Promise((r) => setTimeout(r, named ? retryDelayMs((error as Error).message) : [5000, 15000, 30000, 60000][attempt - 1]));
+                await new Promise((r) => setTimeout(r, named ? retryDelayMs((error as Error).message) : [5000, 15000, 30000][attempt - 1]));
                 continue;
             }
             throw error;

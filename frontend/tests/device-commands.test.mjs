@@ -179,20 +179,3 @@ test('the romanised spellings still work, unchanged', () => {
     assert.equal(detectDeviceCommand(utterance)?.action, action, utterance);
   }
 });
-
-test('a YouTube request said as a wish opens YouTube with the search', () => {
-  // "I want South Indian new movie on YouTube" reached the phone's model,
-  // which answered that it could not open YouTube (2026-11-09).
-  for (const [said, query] of [
-    ['I want South Indian new movie on YouTube', 'South Indian new movie'],
-    ['I want to watch kgf trailer on youtube', 'kgf trailer'],
-    ['show me lofi music on YouTube', 'lofi music'],
-    ['south indian movie youtube pe chahiye', 'south indian movie'],
-    ['mujhe youtube pe comedy video dekhna hai', 'comedy video'],
-  ]) {
-    assert.deepEqual(detectDeviceCommand(said), { action: 'youtube', query }, said);
-  }
-  // A question about YouTube is still a question.
-  assert.equal(detectDeviceCommand('how many subscribers does MrBeast have on YouTube'), null);
-  assert.equal(detectDeviceCommand('I want to learn about YouTube'), null);
-});

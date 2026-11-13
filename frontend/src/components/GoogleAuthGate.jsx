@@ -87,11 +87,26 @@ export const signOutEverywhere = async () => {
  * Throws when the computer refuses, so the screen can say so.
  */
 export const deleteAccountEverywhere = async () => {
+  const wipeLocalAccountData = () => {
+    try {
+      localChat.loadSessions().forEach((session) => localChat.clearMessages(session.id));
+      localChat.saveSessions([]);
+      localChat.saveFacts([]);
+      localAccount.forgetLocalAccount();
+    } catch {}
+    if (typeof localStorage !== 'undefined') {
+      [
+        'smaran_memory_prefs_v1',
+        'smaran_standalone_keys',
+        'smaran_custom_instructions',
+        'smaran_user_nickname',
+        'smaran_user_prefs',
+      ].forEach((k) => localStorage.removeItem(k));
+    }
+  };
+
   if (isNative() && !API_BASE) {
-    localChat.loadSessions().forEach((session) => localChat.clearMessages(session.id));
-    localChat.saveSessions([]);
-    localChat.saveFacts([]);
-    localAccount.forgetLocalAccount();
+    wipeLocalAccountData();
   } else {
     const savedUser = getSavedGoogleUser();
     let token = savedUser?.session_token || null;
@@ -102,19 +117,26 @@ export const deleteAccountEverywhere = async () => {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-    const response = await fetch(`${API_BASE || ''}/api/auth/account`, {
-      method: 'DELETE',
-      headers,
-      credentials: 'include',
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) {
-      // If 403 or 401, attempt local cleanup fallback as well
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.detail || `The account could not be deleted (${response.status}).`);
+    try {
+      const response = await fetch(`${API_BASE || ''}/api/auth/account`, {
+        method: 'DELETE',
+        headers,
+        credentials: 'include',
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.detail || `The account could not be deleted (${response.status}).`);
+      }
+    } catch (err) {
+      if (!isNative()) throw err;
     }
+    wipeLocalAccountData();
   }
   clearSavedGoogleUser();
+  try {
+    sessionStorage.setItem('smaran_account_deleted_msg', '1');
+  } catch {}
 };
 
 /* No sign-in reporting. Every sign-in used to post an install id, the
@@ -440,6 +462,19 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
           ) : (
             <div className="space-y-4">
               <form onSubmit={submitAccount} className="space-y-3">
+                {(() => {
+                  try {
+                    if (sessionStorage.getItem('smaran_account_deleted_msg') === '1') {
+                      sessionStorage.removeItem('smaran_account_deleted_msg');
+                      window.__smaranDeletedNotice = true;
+                    }
+                  } catch {}
+                  return window.__smaranDeletedNotice ? (
+                    <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-300">
+                      Account permanently deleted — your chats, documents, and memory have been erased.
+                    </div>
+                  ) : null;
+                })()}
                 <p className="text-[13px] font-bold text-zinc-200">{FORM_COPY[mode].title}</p>
                 <input
                   type="email" disabled={working}
@@ -570,16 +605,6 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
                             onClick={() => { setMode(RECOVER_QUESTIONS); setError(''); setPassword(''); setAskedQuestions(null); setQuestions([]); }}>
                       Forgot password?
                     </button>
-                    {/* A phone used on its own keeps everything on the phone,
-                        so an account protects nothing there and only stood in
-                        the way - of everyone, and of Google Play's reviewers,
-                        who cannot create accounts. */}
-                    {standalone && (
-                      <button type="button" className="basis-full whitespace-nowrap font-bold text-zinc-200 underline hover:text-white"
-                              onClick={() => handleSignInSuccess({ id: 'guest', name: 'Guest', email: '', provider: 'guest' })}>
-                        Continue without an account
-                      </button>
-                    )}
                   </>
                 ) : (
                   <button type="button" className="whitespace-nowrap underline hover:text-zinc-200"

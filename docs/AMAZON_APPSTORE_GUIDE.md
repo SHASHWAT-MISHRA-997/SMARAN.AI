@@ -16,7 +16,7 @@ This guide provides the complete, step-by-step production instructions for publi
 | **Supported OS** | Android 7.0 (Nougat) to Android 15 / Fire OS 7+ |
 | **Default Language** | English |
 | **Price** | Free ($0.00) — No in-app purchases, no subscriptions |
-| **Privacy Policy URL** | `https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/` |
+| **Privacy Policy URL** | `https://smaran-ai.netlify.app/#privacy` |
 | **Terms of Service URL** | `https://smaran-ai.netlify.app/terms.html` |
 | **Support Website** | `https://smaran-ai.netlify.app/` |
 
@@ -55,7 +55,7 @@ Fill in the general information:
 - **Support Contact Details**:
   - Email: Your developer email.
   - Website: `https://smaran-ai.netlify.app/`
-- **Privacy Policy URL**: `https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/`
+- **Privacy Policy URL**: `https://smaran-ai.netlify.app/#privacy`
 - **Terms of Service URL**: `https://smaran-ai.netlify.app/terms.html`
 
 ---

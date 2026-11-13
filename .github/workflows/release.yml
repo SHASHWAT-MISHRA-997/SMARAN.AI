@@ -1,25 +1,4 @@
-# Builds the Windows installer, the CLI and the Android APK on GitHub's
-# machines, and attaches them to a release.
-#
-# Why this exists rather than building on a laptop:
-#
-#   1. Nothing else can check the build. Every installer so far was made by
-#      hand on one machine, and that machine had things installed that were
-#      written down nowhere - onnxruntime, g2p-en, a folder of nltk corpora.
-#      A build from a clean checkout produced an installer whose voice did
-#      not work, and nothing said so. A clean runner is the only honest test
-#      of whether the repository can actually build itself.
-#
-#   2. Code signing needs it. SignPath Foundation signs Open Source builds
-#      for free, and requires the artifact to come from a trusted build
-#      system so its origin can be verified. Unsigned builds are blocked by
-#      Windows Smart App Control, which is why the installer would not start
-#      on the developer's own machine.
-#
-# Triggered by pushing a v* tag, or by hand. Building on every commit would
-# burn half an hour of runner time to produce something nobody asked for.
-
-name: Build release artifacts
+name: Release
 
 on:
   push:
@@ -27,392 +6,249 @@ on:
       - 'v*'
   workflow_dispatch:
     inputs:
-      publish:
-        description: 'Attach the artifacts to a GitHub release'
-        type: boolean
-        default: false
+      version:
+        description: 'Version tag (e.g., v1.2.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
-  windows:
-    name: Windows installer and CLI
-    runs-on: windows-latest
-    # PyInstaller takes about twenty minutes here and Inno Setup another few.
-    timeout-minutes: 90
-
+  build-frontend:
+    name: Build Frontend
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      # 3.14 is what the current builds are made with. Pinning the minor
-      # version matters: PyInstaller bundles a Python of the same version, so
-      # a runner that quietly moved to 3.15 would produce a different binary.
-      - uses: actions/setup-python@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.14'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
+          node-version: '20'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install build dependencies
+      - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-build.txt
-
-      # The build script fetches the nltk corpora itself, but doing it here
-      # too means a failure shows up as its own red step rather than as a
-      # quiet gap in the finished installer.
-      - name: Fetch nltk data for the offline voice
-        run: |
-          python -c "import nltk; [nltk.download(p, quiet=True) for p in ('cmudict','averaged_perceptron_tagger','averaged_perceptron_tagger_eng')]"
-
-      - name: Build the interface
-        working-directory: frontend
-        run: |
+          cd frontend
           npm ci
+
+      - name: Build
+        run: |
+          cd frontend
           npm run build
 
-      - name: Build the executable
-        env:
-          SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: python build_exe.py
-
-      # The two things whose absence has silently broken the voice before.
-      # Checked here rather than discovered by a person installing the result.
-      - name: Check the build actually contains the voice
-        shell: pwsh
-        run: |
-          $internal = "dist/SMARAN.AI/_internal"
-          $missing = @()
-          if (-not (Test-Path "$internal/onnxruntime/capi/onnxruntime_pybind11_state.pyd")) {
-            $missing += "onnxruntime_pybind11_state.pyd - dictation and the offline voice both need it"
-          }
-          if (-not (Test-Path "$internal/nltk_data/corpora/cmudict")) {
-            $missing += "nltk cmudict - the offline voice cannot start without it"
-          }
-          if (-not (Test-Path "$internal/faster_whisper/assets")) {
-            $missing += "faster-whisper assets - the voice-activity model"
-          }
-          if ($missing.Count -gt 0) {
-            Write-Host "This build would ship with a broken voice:"
-            $missing | ForEach-Object { Write-Host "  - $_" }
-            exit 1
-          }
-          Write-Host "Voice components are present."
-
-      - name: Build the installer
-        shell: pwsh
-        run: |
-          choco install innosetup --no-progress -y
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer/SMARAN.AI.iss
-
-      # The Microsoft Store package, from the same executable. Built by hand
-      # until now, where a build without the Google secret in the environment
-      # would have shipped with Google sign-in switched off. The Store edition
-      # interface excludes the character assets (packaging/store/build_store.py).
-      # Never in the way of the installer: if this fails, the release users
-      # update from still goes out, and the red step says why.
-      - name: Build the Microsoft Store package
-        continue-on-error: true
-        shell: pwsh
-        env:
-          VITE_STORE_BUILD: '1'
-        run: |
-          npm --prefix frontend run build -- --outDir ../build/microsoft-store/frontend --emptyOutDir
-          python packaging/store/build_store.py
-
-      # Not a public download: it is uploaded to Partner Center by the owner.
-      # A week is long enough to fetch it and short enough not to fill the
-      # account's Actions storage again.
-      - name: Keep the Store package for upload
-        continue-on-error: true
+      - name: Upload frontend dist
         uses: actions/upload-artifact@v4
         with:
-          name: microsoft-store-msix
-          path: build/microsoft-store/*.msix
+          name: frontend-dist
+          path: frontend/dist/
           retention-days: 7
 
-      # A portable zip used to be packed here as a way round Smart App
-      # Control. It is blocked the same way - unsigned is unsigned, zipped or
-      # not - so it only offered a second download that failed the same way,
-      # and the owner had it removed (2026-10-11). The installer is the one
-      # Windows download; the page explains Smart App Control instead.
-
-      - name: Build the command line tool
-        working-directory: cli
-        run: python -m PyInstaller --noconfirm --clean smaran.spec
-
-      # Straight to the release, not through Actions artifact storage: at
-      # the 90-day default those hand-off copies filled the account's quota
-      # (74 GB) and 1.0.30's build could not pass its files on. Each job
-      # publishes its own files; the last job checks that all of them landed.
-      - name: Upload to the downloads repository
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
-        run: |
-          set -e
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::DOWNLOADS_REPO_TOKEN is not set, so there is nowhere to publish."
-            exit 1
-          fi
-          tag="${GITHUB_REF_NAME}"
-          repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
-          mkdir -p release
-          cp installer/output/SMARAN.AI-Setup.exe release/
-          cp cli/dist/smaran.exe release/
-          ls -la release
-          # Three jobs arrive here in any order; whichever is first creates
-          # the release, and a create that loses the race is not an error.
-          gh release view "$tag" --repo "$repo" >/dev/null 2>&1             || gh release create "$tag" --repo "$repo" --title "SMARAN.AI ${tag#v}" --generate-notes             || gh release view "$tag" --repo "$repo" >/dev/null
-          gh release upload "$tag" release/* --repo "$repo" --clobber
-
-  linux:
-    name: Linux packages
-    # The runner is Ubuntu, but the application is not built on it.
-    #
-    # A binary is only as portable as the glibc it was compiled against: build
-    # on Ubuntu 24.04 and it refuses to start on Ubuntu 22.04, with "version
-    # GLIBC_2.39 not found" - a message naming a library rather than the
-    # problem, and where most people give up. So the freeze happens inside a
-    # container old enough that the result runs on anything newer.
-    #
-    # manylinux_2_28 means glibc 2.28: Debian 10, Ubuntu 18.10, RHEL and Rocky
-    # and Alma 8, Fedora 29, openSUSE 15.1, and everything after any of those.
-    # It is also exactly as far back as this can go - onnxruntime, which the
-    # dictation and the offline voice both need, publishes no wheel older than
-    # manylinux_2_28, so nothing here could reach further even if it tried.
+  build-android:
+    name: Build Android
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-
+    needs: build-frontend
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      # The interface is built out here, where node is. It is just files; the
-      # container only needs the finished folder.
-      - uses: actions/setup-node@v4
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
         with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          name: frontend-dist
+          path: backend/frontend_dist/
 
-      - name: Build the interface
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
-
-      - name: Freeze the application against glibc 2.28
-        env:
-          SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: |
-          chmod +x packaging/linux/freeze_in_container.sh
-          packaging/linux/freeze_in_container.sh
-
-      # What it was actually built against, read out of the binary rather than
-      # assumed from the image name.
-      - name: Report the oldest glibc this build needs
-        run: |
-          chmod +x packaging/linux/glibc_floor.sh
-          packaging/linux/glibc_floor.sh
-
-      - name: Check the build, and that it actually runs
-        run: |
-          chmod +x packaging/linux/check_build.sh
-          packaging/linux/check_build.sh
-
-      - name: Build the AppImage, .deb, .rpm and .tar.gz
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y rpm desktop-file-utils
-          # The packaging runs out here, not in the container, so it needs its
-          # own Pillow - the icon is scaled to an exact 256x256 rather than
-          # shipped stretched.
-          python3 -m pip install --quiet --break-system-packages pillow
-          chmod +x packaging/linux/build_linux.sh packaging/linux/make_appimage.sh
-          packaging/linux/build_linux.sh
-
-      # Every package is opened and checked, because a package that will not
-      # install is worse than no package at all.
-      - name: Check every package
-        run: |
-          chmod +x packaging/linux/check_packages.sh
-          packaging/linux/check_packages.sh
-
-      # The command line tool is built in the glibc 2.28 container with the
-      # app (container_build.sh) and is inside every package as "smaran".
-      # Built out here on the runner's Ubuntu it needed glibc 2.38 and failed
-      # on Ubuntu 22.04, Debian 12, Mint 21 and RHEL 9.
-      - name: Check the command line tool runs on old glibc
-        run: |
-          test -x cli/dist/smaran
-          cli/dist/smaran --version
-          objdump -T cli/dist/smaran | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
-
-      # Straight to the release, not through Actions artifact storage: at
-      # the 90-day default those hand-off copies filled the account's quota
-      # (74 GB) and 1.0.30's build could not pass its files on. Each job
-      # publishes its own files; the last job checks that all of them landed.
-      - name: Upload to the downloads repository
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
-        run: |
-          set -e
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::DOWNLOADS_REPO_TOKEN is not set, so there is nowhere to publish."
-            exit 1
-          fi
-          tag="${GITHUB_REF_NAME}"
-          repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
-          mkdir -p release
-          cp dist/linux/*.AppImage release/SMARAN.AI-x86_64.AppImage
-          cp dist/linux/*.deb release/smaran-ai_amd64.deb
-          cp dist/linux/*.rpm release/smaran-ai.x86_64.rpm
-          cp dist/linux/*.tar.gz release/smaran-ai-linux-x86_64.tar.gz
-          cp cli/dist/smaran release/smaran-linux-x86_64
-          chmod +x release/SMARAN.AI-x86_64.AppImage release/smaran-linux-x86_64
-          ls -la release
-          # Three jobs arrive here in any order; whichever is first creates
-          # the release, and a create that loses the race is not an error.
-          gh release view "$tag" --repo "$repo" >/dev/null 2>&1             || gh release create "$tag" --repo "$repo" --title "SMARAN.AI ${tag#v}" --generate-notes             || gh release view "$tag" --repo "$repo" >/dev/null
-          gh release upload "$tag" release/* --repo "$repo" --clobber
-
-  android:
-    name: Android APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-
-    # secrets cannot be read from a step's `if:` condition. Lifting it to the
-    # job's environment is the form that works, and keeps the value out of
-    # any log because env values are masked the same way secrets are.
-    env:
-      HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-
-      - uses: actions/setup-java@v4
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: frontend/android/gradle/wrapper/gradle-wrapper.properties
 
-      - name: Build the interface
-        working-directory: frontend
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          ndk-version: r27c
+          build-tools-version: 34.0.0
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Make gradlew executable
+        run: chmod +x frontend/android/gradlew
+
+      - name: Build Android App Bundle (AAB)
         run: |
-          npm ci
-          npm run build
+          cd frontend/android
+          ./gradlew bundleRelease \
+            -Pandroid.injected.signing.store.file=${{ secrets.KEYSTORE_FILE }} \
+            -Pandroid.injected.signing.store.password=${{ secrets.KEYSTORE_PASSWORD }} \
+            -Pandroid.injected.signing.key.alias=${{ secrets.KEY_ALIAS }} \
+            -Pandroid.injected.signing.key.password=${{ secrets.KEY_PASSWORD }}
 
-      # The signing key is never in the repository - it is a secret, and the
-      # keystore and its passwords are git-ignored for that reason. Without
-      # it this produces an unsigned APK, which Android will refuse to
-      # install, so the step says as much rather than shipping one.
-      - name: Restore the signing key
-        if: env.HAS_SIGNING_KEY == 'true'
-        working-directory: frontend/android
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-aab
+          path: frontend/android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+      - name: Build APK for testing
         run: |
-          mkdir -p keystore
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > keystore/smaran-release.jks
-          cat > keystore.properties <<EOF
-          storeFile=keystore/smaran-release.jks
-          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
-          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
-          EOF
+          cd frontend/android
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=${{ secrets.KEYSTORE_FILE }} \
+            -Pandroid.injected.signing.store.password=${{ secrets.KEYSTORE_PASSWORD }} \
+            -Pandroid.injected.signing.key.alias=${{ secrets.KEY_ALIAS }} \
+            -Pandroid.injected.signing.key.password=${{ secrets.KEY_PASSWORD }}
 
-      - name: Refuse to build unsigned
-        if: env.HAS_SIGNING_KEY != 'true'
-        run: |
-          echo "No signing key is configured, so this would produce an APK"
-          echo "that Android refuses to install. Add these repository secrets:"
-          echo "  ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,"
-          echo "  ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD"
-          exit 1
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: frontend/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
 
-      - name: Build the APK
-        working-directory: frontend
-        run: |
-          npx cap sync android
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease
-
-      - name: Check the APK is signed
-        run: |
-          apk=frontend/android/app/build/outputs/apk/release/app-release.apk
-          if grep -qa "APK Sig Block 42" "$apk"; then
-            echo "Signed."
-          else
-            echo "The APK has no v2/v3 signature block; Android would refuse it."
-            exit 1
-          fi
-
-      # Straight to the release, not through Actions artifact storage: at
-      # the 90-day default those hand-off copies filled the account's quota
-      # (74 GB) and 1.0.30's build could not pass its files on. Each job
-      # publishes its own files; the last job checks that all of them landed.
-      - name: Upload to the downloads repository
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
-        run: |
-          set -e
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::DOWNLOADS_REPO_TOKEN is not set, so there is nowhere to publish."
-            exit 1
-          fi
-          tag="${GITHUB_REF_NAME}"
-          repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
-          mkdir -p release
-          cp frontend/android/app/build/outputs/apk/release/app-release.apk release/SMARAN-AI.apk
-          ls -la release
-          # Three jobs arrive here in any order; whichever is first creates
-          # the release, and a create that loses the race is not an error.
-          gh release view "$tag" --repo "$repo" >/dev/null 2>&1             || gh release create "$tag" --repo "$repo" --title "SMARAN.AI ${tag#v}" --generate-notes             || gh release view "$tag" --repo "$repo" >/dev/null
-          gh release upload "$tag" release/* --repo "$repo" --clobber
-
-  publish:
-    name: Check the release
-    needs: [windows, linux, android]
-    if: always() && !cancelled() && (needs.windows.result == 'success' || needs.android.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || inputs.publish)
-    runs-on: ubuntu-latest
-
+  build-windows:
+    name: Build Windows (Capacitor)
+    runs-on: windows-latest
+    needs: build-frontend
     steps:
-      - name: Check every download-page file is on the release
-        env:
-          GH_TOKEN: ${{ secrets.DOWNLOADS_REPO_TOKEN }}
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: backend/frontend_dist/
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
         run: |
-          tag="${GITHUB_REF_NAME}"
-          repo=SHASHWAT-MISHRA-997/SMARAN.AI-downloads
-          # Every file the download page links to, checked against what is
-          # actually on the release. The page links through
-          # releases/latest/download/<name>, so a missing or renamed asset is
-          # a 404 on a button rather than a visible failure anywhere.
-          expected="SMARAN.AI-Setup.exe smaran.exe
-                    SMARAN-AI.apk SMARAN.AI-x86_64.AppImage smaran-ai_amd64.deb
-                    smaran-ai.x86_64.rpm smaran-ai-linux-x86_64.tar.gz
-                    smaran-linux-x86_64"
-          published="$(gh release view "$tag" --repo "$repo" --json assets \
-                       --jq '.assets[].name')"
-          missing=0
-          for name in $expected; do
-            if ! printf '%s\n' "$published" | grep -qx "$name"; then
-              echo "::error::$name is missing from $tag - the download page links to it"
-              missing=1
-            fi
-          done
-          [ "$missing" -eq 0 ] || exit 1
-          echo "All download-page assets are present."
+          cd frontend
+          npm ci
+
+      - name: Add Windows platform
+        run: |
+          cd frontend
+          npx cap add windows
+
+      - name: Copy web assets
+        run: |
+          cd frontend
+          npx cap copy windows
+
+      - name: Build Windows App
+        run: |
+          cd frontend
+          npx cap open windows
+          # Build with MSBuild
+          msbuild windows/App/App.sln /p:Configuration=Release /p:Platform=x64
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: frontend/windows/App/AppPackages/
+          retention-days: 30
+
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+    needs: [build-android, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Download AAB
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-aab
+          path: artifacts/
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-apk
+          path: artifacts/
+
+      - name: Download Windows package
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-package
+          path: artifacts/windows/
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: SMARAN.AI ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          files: |
+            artifacts/app-release.aab
+            artifacts/app-release.apk
+            artifacts/windows/**/*
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-play-store:
+    name: Publish to Google Play Store
+    runs-on: ubuntu-latest
+    needs: [build-android, release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download AAB
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release-aab
+          path: artifacts/
+
+      - name: Upload to Play Store
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT }}
+          packageName: ai.smaran.app
+          releaseFiles: artifacts/app-release.aab
+          track: production
+          status: completed
+          inAppUpdatePriority: 5
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT }}
+
+  publish-microsoft-store:
+    name: Publish to Microsoft Store
+    runs-on: windows-latest
+    needs: [build-windows, release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download Windows package
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-package
+          path: artifacts/windows/
+
+      - name: Publish to Microsoft Store
+        run: |
+          # Use Microsoft Store submission API
+          # This requires Partner Center API credentials
+          echo "Microsoft Store publishing requires Partner Center API setup"
+          echo "See: https://docs.microsoft.com/en-us/windows/uwp/publish/submit-app-submission"

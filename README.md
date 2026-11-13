@@ -6,7 +6,7 @@
 
 **Your Free, Local-First Autonomous AI Workspace — Windows, Android, Linux & VS Code**
 
-[![Latest Release](https://img.shields.io/badge/release-v1.1.52-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
+[![Latest Release](https://img.shields.io/badge/release-v1.1.54-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
 [![Models Catalog](https://img.shields.io/badge/catalog-63_models-10b981?style=for-the-badge)](#model-hub--zero-key-fallbacks)
 [![Platforms](https://img.shields.io/badge/platforms-Windows_%7C_Android_%7C_Linux_%7C_VS_Code-0ea5e9?style=for-the-badge)](#install--download)
 [![Privacy](https://img.shields.io/badge/telemetry-zero_tracking-f59e0b?style=for-the-badge)](#data-and-privacy)
@@ -18,10 +18,10 @@
 
 ---
 
-## Interface & Highlights (`v1.1.52`)
+## Interface & Highlights (`v1.1.54`)
 
 <p align="center">
-  <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.52 Desktop Workspace" width="960" />
+  <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.54 Desktop Workspace" width="960" />
 </p>
 
 | Workspace Modules & Sidebar | Settings & Preferences |
@@ -55,7 +55,7 @@ SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobi
 
 ---
 
-## What's New in `v1.1.52`
+## What's New in `v1.1.54`
 
 - **15-Platform Free Parity Upgrades**: Added **HuggingFace GGUF Hub** (`GET /api/ollama/hf-gguf` + Model Hub UI tab), zero-key **Pollinations** cloud fallback, `repo_map` + `multi_edit` + `run_python` coding tools, multi-source Deep Research + Sparkpages, and expanded **Dots**, **Drive**, **Mail**, and **Team** workflows.
 - **Strict RAG Device & Session Fixes**: Fixed `"Answer from my files"` gating on both standalone Android/device mode and desktop backend so strict document queries only use verified uploaded context.
@@ -70,8 +70,8 @@ SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobi
 
 | Platform | Package / Channel | Notes |
 | --- | --- | --- |
-| **Windows 10/11 (64-bit)** | [GitHub Releases (`SMARAN.AI-Setup.exe`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Microsoft Store (`v1.1.52`) | Full desktop app + host telemetry bridge + CUDA speech option |
-| **Android 7.0+** | [GitHub Releases (`SMARAN-AI.apk`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Google Play Closed Testing (`v1.1.52`) | Standalone mobile AI + encrypted LAN pairing with your PC |
+| **Windows 10/11 (64-bit)** | [GitHub Releases (`SMARAN.AI-Setup.exe`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Microsoft Store (`v1.1.54`) | Full desktop app + host telemetry bridge + CUDA speech option |
+| **Android 7.0+** | [GitHub Releases (`SMARAN-AI.apk`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Google Play Closed Testing (`v1.1.54`) | Standalone mobile AI + encrypted LAN pairing with your PC |
 | **Linux (x86-64)** | `.deb`, `.rpm`, `.tar.gz` (glibc 2.28+) | Works on Ubuntu 20.04+, Debian 10+, Fedora, Mint, RHEL |
 | **VS Code** | [SMARAN.AI Codex Extension](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex) | Autonomous sidebar coding agent sharing local keys & history |
 

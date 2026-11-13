@@ -50,25 +50,11 @@ import java.util.regex.Pattern;
  * While the page itself is listening (a call, dictation) this steps aside
  * entirely: two owners of one microphone is how both end up deaf.
  *
- * If the offline wake model cannot be loaded, background listening stops.
- * Manual Speak remains available; no continuous cloud fallback is started.
+ * If the wake model cannot be loaded, the old behaviour stands in: every
+ * sentence is checked for an instruction, as before this existed.
  */
 public class SmaranVoiceService extends Service implements WakeSpotter.Listener {
     private static final String TAG = "SmaranVoiceService";
-    // Current state only, in memory. Review diagnostics never read another
-    // app's notifications or expose credentials, audio, or conversation history.
-    private String reviewStatus = "";
-    private String reviewReply = "";
-    private String reviewCommandKind = "none";
-    @Override protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter writer, String[] args) {
-        if (!getPackageName().endsWith(".review")) return;
-        writer.println("Demo voice status: " + reviewStatus);
-        writer.println("Demo latest spoken reply: " + reviewReply);
-        writer.println("Command recognizer active: " + (recognizer != null));
-        writer.println("Latest command classified as: " + reviewCommandKind);
-        writer.println("Floating: " + floating + "; page listening: " + pageListening + "; conversing: " + conversing);
-        writer.println("Demo Accessibility connected: " + SmaranAccessibility.enabled());
-    }
     private static final String CHANNEL_ID = "smaran_listening";
     private static final int NOTIFICATION_ID = 4102;
 
@@ -133,7 +119,6 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
     static void setFloating(boolean isFloating) {
         if (isFloating != floating) Log.i(TAG, "floating: " + isFloating);
         floating = isFloating;
-        SmaranSpeech.setFloating(isFloating);
         pageListening = pageAsked && !floating;
         if (instance != null) instance.conditionsChanged();
     }
@@ -339,8 +324,6 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
     /** Wait for the wake phrase again. */
     private void resume() {
         if (stopping || pageListening) return;
-        spotter.stop();
-        spotter.setCommandMode(false);
         conversing = false;
         main.removeCallbacks(stuckGuard);
         if (WakeSpotter.ready()) {
@@ -353,12 +336,8 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
             return;
         }
         if (WakeSpotter.failed()) {
-            // Wake listening was disclosed as offline. Never silently replace
-            // it with continuous, potentially network-backed transcription.
-            android.widget.Toast.makeText(this,
-                "Offline wake listening is unavailable. Open Speak to use voice.",
-                android.widget.Toast.LENGTH_LONG).show();
-            stopSelf();
+            // No wake model: the behaviour from before it existed.
+            if (!uiVisible) listen();
             return;
         }
         status("Getting ready…", null);
@@ -392,11 +371,7 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
             Log.i(TAG, "woken while floating: " + heard.name);
             buzz();
             if (pageSpeaking && pageSink != null) pageSink.onInterrupt(heard.name);
-            conversing = true;
-            main.removeCallbacks(stuckGuard);
-            main.postDelayed(stuckGuard, 20000);
-            if (heard.rest.isEmpty()) say(GREETING, this::hearInstruction);
-            else answer(heard.rest);
+            if (!openCall(heard.rest)) main.postDelayed(resumeTask, 600);
             return;
         }
         if (!stopping && pageListening && pageSpeaking && pageSink != null) {
@@ -435,8 +410,25 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
             answer(heard.rest);
             return;
         }
-        if (!heard.rest.isEmpty()) answer(heard.rest);
-        else say(GREETING, this::hearInstruction);
+        // Elsewhere: bring the voice call forward, the way an assistant pops
+        // up. On screen, its greeting is heard, Hinglish is understood by the
+        // page's recogniser, and a question is answered, not just a command.
+        if (openCall(heard.rest)) {
+            // Android may decline to bring an app forward from the background.
+            // If it has not come up, ask here instead.
+            main.postDelayed(() -> {
+                if (conversing && !uiVisible && !pageListening) {
+                    // Blocked: Android 14+ does not let an app come forward from
+                    // the background unless it may display over other apps
+                    // (logged as "Background activity launch blocked"). The wake
+                    // was heard; say so where it can be seen, one tap away.
+                    offerCall(heard.rest);
+                    say(GREETING, this::hearInstruction);
+                }
+            }, 1500);
+            return;
+        }
+        say(GREETING, this::hearInstruction);
     }
 
     private void unstick() {
@@ -496,36 +488,17 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
 
     /** One turn of Android's recogniser, for the instruction itself. */
     private void hearInstruction() {
-        Log.i(TAG, "Background instruction start: pageListening=" + pageListening + "; floating=" + floating);
         if (stopping || pageListening) return;
         main.removeCallbacks(stuckGuard);
         main.postDelayed(stuckGuard, 20000);
-        // The platform recognizer repeatedly returned NO_MATCH off screen
-        // on the connected phone, even though the same microphone heard the
-        // wake phrase. For English, use our foreground service's own bounded
-        // offline command capture directly instead of losing that first turn.
-        // Other languages still use the platform's language support first.
-        if ((!uiVisible || floating) && recognitionLanguage().startsWith("en")
-                && startOfflineCommand()) return;
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             resume();
             return;
         }
         destroyRecognizer();
-        final SpeechEngine.Choice choice = SpeechEngine.open(this,recognitionLanguage());
-        recognizer = choice.recognizer;
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new OneTurn() {
-            @Override void failed(int error) {
-                Log.i(TAG, "Background instruction error: " + error);
-                if(SpeechEngine.retrySystem(choice,error)) { main.postDelayed(SmaranVoiceService.this::hearInstruction,200); return; }
-                if ((error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
-                        && WakeSpotter.ready() && !stopping && !pageListening && conversing) {
-                    if (startOfflineCommand()) return;
-                }
-                heard("");
-            }
             @Override void heard(String said) {
-                Log.i(TAG, "Background instruction result present: " + !said.isEmpty());
                 destroyRecognizer();
                 if (stopping || pageListening) return;
                 if (nothingSaid(said)) {
@@ -536,46 +509,33 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
             }
         });
         try {
-            recognizer.startListening(recognitionRequest()
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, choice.language));
+            recognizer.startListening(recognitionRequest());
         } catch (Exception e) {
             Log.w(TAG, "could not hear the instruction", e);
             resume();
         }
     }
 
-    /** One bounded turn after a wake or consent prompt, never an approval itself. */
-    private boolean startOfflineCommand() {
-        if (!WakeSpotter.ready() || stopping || pageListening || !conversing) return false;
-        destroyRecognizer();
-        spotter.stop();
-        spotter.setTrainedOnly(false);
-        spotter.setCommandMode(true);
-        if (!spotter.start()) { spotter.setCommandMode(false); return false; }
-        status("Listening for your command offline…", null);
-        main.removeCallbacks(stuckGuard);
-        main.postDelayed(stuckGuard, 20000);
-        return true;
-    }
-
     /** Do what was said, if the phone can; otherwise give it to the app. */
-    @Override public void onCommand(String text) {
-        if (stopping || pageListening || !conversing) return;
-        spotter.stop();
-        spotter.setCommandMode(false);
-        if (nothingSaid(text)) resume(); else answer(text);
-    }
-
     private void answer(String said) {
-        PhoneRequest reviewRequest = PhoneRequest.parse(said);
-        reviewCommandKind = reviewRequest == null ? "other" : reviewRequest.action;
-        main.removeCallbacks(stuckGuard);
-        destroyRecognizer();
-        status("Thinking…", null);
-        PhoneAssistant.process(this, said, true, reply -> {
-            if (stopping || !running || (pageListening && !floating)) return;
-            say(reply.spoken, reply.awaiting ? this::hearInstruction : this::resume);
-        });
+        Outcome outcome = handle(said);
+        switch (outcome.kind) {
+            case QUESTION:
+                say(outcome.spoken, this::hearInstruction);
+                break;
+            case SPOKEN:
+                say(outcome.spoken, this::resume);
+                break;
+            case PLAYING:
+                // Spoken over, the song would pause. The notification says it.
+                status(outcome.spoken, null);
+                main.postDelayed(resumeTask, 800);
+                break;
+            default:
+                handToApp(said);
+                main.postDelayed(resumeTask, 800);
+                break;
+        }
     }
 
     /**
@@ -595,6 +555,61 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
             Log.w(TAG, "could not bring SMARAN forward", refused);
         }
         status("“" + query + "” — tap to see the answer", open);
+    }
+
+    // ── the fallback: every sentence checked, no wake phrase ────────────────
+
+    /**
+     * One turn of listening, restarted for the next. Used only when the wake
+     * model could not be loaded.
+     */
+    private void listen() {
+        if (stopping || uiVisible || pageListening) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Log.w(TAG, "no recognition service on this device");
+            stopSelf();
+            return;
+        }
+        destroyRecognizer();
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        recognizer.setRecognitionListener(new OneTurn() {
+            @Override void heard(String said) {
+                if (stopping || uiVisible || pageListening) return;
+                if (said.isEmpty()) {
+                    main.postDelayed(SmaranVoiceService.this::listen, 250);
+                    return;
+                }
+                Outcome outcome = handle(said);
+                if (outcome.kind == Kind.PLAYING) {
+                    // Listening on would take audio focus and pause the song.
+                    status(outcome.spoken, null);
+                    stopping = true;
+                    main.removeCallbacksAndMessages(null);
+                    main.postDelayed(SmaranVoiceService.this::stopSelf, 400);
+                } else if (outcome.kind == Kind.QUESTION || outcome.kind == Kind.SPOKEN) {
+                    say(outcome.spoken, SmaranVoiceService.this::listen);
+                } else {
+                    main.postDelayed(SmaranVoiceService.this::listen, 250);
+                }
+            }
+            @Override void failed(int error) {
+                if (stopping || uiVisible || pageListening) return;
+                // The microphone was taken away - revoked in Settings.
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    giveUp();
+                    return;
+                }
+                long wait = (error == SpeechRecognizer.ERROR_NO_MATCH
+                    || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) ? 250 : 1500;
+                main.postDelayed(SmaranVoiceService.this::listen, wait);
+            }
+        });
+        try {
+            recognizer.startListening(recognitionRequest());
+        } catch (Exception e) {
+            Log.w(TAG, "could not start listening", e);
+            main.postDelayed(this::listen, 2000);
+        }
     }
 
     private Intent recognitionRequest() {
@@ -686,7 +701,6 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
 
     /** Say it, then run `after` once it has been said - never while it is being said. */
     private void say(String text, Runnable after) {
-        reviewReply = text == null ? "" : text;
         if (tts == null || !ttsReady || text == null || text.isEmpty()) {
             if (after != null) main.postDelayed(after, 200);
             return;
@@ -712,7 +726,6 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
     }
 
     private void status(String text, Intent tapped) {
-        reviewStatus = text == null ? "" : text;
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager != null && running) manager.notify(NOTIFICATION_ID, buildNotification(text, tapped));
     }
@@ -749,8 +762,6 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
 
     @Override
     public void onDestroy() {
-        PhoneAssistant.clear();
-        VoiceAI.clear();
         stopping = true;
         running = false;
         if (instance == this) instance = null;

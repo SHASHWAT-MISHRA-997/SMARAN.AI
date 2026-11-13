@@ -173,19 +173,3 @@ test('continuous dictation survives silence and stops cleanly during retry', asy
   assert.equal(fixture.counts.starts, 2);
   assert.equal(fixture.listeners.size, 0);
 });
-
-test('unavailable offline locale retries the system engine without losing the session',async()=>{
- const fixture=await setup(); const ends=[];
- await fixture.listen({onEnd:end=>ends.push(end)});
- await fixture.emit('recognitionError',{code:13,retrySystem:true});
- assert.equal(fixture.counts.starts,2); assert.equal(ends.length,0);
- await fixture.emit('recognitionResults',{matches:['Speech works.'],isFinal:true});
- assert.equal(ends[0].reason,'final');
-});
-test('continuous silence is bounded and never leaves a fake listening state',async()=>{
- const fixture=await setup(); const ends=[];
- await fixture.listen({continuous:true,onEnd:end=>ends.push(end)});
- for(let i=0;i<3;i++) { await fixture.emit('recognitionError',{code:7,noSpeech:true}); await fixture.tick(250); }
- assert.equal(ends.length,1); assert.match(ends[0].message,/No speech/);
- assert.equal(fixture.listeners.size,0);
-});

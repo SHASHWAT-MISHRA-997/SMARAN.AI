@@ -58,7 +58,6 @@ final class WakeSpotter {
 
     interface Listener {
         void onWake(WakeWord.Heard heard);
-        default void onCommand(String text) { }
     }
 
     private static Model model;
@@ -112,8 +111,6 @@ final class WakeSpotter {
     boolean running() { return running; }
 
     void setTrainedOnly(boolean only) { trainedOnly = only; }
-    private volatile boolean commandMode;
-    void setCommandMode(boolean value) { commandMode = value; }
 
     boolean start() {
         if (running) return true;
@@ -122,7 +119,7 @@ final class WakeSpotter {
             recognizer = new Recognizer(model, RATE);
             secondLook = new Recognizer(model, RATE, WakeWord.secondLookGrammar());
             try {
-                oww = commandMode || appContext == null ? null : new OwwDetector(appContext);
+                oww = appContext == null ? null : new OwwDetector(appContext);
             } catch (Exception e) {
                 // Vosk still listens for every name; only the stronger Jarvis detector is lost.
                 Log.w(TAG, "openWakeWord could not be loaded", e);
@@ -260,21 +257,6 @@ final class WakeSpotter {
             final boolean done = decoder.acceptWaveForm(buffer, read);
             final String out = done ? decoder.getResult() : decoder.getPartialResult();
             String words = field(out, done ? "text" : "partial");
-            if (commandMode) {
-                boolean stableScreenRequest = false;
-                if (!done && !words.isEmpty()) {
-                    if (!words.equals(settling)) { settling=words; settledSince=now; }
-                    PhoneRequest request=PhoneRequest.parse(words);
-                    // A stable screen QUESTION can safely lead to a consent
-                    // prompt despite room noise delaying Vosk's endpoint.
-                    // Never accept a partial yes/no or perform an action.
-                    stableScreenRequest=request!=null && request.action.equals("screen") && now-settledSince>=1200;
-                }
-                if ((done || stableScreenRequest) && !words.isEmpty()) main.post(() -> {
-                    if (running && commandMode) listener.onCommand(words);
-                });
-                continue;
-            }
             if (verbose() && (done || !words.equals(settling)) && !words.isEmpty()) {
                 Log.d(TAG, (done ? "final: " : "partial: ") + words + String.format(" (level %.0f, gain %.1f)", rms, gain));
             }

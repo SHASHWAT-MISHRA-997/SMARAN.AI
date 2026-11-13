@@ -22,7 +22,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { canDelegate, setDelegator, summarise, DELEGATE_STEPS, DELEGATE_SYSTEM } from './delegate';
 import { decide, Policy } from './modes';
-import { Choice, complete, contextWindow, Message, NativeTool, NATIVE_CALL_PREFIX, toolArguments } from './models';
+import { Choice, complete, contextWindow, Message, NativeTool, NATIVE_CALL_PREFIX } from './models';
 import { McpRegistry } from './mcpRegistry';
 import { showPreview } from './preview';
 import { readInstructions } from '../instructions';
@@ -33,11 +33,7 @@ import {
 
 /** Not a guess at how much work a task needs — a stop, so a model repeating
  *  itself cannot run forever on somebody's machine. Reaching it is reported. */
-/* 24 ended "build me a scientific calculator" halfway: reading the folder,
-   a plan, a few files and a test run is already twenty steps. The guards
-   against looping (the same call three times, a cycle in the last twelve)
-   are what stop a stuck model, not this number. */
-export const MAX_STEPS = 60;
+export const MAX_STEPS = 24;
 
 /** Roughly how many tokens a text is: about 3.5 characters each. */
 const tokensIn = (text: string) => Math.ceil((text || '').length / 3.5);
@@ -327,95 +323,6 @@ function keep(key: string, value: string): string {
     return ['content', 'find', 'replace'].includes(key) ? value : value.trim();
 }
 
-/* Arguments written as JSON.
- *
- * Asked for <tool_call name="run_command"> with the arguments as tags,
- * nemotron on NVIDIA wrote the arguments as JSON instead -
- * {"command": "mkdir calc"} - which the tag reader saw as no arguments at
- * all. Every call was refused as "run_command failed: it needs command", the
- * same call came back three times, and the run stopped having done nothing.
- * JSON is what most models are trained to put in a tool call, so it is read:
- * bare, or wrapped as {"name", "arguments" | "parameters" | "args" | "input"},
- * the wrapper itself as a JSON string, or the first item of a list. A command
- * given as a list of words is joined back into one line. */
-function jsonCall(text: string): { name?: string; args: Record<string, string> } | undefined {
-    const start = text.search(/[[{]/);
-    const end = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']'));
-    if (start < 0 || end <= start) return undefined;
-    let value: unknown;
-    try {
-        value = toolArguments(text.slice(start, end + 1));
-    } catch {
-        return undefined;
-    }
-    if (Array.isArray(value)) value = value[0];
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-    let fields = value as Record<string, unknown>;
-    const name = typeof fields.name === 'string' ? fields.name : undefined;
-    for (const wrapper of ['arguments', 'parameters', 'args', 'input']) {
-        let inner = fields[wrapper];
-        if (typeof inner === 'string' && /^\s*\{/.test(inner)) {
-            try { inner = JSON.parse(inner); } catch { /* a plain string, kept as is */ }
-        }
-        if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
-            fields = inner as Record<string, unknown>;
-            break;
-        }
-    }
-    const args: Record<string, string> = {};
-    for (const [key, argument] of Object.entries(fields)) {
-        if (fields === value && key === 'name' && name) continue;
-        const k = key.toLowerCase();
-        args[k] = keep(k, typeof argument === 'string' ? argument
-            : Array.isArray(argument) && argument.every((a) => typeof a === 'string') ? argument.join(' ')
-                : JSON.stringify(argument));
-    }
-    return { name, args };
-}
-
-/* Three more shapes seen from open models, none of them the one asked for:
- *   <function=run_command><parameter=command>mkdir calc</parameter></function>
- *     (Qwen3-Coder, and the Nemotron 3 family trained on the same template)
- *   <tool_call>{"name": "run_command", "arguments": {...}}</tool_call>
- *     and <TOOLCALL>[{...}]</TOOLCALL>  (the Hermes and NeMo templates)
- *   <tool_call name="run_command" command="mkdir calc"/>  (attributes)
- * Each is read only when it names a tool; prose with braces in it is not a call. */
-const FUNCTION_EQ = /<function=([A-Za-z0-9_.-]+)>([\s\S]*?)(?:<\/function>|$)/i;
-const PARAMETER_EQ = /<parameter=([A-Za-z0-9_.-]+)>\n?([\s\S]*?)\n?<\/parameter>/gi;
-const JSON_WRAPPED = /<(tool[_-]?call|function[_-]?call)>\s*([\s\S]*?)(?:<\/\1>|$)/i;
-const ATTRIBUTE_CALL = /<tool[_-]?call\s+name=["']([a-z_]+)["']((?:\s+[a-z_]+=(?:"[^"]*"|'[^']*'))+)\s*\/?>(?:\s*<\/tool[_-]?call>)?/i;
-
-function otherShapes(body: string): ToolCall | undefined {
-    const fn = FUNCTION_EQ.exec(body);
-    if (fn) {
-        const args: Record<string, string> = {};
-        PARAMETER_EQ.lastIndex = 0;
-        for (let p = PARAMETER_EQ.exec(fn[2]); p; p = PARAMETER_EQ.exec(fn[2])) {
-            args[p[1].toLowerCase()] = keep(p[1].toLowerCase(), p[2]);
-        }
-        // The <tool_call> around it, when there is one, goes with it.
-        const at = body.indexOf(fn[0]);
-        const open = /<tool[_-]?call>\s*$/i.exec(body.slice(0, at));
-        const close = /^\s*<\/tool[_-]?call>/i.exec(body.slice(at + fn[0].length));
-        const raw = (open ? open[0] : '') + fn[0] + (close ? close[0] : '');
-        return { name: fn[1].toLowerCase(), args, raw };
-    }
-    const attrs = ATTRIBUTE_CALL.exec(body);
-    if (attrs) {
-        const args: Record<string, string> = {};
-        for (const a of attrs[2].matchAll(/([a-z_]+)=(?:"([^"]*)"|'([^']*)')/gi)) {
-            args[a[1].toLowerCase()] = keep(a[1].toLowerCase(), a[2] ?? a[3] ?? '');
-        }
-        return { name: attrs[1].toLowerCase(), args, raw: attrs[0] };
-    }
-    const wrapped = JSON_WRAPPED.exec(body);
-    if (wrapped) {
-        const call = jsonCall(wrapped[2]);
-        if (call?.name) return { name: call.name.toLowerCase(), args: call.args, raw: wrapped[0] };
-    }
-    return undefined;
-}
-
 /** Gemma's own call syntax, as LM Studio passes it through:
  *
  *     <|tool_call>call:write_file{path:<|"|>a.js<|"|>,content:<|"|>...<|"|>}<tool_call|>
@@ -588,43 +495,7 @@ export function parseToolCall(text: string): ToolCall | undefined {
                 break;
             }
         }
-        // Nothing as tags: the arguments may be JSON instead.
-        if (!Object.keys(args).length) {
-            const json = jsonCall(match[2]);
-            if (json) Object.assign(args, json.args);
-        }
         return { name: match[1].toLowerCase(), args, raw: match[0] };
-    }
-
-    const other = otherShapes(body);
-    if (other) {
-        return other;
-    }
-
-    /* A call written inside a code fence, its "<" dropped:
-     *     ```tool_call name="preview">
-     *     <target>index.html</target>
-     *     ```
-     * qwen2.5-coder:7b ended a run like this. Nothing was read, the reply
-     * counted as the final answer, and the preview it asked for never opened. */
-    /* And in LM Studio the same model dropped the ">" too, and wrote the file
-     * straight after its path with no <content> tag:
-     *     ```tool_call name="write_file" <path>index.html</path>
-     *     <!DOCTYPE html> ...
-     *     ```
-     * Three files were shown that way and none written. The rest of the
-     * fence after the path is the file. */
-    const fenced = /```[a-z_]*[ \t]*\n?[ \t]*<?tool[_-]?call\s+name=["']([a-z_]+)["']\s*>?([\s\S]*?)\n?[ \t]*```/i.exec(body);
-    if (fenced) {
-        const inside = fenced[2].replace(/<\/tool[_-]?call>\s*$/i, '');
-        const inner = parseToolCall(`<tool_call name="${fenced[1]}">${inside}</tool_call>`);
-        if (inner) {
-            if (inner.name === 'write_file' && inner.args.path && inner.args.content === undefined) {
-                const file = inside.replace(/^\s*<path>[\s\S]*?<\/path>[ \t]*\n?/i, '');
-                if (file.trim()) inner.args.content = file;
-            }
-            return { ...inner, raw: fenced[0] };
-        }
     }
 
     const gemma = parseGemmaCall(body);
@@ -934,7 +805,6 @@ ${DELEGATE_SYSTEM}` : '')
     let lastSignature = "";
     const recentSignatures: string[] = [];   // the last twelve calls, for cycles
     let previewShown = false;
-    let filesChanged = 0;        // successful writes, so a look after one is not a repeat
     for (let step = 1; step <= limit; step += 1) {
         if (stopped()) {
             return;
@@ -1206,12 +1076,6 @@ ${DELEGATE_SYSTEM}` : '')
                 }
             }
             performed.push(call.name);
-            // A click or a keypress changes the page as much as a write
-            // changes the file: Gemini clicked 7, x, 8, = between checks.
-            if (/^(write_file|edit_file|browser_click|browser_type|browser_key)$/.test(call.name)
-                    && !/^[a-z_]+ failed:/.test(String(result))) {
-                filesChanged += 1;
-            }
             if (call.name === 'todo') {
                 // The list itself, for the panel to draw in place. The result
                 // still goes to the model in the normal way below.
@@ -1227,13 +1091,7 @@ ${DELEGATE_SYSTEM}` : '')
            times - identical, failing identically ("appears 2 times") - until
            the step limit ended the run. Twice: it is told to change approach.
            Three times: the run stops and says why, instead of burning steps. */
-        /* Looking again after a file changed is checking the change, not
-           looping: LM Studio's qwen opened the page, wrote the missing CSS,
-           opened it again, wrote the JS, opened it again - and was stopped
-           for "the same open_browser three times". Calls that only look are
-           counted as repeats only when nothing was written in between. */
-        const looks = !changesThings(call.name) || /^(open_browser|browser_check|browser_reload|preview)$/.test(call.name);
-        const signature = `${call.name}\u0000${JSON.stringify(call.args)}\u0000${String(result)}${looks ? `\u0000${filesChanged}` : ''}`;
+        const signature = `${call.name}\u0000${JSON.stringify(call.args)}\u0000${String(result).slice(0, 300)}`;
         // The words of a failure, not the word "error" anywhere: "No errors,
         // no failed requests" from browser_check was counted as a failure.
         const failed = /(^|\n)[a-z_]+ failed:|(^|\n)error\b|not found|appears \d+ times|could not|does not exist|^exit code [1-9]/i
@@ -1258,30 +1116,6 @@ ${DELEGATE_SYSTEM}` : '')
             }
         }
         let feedback = `Result of ${call.name}:\n${told}`;
-        /* Code in the message, and a different tool called. qwen2.5-coder in
-           LM Studio showed the whole index.html in a fence and called preview
-           on it, three times; the file was never written because the check
-           above only looks at replies with no call in them. */
-        /* "404 for http://127.0.0.1:62075/app.js", read by a 7B model as a
-           broken script tag: it edited index.html to the same text three
-           times. The file was simply never written. Said in those words. */
-        if (/^browser_(check|reload)$|^open_browser$/.test(call.name) && policy.reach !== 'read') {
-            const absent = [...String(result).matchAll(/404 for https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/([^\s?#]+)/g)]
-                .map((m) => decodeURIComponent(m[1]))
-                .filter((file, i, all) => all.indexOf(file) === i && !fs.existsSync(path.resolve(root, file)));
-            if (absent.length) {
-                feedback += `\n\nThe page asks for ${absent.join(', ')}, which ${absent.length === 1 ? 'does' : 'do'} not exist in the workspace. `
-                    + `Nothing is wrong with the tag that loads ${absent.length === 1 ? 'it' : 'them'}: create ${absent[0]} with write_file.`;
-            }
-        }
-        if (call.name !== 'write_file' && call.name !== 'edit_file' && policy.reach !== 'read') {
-            const unwritten = describedButUnwritten(reply, root);
-            if (unwritten.length) {
-                feedback += `\n\nNote: your message showed code for ${unwritten.join(', ')}, but that was not saved - `
-                    + 'showing code does not create a file. Call write_file for '
-                    + `${unwritten[0]} now, with the whole file as content.`;
-            }
-        }
         if (repeats === 1) {
             feedback += failed
                 ? '\n\nYou sent exactly this call before and it failed the same way. Do not repeat it. '
