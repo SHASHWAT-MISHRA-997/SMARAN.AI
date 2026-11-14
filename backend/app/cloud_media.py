@@ -355,7 +355,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
 
 
 def _hf_headers() -> Dict[str, str]:
-    headers = {"User-Agent": "SMARAN.AI (+https://smaran-ai.netlify.app)"}
+    headers = {"User-Agent": "SMARAN.AI (+https://shashwat-mishra-997.github.io)"}
     if huggingface_key():
         headers["Authorization"] = f"Bearer {huggingface_key()}"
     return headers

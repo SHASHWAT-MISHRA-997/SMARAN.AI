@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-HOST = "smaran-ai.netlify.app"
+HOST = "shashwat-mishra-997.github.io"
 
 
 def main() -> None:

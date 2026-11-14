@@ -49,11 +49,11 @@ PRIVATE BY DESIGN
 - See something wrong in a reply? Tap Report on it.
 
 Made by Shashwat Mishra in India.
-Website: https://smaran-ai.netlify.app
+Website: https://shashwat-mishra-997.github.io
 ```
 
 **Category**: Productivity. **Tags**: AI assistant, Chatbot, Productivity, Voice assistant.
-**Contact email**: the developer's address. **Website**: https://smaran-ai.netlify.app
+**Contact email**: the developer's address. **Website**: https://shashwat-mishra-997.github.io
 **Privacy policy**: https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/
 
 ## App content (Policy > App content)
@@ -91,7 +91,7 @@ the user chooses; people can report a reply in the app (Report under each reply)
   internet connection (AI providers, report form) uses HTTPS.
 - Do you provide a way for users to request that their data is deleted? **Yes**
   (in the app: Settings > Account > Delete account; on the web:
-  https://smaran-ai.netlify.app/delete-account.html)
+  https://shashwat-mishra-997.github.io/delete-account.html)
 
 Data types (all *Collected*, none *Shared*, none processed ephemerally):
 
@@ -105,7 +105,7 @@ Not collected: location, contacts, photos (unless the user attaches one to a
 message, which then goes to their AI provider), files, calendar, financial
 info, health, web history, device IDs, crash logs, analytics.
 
-**Account deletion URL**: https://smaran-ai.netlify.app/delete-account.html
+**Account deletion URL**: https://shashwat-mishra-997.github.io/delete-account.html
 
 **Permissions declarations**
 - *Foreground service (microphone)*: keeps a Speak voice conversation listening

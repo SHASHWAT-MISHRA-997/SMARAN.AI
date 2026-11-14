@@ -451,12 +451,18 @@
          happened to have a desktop mail client set up and then pressed send
          themselves. */
       try {
-        const response = await fetch('/', {
+        /* The form lives on the Netlify site. Served from anywhere else
+           (GitHub Pages), the post goes there across origins, and the
+           browser will not show this page the answer - so only a post
+           that could not be made at all is reported as a failure. */
+        const onNetlify = /\.netlify\.app$/.test(location.hostname);
+        const response = await fetch(onNetlify ? '/' : 'https://smaran-ai.netlify.app/', {
           method: 'POST',
+          mode: onNetlify ? 'same-origin' : 'no-cors',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(new FormData(form)).toString(),
         });
-        if (!response.ok) throw new Error(String(response.status));
+        if (onNetlify && !response.ok) throw new Error(String(response.status));
 
         form.reset();
         rating = 0;

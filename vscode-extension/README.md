@@ -199,6 +199,6 @@ same machine, and nowhere else.
 [![LinkedIn](https://img.shields.io/badge/Connect_on_LinkedIn-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white&labelColor=0A66C2)](https://www.linkedin.com/in/sm980/)
 [![YouTube](https://img.shields.io/badge/Watch_on_YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white&labelColor=FF0000)](https://www.youtube.com/@ShashwatMishra-997)
 
-**MIT licensed.** Part of [SMARAN.AI](https://smaran-ai.netlify.app/).
+**MIT licensed.** Part of [SMARAN.AI](https://shashwat-mishra-997.github.io/).
 
 </div>

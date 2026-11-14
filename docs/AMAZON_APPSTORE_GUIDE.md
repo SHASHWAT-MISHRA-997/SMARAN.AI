@@ -17,8 +17,8 @@ This guide provides the complete, step-by-step production instructions for publi
 | **Default Language** | English |
 | **Price** | Free ($0.00) — No in-app purchases, no subscriptions |
 | **Privacy Policy URL** | `https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/` |
-| **Terms of Service URL** | `https://smaran-ai.netlify.app/terms.html` |
-| **Support Website** | `https://smaran-ai.netlify.app/` |
+| **Terms of Service URL** | `https://shashwat-mishra-997.github.io/terms.html` |
+| **Support Website** | `https://shashwat-mishra-997.github.io/` |
 
 ---
 
@@ -54,9 +54,9 @@ Fill in the general information:
 - **Application Category**: `Productivity` (or `Utilities`).
 - **Support Contact Details**:
   - Email: Your developer email.
-  - Website: `https://smaran-ai.netlify.app/`
+  - Website: `https://shashwat-mishra-997.github.io/`
 - **Privacy Policy URL**: `https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/`
-- **Terms of Service URL**: `https://smaran-ai.netlify.app/terms.html`
+- **Terms of Service URL**: `https://shashwat-mishra-997.github.io/terms.html`
 
 ---
 
