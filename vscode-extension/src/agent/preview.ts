@@ -165,7 +165,7 @@ export async function showPreview(root: string, target: string): Promise<string>
     } else {
         const file = resolveRequest(root, '/' + wanted.replace(/^[\\/]+/, ''));
         if (!file || !fs.existsSync(file)) {
-            return `${wanted} is not a file in this workspace, so there is nothing to preview yet.`;
+            return `${wanted} is not a file in this workspace, so there is nothing to preview yet. Create it with write_file first, then call preview again.`;
         }
         const port = await ensureServer(root);
         const relative = path.relative(root, file).split(path.sep).map(encodeURIComponent).join('/');

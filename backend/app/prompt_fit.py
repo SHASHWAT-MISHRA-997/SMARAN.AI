@@ -75,7 +75,7 @@ def enrich_subject(prompt: str) -> str:
     """Clean conversational preamble and enrich distinctive vehicle/subject prompts with authentic visual details."""
     import re
     cleaned = re.sub(r'^(?:please\s+)?(?:create|generate|make)\s+(?:the\s+)?(?:images?|pictures?|photos?|videos?|clips?)\s+(?:of\s+)?', '', prompt, flags=re.IGNORECASE)
-    cleaned = re.sub(r'(?:i\s+want|make\s+it)\s+(?:ultrarealistic|hyperrealistic|realistic|cinematic)', 'ultrarealistic cinematic 8k detail', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\b(?:i\s+want|make\s+it)\s+(?:ultrarealistic|hyperrealistic|realistic|cinematic)\b', 'ultrarealistic cinematic 8k detail', cleaned, flags=re.IGNORECASE)
     
     # Specific subject visual grounding
     lower = cleaned.lower()

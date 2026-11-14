@@ -1,3 +1,3 @@
 """The SMARAN.AI command line."""
 
-__version__ = "1.1.54"
+__version__ = "1.1.58"

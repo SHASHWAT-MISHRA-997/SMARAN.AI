@@ -251,6 +251,9 @@ async def agent_run(request: AgentRequest):
             _approvals.pop(f"{run_id}:{step}", None)
 
     async def stream():
+        from app import dot_computer
+        from app.agent import tools as toolbox
+        cb_token = dot_computer._CODE_BROWSER.set(True)
         yield json.dumps({"type": "run", "id": run_id, "mode": mode}) + "\n"
         said: List[str] = []
         steps: List[str] = []
@@ -259,7 +262,8 @@ async def agent_run(request: AgentRequest):
             async for event in loop.run(request.task, request.model, request.history,
                                         request.provider, request.api_key,
                                         request.root,
-                                        approve=approve, mode=mode, run_id=run_id):
+                                        approve=approve, mode=mode, run_id=run_id,
+                                        tools=list(toolbox.TOOLS.keys())):
                 kind = event.get("type")
                 if kind == "message":
                     said.append(event.get("text", ""))
@@ -273,6 +277,12 @@ async def agent_run(request: AgentRequest):
             failure = str(exc)[:300]
             yield json.dumps({"type": "error", "message": failure}) + "\n"
         finally:
+            try:
+                dot_computer._CODE_BROWSER.reset(cb_token)
+            except ValueError:
+                # Closed from another task (the job was cancelled): the
+                # variable lives in that run's own context and goes with it.
+                pass
             for key in [k for k in _approvals if k.startswith(run_id + ":")]:
                 pending = _approvals.pop(key, None)
                 if pending and not pending["future"].done():

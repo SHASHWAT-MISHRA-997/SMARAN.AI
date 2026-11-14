@@ -905,12 +905,23 @@ def set_google_client_id(client_id: str) -> None:
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
+    # The port this app answers on is never a page for the agent's browser
+    # (app/live_browser.py): the desktop app binds whichever port is free, so
+    # it is learnt here rather than listed.
+    server = request.scope.get("server")
+    if server and server[1]:
+        from app import live_browser
+        live_browser.OWN_PORTS.add(int(server[1]))
     response = await call_next(request)
 
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = (
+        "camera=(self), microphone=(self), display-capture=(self), "
+        "geolocation=(), payment=(), usb=(), interest-cohort=()"
+    )
     # A file that brings its own sandbox (a research page in the Drive, made
     # from web sources - app/drive.py) keeps it. This middleware used to
     # replace it with the app's own policy, which allows inline scripts: a
@@ -947,6 +958,8 @@ async def add_security_headers(request: Request, call_next):
         "media-src 'self' blob: data:; "
         "worker-src 'self' blob:; "
         "font-src 'self' data:; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
         f"{google_frame}"
         "connect-src 'self' blob: data: https: wss:;"
     )
@@ -1474,6 +1487,7 @@ class WindowSessionRequest(BaseModel):
 
 
 @app.post("/api/auth/window-session")
+@auth_limiter.limit("30/minute")
 async def ensure_window_session(
     req: WindowSessionRequest,
     response: Response,

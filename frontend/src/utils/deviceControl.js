@@ -4,6 +4,7 @@ import { detectDeviceCommand, describeOutcome, answerFollowUp, cancelledLine } f
 import { answerLiveQuestion } from './liveAnswers';
 import { ensureMicrophone } from './nativeSpeech';
 import { floatsAtAll } from './floatView';
+import * as standalone from './standalone';
 
 
 /**
@@ -38,9 +39,8 @@ import { floatsAtAll } from './floatView';
  */
 async function assistantSession() {
   try {
-    const direct = await import('./standalone');
-    const provider = direct.getProvider();
-    return { provider, model: direct.getModel(), key: direct.loadKeys()[provider] || '' };
+    const provider = standalone.getProvider();
+    return { provider, model: standalone.getModel(), key: standalone.loadKeys()[provider] || '' };
   } catch { return {}; }
 }
 

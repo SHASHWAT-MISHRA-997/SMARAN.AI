@@ -41,9 +41,16 @@ def test_ordinary_prompts_pass(store, prompt):
 
 
 def test_the_image_route_refuses_before_anything_runs(store):
+    from types import SimpleNamespace
+    from app.companion import get_current_user_dep
     from app.main import app
-    with TestClient(app) as client:
-        r = client.post("/api/image/cloud/generate", json={"prompt": "explicit nude photo"})
+    # the route is for the signed-in person (it answers 401 otherwise)
+    app.dependency_overrides[get_current_user_dep] = lambda: SimpleNamespace(id=1)
+    try:
+        with TestClient(app) as client:
+            r = client.post("/api/image/cloud/generate", json={"prompt": "explicit nude photo"})
+    finally:
+        app.dependency_overrides.pop(get_current_user_dep, None)
     assert r.status_code == 400 and "Store edition" in r.json()["detail"]
 
 

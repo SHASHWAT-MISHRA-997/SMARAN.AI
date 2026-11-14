@@ -43,6 +43,10 @@ HF_KEY_URL = "https://huggingface.co/settings/tokens"
 # called through its Gradio API; both were run from here before being listed.
 # Without a key every visitor shares a small daily GPU allowance; a free
 # Hugging Face token (the one chat can use) gives this account its own.
+HF_IMAGE_MODELS = [
+    {"id": "flux-1-schnell", "label": "FLUX.1-schnell", "note": "fast free FLUX images - no key, no watermark",
+     "space": "https://black-forest-labs-flux-1-schnell.hf.space"},
+]
 HF_VIDEO_MODELS = [
     {"id": "wan-2.2", "label": "Wan 2.2", "note": "best free video - a FLUX picture brought to life, up to 5 s, about a minute",
      "space": "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space", "max_seconds": 5},
@@ -120,40 +124,14 @@ def providers(kind: str) -> List[Dict]:
             "models": [{"id": "black-forest-labs/flux.1-dev", "label": "FLUX.1-dev",
                         "note": "best quality, about 10 s"}],
         })
-    if kind == "video":
-        listed.append({
-            "id": "huggingface", "label": "Hugging Face", "ready": True, "cost": "free",
-            "why": "", "key_url": HF_KEY_URL, "key_provider": "huggingface",
-            # Optional: without one, everyone on this connection shares a few
-            # minutes of free GPU a day; a free token gives this account its own.
-            "key_optional": True, "has_key": bool(huggingface_key()),
-            "models": [{k: m[k] for k in ("id", "label", "note")} for m in HF_VIDEO_MODELS],
-        })
-    free_on_pollinations = _pollinations_models(kind) if pollinations_key() else []
-    if free_on_pollinations:
-        listed.append({
-            "id": "pollinations", "label": "Pollinations", "ready": True, "cost": "free daily credit",
-            "why": "", "key_url": POLLINATIONS_KEY_URL, "key_provider": "pollinations",
-            "models": free_on_pollinations,
-        })
-    elif kind == "image":
-        # Pollinations moved every video model to paid (October 2026: all 20
-        # "paid_only", Nova Reel gone), so for video it is not offered at all -
-        # it used to sit in the list with nothing in it.
-        listed.append({
-            "id": "pollinations", "label": "Pollinations", "cost": "free", "ready": True, "why": "",
-            "key_url": POLLINATIONS_KEY_URL, "key_provider": "pollinations",
-            "models": [{"id": "keyless", "label": "Pollinations basic",
-                        "note": "no key; lower quality, with a watermark"}],
-        })
+    hf_models = HF_IMAGE_MODELS if kind == "image" else HF_VIDEO_MODELS
     listed.append({
-        "id": "gemini", "label": "Google Gemini", "ready": bool(_key("GEMINI_API_KEY")),
-        "cost": "paid API; billing required", "why": "Use your Gemini API key; consumer app credits do not apply.",
-        "key_url": "https://aistudio.google.com/apikey", "key_provider": "gemini",
-        "models": ([{"id": "gemini-3.1-flash-image", "label": "Gemini Flash Image",
-                     "note": "prompt-following images; no Pollinations logo; SynthID retained"}]
-                   if kind == "image" else [{"id": "gemini-omni-1.2-flash", "label": "Gemini Omni Flash",
-                     "note": "native dialogue and audio; 3–15 s; cinematic camera prompts"}]),
+        "id": "huggingface", "label": "Hugging Face", "ready": True, "cost": "free",
+        "why": "", "key_url": HF_KEY_URL, "key_provider": "huggingface",
+        # Optional: without one, everyone on this connection shares a few
+        # minutes of free GPU a day; a free token gives this account its own.
+        "key_optional": True, "has_key": bool(huggingface_key()),
+        "models": [{k: m[k] for k in ("id", "label", "note")} for m in hf_models],
     })
     return listed
 
@@ -258,7 +236,53 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                     _cancel_wait(waits[attempt], should_stop)
                     continue
                 raise CloudMediaError("Could not reach NVIDIA - check the internet connection and try again.") from exc
+    if provider == "huggingface":
+        note("Making it with FLUX.1-schnell on Hugging Face (free, no watermark)…")
+        steps = 4 if quality != "quality" else 8
+        try:
+            found = _gradio(HF_IMAGE_MODELS[0]["space"], "infer",
+                            [prompt[:1500], seed, True, width, height, steps], should_stop, "FLUX.1-schnell")
+            _check_stopped(should_stop)
+            ext = ".webp" if ".webp" in found["url"].lower() else ".png"
+            path = os.path.splitext(out_path)[0] + ext
+            _download(found["url"], path, "FLUX.1-schnell")
+            return {"path": path, "width": width, "height": height, "seed": seed,
+                    "used": ("huggingface", "flux-1-schnell")}
+        except CloudMediaError as exc:
+            if (should_stop and should_stop()) or str(exc) == "Stopped.":
+                raise
+            note("Hugging Face busy; switching to free AI Horde (no watermark)…")
+            hw, hh = (576, 320) if aspect == "16:9" else (320, 576) if aspect == "9:16" else (512, 512)
+            headers = {"apikey": "0000000000", "Client-Agent": "SMARAN.AI:1.1.55:app"}
+            sub = httpx.post("https://aihorde.net/api/v2/generate/async", headers=headers, json={
+                "prompt": f"{prompt[:850]} ### blurry, cartoon, anime, illustration, painting, low quality, oversaturated, distorted, watermark, text",
+                "params": {"steps": 24, "cfg_scale": 7, "karras": True, "width": hw, "height": hh, "n": 1, "sampler_name": "k_euler_a"},
+                "nsfw": False, "censor_nsfw": True,
+            }, timeout=30)
+            if sub.status_code not in (200, 202):
+                raise CloudMediaError(f"Both Hugging Face and AI Horde are busy ({sub.status_code}).") from exc
+            job_id = sub.json().get("id")
+            if not job_id:
+                raise CloudMediaError("AI Horde did not start a job.") from exc
+            for _ in range(60):
+                _cancel_wait(1.5, should_stop)
+                chk = httpx.get(f"https://aihorde.net/api/v2/generate/check/{job_id}", timeout=15).json()
+                if chk.get("faulted"):
+                    raise CloudMediaError("AI Horde worker faulted.")
+                if chk.get("done"):
+                    st = httpx.get(f"https://aihorde.net/api/v2/generate/status/{job_id}", timeout=20).json()
+                    img_url = (st.get("generations") or [{}])[0].get("img")
+                    if not img_url:
+                        raise CloudMediaError("AI Horde finished without an image.")
+                    path = os.path.splitext(out_path)[0] + ".webp"
+                    _download(img_url, path, "AI Horde")
+                    return {"path": path, "width": hw, "height": hh, "seed": seed,
+                            "used": ("huggingface", "ai-horde-fallback")}
+                if chk.get("wait_time"):
+                    note(f"AI Horde free queue: ~{chk['wait_time']}s…")
+            raise CloudMediaError("AI Horde timed out.") from exc
     if provider == "pollinations":
+        return generate_image("huggingface", "flux-1-schnell", prompt, aspect, out_path, note, quality, should_stop=should_stop)
         key = pollinations_key()
         prompt = _fitted(prompt, 1800, "Pollinations", note)
         if key and model != "keyless":
@@ -357,7 +381,7 @@ def _gradio(space: str, endpoint: str, data: list, should_stop: Callable[[], boo
         with httpx.stream("GET", f"{api}/call/{endpoint}/{event_id}", headers=_hf_headers(),
                           timeout=httpx.Timeout(60, connect=30)) as stream:
             for line in stream.iter_lines():
-                if should_stop():
+                if should_stop and should_stop():
                     raise CloudMediaError("Stopped.")
                 if time.time() > deadline:
                     raise CloudMediaError(f"{label} on Hugging Face is queued behind other people - try again in a few minutes.")
@@ -533,9 +557,9 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
             try:
                 made = generate_image("nvidia", "black-forest-labs/flux.1-dev", prompt, aspect or "16:9", start, note)
             except CloudMediaError as exc:
-                note(f"{exc} Painting it on Pollinations instead…")
+                note(f"{exc} Painting it with FLUX.1-schnell instead…")
         if made is None:
-            made = generate_image("pollinations", "keyless", prompt, aspect or "16:9", start, note)
+            made = generate_image("huggingface", "flux-1-schnell", prompt, aspect or "16:9", start, note)
         picture = made["path"]
         if should_stop():
             raise CloudMediaError("Stopped.")
@@ -581,7 +605,7 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
                 raise CloudMediaError(f"Pollinations answered with {kind or 'nothing'} instead of a video.")
             with open(out_path, "wb") as handle:
                 for chunk in response.iter_bytes():
-                    if should_stop():
+                    if should_stop and should_stop():
                         raise CloudMediaError("Stopped.")
                     handle.write(chunk)
         return {"path": out_path}

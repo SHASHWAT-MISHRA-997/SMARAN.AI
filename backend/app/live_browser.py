@@ -136,8 +136,32 @@ class Refused(Exception):
     """An action the browser will not take, with the reason to show."""
 
 
-def check_url(url: str) -> str:
-    """The URL to open, or Refused. Adds https:// to a bare domain."""
+#: Ports on this computer that are never a page for the agent, even in
+#: Code's browser: the app's own API (main.py adds the port each request came
+#: in on - the desktop app binds a free one, so no fixed list can name it) and
+#: the control port of every browser started here.
+OWN_PORTS: set = set()
+
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
+
+
+def is_loopback_url(url: str) -> bool:
+    """True for an http(s) address on this computer itself."""
+    try:
+        host = (urllib.parse.urlparse(url).hostname or "").strip("[]").lower()
+    except ValueError:
+        return False
+    return host in _LOOPBACK_HOSTS
+
+
+def check_url(url: str, allow_local: bool = False) -> str:
+    """The URL to open, or Refused. Adds https:// to a bare domain.
+
+    With `allow_local` (Code's browser, looking at the project's own dev
+    server) localhost, 127.0.0.1 and ::1 are opened - except OWN_PORTS, so the
+    agent cannot browse this app's own API or a browser's control port. The
+    local network and cloud metadata addresses are refused either way.
+    """
     url = (url or "").strip()
     if not url:
         raise Refused("No address was given.")
@@ -150,7 +174,12 @@ def check_url(url: str) -> str:
     host = (parsed.hostname or "").strip("[]").lower()
     if not host:
         raise Refused("That address has no host.")
-    if host in ("localhost",) or host.endswith(".local") or host.endswith(".localhost"):
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    if host in _LOOPBACK_HOSTS:
+        if not allow_local or port in OWN_PORTS:
+            raise Refused("Addresses on this computer or the local network are not opened.")
+        return url
+    if host.endswith(".local") or host.endswith(".localhost"):
         raise Refused("Addresses on this computer or the local network are not opened.")
     try:
         addresses = {info[4][0] for info in socket.getaddrinfo(host, None)}
@@ -214,7 +243,8 @@ _SNAPSHOT_JS = r"""
 class LiveBrowser:
     """One visible browser window, from start to close."""
 
-    def __init__(self, profile: str = "", keep_profile: bool = False, headless: bool = False) -> None:
+    def __init__(self, profile: str = "", keep_profile: bool = False, headless: bool = False,
+                 allow_local: bool = False) -> None:
         """`profile` is a folder to keep the browser's data in. Left empty, a
         throwaway one is made and deleted on close. A dot's own computer
         passes its own folder and keep_profile=True, so a site the person
@@ -225,6 +255,12 @@ class LiveBrowser:
         self.profile = profile
         self.keep_profile = bool(profile) and keep_profile
         self.headless = headless
+        self.allow_local = allow_local
+        # True while the page the agent itself opened is on this computer.
+        # Only then may loads go to this computer: a page from the web that
+        # links, redirects or frames its way to localhost is still stopped,
+        # in Code's browser as everywhere else.
+        self._on_local = False
         self.port = 0
         self._ws = None
         self._id = 0
@@ -244,6 +280,7 @@ class LiveBrowser:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
+        OWN_PORTS.add(self.port)
         if self.profile:
             os.makedirs(self.profile, exist_ok=True)
         else:
@@ -312,6 +349,7 @@ class LiveBrowser:
         except Exception:  # noqa: BLE001
             pass
         self._ws = None
+        OWN_PORTS.discard(self.port)
         if self.process is not None:
             try:
                 self.process.wait(timeout=5)
@@ -367,7 +405,7 @@ class LiveBrowser:
         refuse = False
         if url.startswith(("http://", "https://")):
             try:
-                check_url(url)
+                check_url(url, allow_local=self.allow_local and self._on_local)
             except Refused:
                 refuse = True
         elif not url.startswith(("about:", "data:", "blob:")):
@@ -406,9 +444,12 @@ class LiveBrowser:
             return
         if not href.startswith(("http://", "https://")):
             return
+        if not is_loopback_url(href):
+            self._on_local = False
         try:
-            check_url(href)
+            check_url(href, allow_local=self.allow_local and self._on_local)
         except Refused:
+            self._on_local = False
             self.send("Page.navigate", {"url": "about:blank"})
             raise Refused("That page tried to send the browser to an address on this computer "
                           "or the local network, so it was stopped.")
@@ -427,7 +468,8 @@ class LiveBrowser:
     # -- actions ---------------------------------------------------------
 
     def open(self, url: str) -> str:
-        url = check_url(url)
+        url = check_url(url, allow_local=self.allow_local)
+        self._on_local = is_loopback_url(url)
         self.send("Page.navigate", {"url": url})
         self._settle()
         self._guard_where()
@@ -452,7 +494,10 @@ class LiveBrowser:
         label = element.get("label", "")
         if element["tag"] in ("button", "input") or element.get("role") == "button" \
                 or element["tag"] == "a":
-            if _IRREVERSIBLE.search(label):
+            # The project's own dev server is the one place these are pressed
+            # for the person: testing a form there is the point, and nothing
+            # leaves this computer. On the web they stay the person's to press.
+            if _IRREVERSIBLE.search(label) and not self._on_local:
                 raise Refused("STOP: pressing \"%s\" could not be undone, so it was left for "
                               "you. Press it yourself in the browser window if you want to."
                               % label)

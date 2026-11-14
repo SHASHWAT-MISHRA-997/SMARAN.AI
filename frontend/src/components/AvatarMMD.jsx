@@ -357,19 +357,28 @@ const AvatarMMD = ({
     // appearing whole. A LoadingManager says exactly when every file is in,
     // so that is what the reveal waits for now.
     const manager = new THREE.LoadingManager();
+    manager.setURLModifier((url) => url.replace(/\\/g, '/'));
     let revealTimer = null;
 
     let failed = 0;
     const reveal = () => {
       if (disposed || revealTimer === 'done') return;
       revealTimer = 'done';
-      // Most of her files did not arrive: an undressed model draws as almost
-      // nothing, which looked like an empty stage with her controls on it.
-      // Say what happened instead.
-      if (failed && failed * 2 >= manager.itemsTotal) {
+      if (!handles.mesh) {
         setError('Amarya could not be loaded - her files did not arrive. Close Speak and open it again.');
         setStatus('error');
         return;
+      }
+      if (failed > 0 && handles.mesh?.material) {
+        const mats = Array.isArray(handles.mesh.material) ? handles.mesh.material : [handles.mesh.material];
+        mats.forEach((m) => {
+          if (m && (!m.map || !m.map.image)) {
+            if (!m.color || (m.color.r === 1 && m.color.g === 1 && m.color.b === 1)) {
+              m.color = new THREE.Color(0xf6dfd4);
+            }
+            m.needsUpdate = true;
+          }
+        });
       }
       // One frame after the last texture, so the first thing shown is a
       // fully painted character rather than the frame that uploads them.
@@ -987,7 +996,7 @@ const AvatarMMD = ({
   }, []);
 
   return (
-    <div className={`relative w-full h-full overflow-hidden ${className}`}>
+    <div className={`absolute inset-0 w-full h-full overflow-hidden select-none ${className}`} style={{ minHeight: '260px' }}>
       {/* No backdrop of her own: she stands in her world (CharacterScene),
           with a soft rim of light behind her so she lifts off it. */}
       <div

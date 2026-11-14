@@ -27,6 +27,7 @@ left for the person, which Take over is for.
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 import os
 import re
@@ -39,6 +40,7 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
+_CODE_BROWSER: contextvars.ContextVar[bool] = contextvars.ContextVar("code_browser", default=False)
 _ID = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
 #: How long a dot waits for the person to hand back before giving up the step.
 TAKEOVER_LIMIT = 30 * 60
@@ -46,16 +48,18 @@ _SHOT_EVERY = 1.0             # seconds between screenshots taken for the panel
 
 
 def dot_for(workspace: Any) -> Optional[str]:
-    """The id of the dot whose folder this is, else None (Code, chat...)."""
+    """The id of the dot whose folder this is, or 'code_workspace' in Code mode, else None."""
     root = getattr(workspace, "root", workspace)
     if not root:
-        return None
+        return "code_workspace" if _CODE_BROWSER.get() else None
     try:
         base = os.path.realpath(os.path.join(settings.DATA_DIR, "dots"))
         rel = os.path.relpath(os.path.realpath(str(root)), base)
     except ValueError:                     # another drive on Windows
-        return None
-    return rel if _ID.match(rel) else None
+        return "code_workspace" if _CODE_BROWSER.get() else None
+    if _ID.match(rel):
+        return rel
+    return "code_workspace" if _CODE_BROWSER.get() else None
 
 
 def profile_dir(dot_id: str) -> str:
@@ -89,7 +93,12 @@ class Computer:
         if self._factory is not None:
             return self._factory(profile=profile_dir(self.dot_id), keep_profile=True, headless=not visible)
         from app.live_browser import LiveBrowser
-        return LiveBrowser(profile=profile_dir(self.dot_id), keep_profile=True, headless=not visible)
+        return LiveBrowser(
+            profile=profile_dir(self.dot_id),
+            keep_profile=True,
+            headless=not visible,
+            allow_local=(self.dot_id == "code_workspace"),
+        )
 
     def _ensure(self, visible: bool = False):
         """A running browser; a visible one when `visible`. Same profile, same page."""
@@ -313,7 +322,7 @@ def close_all() -> None:
 
 
 def tool(workspace: Any, action: str, **args) -> str:
-    """The browser tools' entry point: refused outside a dot's own folder."""
+    """The browser tools' entry point: refused outside a dot's own folder or Code agent."""
     dot_id = dot_for(workspace)
     if not dot_id:
         return ("Only dots have a browser of their own. In Code, open pages with the preview, "

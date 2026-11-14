@@ -35,6 +35,7 @@ import {
 import { isOfficeFile, officeText } from './office';
 import { Entry, Session, SessionStore, SyncConfig } from './sessions';
 import { McpRegistry } from './agent/mcpRegistry';
+import * as browser from './agent/browser';
 import { Keys, lmStudioUrl, mcpServers, ollamaUrl, resolveChoice } from './settings';
 
 /** Enough of a file to be useful, short enough not to crowd out the task. */
@@ -98,7 +99,12 @@ export class AgentPanel implements vscode.WebviewViewProvider {
 
     private async handle(message: { type: string; [key: string]: unknown }): Promise<void> {
         switch (message.type) {
-            case 'hello': await this.announce(); break;
+            case 'hello':
+                await this.announce();
+                // A panel drawn again mid-run - moved to another side bar,
+                // or closed and reopened - is told a run is going on.
+                if (this.busy) this.post({ type: 'started' });
+                break;
             case 'task': {
                 const text = String(message.text || '');
                 if (text.trim()) {
@@ -349,6 +355,70 @@ export class AgentPanel implements vscode.WebviewViewProvider {
                 await vscode.env.openExternal(vscode.Uri.parse(String(message.url)));
                 break;
 
+            case 'browserStatus':
+                await this.sendBrowserState();
+                break;
+
+            case 'browserOpen': {
+                const rawUrl = String(message.url || '').trim();
+                const target = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl) ? rawUrl : `http://${rawUrl}`;
+                try {
+                    await browser.open(target);
+                    await this.sendBrowserState();
+                } catch (err) {
+                    await this.sendBrowserState((err as Error).message);
+                }
+                break;
+            }
+
+            case 'browserSplitPreview': {
+                const rawUrl = String(message.url || 'http://localhost:3000').trim();
+                const target = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl) ? rawUrl : `http://${rawUrl}`;
+                await vscode.commands.executeCommand('simpleBrowser.show', target);
+                break;
+            }
+
+            case 'browserReload':
+                try {
+                    await browser.reload();
+                    await this.sendBrowserState();
+                } catch (err) {
+                    await this.sendBrowserState((err as Error).message);
+                }
+                break;
+
+            case 'browserClick':
+                try {
+                    await browser.click(String(message.text || ''));
+                    await this.sendBrowserState();
+                } catch (err) {
+                    await this.sendBrowserState((err as Error).message);
+                }
+                break;
+
+            case 'browserType':
+                try {
+                    await browser.type(String(message.into || ''), String(message.text || ''), Boolean(message.enter));
+                    await this.sendBrowserState();
+                } catch (err) {
+                    await this.sendBrowserState((err as Error).message);
+                }
+                break;
+
+            case 'browserScroll':
+                try {
+                    await browser.scroll(message.direction === 'up' ? 'up' : 'down');
+                    await this.sendBrowserState();
+                } catch (err) {
+                    await this.sendBrowserState((err as Error).message);
+                }
+                break;
+
+            case 'browserClose':
+                await browser.close();
+                await this.sendBrowserState();
+                break;
+
             case 'openFile': {
                 const folder = this.folder();
                 if (folder) {
@@ -410,6 +480,11 @@ export class AgentPanel implements vscode.WebviewViewProvider {
 
     private post(message: unknown): void {
         this.view?.webview.postMessage(message);
+    }
+
+    private async sendBrowserState(error?: string): Promise<void> {
+        const snap = await browser.snapshot();
+        this.post({ type: 'browserState', ...snap, ...(error ? { error } : {}) });
     }
 
     /**
@@ -771,7 +846,19 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     }
 
     private async start(task: string): Promise<void> {
-        if (!task.trim() || this.busy) {
+        if (!task.trim()) {
+            return;
+        }
+        /* Dropped without a word, a second message looked like the extension
+           ignoring the person - and if the panel had been moved or reopened
+           mid-run, there was no Stop button on screen to explain it. */
+        if (this.busy) {
+            this.post({ type: 'started' });
+            this.record({
+                kind: 'note',
+                title: 'Still working on the previous request',
+                body: 'This message was not sent. Wait for it to finish, or press Stop and send again.',
+            });
             return;
         }
         // No folder yet: ask for one right here instead of sending the person
@@ -809,6 +896,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         }
 
         this.busy = true;
+        this.answering = choice.model;
         this.stopRequested = false;
         const policy = this.policy();
         this.post({ type: 'started' });
@@ -859,6 +947,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                     );
                     if (seeing) {
                         choice.model = seeing;
+                        this.answering = seeing;
                         // What is answering, on the chip, while it answers.
                         this.post({ type: 'usingModel', model: seeing, provider: choice.provider });
                     } else {
@@ -899,6 +988,10 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                 if (event.type === 'tool_call') {
                     const target = String(event.args.path ?? event.args.command ?? event.args.url ?? '');
                     did.push(`${event.name}${target ? ` ${target.slice(0, 120)}` : ''}`);
+                } else if (event.type === 'tool_result') {
+                    if (event.name.includes('browser') || event.name === 'preview') {
+                        void this.sendBrowserState();
+                    }
                 } else if (event.type === 'error') {
                     stoppedBecause = event.message;
                 } else if (event.type === 'done' && this.session) {
@@ -942,6 +1035,9 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     }
 
     /** One event, in the words the panel shows and the history keeps. */
+    /** The model this run is waiting on, named in the status strip. */
+    private answering = '';
+
     private asEntry(event: AgentEvent, folder: string): Entry {
         switch (event.type) {
             case 'workspace':
@@ -953,7 +1049,12 @@ ${words.slice(0, ATTACH_LIMIT)}`,
             case 'thinking':
                 // Something on screen for the part of a run that is just
                 // waiting. On a slow free model this is most of it.
-                return { kind: 'thinking', title: 'Thinking…' };
+                // Which model, and which step: "Thinking…" for five minutes
+                // on a slow model read as the extension doing nothing.
+                return {
+                    kind: 'thinking',
+                    title: `Waiting for ${String(this.answering || 'the model').split('/').pop()} · step ${event.step}`,
+                };
 
             case 'note':
                 /* The diff of an edit about to be made. The result of the
@@ -1070,6 +1171,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     <img class="brand" src="${asset('smaran-logo.png')}" alt="SMARAN.AI">
     <button id="folder" type="button" class="folder-pick" title="Click to choose the folder the agent works in">—</button>
     <span class="spacer"></span>
+    <button id="tabBrowser" class="icon" title="In-Built Browser & Live Preview">Browser</button>
     <button id="tabHistory" class="icon" title="Past conversations">History</button>
     <button id="tabSetup" class="icon" title="Model and keys">Setup</button>
     <button id="newSession" class="icon" title="Start a new conversation">New</button>
@@ -1120,6 +1222,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
   </main>
   <section id="history" class="screen" hidden></section>
   <section id="setup" class="screen" hidden></section>
+  <section id="browserView" class="screen" hidden></section>
 
   <footer id="composer">
     <div id="attachments" class="chips"></div>

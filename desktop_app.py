@@ -674,7 +674,7 @@ def _open_window(url: str) -> bool:
         # happens.
         try:
             from app.host_window import register as register_window
-            register_window(window)
+            register_window(window, url)
         except Exception:
             logger.info("Picture-in-picture is unavailable: the window could not be registered.")
         to_tray = _keep_running_on_close(window)

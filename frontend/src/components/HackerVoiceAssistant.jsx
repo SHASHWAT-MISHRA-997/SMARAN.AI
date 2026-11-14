@@ -2223,7 +2223,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
         <div className="voice-main flex-1 min-h-0 flex flex-col">
 
         {/* The character */}
-        <div key={showAvatar ? avatarId : 'core'} className="voice-figure character-enter relative flex-1 min-h-0">
+        <div key={showAvatar ? avatarId : 'core'} className="voice-figure character-enter relative flex-1 min-h-[280px] w-full h-full">
           {!showAvatar ? (
             <div className="w-full h-full flex items-center justify-center">
               <EnergyCore

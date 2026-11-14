@@ -229,14 +229,13 @@ async def complete(messages: List[Dict], model: str = "",
             return _gemini(model, api_key, messages, quick=True) if quick else _gemini(model, api_key, messages)
         if provider == "anthropic":
             return _anthropic(model, api_key, messages)
-        try:
-            return _ollama(model, messages, stop)
-        except Exception as ollama_err:
-            # 100% Free, Zero-Key, Zero-Credit-Card fallback when local Ollama isn't running or model isn't pulled yet
-            try:
-                return _openai_style("https://text.pollinations.ai/openai", "openai", "", messages, quick=quick)
-            except Exception:
-                raise ollama_err
+        if provider and provider not in ("ollama", "local"):
+            raise ProviderError("There is no provider called %s here." % provider, kind="http")
+        # A local model stays local. When Ollama failed, this used to send the
+        # whole conversation - the files the agent had read included - to a
+        # free cloud service without saying so, and did it even after Stop.
+        # The free cloud is still there to be chosen by name ("free_cloud").
+        return _ollama(model, messages, stop)
 
     # Providers go busy. Gemini answered 503 "experiencing high demand" in the
     # middle of a run here, after the work was already done, and the run ended

@@ -55,10 +55,10 @@ _ID = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
 #: reached by naming it - nor by a web page telling the dot to.
 TOOL_GROUPS = {
     "web": ("Search the web", ("web_search",)),
-    "notes": ("Write notes in its own folder", ("write_file", "edit_file")),
+    "notes": ("Write notes in its own folder", ("write_file", "edit_file", "multi_edit")),
     "memory": ("Read and save SMARAN memory", ("search_memory", "save_memory")),
     "integrations": ("Plugins and connected apps", ("integrations", "use_integration")),
-    "commands": ("Run commands", ("run_command", "start_process", "read_process", "stop_process")),
+    "commands": ("Run commands", ("run_command", "run_python", "start_process", "read_process", "stop_process")),
     "git": ("Git", ("git",)),
     "skills": ("Save reusable skills", ("create_skill",)),
     "snapshots": ("Snapshots of its folder", ("snapshot", "restore_snapshot")),

@@ -20,11 +20,13 @@
 <meta property="og:url" content="https://smaran-ai.netlify.app/" />
 <meta property="og:title" content="SMARAN.AI — Your private AI assistant" />
 <meta property="og:description" content="Local AI on your own machine. Voice, vision, your documents. Free for Windows, Linux and Android." />
-<meta property="og:image" content="https://smaran-ai.netlify.app/assets/logo.png" />
+<meta property="og:image" content="https://smaran-ai.netlify.app/assets/smaran-ai-banner.png" />
+<meta property="og:image:width" content="1024" />
+<meta property="og:image:height" content="500" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="SMARAN.AI — Private, Offline-First AI Assistant" />
 <meta name="twitter:description" content="Runs local models on your own PC. Private by default, no cloud lock-in. Free download for Windows, Linux and Android." />
-<meta name="twitter:image" content="https://smaran-ai.netlify.app/assets/logo.png" />
+<meta name="twitter:image" content="https://smaran-ai.netlify.app/assets/smaran-ai-banner.png" />
 
 <!-- Structured Data (JSON-LD) for Google Rich Snippets & AI Engines (AEO) -->
 <script type="application/ld+json">
@@ -46,7 +48,13 @@
       "operatingSystem": "Windows 10, Windows 11, Android, Linux",
       "applicationCategory": "ProductivityApplication",
       "applicationSubCategory": "Artificial Intelligence Assistant",
-      "description": "Desktop AI assistant that runs local LLM models on your own computer. Includes voice interaction, multimodal vision, document analysis, phone pairing, and Google Agents CLI integration.",
+      "description": "Free, private AI assistant for Windows, Android and Linux by Shashwat Mishra. Runs local AI models offline through Ollama or cloud models with your own keys; voice conversations in English, Hindi and Hinglish; web answers with sources; documents, meeting notes, dictation, an AI coding agent and a phone app that pairs with your PC. No ads, no analytics, no paid tier.",
+      "alternateName": ["SMARAN AI", "Smaran AI", "SMARAN"],
+      "inLanguage": ["en", "hi"],
+      "installUrl": "https://apps.microsoft.com/detail/9P5GW587VP6G",
+      "sameAs": ["https://apps.microsoft.com/detail/9P5GW587VP6G", "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads", "https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex"],
+      "screenshot": "https://smaran-ai.netlify.app/assets/smaran-ai-banner.png",
+      "featureList": ["Local AI models offline through Ollama", "Cloud AI models with your own API keys (Gemini, Groq, OpenRouter, OpenAI, Anthropic and more)", "Hands-free voice conversations in English, Hindi and Hinglish", "Web answers that cite their sources", "Answers from your own documents", "Meeting notes and dictation", "SMARAN Code: an AI coding agent with approvals and undo", "Android app that works alone or paired with your PC", "Pictures, video and music in the free cloud"],
       "url": "https://smaran-ai.netlify.app/",
       "downloadUrl": "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest",
       "softwareVersion": "1.1.54",
@@ -57,13 +65,39 @@
       },
       "author": {
         "@type": "Person",
-        "name": "Shashwat Mishra"
+        "name": "Shashwat Mishra",
+        "url": "https://smaran-ai.netlify.app/about.html",
+        "sameAs": ["https://www.linkedin.com/in/sm980/", "https://github.com/SHASHWAT-MISHRA-997"]
       }
     },
     {
       "@type": "FAQPage",
       "@id": "https://smaran-ai.netlify.app/#faq",
       "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is SMARAN.AI?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "SMARAN.AI is a free, private AI assistant made by Shashwat Mishra for Windows, Android and Linux. It chats, talks hands-free in English, Hindi and Hinglish, answers from the web with sources and from your own documents, and runs local AI models offline or cloud models with your own keys. Get it for Windows from the Microsoft Store at https://apps.microsoft.com/detail/9P5GW587VP6G."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Where do I get SMARAN.AI for Windows?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "From the Microsoft Store: https://apps.microsoft.com/detail/9P5GW587VP6G. The Store copy is signed by Microsoft, so SmartScreen and Smart App Control let it run, and it updates itself."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does SMARAN.AI speak Hindi and other languages?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. It answers in the language you use - Hindi, Hinglish, Gujarati, Marathi, Tamil, Telugu, Bengali, Kannada, Malayalam and more - and reads each reply in a natural voice for that language."
+          }
+        },
         {
           "@type": "Question",
           "name": "Is SMARAN.AI free?",
@@ -105,7 +139,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=2a6db6c632" />
+<link rel="stylesheet" href="styles.css?v=86d952e3d8" />
 </head>
 
 <body>
@@ -303,7 +337,7 @@
     <div class="hud-panel">
       <h4>LIVE RELEASE</h4>
       <div class="hud-meter"><span>Windows <em data-live-version>v1.1.54</em></span><i></i></div>
-      <div class="hud-meter"><span>Linux <em data-live-version>v1.1.54</em></span><i></i></div>
+      <div class="hud-meter"><span>Linux <em>v1.1.17</em></span><i></i></div>
       <div class="hud-meter"><span>Android <em data-live-version>v1.1.54</em></span><i></i></div>
     </div>
     <div class="hud-panel hud-caps">
@@ -436,8 +470,8 @@
       <article class="card tilt span2 reveal" data-delay="1">
         <div class="card-glow"></div>
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg></div>
-        <h3>Pictures and video - on this PC or in the free cloud</h3>
-        <p>Make them on this PC and keep everything private, or use the free cloud: pictures from FLUX (a free NVIDIA key) or Pollinations, and short video from Wan 2.2 or LTX-Video on Hugging Face&#39;s shared free GPUs - and a finished video can be continued from its last frame. Nothing in it costs money; the free cloud has a daily allowance, and busy hours mean a queue.</p>
+        <h3>Pictures and video - free, in the cloud</h3>
+        <p>Made in the free cloud: pictures from FLUX (a free NVIDIA key) or Pollinations, and short video from Wan 2.2 or LTX-Video on Hugging Face&#39;s shared free GPUs - and a finished video can be continued from its last frame. Nothing in it costs money; the free cloud has a daily allowance, and busy hours mean a queue.</p>
         <div class="chips">
           <span>This PC</span><span>Free cloud</span><span>Images</span><span>Video</span>
         </div>
@@ -679,7 +713,7 @@
       <li class="step reveal">
         <span class="step-n">01</span>
         <h3>Install it</h3>
-        <p>Run the installer. Python and the app are bundled, so there is no environment to prepare. To run models locally you also need <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a>, which is a separate free install.</p>
+        <p>On Windows, get it from the Microsoft Store; on Android, Linux or the command line, download it below. Python and the app are bundled, so there is no environment to prepare. To run models locally you also need <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a>, which is a separate free install.</p>
       </li>
       <li class="step reveal" data-delay="1">
         <span class="step-n">02</span>
@@ -715,37 +749,22 @@
           <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10 4.6v6.9H3V5.5Zm0 13 7 .9v-6.8H3v5.9Zm8 1 10 1.3V12.5H11v7Zm0-15.9v7h10V3.2L11 4.6Z"/></svg>
           <div>
             <h3>Windows</h3>
-            <!-- Each size is the number that platform will show you, and the two
-                 platforms disagree. Windows Explorer divides by 1024 and calls
-                 the result MB; a browser and Android divide by 1000. The same
-                 installer reads 202 there and 211.4 here. Quoting one convention
-                 everywhere made the other one wrong, which was reported twice -
-                 once from a phone, once from Explorer. So: Windows files as
-                 Explorer counts them, the APK as the phone's download counts it.
-
-                 The figures above are an example and will age. The numbers on the
-                 page do not: main.js replaces them from the release on load, and
-                 data-unit picks the convention. This comment once said 266 and
-                 278.8, from a build three releases old. -->
-            <p class="dl-meta">10 &amp; 11 · 64-bit · <span class="dl-ver-tag">v1.1.54</span> · <span data-size="SMARAN.AI-Setup.exe" data-unit="mib">251 MB</span></p>
+            <!-- Windows is offered through the Microsoft Store only. The unsigned
+                 SMARAN.AI-Setup.exe was taken off this page: Smart App Control
+                 refuses it outright, and the Store copy is signed by Microsoft
+                 and updates itself. -->
+            <p class="dl-meta">10 &amp; 11 · 64-bit · Microsoft Store</p>
           </div>
         </div>
-        <a class="btn btn-primary block no-lift" id="dlWin"
-           download="SMARAN.AI-Setup.exe"
-           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-Setup.exe"
-           style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-          <span>⚡ Download Installer (.exe)</span>
-        </a>
-        <!-- The Store copy is updated by the Store and is signed by Microsoft, so
-             SmartScreen does not stop it. It leaves out the 3D/video characters
-             and the "Hey SMARAN" wake word (their licences do not allow it). -->
-        <a class="btn btn-ghost block no-lift" id="dlStore"
+        <!-- The Store copy leaves out the 3D/video characters and the
+             "Hey SMARAN" wake word (their licences do not allow it). -->
+        <a class="btn btn-primary block no-lift" id="dlStore"
            href="https://apps.microsoft.com/detail/9P5GW587VP6G"
            target="_blank" rel="noopener"
-           style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px;">
+           style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <span>Get it from Microsoft Store</span>
         </a>
-        <p class="dl-hint">The Store copy updates itself through the Store and is not blocked by SmartScreen. It has no 3D characters and no &ldquo;Hey SMARAN&rdquo; wake word.</p>
+        <p class="dl-hint">Signed by Microsoft, so Windows does not block it, and it updates itself through the Store. It has no 3D characters and no &ldquo;Hey SMARAN&rdquo; wake word.</p>
         <ul class="dl-list">
           <li>The smallest models in the hub ask for 4 GB of memory</li>
           <li>Disk depends entirely on which models you download</li>
@@ -753,7 +772,6 @@
           <li>Webcam only if you want vision</li>
           <li>Ollama runs local models; the app can install it for you</li>
         </ul>
-        <p class="dl-hint">Windows stopped the installer? It is not code-signed yet &mdash; <a href="#faq-blocked">here is how to install it</a>.</p>
       </article>
 
       <article class="dl-card reveal" data-delay="1">
@@ -904,24 +922,14 @@
     <div class="tabpanel" role="tabpanel" id="tp-win" aria-labelledby="tb-win">
       <ol class="install-steps">
         <li>
-          <h3>Download the installer</h3>
-          <p>A single <code>.exe</code>, about <span data-size="SMARAN.AI-Setup.exe" data-unit="mib">251&nbsp;MB</span>. It contains everything the app needs to start.</p>
+          <h3>Open it in the Microsoft Store</h3>
+          <p>SMARAN.AI for Windows comes from the Microsoft Store. <a href="https://apps.microsoft.com/detail/9P5GW587VP6G" target="_blank" rel="noopener">Open its Store page</a>, or search for SMARAN.AI in the Store app.</p>
           <a class="btn btn-ghost" href="#download">Go to downloads</a>
         </li>
         <li>
-          <h3>Expect a warning, and read it</h3>
-          <p>Windows will stop it, because the app is not code-signed yet. If it
-             says <b>&ldquo;Windows protected your PC&rdquo;</b>, that is
-             SmartScreen: choose <b>More info</b>, then <b>Run anyway</b>. If it
-             says <b>&ldquo;An Application Control policy has blocked this
-             file&rdquo;</b>, that is Smart App Control, and there is no button
-             to click past it &mdash; <a href="#faq-blocked">Windows blocked the
-             installer</a> in Questions shows how to switch it off.</p>
-        </li>
-        <li>
-          <h3>Run it</h3>
-          <p>The installer puts SMARAN.AI in your user folder. No administrator rights are asked for and nothing is
-             written to system directories.</p>
+          <h3>Click Get</h3>
+          <p>The Store installs it like any other app. It is signed by Microsoft, so there is no
+             SmartScreen or Smart App Control warning, and new versions arrive by themselves.</p>
         </li>
         <li>
           <h3>Install Ollama, if you want local models</h3>
@@ -1214,6 +1222,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
             <li><b>Calls with Gemini Live</b> &mdash; your voice, and your screen or camera if you share one, go to Google. Choose <b>This computer</b> in Settings &rarr; Voice and they do not.</li>
             <li><b>Cloud pictures and video</b>, the <b>Telegram bot</b> and <b>connected apps</b> such as Slack or Notion &mdash; only what you send through them.</li>
             <li><b>Android dictation</b> uses the phone&rsquo;s own speech service, which may work online.</li>
+            <li><b>AI dictation styles, Command mode and meeting Enhance</b> &mdash; the words (never the audio) go to the cloud model you chose. Meetings are recorded and transcribed on your computer, and the audio is deleted once it is written down.</li>
           </ul>
         </div>
       </div>
@@ -1235,17 +1244,13 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
         <summary>Is it free?</summary>
         <p>Yes. Every feature is in the free download. There is no paid tier, no usage cap and no card anywhere in the app. If you connect a cloud provider with your own key, that provider bills you directly &mdash; nothing to do with this app.</p>
       </details>
+      <details class="reveal">
+        <summary>What is SMARAN.AI?</summary>
+        <p>A free, private AI assistant made by Shashwat Mishra for Windows, Android and Linux. It chats, talks hands-free in English, Hindi and Hinglish, answers from the web with sources and from your own documents, and runs local AI models offline or cloud models with your own keys.</p>
+      </details>
       <details class="reveal" id="faq-blocked">
-        <summary>Windows blocked the installer. What do I do?</summary>
-        <div class="faq-steps">
-          <p>SMARAN.AI is not code-signed yet, so Windows is careful with it. What to do depends on the message:</p>
-          <ol>
-            <li><b>&ldquo;Windows protected your PC&rdquo;</b> (SmartScreen): click <b>More info</b> &mdash; the small link under the text &mdash; then <b>Run anyway</b>.</li>
-            <li><b>No &ldquo;Run anyway&rdquo; button</b>: close the message, right-click the downloaded <code>SMARAN.AI-Setup.exe</code> &rarr; <b>Properties</b>, tick <b>Unblock</b> at the bottom, click <b>OK</b>, and open it again.</li>
-            <li><b>&ldquo;Smart App Control blocked an app&rdquo;</b> or <b>&ldquo;An Application Control policy has blocked this file&rdquo;</b>: there is no button past this one. Open <b>Windows Security &rarr; App &amp; browser control &rarr; Smart App Control settings</b> and choose <b>Off</b>, then run the installer. Smart App Control checks apps every time they start, so it has to stay off while you use SMARAN.AI. With Windows 11&rsquo;s April 2026 update or later you can switch it back on at any time; on older versions, turning it back on needs a Windows reset &mdash; so update Windows first.</li>
-            <li><b>A work or school PC</b>: your organisation&rsquo;s policy decides what may run; ask its IT team.</li>
-          </ol>
-        </div>
+        <summary>Where do I get it for Windows?</summary>
+        <p>From the <a href="https://apps.microsoft.com/detail/9P5GW587VP6G" target="_blank" rel="noopener">Microsoft Store</a>. The Store copy is signed by Microsoft, so SmartScreen and Smart App Control let it run, and it updates itself. A downloadable <code>.exe</code> is no longer offered on this site.</p>
       </details>
       <details class="reveal">
         <summary>Do I need internet?</summary>
@@ -1258,6 +1263,10 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
       <details class="reveal">
         <summary>What are Dots?</summary>
         <p>Helpers that keep working for you: give one a goal &mdash; &ldquo;tell me the important AI news every morning&rdquo; &mdash; and it checks in on schedule, on your computer. It asks before doing anything that changes something, and you can pause or delete it any time. With <b>Keep running when the window is closed</b> on, Dots carry on from the tray.</p>
+      </details>
+      <details class="reveal">
+        <summary>Can it take meeting notes?</summary>
+        <p>Yes, without a bot joining your call. Open a page, press <b>Record meeting</b>, and type your own notes while SMARAN listens to your microphone and your computer&rsquo;s sound &mdash; Zoom, Meet, Teams, anything. Press Stop and the transcript is written on your computer, marked You and Them. <b>Enhance notes</b> then turns your notes and the transcript into a summary, decisions and action items (general, 1:1, stand-up, sales call, interview or lecture). Ask a question in the Pages search box to get an answer from all your pages and meetings, with links to the ones it used. Please tell the others you are recording.</p>
       </details>
       <details class="reveal">
         <summary>What hardware do I need?</summary>
@@ -1396,7 +1405,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
   </div>
 </footer>
 
-<script src="main.js?v=500290f0cc"></script>
+<script src="main.js?v=dd78b802d4"></script>
 <script src="neon-grid.js?v=1" defer></script>
 <script src="site-status.js?v=1" defer></script>
 </body>

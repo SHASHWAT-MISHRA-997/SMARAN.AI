@@ -100,3 +100,74 @@ async def browse(body: BrowseRequest, current_user=Depends(get_current_user)):
             yield json.dumps(event) + "\n"
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
+class CodeBrowserAction(BaseModel):
+    action: str = Field(..., pattern=r"^(open|read|click|type|scroll|back)$")
+    url: str = Field("", max_length=2000)
+    element: Optional[int] = Field(None, ge=0, le=5000)
+    text: str = Field("", max_length=2000)
+    enter: bool = False
+    direction: str = Field("down", pattern=r"^(up|down)$")
+
+
+@router.get("/code-browser")
+async def code_browser_status(current_user=Depends(get_current_user)):
+    """Live state and screenshot of SMARAN Code's in-built browser."""
+    from . import dot_computer
+    computer = dot_computer.existing("code_workspace")
+    if computer is None:
+        return {"open": False, "window": False, "taken": False, "url": "", "title": "",
+                "action": "", "screenshot": "", "updated": 0, "elements": []}
+    status_data = await asyncio.to_thread(computer.status, True)
+    page = getattr(computer.browser, "last", None) or {}
+    status_data["elements"] = page.get("elements", [])[:40]
+    return status_data
+
+
+@router.post("/code-browser/act")
+async def code_browser_act(body: CodeBrowserAction, current_user=Depends(get_current_user)):
+    """Operate SMARAN Code's in-built browser directly from the UI or agent."""
+    from . import dot_computer
+    computer = dot_computer.get("code_workspace")
+    summary = await asyncio.to_thread(
+        computer.act,
+        body.action,
+        url=body.url,
+        element=body.element,
+        text=body.text,
+        enter="yes" if body.enter else "",
+        direction=body.direction,
+    )
+    status_data = await asyncio.to_thread(computer.status, False)
+    page = getattr(computer.browser, "last", None) or {}
+    return {
+        **status_data,
+        # A step the browser would not take comes back as its reason alone,
+        # with no page after it: said as a refusal so the drawer can show it.
+        "summary": summary.split("\n\nADDRESS:")[0],
+        "refused": "\n\nADDRESS:" not in summary,
+        "elements": page.get("elements", [])[:40],
+        "text": page.get("text", "")[:2000],
+    }
+
+
+@router.post("/code-browser/take-over")
+async def code_browser_take_over(current_user=Depends(get_current_user)):
+    from . import dot_computer
+    return await asyncio.to_thread(dot_computer.get("code_workspace").take_over)
+
+
+@router.post("/code-browser/hand-back")
+async def code_browser_hand_back(current_user=Depends(get_current_user)):
+    from . import dot_computer
+    return dot_computer.get("code_workspace").hand_back()
+
+
+@router.post("/code-browser/close")
+async def code_browser_close(current_user=Depends(get_current_user)):
+    from . import dot_computer
+    computer = dot_computer.existing("code_workspace")
+    if computer is not None:
+        await asyncio.to_thread(computer.close)
+    return {"closed": True}

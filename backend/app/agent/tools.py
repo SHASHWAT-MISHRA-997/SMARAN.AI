@@ -641,7 +641,7 @@ TOOLS: Dict[str, tuple] = {
                          "Go back one page."),
 }
 
-#: Tools that only a dot has: they need a dot's own computer.
+#: Tools that only a dot (or SMARAN Code's explicit tool allowlist) receives.
 DOT_ONLY = {"browser_open", "browser_read", "browser_click", "browser_type", "browser_scroll", "browser_back"}
 
 #: Tools that change something. Listed so the caller can decide which of them

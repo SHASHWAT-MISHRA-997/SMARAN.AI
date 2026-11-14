@@ -6,7 +6,7 @@
 
 **Your Free, Local-First Autonomous AI Workspace — Windows, Android, Linux & VS Code**
 
-[![Latest Release](https://img.shields.io/badge/release-v1.1.54-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
+[![Latest Release](https://img.shields.io/badge/version-1.1.58-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
 [![Models Catalog](https://img.shields.io/badge/catalog-63_models-10b981?style=for-the-badge)](#model-hub--zero-key-fallbacks)
 [![Platforms](https://img.shields.io/badge/platforms-Windows_%7C_Android_%7C_Linux_%7C_VS_Code-0ea5e9?style=for-the-badge)](#install--download)
 [![Privacy](https://img.shields.io/badge/telemetry-zero_tracking-f59e0b?style=for-the-badge)](#data-and-privacy)
@@ -18,10 +18,10 @@
 
 ---
 
-## Interface & Highlights (`v1.1.54`)
+## Interface & Highlights (`v1.1.58`)
 
 <p align="center">
-  <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.54 Desktop Workspace" width="960" />
+  <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.58 Desktop Workspace" width="960" />
 </p>
 
 | Workspace Modules & Sidebar | Settings & Preferences |

@@ -182,6 +182,11 @@ export const TOOLS: Record<string, { args: string[]; description: string; change
         description: 'Reload the open page and report it again. Use this after editing a file, to see whether the problem is gone.',
         changes: false,
     },
+    browser_scroll: {
+        args: ['direction'],
+        description: 'Scroll the open page "down" (default) or "up" and report what is in view.',
+        changes: false,
+    },
     /* The step list, published by the model and kept on screen.
      *
      * A long run was a scrolling column of tool calls: every step visible, the
@@ -361,6 +366,12 @@ export interface PreparedChange {
  * exactly what was wanted.
  */
 export function unwrapFence(content: string, filePath: string): string {
+    /* Gemini wrapped a whole index.html as <![CDATA[ ... ]]> - the XML way
+       to quote markup inside a tag - and the wrapper was saved with it, so
+       the page began with "<![CDATA[". Only a wrapper round the entire
+       content is removed; CDATA inside an XML or SVG file is left alone. */
+    const cdata = /^\s*<!\[CDATA\[([\s\S]*)\]\]>\s*$/.exec(content);
+    if (cdata && !/\.(xml|svg|xsl|xslt|rss|atom)$/i.test(filePath)) content = cdata[1].replace(/^\r?\n/, '');
     if (/\.(md|markdown|mdx)$/i.test(filePath)) return content;
     const lines = content.split(/\r?\n/);
     let first = 0;
@@ -502,7 +513,10 @@ export function pageAddress(url: string, root: string): string {
    ended at the step limit - over one word. */
 const ALIASES: Record<string, string[]> = {
     url: ['path', 'href', 'link', 'address', 'page'],
-    command: ['cmd', 'script', 'shell'],
+    // preview was called with path: index.html three times by qwen2.5-coder
+    // and refused as "needs target" each time.
+    target: ['path', 'file', 'url', 'page', 'address', 'href'],
+    command: ['cmd', 'script', 'shell', 'command_line', 'commandline', 'cmdline', 'shell_command', 'input'],
     path: ['file', 'filename', 'file_path', 'filepath'],
     content: ['text', 'code', 'contents', 'body'],
 };
@@ -534,6 +548,7 @@ export async function execute(
     // back "exit code 0", shown as a tick. Said as a failure, so it is one.
     const blankOk = new Set(['content', 'replace']);
     const missing = tool.args.filter((a) => !(a === 'path' && name === 'list_files') && !(a === 'enter' && name === 'browser_type') && !(a === 'times' && name === 'browser_key')
+        && !(a === 'direction' && name === 'browser_scroll')
         && !(a === 'replace_all' && name === 'edit_file')
         && (!(a in args) || (!blankOk.has(a) && !String(args[a] ?? '').trim())));
     if (missing.length) {
@@ -559,6 +574,7 @@ export async function execute(
                 String(args.into ?? ''), String(args.text ?? ''),
                 /^(y|yes|true|1)$/i.test(String(args.enter ?? '')));
             case 'browser_reload': return await browser.reload();
+            case 'browser_scroll': return await browser.scroll(String(args.direction || 'down') === 'up' ? 'up' : 'down');
             case 'todo': {
                 /* The list is shown by the panel, from the event the loop
                    emits. What goes back to the model is the list as it was

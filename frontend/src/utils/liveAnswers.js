@@ -16,6 +16,8 @@
  * the model as before.
  */
 
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+
 const HI = /[ऀ-ॿ]/;
 const HINGLISH = /\b(?:kya|kitne|kitna|baje|batao|bata|aaj|kal|mausam|kaisa|kaisi|hai|hain|mein|me|ka|ki|ke|khabar|khabre|khabrein|samachar|din|tarikh|abhi)\b/i;
 
@@ -212,7 +214,6 @@ export function sayNews(headlines, topic, lang) {
 async function fetchText(url) {
   // Google's feed sends no CORS header, so the page cannot fetch it; the
   // native HTTP client in the Android app can.
-  const { Capacitor, CapacitorHttp } = await import('@capacitor/core');
   if (Capacitor?.isNativePlatform?.() && CapacitorHttp) {
     const res = await CapacitorHttp.get({ url, responseType: 'text', connectTimeout: 8000, readTimeout: 8000 });
     if (res.status >= 200 && res.status < 300) return typeof res.data === 'string' ? res.data : String(res.data);

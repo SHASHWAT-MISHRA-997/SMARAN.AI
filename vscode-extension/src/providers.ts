@@ -270,8 +270,15 @@ async function openAiStyleModels(base: string, key: string, provider: string): P
         throw new Error(`${provider} would not list its models (HTTP ${status}). Check the key.`);
     }
     const data = JSON.parse(body).data || [];
-    return CODING_FIRST(data.map((m: { id: string }) => ({ id: m.id })));
+    return CODING_FIRST(data.map((m: { id: string }) => ({ id: m.id }))
+        .filter((m: ModelOption) => !NOT_A_CHAT_MODEL.test(m.id)));
 }
+
+/* Listed by the host, but not models that hold a conversation: embeddings,
+   rerankers, safety and reward judges, document parsers, speech and image
+   models. NVIDIA lists dozens of them beside its chat models, and one picked
+   from the chip fails every task with an empty or refused reply. */
+const NOT_A_CHAT_MODEL = /embed|rerank|safety|guard|reward|content-safety|parse|nv-ingest|whisper|tts|speech|asr|clip|stable-diffusion|flux|sdxl|image-gen|vision-encoder|retriever|bge-|minilm/i;
 
 export async function listModels(
     provider: string,
@@ -341,12 +348,25 @@ export async function listModels(
                 throw new Error(`OpenRouter would not list its models (HTTP ${status}).`);
             }
             const data = JSON.parse(body).data || [];
-            return CODING_FIRST(data.map((m: {
+            type Listed = {
                 id: string;
                 pricing?: { prompt?: string };
                 context_length?: number;
+                supported_parameters?: string[];
                 architecture?: { input_modalities?: string[]; output_modalities?: string[] };
-            }) => ({
+            };
+            /* Only models that can do an agent's work: answer in words, and
+               take tools. google/lyria-3-pro-preview - a music model - was in
+               the free list, was picked, and every task came back "returned an
+               empty reply". A model that makes sound or pictures, or that
+               OpenRouter says takes no tools, is left out. */
+            const canWork = (m: Listed) => {
+                const outputs = m.architecture?.output_modalities || ['text'];
+                const generates = outputs.some((o) => o !== 'text');
+                const tools = !m.supported_parameters || m.supported_parameters.includes('tools');
+                return outputs.includes('text') && !generates && tools;
+            };
+            return CODING_FIRST(data.filter(canWork).map((m: Listed) => ({
                 id: m.id,
                 free: String(m.pricing?.prompt ?? '') === '0' || m.id.endsWith(':free'),
                 context: m.context_length,

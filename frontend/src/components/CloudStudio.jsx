@@ -51,7 +51,6 @@ export default function CloudVideo({ kind = 'video' }) {
   const [quality, setQuality] = useState(() => localStorage.getItem('sm_image_quality') || 'standard');
   // Four to choose from unless the person picked otherwise: one picture read
   // as "it only ever makes one" (2026-11-10).
-  const [allowWatermark, setAllowWatermark] = useState(false);
   const [count, setCount] = useState(() => Number(localStorage.getItem('sm_image_count') || 4));
   const [job, setJob] = useState(null);
   const [libraryRevision, setLibraryRevision] = useState(0);
@@ -188,7 +187,7 @@ export default function CloudVideo({ kind = 'video' }) {
         body: JSON.stringify(kind === 'video'
           ? { prompt: prompt.trim(), provider, model, duration: requested.duration || Number(duration), aspect_ratio: requested.aspect || aspect, resolution: nativeOutput && provider !== 'gemini' ? undefined : requested.videoResolution || (provider === 'gemini' ? '720p' : undefined), narration, music }
           : { prompt: prompt.trim(), model, aspect_ratio: requested.aspect || aspect,
-              provider, count: Number(count), quality, image_size: nativeOutput && provider !== 'gemini' ? '1K' : requested.imageSize || '1K', allow_watermark: allowWatermark,
+              provider, count: Number(count), quality, image_size: nativeOutput && provider !== 'gemini' ? '1K' : requested.imageSize || '1K',
               ...(reference?{reference_id:reference.id,reference_strength:.3}:{}) }),
       });
       const data = await res.json().catch(() => ({}));
@@ -412,7 +411,6 @@ export default function CloudVideo({ kind = 'video' }) {
             )}
           </div>
         </div>
-        {kind === 'image' && provider === 'pollinations' && <label className="flex gap-2 text-xs text-amber-600"><input type="checkbox" checked={allowWatermark} onChange={e => setAllowWatermark(e.target.checked)} />Allow basic fallback with a visible Pollinations logo</label>}
         {kind === 'video' && <p className="text-xs text-zinc-500">{provider === 'gemini' ? 'Native character dialogue and scene audio. Specify each speaker’s exact lines, language, pacing and camera moves in the prompt. Extra narrator/music is not added. Prompt resolution is honored; Google 1080p/4K video is upscaled.' : 'Silent motion model: does not generate lip-synced character dialogue. Optional narrator/music is separate. For natural dialogue choose Google native-audio video.'}</p>}
         {chosen?.key_optional && !chosen.has_key && (
           <details className="text-xs">
@@ -451,7 +449,7 @@ export default function CloudVideo({ kind = 'video' }) {
               {kind === 'video'
                 ? (
                   <>
-                    <video controls src={`${API_BASE}${K.file}/${job.id}`} className="w-full rounded-xl bg-black" />
+                    <video controls controlsList="nodownload" src={`${API_BASE}${K.file}/${job.id}`} className="w-full rounded-xl bg-black" />
                     <div className="flex flex-wrap items-center gap-3">
                       <a href={`${API_BASE}${K.file}/${job.id}`} download={`smaran-${job.id}.${K.ext}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-500">
                         <Download className="h-3.5 w-3.5" /> Download

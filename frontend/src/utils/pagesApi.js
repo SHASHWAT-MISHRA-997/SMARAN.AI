@@ -2,14 +2,34 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { inDesktopWindow } from './device';
 
+import { isNativeApp, loadLink } from './hostLink';
+
 /**
  * What the Pages editor and the Sheet editor share: the /api/pages calls,
  * saving with versions, and exporting (backend: app/pages.py).
  */
 
+const noBackend = () => isNativeApp() && !loadLink()?.url;
+
 export const pagesApi = (path, options) => apiAt('/api/pages', path, options);
 /* Meeting notes for a page (backend: app/meetings.py). */
 export const meetingsApi = (path, options) => apiAt('/api/meetings', path, options);
+
+export async function uploadMeetingRecording(pageId, payload) {
+  if (noBackend()) {
+    const clean = String(payload?.browser_transcript || '').trim();
+    if (!clean) throw new Error('No speech captured in offline mode.');
+    const key = `smaran_page_transcript_${pageId}`;
+    const prev = localStorage.getItem(key) || '';
+    const next = prev ? `${prev}\n\n**You** (00:00): ${clean}` : `**You** (00:00): ${clean}`;
+    localStorage.setItem(key, next);
+    return { phase: 'done', page_id: pageId, transcript: next, error: '' };
+  }
+  return meetingsApi(`/${encodeURIComponent(pageId)}/upload`, {
+    method: 'POST',
+    body: JSON.stringify(payload || {}),
+  });
+}
 
 async function apiAt(base, path, options = {}) {
   const res = await fetchWithAuth(`${API_BASE}${base}${path}`, {

@@ -229,6 +229,13 @@ function listen(message: any): void {
         }
         case 'Network.responseReceived': {
             const status = message.params?.response?.status ?? 0;
+            /* The browser asks for /favicon.ico on its own. Reported, a model
+               "fixed" it by writing an HTML comment into favicon.ico - a step
+               spent on nothing the page needs. */
+            const asked = String(message.params?.response?.url ?? '');
+            if (status === 404 && /\/favicon\.ico(?:[?#]|$)/i.test(asked)) {
+                break;
+            }
             if (status >= 400) {
                 remember(collected.failedRequests,
                     `${status} for ${message.params?.response?.url ?? 'a request'}`);
@@ -607,6 +614,83 @@ export async function close(): Promise<void> {
     }
     child = null;
     currentUrl = '';
+}
+
+/** Scroll up or down and report what is now in view. */
+export async function scroll(direction: 'up' | 'down' = 'down'): Promise<string> {
+    if (!socket) throw new BrowserError('No page is open. Use open_browser first.');
+    const delta = direction === 'up' ? -500 : 500;
+    await send('Runtime.evaluate', {
+        expression: `window.scrollBy(0, ${delta})`,
+        returnByValue: true,
+    });
+    await new Promise((r) => setTimeout(r, 350));
+    return check();
+}
+
+/** Live snapshot (title, URL, text, screenshot, clickable elements & errors) for the in-built Browser tab. */
+export async function snapshot(): Promise<{
+    open: boolean;
+    url: string;
+    title: string;
+    screenshot: string;
+    elements: string[];
+    errors: string[];
+    text: string;
+}> {
+    if (!socket) {
+        return { open: false, url: '', title: '', screenshot: '', elements: [], errors: [], text: '' };
+    }
+    let url = currentUrl;
+    let title = '';
+    let text = '';
+    let elements: string[] = [];
+    let screenshot = '';
+    try {
+        const res = await send('Runtime.evaluate', {
+            expression: `(() => {
+                const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+                const nodes = Array.from(document.querySelectorAll(
+                    'button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=link], [role=tab]'
+                ));
+                const seen = new Set();
+                const els = [];
+                for (const el of nodes) {
+                    const r = el.getBoundingClientRect();
+                    if (r.width <= 0 || r.height <= 0) continue;
+                    const label = norm(el.getAttribute('aria-label') || el.value || el.placeholder || el.getAttribute('title') || el.innerText || el.textContent);
+                    if (!label || seen.has(label)) continue;
+                    seen.add(label);
+                    els.push(label.slice(0, 80));
+                    if (els.length >= 35) break;
+                }
+                return {
+                    url: location.href || '',
+                    title: document.title || '',
+                    text: (document.body ? document.body.innerText : '').slice(0, 1500),
+                    elements: els,
+                };
+            })()`,
+            returnByValue: true,
+        });
+        const v = res?.result?.value;
+        if (v) {
+            url = String(v.url || url);
+            title = String(v.title || '');
+            text = String(v.text || '');
+            elements = Array.isArray(v.elements) ? v.elements : [];
+        }
+    } catch { /* page may be navigating */ }
+    try {
+        const cap = await send('Page.captureScreenshot', { format: 'jpeg', quality: 65 });
+        if (cap?.data) screenshot = `data:image/jpeg;base64,${cap.data}`;
+    } catch { /* headless capture optional */ }
+    const errors = [
+        ...collected.exceptions,
+        ...collected.console,
+        ...collected.failedRequests,
+    ].slice(-12);
+    return { open: true, url, title, screenshot, elements, errors, text };
 }
 
 /** True when a window is open, so the panel can say so. */

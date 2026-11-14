@@ -257,14 +257,22 @@ public class SmaranDevice extends Plugin {
     /** Android's Accessibility page, where SMARAN.AI is switched on. */
     @PluginMethod
     public void openAccessibilitySettings(PluginCall call) {
-        call.resolve(new JSObject().put("opened", SmaranAccessibility.openSettings(getContext())));
+        SmaranAccessibility.requestSettings(getActivity(), opened ->
+            call.resolve(new JSObject().put("opened", opened)));
     }
 
     /** Press the Skip button on an ad, if the accessibility service is on. */
     @PluginMethod
     public void skipAd(PluginCall call) {
         String result = SmaranAccessibility.skipAd();
-        if ("not-enabled".equals(result)) SmaranAccessibility.openSettings(getContext());
+        if ("not-enabled".equals(result)) {
+            SmaranAccessibility.requestSettings(getActivity(), opened -> call.resolve(new JSObject()
+                .put("skipped", false)
+                .put("result", result)
+                .put("said", opened ? SmaranAccessibility.describe(result)
+                    : "Accessibility is off. Chat and voice still work without it.")));
+            return;
+        }
         call.resolve(new JSObject()
             .put("skipped", "skipped".equals(result))
             .put("result", result)
@@ -584,8 +592,22 @@ public class SmaranDevice extends Plugin {
      * hear, does not run the page, and cannot float itself. The service is not
      * subject to any of that.
      */
+    private void configureAssistant(JSObject config) {
+        if (config == null) return;
+        int display = getActivity().getWindowManager().getDefaultDisplay().getDisplayId();
+        VoiceAI.configure(config.optString("provider"), config.optString("model"), config.optString("key"), display);
+    }
+
+    @PluginMethod
+    public void phoneAssistant(PluginCall call) {
+        configureAssistant(call.getObject("assistant"));
+        getActivity().runOnUiThread(() -> PhoneAssistant.process(getActivity(), call.getString("text", ""), false,
+            reply -> call.resolve(new JSObject().put("handled", reply.handled).put("spoken", reply.spoken).put("awaitsAnswer", reply.awaiting))));
+    }
+
     @PluginMethod
     public void startListeningService(PluginCall call) {
+        configureAssistant(call.getObject("assistant"));
         // Checked here as well as in the service, because once
         // startForegroundService() has been called Android insists the service
         // go foreground - and without the microphone it cannot. Asking first
@@ -627,6 +649,8 @@ public class SmaranDevice extends Plugin {
 
     @PluginMethod
     public void stopListeningService(PluginCall call) {
+        PhoneAssistant.clear();
+        VoiceAI.clear();
         getContext().stopService(new Intent(getContext(), SmaranVoiceService.class));
         call.resolve(new JSObject().put("listening", false));
     }
@@ -820,5 +844,133 @@ public class SmaranDevice extends Plugin {
                     });
             } catch (Exception error) { call.reject("Google sign-in could not open: " + error.getMessage()); }
         });
+    }
+
+    /** Native HTTP request without WebView Origin/CORS headers (fixes 403 on AI Horde / image CDNs). */
+    @PluginMethod
+    public void httpRequest(PluginCall call) {
+        String urlStr = call.getString("url");
+        String method = call.getString("method", "GET");
+        String body = call.getString("body");
+        String responseType = call.getString("responseType", "text");
+        com.getcapacitor.JSObject headersObj = call.getObject("headers");
+        if (urlStr == null || urlStr.isEmpty()) {
+            call.reject("Missing URL.");
+            return;
+        }
+        new Thread(() -> {
+            java.net.HttpURLConnection conn = null;
+            try {
+                java.net.URL url = new java.net.URL(urlStr);
+                conn = (java.net.HttpURLConnection) url.openConnection();
+                conn.setRequestMethod(method);
+                conn.setConnectTimeout(20000);
+                conn.setReadTimeout(60000);
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
+                conn.setRequestProperty("Accept", "application/json, image/*, */*");
+                conn.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+                if (headersObj != null) {
+                    java.util.Iterator<String> keys = headersObj.keys();
+                    while (keys.hasNext()) {
+                        String k = keys.next();
+                        String v = headersObj.optString(k, "");
+                        if (!v.isEmpty()) conn.setRequestProperty(k, v);
+                    }
+                }
+                if (body != null && !body.isEmpty() && ("POST".equalsIgnoreCase(method) || "PUT".equalsIgnoreCase(method))) {
+                    conn.setDoOutput(true);
+                    byte[] outBytes = body.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    conn.setFixedLengthStreamingMode(outBytes.length);
+                    try (java.io.OutputStream os = conn.getOutputStream()) {
+                        os.write(outBytes);
+                    }
+                }
+                int status = conn.getResponseCode();
+                java.io.InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                byte[] bytes = new byte[0];
+                if (is != null) {
+                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = is.read(buf)) != -1) baos.write(buf, 0, n);
+                    bytes = baos.toByteArray();
+                    is.close();
+                }
+                String contentType = conn.getContentType();
+                if (status >= 400) {
+                    String errBody = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                    if (errBody.length() > 300) errBody = errBody.substring(0, 300);
+                    Log.w(TAG, "httpRequest " + method + " " + urlStr + " -> HTTP " + status + " " + errBody);
+                }
+                JSObject res = new JSObject();
+                res.put("status", status);
+                res.put("contentType", contentType != null ? contentType : "");
+                if ("base64".equals(responseType)) {
+                    res.put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+                } else {
+                    res.put("data", new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+                }
+                call.resolve(res);
+            } catch (Exception error) {
+                Log.w(TAG, "httpRequest failed", error);
+                call.reject("Network error: " + error.getMessage());
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    /** Save an image or video (base64) into the phone's Downloads folder via MediaStore. */
+    @PluginMethod
+    public void saveMedia(PluginCall call) {
+        String base64 = call.getString("base64");
+        String filename = call.getString("filename", "smaran-media");
+        String mimeType = call.getString("mimeType", "application/octet-stream");
+        if (base64 == null || base64.isEmpty()) {
+            call.reject("No media data provided.");
+            return;
+        }
+        final String safeName = filename.replaceAll("[\\\\/:*?\"<>|]+", "_");
+        new Thread(() -> {
+            try {
+                byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                android.content.Context ctx = getContext();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    android.content.ContentValues values = new android.content.ContentValues();
+                    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(android.provider.MediaStore.Downloads.MIME_TYPE, mimeType);
+                    values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                    android.content.ContentResolver resolver = ctx.getContentResolver();
+                    android.net.Uri uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) {
+                        call.reject("Could not create file in Downloads.");
+                        return;
+                    }
+                    try (java.io.OutputStream out = resolver.openOutputStream(uri)) {
+                        if (out == null) {
+                            call.reject("Could not open Downloads stream.");
+                            return;
+                        }
+                        out.write(bytes);
+                    }
+                } else {
+                    java.io.File dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                    if (!dir.exists()) dir.mkdirs();
+                    java.io.File outFile = new java.io.File(dir, safeName);
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(outFile)) {
+                        out.write(bytes);
+                    }
+                    android.media.MediaScannerConnection.scanFile(ctx, new String[]{outFile.getAbsolutePath()}, new String[]{mimeType}, null);
+                }
+                JSObject res = new JSObject();
+                res.put("saved", true);
+                res.put("filename", safeName);
+                call.resolve(res);
+            } catch (Exception error) {
+                Log.w(TAG, "saveMedia failed", error);
+                call.reject("Save failed: " + error.getMessage());
+            }
+        }).start();
     }
 }

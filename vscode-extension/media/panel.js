@@ -57,6 +57,7 @@
     });
     const history = $('history');
     const setup = $('setup');
+    const browserView = $('browserView');
     const composer = $('composer');
     const task = $('task');
     const attachments = $('attachments');
@@ -621,11 +622,15 @@
         log.hidden = which !== 'chat';
         history.hidden = which !== 'history';
         setup.hidden = which !== 'setup';
+        browserView.hidden = which !== 'browser';
         composer.hidden = which !== 'chat';
         if (which === 'history') vscode.postMessage({ type: 'listSessions' });
         if (which === 'setup') vscode.postMessage({ type: 'setup' });
+        if (which === 'browser') vscode.postMessage({ type: 'browserStatus' });
     }
 
+    $('tabBrowser').addEventListener('click', () =>
+        show(browserView.hidden ? 'browser' : 'chat'));
     $('tabHistory').addEventListener('click', () =>
         show(history.hidden ? 'history' : 'chat'));
     $('tabSetup').addEventListener('click', () =>
@@ -1269,6 +1274,127 @@
         draw();
     }
 
+    // ── in-built browser ──────────────────────────────────────────────────
+
+    let browserState = {
+        open: false,
+        url: 'http://localhost:3000',
+        title: '',
+        screenshot: '',
+        elements: [],
+        errors: [],
+        text: '',
+        error: '',
+    };
+
+    function drawBrowser() {
+        browserView.replaceChildren();
+        const wrap = el('div', 'browser-pane');
+
+        const titleRow = el('div', 'browser-head');
+        titleRow.appendChild(el('strong', null, 'In-Built Browser & Live Preview'));
+        if (browserState.open) {
+            titleRow.appendChild(el('span', 'badge', 'Live'));
+        }
+        wrap.appendChild(titleRow);
+
+        const bar = el('div', 'browser-bar');
+        const urlBox = el('input');
+        urlBox.type = 'text';
+        urlBox.value = browserState.url || 'http://localhost:3000';
+        urlBox.placeholder = 'http://localhost:3000 or https://...';
+        urlBox.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && urlBox.value.trim()) {
+                vscode.postMessage({ type: 'browserOpen', url: urlBox.value.trim() });
+            }
+        });
+        bar.appendChild(urlBox);
+        bar.appendChild(button('Open', null, () => {
+            if (urlBox.value.trim()) vscode.postMessage({ type: 'browserOpen', url: urlBox.value.trim() });
+        }));
+        wrap.appendChild(bar);
+
+        const controls = el('div', 'browser-controls');
+        controls.appendChild(button('Split in Editor', 'ghost', () => {
+            vscode.postMessage({ type: 'browserSplitPreview', url: urlBox.value.trim() || 'http://localhost:3000' });
+        }));
+        controls.appendChild(button('Reload', 'ghost', () => vscode.postMessage({ type: 'browserReload' })));
+        controls.appendChild(button('Up', 'ghost', () => vscode.postMessage({ type: 'browserScroll', direction: 'up' })));
+        controls.appendChild(button('Down', 'ghost', () => vscode.postMessage({ type: 'browserScroll', direction: 'down' })));
+        if (browserState.open) {
+            controls.appendChild(button('Close', 'ghost', () => vscode.postMessage({ type: 'browserClose' })));
+        }
+        wrap.appendChild(controls);
+
+        if (browserState.error) {
+            wrap.appendChild(el('div', 'browser-err', browserState.error));
+        }
+
+        if (browserState.title || (browserState.open && browserState.url)) {
+            const meta = el('div', 'browser-meta');
+            meta.textContent = (browserState.title ? browserState.title + ' — ' : '') + (browserState.url || '');
+            wrap.appendChild(meta);
+        }
+
+        if (browserState.screenshot) {
+            const img = el('img', 'browser-shot');
+            img.src = browserState.screenshot;
+            img.alt = 'In-Built Browser preview';
+            wrap.appendChild(img);
+        } else {
+            wrap.appendChild(el('p', 'empty', browserState.open
+                ? 'Page is open. Click Reload to capture a fresh view.'
+                : 'Enter a dev server URL (e.g. http://localhost:3000) or any website above, or ask SMARAN to open & test a page.'));
+        }
+
+        if (browserState.errors && browserState.errors.length) {
+            const errBox = el('div', 'browser-errors');
+            errBox.appendChild(el('div', 'browser-sub', 'Errors & Warnings Detected (' + browserState.errors.length + ')'));
+            browserState.errors.forEach((e) => errBox.appendChild(el('div', 'browser-err-line', e)));
+            errBox.appendChild(button('Ask Agent to Fix Errors', null, () => {
+                task.value = 'Inspect the open page errors and fix them in the codebase:\n' + browserState.errors.join('\n');
+                show('chat');
+                task.focus();
+            }));
+            wrap.appendChild(errBox);
+        }
+
+        if (browserState.elements && browserState.elements.length) {
+            wrap.appendChild(el('div', 'browser-sub', 'Interactive Elements (click to trigger or fill)'));
+            const elList = el('div', 'browser-els');
+            browserState.elements.forEach((label) => {
+                elList.appendChild(button(label, 'tiny', () => {
+                    intoInput.value = label;
+                    vscode.postMessage({ type: 'browserClick', text: label });
+                }));
+            });
+            wrap.appendChild(elList);
+        }
+
+        const typeRow = el('div', 'browser-type');
+        const intoInput = el('input');
+        intoInput.type = 'text';
+        intoInput.placeholder = 'Field label…';
+        const valInput = el('input');
+        valInput.type = 'text';
+        valInput.placeholder = 'Text to type…';
+        typeRow.appendChild(intoInput);
+        typeRow.appendChild(valInput);
+        typeRow.appendChild(button('Type + Enter', 'ghost', () => {
+            if (intoInput.value.trim()) {
+                vscode.postMessage({
+                    type: 'browserType',
+                    into: intoInput.value.trim(),
+                    text: valInput.value,
+                    enter: true,
+                });
+            }
+        }));
+        wrap.appendChild(typeRow);
+
+        browserView.appendChild(wrap);
+    }
+
     // ── from the extension ────────────────────────────────────────────────
 
     window.addEventListener('message', (event) => {
@@ -1445,6 +1571,20 @@
                     error: message.error || null,
                 };
                 drawModels();
+                break;
+
+            case 'browserState':
+                browserState = {
+                    open: Boolean(message.open),
+                    url: message.url || browserState.url || 'http://localhost:3000',
+                    title: message.title || '',
+                    screenshot: message.screenshot || '',
+                    elements: Array.isArray(message.elements) ? message.elements : [],
+                    errors: Array.isArray(message.errors) ? message.errors : [],
+                    text: message.text || '',
+                    error: message.error || '',
+                };
+                if (!browserView.hidden) drawBrowser();
                 break;
         }
     });

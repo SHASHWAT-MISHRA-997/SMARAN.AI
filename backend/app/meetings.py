@@ -21,6 +21,7 @@ and the page says so.
 """
 from __future__ import annotations
 
+import base64
 import ctypes
 import difflib
 import logging
@@ -374,6 +375,13 @@ class AskAll(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
 
 
+class UploadedRecording(BaseModel):
+    audio_base64: Optional[str] = Field(None, max_length=35_000_000)
+    mime_type: str = Field("audio/webm", max_length=80)
+    browser_transcript: str = Field("", max_length=200_000)
+    duration_seconds: float = Field(0.0, ge=0.0, le=MAX_SECONDS)
+
+
 @router.get("/templates")
 def list_templates(user=Depends(pages._user)):
     built_in = [{"id": key, "name": name} for key, (name, _) in TEMPLATES.items()]
@@ -426,6 +434,64 @@ def stop_recording(user=Depends(pages._user)):
     if _state["user_id"] not in (None, user.id):
         raise HTTPException(status_code=403, detail="That recording is not yours.")
     return stop()
+
+
+@router.post("/{page_id}/upload")
+def upload_recording(page_id: str, body: UploadedRecording, user=Depends(pages._user)):
+    """Transcribe browser/WebView MediaRecorder audio or persist browser speech transcript."""
+    page = pages._get(pages._load(user.id), page_id)
+    if page.get("kind") == "sheet":
+        raise HTTPException(status_code=400, detail="Record a meeting in a page, not a sheet.")
+
+    text = ""
+    raw_b64 = (body.audio_base64 or "").strip()
+    if raw_b64:
+        if "," in raw_b64 and raw_b64.startswith("data:"):
+            raw_b64 = raw_b64.split(",", 1)[1]
+        ext = ".webm"
+        mime = (body.mime_type or "").lower()
+        if "ogg" in mime:
+            ext = ".ogg"
+        elif "mp4" in mime or "m4a" in mime:
+            ext = ".mp4"
+        elif "wav" in mime:
+            ext = ".wav"
+        tmp_path = None
+        try:
+            audio_bytes = base64.b64decode(raw_b64, validate=False)
+            if len(audio_bytes) > 512:
+                fd, tmp_path = tempfile.mkstemp(prefix="smaran_browser_rec_", suffix=ext)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(audio_bytes)
+                from app.utils import whisper_segments
+                segs = whisper_segments(tmp_path, "auto")
+                if segs:
+                    text = merge(segs, [])[:TRANSCRIPT_LIMIT]
+        except Exception as exc:  # noqa: BLE001 - fall back to browser transcript below
+            logger.warning("browser meeting audio transcription fallback: %s", exc)
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
+
+    if not text and (body.browser_transcript or "").strip():
+        cleaned = re.sub(r"\s+", " ", body.browser_transcript.strip())[:TRANSCRIPT_LIMIT]
+        text = f"**You** (00:00): {cleaned}"
+
+    if not text:
+        raise HTTPException(
+            status_code=400,
+            detail="Nothing was heard in the recording. Check microphone permission and speak clearly.",
+        )
+
+    existing = _read_transcript(user.id, page_id).strip()
+    combined = f"{existing}\n\n{text}".strip()[:TRANSCRIPT_LIMIT] if existing else text
+    pages._write(pages.transcript_path(user.id, page_id), combined)
+    _state.update(phase="done", page_id=page_id, user_id=user.id,
+                  seconds=int(body.duration_seconds or 0), progress=1.0, error="")
+    return {"phase": "done", "page_id": page_id, "transcript": combined, "error": ""}
 
 
 def _read_transcript(user_id: int, page_id: str) -> str:

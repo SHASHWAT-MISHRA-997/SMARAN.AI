@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Circle, Square, Loader2, Sparkles, ScrollText, X } from 'lucide-react';
-import { meetingsApi } from '../utils/pagesApi';
+import { meetingsApi, uploadMeetingRecording } from '../utils/pagesApi';
 import { inDesktopWindow } from '../utils/device';
 
 /**
@@ -12,6 +12,16 @@ import { inDesktopWindow } from '../utils/device';
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onloadend = () => {
+    const result = String(reader.result || '');
+    resolve(result.includes(',') ? result.split(',')[1] : result);
+  };
+  reader.onerror = () => reject(new Error('Could not read recorded audio.'));
+  reader.readAsDataURL(blob);
+});
+
 export default function MeetingBar({ pageId, save, onEnhanced }) {
   const [state, setState] = useState(null);           // /status
   const [transcript, setTranscript] = useState('');
@@ -20,10 +30,26 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [showTranscript, setShowTranscript] = useState(false);
-  const recordHere = inDesktopWindow();               // the microphone is this computer's
+  const [browserRec, setBrowserRec] = useState({ active: false, transcribing: false, seconds: 0, liveText: '' });
+  const mediaRecRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const chunksRef = useRef([]);
+  const speechRef = useRef(null);
+  const speechTextRef = useRef('');
+  const recTimerRef = useRef(null);
+  const canBrowserRecord = typeof window !== 'undefined' && Boolean(
+    navigator?.mediaDevices?.getUserMedia || window.SpeechRecognition || window.webkitSpeechRecognition
+  );
+  const recordHere = inDesktopWindow() || canBrowserRecord;
 
   const loadTranscript = useCallback(() => meetingsApi(`/${pageId}/transcript`)
-    .then((r) => setTranscript(r.transcript)).catch(() => {}), [pageId]);
+    .then((r) => setTranscript(r.transcript))
+    .catch(() => {
+      try {
+        const local = localStorage.getItem(`smaran_page_transcript_${pageId}`);
+        if (local) setTranscript(local);
+      } catch { /* ignore */ }
+    }), [pageId]);
 
   const loadTemplates = useCallback(() => meetingsApi('/templates').then((r) => setTemplates(r.templates)).catch(() => {}), []);
   // A template of one's own: its name and the sections (one a line).
@@ -34,6 +60,13 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
     loadTemplates();
     meetingsApi('/status').then(setState).catch(() => {});
   }, [loadTranscript, loadTemplates]);
+
+  useEffect(() => () => {
+    clearInterval(recTimerRef.current);
+    try { speechRef.current?.stop(); } catch { /* ignore */ }
+    try { mediaRecRef.current?.stop(); } catch { /* ignore */ }
+    mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+  }, []);
 
   const here = state?.page_id === pageId;
   const live = here && (state.phase === 'recording' || state.phase === 'transcribing');
@@ -56,8 +89,118 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
     try { await fn(); } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
 
-  const start = () => call(async () => { await save(); setState(await meetingsApi(`/${pageId}/start`, { method: 'POST' })); });
-  const stop = () => call(async () => setState(await meetingsApi('/stop', { method: 'POST' })));
+  const startBrowserCapture = async () => {
+    chunksRef.current = [];
+    speechTextRef.current = '';
+
+    let stream = null;
+    if (navigator?.mediaDevices?.getUserMedia) {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+        .find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || '';
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.start(500);
+      mediaRecRef.current = recorder;
+    }
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SR) {
+      try {
+        const rec = new SR();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.onresult = (evt) => {
+          let finalized = '';
+          let interim = '';
+          for (let i = 0; i < evt.results.length; i += 1) {
+            const line = evt.results[i][0]?.transcript || '';
+            if (evt.results[i].isFinal) finalized += `${line} `;
+            else interim += `${line} `;
+          }
+          const combined = `${finalized}${interim}`.trim();
+          speechTextRef.current = combined;
+          setBrowserRec((prev) => ({ ...prev, liveText: combined }));
+        };
+        rec.onerror = () => {};
+        rec.start();
+        speechRef.current = rec;
+      } catch { /* SpeechRecognition optional */ }
+    }
+
+    if (!stream && !speechRef.current) {
+      throw new Error('Microphone recording is not available in this browser.');
+    }
+
+    clearInterval(recTimerRef.current);
+    setBrowserRec({ active: true, transcribing: false, seconds: 0, liveText: '' });
+    recTimerRef.current = setInterval(() => {
+      setBrowserRec((prev) => ({ ...prev, seconds: prev.seconds + 1 }));
+    }, 1000);
+  };
+
+  const stopBrowserCapture = async () => {
+    clearInterval(recTimerRef.current);
+    try { speechRef.current?.stop(); } catch { /* ignore */ }
+    speechRef.current = null;
+
+    const recorder = mediaRecRef.current;
+    const duration = browserRec.seconds;
+    setBrowserRec((prev) => ({ ...prev, active: false, transcribing: true }));
+
+    try {
+      let blob = null;
+      if (recorder && recorder.state !== 'inactive') {
+        blob = await new Promise((resolve) => {
+          recorder.onstop = () => {
+            const type = recorder.mimeType || 'audio/webm';
+            resolve(chunksRef.current.length ? new Blob(chunksRef.current, { type }) : null);
+          };
+          recorder.stop();
+        });
+      }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      mediaRecRef.current = null;
+
+      const audio_base64 = blob ? await blobToBase64(blob) : '';
+      const res = await uploadMeetingRecording(pageId, {
+        audio_base64: audio_base64 || null,
+        mime_type: blob?.type || 'audio/webm',
+        browser_transcript: speechTextRef.current || '',
+        duration_seconds: duration,
+      });
+      if (res?.transcript) setTranscript(res.transcript);
+      else await loadTranscript();
+      setState(res);
+    } finally {
+      setBrowserRec({ active: false, transcribing: false, seconds: 0, liveText: '' });
+    }
+  };
+
+  const start = () => call(async () => {
+    await save();
+    if (inDesktopWindow()) {
+      try {
+        setState(await meetingsApi(`/${pageId}/start`, { method: 'POST' }));
+        return;
+      } catch {
+        // Fall through to browser/WebView MediaRecorder + SpeechRecognition capture.
+      }
+    }
+    await startBrowserCapture();
+  });
+
+  const stop = () => call(async () => {
+    if (browserRec.active) {
+      await stopBrowserCapture();
+      return;
+    }
+    setState(await meetingsApi('/stop', { method: 'POST' }));
+  });
   const enhance = () => call(async () => {
     await save();
     const res = await meetingsApi(`/${pageId}/enhance`, { method: 'POST', body: JSON.stringify({ template }) });
@@ -82,18 +225,27 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
   return (
     <div className="mb-4 rounded-xl border border-zinc-200 px-3 py-2 text-xs dark:border-zinc-800">
       <div className="flex flex-wrap items-center gap-2">
-        {here && state.phase === 'recording' ? (
+        {browserRec.active || (here && state?.phase === 'recording') ? (
           <>
-            <span className="flex items-center gap-1 font-bold text-rose-500"><Circle className="h-3 w-3 animate-pulse fill-rose-500" /> Recording {clock(state.seconds)}</span>
+            <span className="flex items-center gap-1 font-bold text-rose-500">
+              <Circle className="h-3 w-3 animate-pulse fill-rose-500" /> Recording {clock(browserRec.active ? browserRec.seconds : state.seconds)}
+            </span>
             <button type="button" onClick={stop} disabled={busy} className="flex items-center gap-1 rounded-lg bg-rose-500 px-2 py-1 font-bold text-white disabled:opacity-50">
               <Square className="h-3 w-3 fill-white" /> Stop
             </button>
-            <span className="text-zinc-500">{state.system_audio ? 'Your microphone and this computer\'s sound.' : 'Your microphone only.'} Let the others know you are recording.</span>
+            <span className="text-zinc-500">
+              {browserRec.active
+                ? (browserRec.liveText ? `Live: "${browserRec.liveText.slice(-80)}"` : 'Listening to your microphone…')
+                : (state.system_audio ? 'Your microphone and this computer\'s sound.' : 'Your microphone only.')}
+              {' '}Let the others know you are recording.
+            </span>
           </>
-        ) : here && state.phase === 'transcribing' ? (
+        ) : browserRec.transcribing || (here && state?.phase === 'transcribing') ? (
           <span className="flex items-center gap-1 font-semibold text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {state.progress ? `Writing the transcript on this computer… ${Math.round(state.progress * 100)}%`
-              : 'Getting the speech model ready (the first time it is downloaded)…'}</span>
+            {browserRec.transcribing
+              ? 'Transcribing and saving your recording…'
+              : (state.progress ? `Writing the transcript on this computer… ${Math.round(state.progress * 100)}%`
+                : 'Getting the speech model ready (the first time it is downloaded)…')}</span>
         ) : (
           <>
             {recordHere && (

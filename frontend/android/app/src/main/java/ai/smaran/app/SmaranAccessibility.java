@@ -60,6 +60,8 @@ public class SmaranAccessibility extends AccessibilityService {
         super.onDestroy();
     }
 
+    static SmaranAccessibility instance() { return running; }
+
     static boolean enabled() {
         return running != null;
     }
@@ -189,8 +191,30 @@ public class SmaranAccessibility extends AccessibilityService {
         return score;
     }
 
-    /** Android's Accessibility settings, where the user switches this on. */
-    static boolean openSettings(Context context) {
+    /** Explain the optional access before leaving the app. No permission is
+     * granted here: Android's own switch still requires the user's action. */
+    static void requestSettings(android.app.Activity activity, java.util.function.Consumer<Boolean> done) {
+        if (activity == null) { done.accept(false); return; }
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) { done.accept(false); return; }
+            new android.app.AlertDialog.Builder(activity)
+                .setTitle("Optional phone actions")
+                .setMessage("SMARAN.AI uses Android Accessibility access only for specific commands you request: "
+                    + "press a visible Skip ad button or start the song you asked for in Spotify. "
+                    + "It also remembers which supported music app was last in front so play and pause reach that app.\n\n"
+                    + "With your approval for each request, it can read the visible app, capture one screen to your selected Gemini, OpenRouter, Groq or Cohere provider, or tap an exact label, scroll, and type a draft. Screens may include private messages and photos. No continuous screen monitoring or screen history is kept. "
+                    + "It refuses password/security screens. It asks permission before every requested action and does not automatically send messages or make purchases.\n\n"
+                    + "This access is optional. Chat and voice work without it. If you agree, continue to Android "
+                    + "settings and enable SMARAN.AI yourself. You can turn it off there at any time.")
+                .setNegativeButton("Not now", (dialog, which) -> done.accept(false))
+                .setPositiveButton("I agree - open settings", (dialog, which) -> done.accept(openSettings(activity)))
+                .setOnCancelListener(dialog -> done.accept(false))
+                .show();
+        });
+    }
+
+    /** Only called after the in-app disclosure has been accepted. */
+    private static boolean openSettings(Context context) {
         try {
             context.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

@@ -1350,3 +1350,19 @@ code.act-target {
 .item.done-line { margin: 4px 0 10px; }
 .act-detail { margin: 2px 0 6px 27px; }
 #log > :first-child { margin-top: 0; }
+
+/* In-Built Browser view */
+.browser-pane { display: flex; flex-direction: column; gap: 10px; padding: 8px 4px; }
+.browser-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.browser-bar, .browser-type { display: flex; gap: 6px; align-items: center; }
+.browser-bar input, .browser-type input {
+    flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px;
+    border: 1px solid var(--edge); background: var(--panel-up); color: var(--ink); font-size: 12px;
+}
+.browser-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.browser-meta { font-size: 11px; color: var(--ink-dim); word-break: break-all; }
+.browser-shot { width: 100%; border-radius: 8px; border: 1px solid var(--edge); background: #000; object-fit: contain; max-height: 280px; }
+.browser-sub { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-dim); margin-top: 4px; }
+.browser-els { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow-y: auto; }
+.browser-err, .browser-errors { padding: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); font-size: 11px; }
+.browser-err-line { font-family: monospace; font-size: 10.5px; margin: 3px 0; color: var(--red); }

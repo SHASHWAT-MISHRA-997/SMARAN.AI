@@ -69,6 +69,7 @@ import ChatAppCard, { APP_MARKER, appMarker } from './ChatAppCard';
 import ModelCompareModal from './ModelCompareModal';
 import HackerVoiceAssistant from './HackerVoiceAssistant';
 import HeroLogo3D from './HeroLogo3D';
+import CodeBrowserDrawer from './CodeBrowserDrawer';
 
 import { WakeWordListener, WAKE_PHRASE_DEFAULT, wakeRest } from '../utils/wakeWord';
 import { startPcWake } from '../utils/pcWake';
@@ -1382,6 +1383,7 @@ const ChatArea = ({
   const [messages, setMessages] = useState([]);
   const [appsMenuOpen, setAppsMenuOpen] = useState(false);
   const [appsMenuAt, setAppsMenuAt] = useState(null);   // where the Apps button is on screen
+  const [isCodeBrowserOpen, setIsCodeBrowserOpen] = useState(false);
   useEffect(() => {
     const onCompose = (e) => { setInput(String(e.detail || '')); };
     window.addEventListener('smaran:compose', onCompose);
@@ -4465,6 +4467,10 @@ const ChatArea = ({
             answeredBy = event.model;
           } else if (['tool_call', 'approval_needed', 'approval', 'tool_result'].includes(event.type)) {
             if (event.type === 'approval_needed') haptic('attention');
+            if (String(event.name || '').startsWith('browser_')) {
+              setIsCodeBrowserOpen(true);
+              window.dispatchEvent(new CustomEvent('smaran:code-browser-refresh'));
+            }
             steps = applyAgentEvent(steps, event);
             const snapshot = steps;
             update((m) => ({ ...m, agentSteps: snapshot }));
@@ -6153,6 +6159,20 @@ const ChatArea = ({
               <ExternalLink className="h-3.5 w-3.5 text-indigo-400" /> Show files
             </button>
           )}
+          {activeSection === 'code' && (
+            <button
+              type="button"
+              onClick={() => setIsCodeBrowserOpen((v) => !v)}
+              title="Open In-Built Browser to view, operate, test & verify apps directly inside SMARAN Code"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition cursor-pointer ${
+                isCodeBrowserOpen
+                  ? 'border-cyan-500/70 bg-cyan-950/60 text-cyan-200'
+                  : 'border-zinc-700/80 bg-zinc-900/90 text-zinc-300 hover:border-cyan-500/60 hover:bg-zinc-800'
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5 text-cyan-400" /> In-Built Browser
+            </button>
+          )}
           {workspaceStatus?.git?.branch && (
             <span title={`Git branch: ${workspaceStatus.git.branch}`} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 text-[11px] font-semibold text-zinc-300">
               <GitBranch className="h-3.5 w-3.5 text-emerald-400" /> {workspaceStatus.git.branch}
@@ -6645,6 +6665,12 @@ const ChatArea = ({
         token={token}
         apiBase={API_BASE}
         isRagEnabled={isRagEnabled}
+      />
+
+      {/* In-Built Browser Drawer embedded in SMARAN Code */}
+      <CodeBrowserDrawer
+        open={isCodeBrowserOpen && activeSection === 'code'}
+        onClose={() => setIsCodeBrowserOpen(false)}
       />
 
       {/* J.A.R.V.I.S. / Iron Man / Matrix Cyberpunk Holographic 3D Hands-Free Voice Assistant */}

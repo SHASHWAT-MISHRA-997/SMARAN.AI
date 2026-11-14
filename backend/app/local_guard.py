@@ -38,6 +38,10 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("POST", r"^/api/system-agent/actions/execute$"),
     ("POST", r"^/api/computer/run$"),
     ("POST", r"^/api/browse(/steer)?$"),
+    # Code's own browser keeps the sites the person signed in to there: driving
+    # it, and the picture of what it shows, are for the signed-in window only
+    ("GET", r"^/api/browse/code-browser$"),
+    ("POST", r"^/api/browse/code-browser/(act|take-over|hand-back|close)$"),
     ("POST", r"^/api/agent/(run|approve|skills|memory/save|sandbox/restore|sandbox/snapshots)$"),
     # a published skill goes into every later agent prompt
     ("POST", r"^/api/agent/skills/[^/]+/publish$"),

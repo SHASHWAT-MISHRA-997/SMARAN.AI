@@ -160,15 +160,12 @@ const AvatarVideo = ({
     : 'radial-gradient(ellipse 34% 82% at 50% 40%, #000 52%, rgba(0,0,0,0.55) 72%, transparent 100%)';
   // The bottom of the frame fades too, so a character framed short of her
   // feet dissolves into the scene rather than ending in a straight cut.
+  // Use separate nested mask wrappers instead of multi-layer maskComposite/
+  // WebkitMaskComposite: 'source-in', which hides the entire video in Blink/WebView2.
   const frame = character.frame || 1;
-  const mask = [feather, frame < 1 ? 'linear-gradient(to bottom, #000 70%, transparent 97%)' : null]
-    .filter(Boolean).join(', ') || undefined;
-  const maskStyle = mask ? {
-    maskImage: mask,
-    WebkitMaskImage: mask,
-    maskComposite: 'intersect',
-    WebkitMaskComposite: 'source-in',
-  } : {};
+  const outerMaskStyle = feather ? { maskImage: feather, WebkitMaskImage: feather } : {};
+  const innerMask = frame < 1 ? 'linear-gradient(180deg, #000 0%, #000 84%, rgba(0,0,0,0) 100%)' : undefined;
+  const innerMaskStyle = innerMask ? { maskImage: innerMask, WebkitMaskImage: innerMask } : {};
   // A clip taller than the stage, anchored at the top: what lies below the
   // chosen frame falls outside it.
   const videoBox = frame < 1 ? { height: `${100 / frame}%`, bottom: 'auto' } : {};
@@ -182,6 +179,8 @@ const AvatarVideo = ({
        character, which is the first thing you see when the call opens. */
     controls: false,
     disablePictureInPicture: true,
+    onLoadedData: () => setStarted(true),
+    onCanPlay: () => setStarted(true),
     onPlaying: () => setStarted(true),
     onError: () => setLoadError(true),
       // Filling is right for a tall portrait clip, where letterboxing left
@@ -196,7 +195,7 @@ const AvatarVideo = ({
   // instead of showing a broken native video player with a giant play button.
   if (loadError) {
     return (
-      <div className={`relative w-full h-full overflow-hidden flex flex-col items-center justify-center ${className}`}>
+      <div className={`absolute inset-0 w-full h-full overflow-hidden flex flex-col items-center justify-center ${className}`}>
         <div className="relative flex items-center justify-center">
           <div className={`w-32 h-32 sm:w-40 sm:h-40 rounded-full bg-gradient-to-tr from-purple-600/30 via-indigo-500/20 to-pink-500/30 border border-purple-400/40 backdrop-blur-xl flex items-center justify-center shadow-[0_0_50px_rgba(168,85,247,0.35)] ${isSpeaking ? 'scale-110 animate-pulse' : isThinking ? 'animate-spin' : ''}`}>
             <span className="text-3xl sm:text-4xl select-none">✨</span>
@@ -211,7 +210,7 @@ const AvatarVideo = ({
   }
 
   return (
-    <div className={`relative w-full h-full overflow-hidden ${className}`}>
+    <div className={`absolute inset-0 w-full h-full overflow-hidden flex items-center justify-center select-none pointer-events-none ${className}`}>
       {/* Held back until a frame has actually played. Even with controls off,
           the moment between mounting and the first frame showed the platform's
           own placeholder; covering it is the only thing that works on every
@@ -221,11 +220,13 @@ const AvatarVideo = ({
           <div className="w-24 h-24 rounded-full bg-white/5 border border-white/15 backdrop-blur-xl shadow-[0_0_60px_rgba(120,160,255,0.35)] animate-pulse" />
         </div>
       )}
-      <div className="absolute inset-0 overflow-hidden" style={maskStyle}>
-        <video ref={playerA} {...sharedVideoProps}
-               style={{ ...videoBox, opacity: started && frontIsA ? 1 : 0 }} />
-        <video ref={playerB} {...sharedVideoProps}
-               style={{ ...videoBox, opacity: started && !frontIsA ? 1 : 0 }} />
+      <div className="absolute inset-0 overflow-hidden" style={outerMaskStyle}>
+        <div className="relative w-full h-full flex items-center justify-center" style={innerMaskStyle}>
+          <video ref={playerA} {...sharedVideoProps}
+                 style={{ ...videoBox, opacity: started && frontIsA ? 1 : 0 }} />
+          <video ref={playerB} {...sharedVideoProps}
+                 style={{ ...videoBox, opacity: started && !frontIsA ? 1 : 0 }} />
+        </div>
       </div>
     </div>
   );

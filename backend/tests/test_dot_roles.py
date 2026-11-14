@@ -58,7 +58,8 @@ def test_execute_refuses_even_when_called_directly(tmp_path):
 def test_roles_set_tools_and_a_brief():
     d = dots.create("Watcher", "Watch the Pune weather alerts", role="monitor")
     assert d["role"] == "monitor" and d["tools"] == ["web", "notes", "browser"]
-    assert set(dots.allowed_tools(d)) == {"list_files", "read_file", "search", "web_search", "write_file", "edit_file",
+    assert set(dots.allowed_tools(d)) == {"list_files", "repo_map", "read_file", "search", "web_search", "write_file", "edit_file",
+                                         "multi_edit",
                                          "browser_open", "browser_read", "browser_click", "browser_type",
                                          "browser_scroll", "browser_back"}
     prompt = dots._prompt(d)

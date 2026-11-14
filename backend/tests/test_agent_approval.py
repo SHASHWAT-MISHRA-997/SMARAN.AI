@@ -136,13 +136,30 @@ def test_saved_keys_are_used_for_cloud_providers(monkeypatch):
     from app.agent import models
 
     seen = {}
-    monkeypatch.setenv("TOGETHER_API_KEY", "saved-key")
-    monkeypatch.setattr(models, "_openai_style", lambda base, model, key, messages: seen.update(base=base, key=key) or "ok")
-    assert asyncio.run(models.complete([{"role": "user", "content": "hi"}], "m", "together")) == "ok"
-    assert seen == {"base": "https://api.together.xyz/v1", "key": "saved-key"}
-    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
-    with pytest.raises(models.ProviderError, match="No mistral key"):
-        asyncio.run(models.complete([{"role": "user", "content": "hi"}], "m", "mistral"))
+    monkeypatch.setenv("GROQ_API_KEY", "saved-key")
+    monkeypatch.setattr(models, "_openai_style", lambda base, model, key, messages, quick=False: seen.update(base=base, key=key) or "ok")
+    assert asyncio.run(models.complete([{"role": "user", "content": "hi"}], "m", "groq")) == "ok"
+    assert seen == {"base": "https://api.groq.com/openai/v1", "key": "saved-key"}
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    with pytest.raises(models.ProviderError, match="No nvidia key"):
+        asyncio.run(models.complete([{"role": "user", "content": "hi"}], "m", "nvidia"))
+    # a name that is no provider is refused, not quietly answered by another
+    with pytest.raises(models.ProviderError, match="no provider called together"):
+        asyncio.run(models.complete([{"role": "user", "content": "hi"}], "m", "together"))
+
+
+def test_a_local_model_that_fails_is_never_answered_by_a_cloud_service(monkeypatch):
+    from app.agent import models
+
+    def down(model, messages, stop):
+        raise models.ProviderError("Ollama is not running.", kind="http")
+    sent = []
+    monkeypatch.setattr(models, "_ollama", down)
+    monkeypatch.setattr(models, "_openai_style", lambda *a, **k: sent.append(a) or "from the cloud")
+    with pytest.raises(models.ProviderError, match="Ollama is not running"):
+        asyncio.run(models.complete([{"role": "user", "content": "my private code"}], "qwen2.5-coder:7b",
+                                    attempts=1))
+    assert sent == []
 
 
 def test_the_task_arrives_with_the_folder_layout(tmp_path, monkeypatch):
