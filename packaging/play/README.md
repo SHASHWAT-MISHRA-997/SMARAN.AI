@@ -54,11 +54,11 @@ Website: https://shashwat-mishra-997.github.io
 
 **Category**: Productivity. **Tags**: AI assistant, Chatbot, Productivity, Voice assistant.
 **Contact email**: the developer's address. **Website**: https://shashwat-mishra-997.github.io
-**Privacy policy**: https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/
+**Privacy policy**: https://shashwat-mishra-997.github.io/privacy.html
 
 ## App content (Policy > App content)
 
-**Privacy policy**: https://shashwat-mishra-997.github.io/SMARAN.AI-downloads/
+**Privacy policy**: https://shashwat-mishra-997.github.io/privacy.html
 
 **Ads**: No, the app does not contain ads.
 
@@ -106,6 +106,7 @@ message, which then goes to their AI provider), files, calendar, financial
 info, health, web history, device IDs, crash logs, analytics.
 
 **Account deletion URL**: https://shashwat-mishra-997.github.io/delete-account.html
+**Delete data URL** (some data, account kept): https://shashwat-mishra-997.github.io/delete-account.html#some-data
 
 **Permissions declarations**
 - *Foreground service (microphone)*: keeps a Speak voice conversation listening
