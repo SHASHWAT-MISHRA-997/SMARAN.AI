@@ -440,7 +440,7 @@
         <div class="card-glow"></div>
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg></div>
         <h3>Sixty-three models, one hub + HuggingFace GGUF</h3>
-        <p>Download local models and keep them forever, search and pull quantized models straight from the built-in <strong>HuggingFace GGUF Hub</strong>, or plug in a key for a cloud provider (with a zero-key <strong>Pollinations</strong> fallback when no key is set). The hub is honest about the difference between catalogued, downloaded and actually running.</p>
+        <p>Download local models and keep them forever, search and pull quantized models straight from the built-in <strong>HuggingFace GGUF Hub</strong>, or plug in a key for a cloud provider (Gemini, Groq, OpenRouter, Cerebras, Mistral, DeepSeek, OpenAI, Anthropic, NVIDIA and more). The hub is honest about the difference between catalogued, downloaded and actually running &mdash; and when no model answers, it says so plainly instead of inventing a reply or sending your chat to an unchosen service.</p>
         <div class="chips">
           <span>Reasoning</span><span>Vision</span><span>Code</span><span>Text</span><span>Audio</span><span>Video</span><span>GGUF Hub</span>
         </div>
@@ -464,16 +464,16 @@
         <div class="card-glow"></div>
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg></div>
         <h3>A coding agent, not a chat box</h3>
-        <p>SMARAN Code maps your repository (<code>repo_map</code>), makes atomic multi-file edits (<code>multi_edit</code>), runs Python &amp; tests, and fixes what fails. Pair it with <strong>Pages</strong>, <strong>Dots</strong>, <strong>Drive</strong>, <strong>Mail</strong>, <strong>Team</strong>, and <strong>Dispatch</strong> in one workspace.</p>
+        <p>SMARAN Code maps your repository (<code>repo_map</code>), makes atomic multi-file edits (<code>multi_edit</code>), runs Python &amp; tests, and opens local web apps in its built-in browser to read console errors and verify UI changes. Pair it with <strong>Drive</strong> (<strong>Pages</strong>, <strong>Slides</strong>, <strong>Sheets</strong>, <strong>Podcasts</strong>), <strong>Dots</strong>, <strong>Mail</strong>, <strong>Team</strong>, and <strong>Dispatch</strong> in one workspace.</p>
       </article>
 
       <article class="card tilt span2 reveal" data-delay="1">
         <div class="card-glow"></div>
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg></div>
-        <h3>Pictures and video - free, in the cloud</h3>
-        <p>Made in the free cloud: pictures from FLUX (a free NVIDIA key) or Pollinations, and short video from Wan 2.2 or LTX-Video on Hugging Face&#39;s shared free GPUs - and a finished video can be continued from its last frame. Nothing in it costs money; the free cloud has a daily allowance, and busy hours mean a queue.</p>
+        <h3>Pictures, video &amp; music - free, in the cloud</h3>
+        <p>Made in the free cloud: pictures from zero-key <strong>FLUX on Hugging Face</strong>, zero-key <strong>Pollinations</strong>, or a free <strong>NVIDIA FLUX</strong> key; short video from <strong>Wan 2.2</strong> or <strong>LTX-Video</strong> on Hugging Face&#39;s shared free GPUs (with 5/10/15s continuation from the last frame, voice-over and soundtrack); and music from <strong>Lyria</strong> or <strong>MusicGen</strong> (plus a local PC synthesizer). Nothing in it costs money; the free cloud has a daily allowance, and busy hours mean a queue.</p>
         <div class="chips">
-          <span>This PC</span><span>Free cloud</span><span>Images</span><span>Video</span>
+          <span>Free cloud</span><span>Images</span><span>Video</span><span>Music</span>
         </div>
       </article>
     </div>
@@ -820,23 +820,22 @@
              until 2.10 the app could not answer anything without a computer,
              and now it can. -->
         <ul class="dl-list">
-          <li>Answers on the phone itself — no computer needed</li>
-          <li>Bring a free key: Gemini, Groq or OpenRouter</li>
+          <li>Answers on the phone itself — no computer or account needed</li>
+          <li>Works right away, or bring a free Gemini, Groq or OpenRouter key</li>
           <li>Chats stay on the device, and read aloud</li>
           <li>Pair a PC for documents, local models and control</li>
         </ul>
         <p class="dl-hint">After it downloads, open it from <b>Downloads</b> and allow installing.</p>
       </article>
-      <!-- Linux. Fixed file names, because the links go through
-           releases/latest/download/<name> and that needs the name to be the
-           same every release. The version is inside each package. -->
+      <!-- Linux. Pinned to v1.1.17, the most recent Linux build, so the links
+           always resolve cleanly. -->
       <article class="dl-card reveal" data-delay="2">
         <div class="dl-halo"></div>
         <div class="dl-top">
           <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
           <div>
             <h3>Linux</h3>
-            <p class="dl-meta">Linux x86-64 &middot; Ubuntu 20.04+, Debian 10+, Fedora, RHEL 8+ (glibc 2.28+) &middot; <span class="dl-ver-tag">v1.1.59</span> · <span data-size="SMARAN.AI-x86_64.AppImage" data-unit="mib">339 MB</span></p>
+            <p class="dl-meta">Linux x86-64 &middot; Ubuntu 20.04+, Debian 10+, Fedora, RHEL 8+ (glibc 2.28+) &middot; <span>v1.1.17</span> &middot; <span>299 MB</span></p>
           </div>
         </div>
         <!-- download= carries the real name because it cannot change it: this is
@@ -849,7 +848,7 @@
              as attributes and the button rendered its own URL as its label. -->
         <a class="btn btn-primary block no-lift" id="dlAppImage"
            download="SMARAN.AI-x86_64.AppImage"
-           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-x86_64.AppImage"
+           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.17/SMARAN.AI-x86_64.AppImage"
            style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
           <span>Download AppImage</span>
@@ -865,7 +864,7 @@
           <li>Opens in a clean Chrome, Chromium, Brave or Edge window; without
             one of them, in your default browser.</li>
         </ul>
-        <p class="dl-hint">Also as <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai_amd64.deb">.deb</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai.x86_64.rpm">.rpm</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai-linux-x86_64.tar.gz">.tar.gz</a></p>
+        <p class="dl-hint">Also as <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.17/smaran-ai_amd64.deb">.deb</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.17/smaran-ai.x86_64.rpm">.rpm</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.17/smaran-ai-linux-x86_64.tar.gz">.tar.gz</a></p>
       </article>
 
       <article class="dl-card reveal" data-delay="2">
@@ -888,7 +887,7 @@
         </a>
         <a class="btn btn-linux block no-lift" id="dlCliLinux"
            style="background: linear-gradient(135deg, #0284c7, #38bdf8 45%, #7dd3fc); color: #031525; font-weight: 800; border: 1px solid rgba(186, 230, 253, 0.5); box-shadow: 0 6px 26px rgba(56, 189, 248, 0.4); margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;"
-           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-linux-x86_64">
+           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.17/smaran-linux-x86_64">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
           <span>Download Linux CLI</span>
         </a>
@@ -973,7 +972,7 @@
       <ol class="install-steps">
         <li>
           <h3>Download the AppImage</h3>
-            <p>About <span data-size="SMARAN.AI-x86_64.AppImage" data-unit="mib">339&nbsp;MB</span>, for Linux x86-64 with glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8, Fedora 29 and later). No package installation is needed.
+            <p>About <span>299&nbsp;MB</span>, for Linux x86-64 with glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8, Fedora 29 and later). No package installation is needed.
               Chats, downloaded models and settings remain in the app data directory.</p>
           <a class="btn btn-ghost" href="#download">Go to downloads</a>
         </li>
@@ -1075,7 +1074,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
         <ul class="ide-list">
           <li>Takes a whole task: reads, edits, runs the tests, fixes what failed</li>
           <li>Explain, refactor, write tests, or fix the problems in a file</li>
-          <li>A live preview beside the code for web pages it builds</li>
+          <li>A live <b>Browser</b> tab &amp; preview beside the code that opens local web apps, reads console errors, and clicks/types to test them</li>
           <li>Undo the last file change it made, any time</li>
         </ul>
       </article>
@@ -1262,7 +1261,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
       </details>
       <details class="reveal">
         <summary>What are Dots?</summary>
-        <p>Helpers that keep working for you: give one a goal &mdash; &ldquo;tell me the important AI news every morning&rdquo; &mdash; and it checks in on schedule, on your computer. It asks before doing anything that changes something, and you can pause or delete it any time. With <b>Keep running when the window is closed</b> on, Dots carry on from the tray.</p>
+        <p>Helpers that keep working for you: give one a goal &mdash; &ldquo;tell me the important AI news every morning&rdquo; &mdash; or pick a specialist (<b>Researcher</b>, <b>Monitor</b>, <b>Writer</b> or <b>Developer</b>), choose which tools it may use, and let it run on a schedule, from a webhook, on a matching incoming email, or when you message it from Telegram or Slack. Each Dot has its own browser where you can sign in once and press <b>Take over</b> whenever it needs you. It asks before doing anything that changes something, and you can pause or delete it any time. With <b>Keep running when the window is closed</b> on, Dots carry on from the tray.</p>
       </details>
       <details class="reveal">
         <summary>Can it take meeting notes?</summary>

@@ -430,15 +430,15 @@
         <div class="doc-grid">
           <div class="doc-card">
             <h3>🖥️ Desktop app</h3>
-            <p>Windows installer, and Linux AppImage, .deb, .rpm or .tar.gz. Python is bundled; local models need Ollama, which the app can install for you.</p>
+            <p>Windows from the Microsoft Store (signed by Microsoft so SmartScreen and Smart App Control let it run), and Linux AppImage, .deb, .rpm or .tar.gz. Python is bundled; local models need Ollama, which the app can install for you.</p>
           </div>
           <div class="doc-card">
             <h3>📱 Android app</h3>
-            <p>Works on its own with a free Gemini, Groq or OpenRouter key, and links to your PC for local models, your documents and PC control.</p>
+            <p>Works on its own — even without an account or API key, or with a free Gemini, Groq or OpenRouter key — and links to your PC for local models, your documents and PC control.</p>
           </div>
           <div class="doc-card">
             <h3>⚡ VS Code extension</h3>
-            <p>SMARAN.AI Codex: ask about the open file, propose edits and run commands, with a local model or your own cloud key.</p>
+            <p>SMARAN.AI Codex (<code>v2.31.0</code>): ask about the open file, propose edits, run commands, and test local web apps in its built-in Browser tab, with a local model or your own cloud key.</p>
           </div>
         </div>
       </section>
@@ -463,9 +463,10 @@
       <section class="doc-section" id="downloads-install">
         <h2><span class="sec-num">03</span> Installation Steps</h2>
         <p>
-          Download from the <a href="index.html#download">download section</a>. Step-by-step instructions for each
-          platform, including the Windows SmartScreen warning (the app is not code-signed yet), are in the
-          <a href="index.html#install">install guide</a>.
+          Download from the <a href="index.html#download">download section</a>. On Windows, install from the
+          <a href="https://apps.microsoft.com/detail/9P5GW587VP6G" target="_blank" rel="noopener">Microsoft Store</a>,
+          which is signed by Microsoft so SmartScreen and Smart App Control let it run and update automatically.
+          Step-by-step instructions for each platform are in the <a href="index.html#install">install guide</a>.
         </p>
         <div class="code-box">
           <div class="code-header">
@@ -500,11 +501,11 @@
           </div>
           <div class="doc-card">
             <h3>Cloud models</h3>
-            <p>Add a key for a provider such as Gemini, Groq or OpenRouter, or use the zero-key <strong>Pollinations</strong> cloud fallback. Keys are checked before saving.</p>
+            <p>Add a key for a provider such as Gemini, Groq, OpenRouter, Cerebras, Mistral, DeepSeek, OpenAI, Anthropic or NVIDIA. Keys are checked before saving, and when no model answers, SMARAN tells you honestly instead of making up a reply.</p>
           </div>
           <div class="doc-card">
-            <h3>Pictures and video</h3>
-            <p>On this PC, or on the free cloud: FLUX (free NVIDIA key) or Pollinations for pictures, Wan 2.2 or LTX-Video on Hugging Face&#39;s free shared GPUs for short video, which has a daily allowance.</p>
+            <h3>Pictures, video &amp; music</h3>
+            <p>In the free cloud: zero-key <strong>FLUX on Hugging Face</strong>, zero-key <strong>Pollinations</strong>, or a free <strong>NVIDIA FLUX</strong> key for pictures; <strong>Wan 2.2</strong> or <strong>LTX-Video</strong> on Hugging Face&#39;s shared GPUs for short video (with 5/10/15s continuation from the last frame); and <strong>Lyria</strong> or <strong>MusicGen</strong> (plus a local PC synthesizer) for music.</p>
           </div>
         </div>
       </section>
@@ -514,7 +515,7 @@
         <h2><span class="sec-num">05</span> SMARAN Code</h2>
         <p>
           SMARAN Code works on a project folder with <code>repo_map</code>, <code>multi_edit</code>, and <code>run_python</code>:
-          it maps files, makes atomic multi-file edits, runs commands and tests, and fixes what fails. Approvals are Manual, Smart or Off, and a whole run can be undone.
+          it maps files, makes atomic multi-file edits, runs commands and tests, opens local web apps in its built-in browser to read console/page errors and verify UI changes, and fixes what fails. Approvals are Manual, Smart or Off, and a whole run can be undone.
         </p>
         <div class="callout callout-info">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
@@ -544,30 +545,29 @@
 
       <!-- SECTION 7: DESIGN & SITES STUDIO -->
       <section class="doc-section" id="design-studio">
-        <h2><span class="sec-num">07</span> Design Studio &amp; Sites</h2>
+        <h2><span class="sec-num">07</span> Drive, Studio, Dots, Mail &amp; Team</h2>
         <p>
-          Describe a page and SMARAN writes it as HTML, CSS and JavaScript, with a live preview beside the prompt.
-          It runs on whichever model you have chosen - local or cloud.
+          Everything SMARAN creates lives in <strong>Drive</strong>, alongside rich workspaces for documents, presentations, spreadsheets, autonomous helpers, mail, and Wi-Fi collaboration.
         </p>
         <div class="doc-grid">
           <div class="doc-card">
-            <h3>🎨 Design Studio</h3>
-            <p>Generate a page or component from a sentence and keep refining it in the same conversation.</p>
+            <h3>🎨 Design Studio &amp; Sites</h3>
+            <p>Generate a page or component from a sentence in HTML, CSS and JavaScript with a live preview, keep refining it, or download it as an HTML file.</p>
           </div>
           <div class="doc-card">
-            <h3>🌐 Sites</h3>
-            <p>Your designs are kept, so you can come back to one, keep refining it, or download it as an HTML file.</p>
+            <h3>📄 Pages, Slides, Sheets &amp; Podcasts</h3>
+            <p>Write <strong>Pages</strong> (with <strong>Record meeting</strong> transcription &amp; <strong>Enhance notes</strong> without a bot joining the call), build <strong>Slides</strong> (<code>.pptx</code> export), create <strong>Sheets</strong> with a <strong>Dashboard</strong> summary (<code>.xlsx</code> export), and generate <strong>Two-Host Podcasts</strong>.</p>
           </div>
           <div class="doc-card">
-            <h3>🔒 Separate history</h3>
-            <p>Design work is kept apart from your regular chats.</p>
+            <h3>🤖 Dots, Mail &amp; Team</h3>
+            <p>Run specialist <strong>Dots</strong> (Researcher, Monitor, Writer, Developer) with their own browser profiles on a schedule, webhook or email trigger; read and draft in a Gmail-style IMAP/SMTP <strong>Mail</strong> inbox; and share the assistant over Wi-Fi in <strong>Team</strong>.</p>
           </div>
         </div>
         <div class="callout callout-info">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
           <div class="callout-body">
             <strong>How to open it</strong>
-            <p>Choose <strong>Design Studio</strong> (under Sites) in the sidebar of the desktop app, and type what you want - for example "a dark pricing page".</p>
+            <p>Choose <strong>Drive</strong>, <strong>Pages</strong>, <strong>Dots</strong>, <strong>Mail</strong>, <strong>Team</strong>, or <strong>Design Studio</strong> (under Sites) in the sidebar of the desktop app.</p>
           </div>
         </div>
       </section>
@@ -576,13 +576,13 @@
       <section class="doc-section" id="vscode-ext">
         <h2><span class="sec-num">08</span> VS Code Extension</h2>
         <p>
-          SMARAN.AI Codex works beside your code in VS Code. It talks to a local model server
-          (Ollama or LM Studio) or to a cloud provider with your own key. Files it reads are sent to the model you chose.
+          SMARAN.AI Codex (<code>v2.31.0</code>) works beside your code in VS Code. It talks to the SMARAN.AI desktop app, a local model server
+          (Ollama or LM Studio), or a cloud provider with your own key. Files it reads are sent to the model you chose.
         </p>
         <div class="doc-grid">
           <div class="doc-card">
-            <h3>💬 Ask and edit</h3>
-            <p>Explain or refactor the open file, write tests for it, or fix the error under the cursor.</p>
+            <h3>💬 Ask, edit &amp; test</h3>
+            <p>Explain or refactor the open file, write tests, or open your local dev server in the built-in <strong>Browser</strong> tab to check console errors and click through the UI.</p>
           </div>
           <div class="doc-card">
             <h3>🛡️ You choose its reach</h3>

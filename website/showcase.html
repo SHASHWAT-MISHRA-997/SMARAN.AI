@@ -841,9 +841,9 @@
           <div class="pillar-box kya">
             <h5>📌 What it does</h5>
             <ul>
-              <li>Works on a project folder: reads the files, edits them, runs commands and tests, and fixes what fails.</li>
+              <li>Works on a project folder with <code>repo_map</code>, <code>multi_edit</code> and <code>run_python</code>: reads the files, edits them, runs commands and tests, and fixes what fails.</li>
+              <li>Includes a built-in <b>Browser</b> (also in the <b>SMARAN.AI Codex</b> VS Code extension <code>v2.31.0</code>) that opens your local dev server (<code>localhost:8000</code>, <code>3000</code>, <code>5173</code>), reads console &amp; page errors, and clicks/types to verify UI changes while blocking the app's own backend port (<code>3003</code>).</li>
               <li>Approvals are Manual, Smart or Off. A whole run can be undone.</li>
-              <li>You can start the next task while the last one keeps working.</li>
             </ul>
           </div>
           <div class="pillar-box kaise">
@@ -1058,19 +1058,20 @@
           <div class="mod-title-area">
             <div class="mod-icon">⏱️</div>
             <div>
-              <h3>5. Scheduled jobs</h3>
-              <div class="mod-location">Where: Sidebar → Scheduled</div>
+              <h3>5. Dots and Scheduled jobs</h3>
+              <div class="mod-location">Where: Sidebar → Dots / Scheduled</div>
             </div>
           </div>
-          <span class="badge-status">Background</span>
+          <span class="badge-status">Autonomous</span>
         </div>
 
         <div class="pillar-grid">
           <div class="pillar-box kya">
             <h5>📌 What it does</h5>
             <ul>
-              <li>A prompt that runs on its own at the time you choose, with its history kept.</li>
-              <li>Settings → General (Desktop) → Keep computer awake stops idle sleep so jobs run on time.</li>
+              <li><b>Dots</b> are specialist autonomous helpers (<b>Researcher</b>, <b>Monitor</b>, <b>Writer</b>, <b>Developer</b>) with their own isolated Chrome browser profiles (sign in once, kept across restarts) and live <b>Take over / Hand back</b> control.</li>
+              <li>Trigger a Dot on a schedule, from a webhook, on a matching incoming email, or from Telegram/Slack.</li>
+              <li><b>Scheduled</b> runs recurring prompts at the time you choose, and Settings → General (Desktop) → Keep computer awake stops idle sleep so jobs run on time.</li>
             </ul>
           </div>
           <div class="pillar-box kaise">
@@ -1154,9 +1155,9 @@
           <div class="pillar-box kya">
             <h5>📌 What it does</h5>
             <ul>
-              <li>Two engines: <b>Local</b> (faster-whisper, a local model and Kokoro, all on this machine, English voice) and <b>Gemini</b> (Google's live voice, which can also see your screen or camera; needs a Gemini key).</li>
-              <li>Wake words: on the phone "Hey SMARAN", "Hey Jarvis", "Hey Amarya" and "Hey Myra" are all heard offline; on the PC "Hey SMARAN" and "Hey Jarvis" are.</li>
-              <li>You can interrupt it mid-sentence.</li>
+              <li>Three <b>Speak</b> personas (<b>Amarya</b>, <b>Myra</b>, and <b>Energy Core</b>) with moving worlds and Amarya's real-time facial expressions in English, Hindi &amp; Hinglish.</li>
+              <li>Two engines: <b>Local</b> (faster-whisper, a local model and Kokoro, all on this machine, English voice; natural online voices for Hindi and Indian languages) and <b>Gemini</b> (Google's live voice, which can also see your screen or camera; needs a Gemini key).</li>
+              <li>Wake words: on the phone "Hey SMARAN", "Hey Jarvis", "Hey Amarya" and "Hey Myra" are all heard offline; on the PC "Hey SMARAN" and "Hey Jarvis" are. You can interrupt it mid-sentence.</li>
             </ul>
           </div>
           <div class="pillar-box kaise">
@@ -1229,8 +1230,8 @@
           <div class="mod-title-area">
             <div class="mod-icon">🎨</div>
             <div>
-              <h3>9. Design Studio</h3>
-              <div class="mod-location">Where: Sidebar → Sites → Design Studio</div>
+              <h3>9. Drive, Pages, Slides, Sheets, Podcasts &amp; Design Studio</h3>
+              <div class="mod-location">Where: Sidebar → Drive / Pages / Sites → Design Studio</div>
             </div>
           </div>
           <span class="badge-status">Create</span>
@@ -1240,21 +1241,20 @@
           <div class="pillar-box kya">
             <h5>📌 What it does</h5>
             <ul>
-              <li>Describe a page and SMARAN writes it in HTML, CSS and JavaScript, with a live preview.</li>
-              <li>Each prompt gets its own design rather than one fixed template.</li>
-              <li>Download the result as an HTML file.</li>
+              <li><b>Drive</b> keeps everything SMARAN makes in one place: <b>Pages</b> (documents + <b>Record meeting</b> transcription &amp; <b>Enhance notes</b> without a bot joining your call), <b>Slides</b> (presentations with Wikimedia media, transitions &amp; PowerPoint <code>.pptx</code> export), <b>Sheets</b> (spreadsheets with a <b>Dashboard</b> summary &amp; Excel <code>.xlsx</code> export), <b>Two-Host Podcasts</b>, and <b>Research Pages</b>.</li>
+              <li><b>Design Studio</b> writes custom HTML, CSS and JavaScript from your prompt with a live preview, ready to refine or download.</li>
             </ul>
           </div>
           <div class="pillar-box kaise">
             <h5>⚙️ How to use it</h5>
             <ol>
-              <li>Open <b>Design Studio</b>, describe the page, and keep refining it in the same conversation.</li>
+              <li>Open <b>Drive</b>, <b>Pages</b>, or <b>Design Studio</b>, describe what you want to create, and keep refining it.</li>
             </ol>
           </div>
           <div class="pillar-box outcome">
             <h5>🎯 What you will see</h5>
             <ul>
-              <li>A working page in the preview, ready to download.</li>
+              <li>A working document, deck, spreadsheet, podcast, or HTML page in the preview, saved to Drive and ready to export.</li>
             </ul>
           </div>
         </div>
@@ -1277,8 +1277,8 @@
           <div class="mod-title-area">
             <div class="mod-icon">🖼️</div>
             <div>
-              <h3>10. Images and video</h3>
-              <div class="mod-location">Where: Sidebar → Images / Video</div>
+              <h3>10. Images, video and music</h3>
+              <div class="mod-location">Where: Sidebar → Images / Video / Drive → Music</div>
             </div>
           </div>
           <span class="badge-status">Create</span>
@@ -1288,21 +1288,21 @@
           <div class="pillar-box kya">
             <h5>📌 What it does</h5>
             <ul>
-              <li>On this PC, or on the free cloud.</li>
-              <li>Free cloud pictures: FLUX (free NVIDIA key) or Pollinations. Free cloud video: Wan 2.2 or LTX-Video on Hugging Face's shared GPUs. A finished video can be carried on from its last frame with <b>Continue this video</b>.</li>
-              <li>The free cloud has a daily allowance; at busy times there is a queue.</li>
+              <li>In the free cloud: pictures from zero-key <b>FLUX on Hugging Face</b>, zero-key <b>Pollinations</b> (with Speed/Standard/Quality 1/2/4 batch modes and genuine PNG export), or a free <b>NVIDIA FLUX</b> key.</li>
+              <li>Free cloud video: <b>Wan 2.2</b> or <b>LTX-Video</b> on Hugging Face's shared GPUs. A finished clip can be extended by 5, 10 or 15 seconds from its last frame with <b>Continue this video</b>, plus voice-over and soundtrack.</li>
+              <li>Music from <b>Lyria</b> or <b>MusicGen</b> on Hugging Face, plus a built-in local PC synthesizer. The free cloud has a daily allowance; at busy times there is a queue.</li>
             </ul>
           </div>
           <div class="pillar-box kaise">
             <h5>⚙️ How to use it</h5>
             <ol>
-              <li>Open <b>Images</b> or <b>Video</b>, pick where it runs, and describe what you want.</li>
+              <li>Open <b>Images</b> or <b>Video</b>, pick a free provider, and describe what you want.</li>
             </ol>
           </div>
           <div class="pillar-box outcome">
             <h5>🎯 What you will see</h5>
             <ul>
-              <li>The picture or clip appears in the tab when it is ready.</li>
+              <li>The picture, video clip or music track appears in the tab and in Drive when it is ready.</li>
             </ul>
           </div>
         </div>
@@ -1325,8 +1325,8 @@
           <div class="mod-title-area">
             <div class="mod-icon">🧩</div>
             <div>
-              <h3>11. Plugins, skills and the terminal</h3>
-              <div class="mod-location">Where: Sidebar → Plugins &amp; Skills / Terminal</div>
+              <h3>11. Mail, Team, Plugins, skills and the terminal</h3>
+              <div class="mod-location">Where: Sidebar → Mail / Team / Plugins &amp; Skills / Terminal</div>
             </div>
           </div>
           <span class="badge-status">Tools</span>
@@ -1336,21 +1336,22 @@
           <div class="pillar-box kya">
             <h5>📌 What it does</h5>
             <ul>
-              <li><b>Plugins &amp; Skills</b> lists what SMARAN can be given to work with, and lets you switch each on or off.</li>
-              <li><b>Terminal</b> (Ctrl + `) is a shell inside the app.</li>
+              <li><b>Mail</b> connects to any IMAP/SMTP email account in a Gmail-style inbox; SMARAN drafts and summarises, and never sends an email until you press Send.</li>
+              <li><b>Team</b> shares the assistant over the same Wi-Fi with one-time invite links, member/viewer roles, and a shared board and files isolated from your private chats.</li>
+              <li><b>Plugins &amp; Skills</b> lists what SMARAN can work with (including the <b>Find &amp; Download</b> agent for 64-bit Windows installers), and <b>Terminal</b> (Ctrl + `) opens a shell inside the app.</li>
             </ul>
           </div>
           <div class="pillar-box kaise">
             <h5>⚙️ How to use it</h5>
             <ol>
-              <li>Open <b>Plugins &amp; Skills</b> to browse and switch them.</li>
+              <li>Open <b>Mail</b>, <b>Team</b>, or <b>Plugins &amp; Skills</b> in the sidebar.</li>
               <li>Press Ctrl + ` to open or close the terminal.</li>
             </ol>
           </div>
           <div class="pillar-box outcome">
             <h5>🎯 What you will see</h5>
             <ul>
-              <li>The terminal shows the command's output as it runs.</li>
+              <li>Your inbox, shared team board, active plugins, and live terminal output inside the workspace.</li>
             </ul>
           </div>
         </div>
@@ -1372,7 +1373,7 @@
           <div class="pillar-box kya">
             <h5>📌 What it does</h5>
             <ul>
-              <li>The Android app works on its own with a free Gemini, Groq or OpenRouter key.</li>
+              <li>The Android app works on its own — even without an account or API key (<b>Continue without an account</b>), or with a free Gemini, Groq or OpenRouter key — and carries out phone voice/Hinglish commands ("open WhatsApp", "YouTube pe lo-fi chalao").</li>
               <li>Linked to your PC, it shares one account and history, uses the PC's local models and documents, and can drive the PC.</li>
               <li><b>Dispatch</b> on the PC sends a task to a linked device.</li>
             </ul>

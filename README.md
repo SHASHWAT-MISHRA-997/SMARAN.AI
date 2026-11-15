@@ -7,7 +7,7 @@
 **Your Free, Local-First Autonomous AI Workspace — Windows, Android, Linux & VS Code**
 
 [![Latest Release](https://img.shields.io/badge/version-1.1.59-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
-[![Models Catalog](https://img.shields.io/badge/catalog-63_models-10b981?style=for-the-badge)](#model-hub--zero-key-fallbacks)
+[![Models Catalog](https://img.shields.io/badge/catalog-63_models-10b981?style=for-the-badge)](#why-smaranai)
 [![Platforms](https://img.shields.io/badge/platforms-Windows_%7C_Android_%7C_Linux_%7C_VS_Code-0ea5e9?style=for-the-badge)](#install--download)
 [![Privacy](https://img.shields.io/badge/telemetry-zero_tracking-f59e0b?style=for-the-badge)](#data-and-privacy)
 [![License](https://img.shields.io/badge/license-MIT-64748b?style=for-the-badge)](LICENSE)
@@ -44,23 +44,37 @@
 
 SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobile, and VS Code — with **zero paywalls, zero credit cards, and zero usage telemetry**:
 
-- **Dual Engine (Local + Cloud Auto-Router)**: Run private local models via **Ollama** or external **vLLM**, search & pull quantized models directly from the built-in **HuggingFace GGUF Hub** (`GGUF Hub` tab in Model Hub), or route seamlessly across free/saved cloud provider keys with automatic failover and zero-key **Pollinations** fallback.
+- **Dual Engine (Local + Your Cloud Keys)**: Run private local models offline via **Ollama** or external **vLLM**, search & pull quantized models directly from the built-in **HuggingFace GGUF Hub** (`GGUF Hub` tab in Model Hub), or connect your own keys for **Gemini, Groq, OpenRouter, Cerebras, Mistral, Together, Cohere, SiliconFlow, DeepSeek, OpenAI, Anthropic, and NVIDIA**. When no model answers, SMARAN tells you honestly — it never turns raw search snippets into a fake AI reply or sends local chats to an unchosen cloud service.
 - **Strict File-Grounded RAG (`Answer from my files`)**: Session- and user-scoped document intelligence across PDFs, Word docs, spreadsheets, and codebases. Strict RAG mode refuses to hallucinate from general knowledge when uploaded file evidence is missing.
-- **SMARAN Code & VS Code Codex Extension**: Full autonomous coding agent with `repo_map`, `multi_edit`, `run_python`, terminal execution, and unified task history synced between the desktop app and the **SMARAN.AI Codex** VS Code extension (`Plan`, `Manual`, `Edit automatically`, and `Auto` modes).
-- **Multi-Source Deep Research & Sparkpages**: Ranked web search across web, academic papers, news, and forums with live citation verification (`[n]`), follow-up suggestions, and rich **Pages** / **Design** studio outputs.
-- **Creative Studio (Images & Video)**: Generate images locally on your GPU or free in the cloud (NVIDIA FLUX / Pollinations, with Speed/Standard/Quality modes and multi-image batches), plus local LTX-Video & free cloud Wan 2.2 / LTX-Video generation.
-- **Live Browser & Whole-Computer Use**: Vision + Windows UI Automation agent that inspects live screenshots, reads control names, verifies typed text, and stops safely on destructive dialogs.
-- **All-in-One Workspace Modules**: **Dots** (smart notes & canvas), **Drive**, **Mail**, **Team** / **Dispatch**, **Scheduled** background jobs, **Plugins** & **Terminal**, **Telegram Bot** pairing, **NemoClaw** sandboxed workspace, and **Hey SMARAN** hands-free voice companions.
-- **Live Hardware & AI Performance Telemetry**: Real-time host CPU, GPU (VRAM/load), RAM, disk, network, tokens/sec, first-token latency, and session token tracking from 320 px mobile screens up to 4K desktops.
+- **Speak & Voice Companions (`Amarya`, `Myra`, `Energy Core`)**: Real-time hands-free voice sessions with interruption handling, photoreal moving worlds (Myra's moonlit city skyline, Amarya's cherry-blossom garden, Energy Core's reactor room), Amarya's real-time facial expressions (`faceMood.js` in English, Hindi & Hinglish), local **Kokoro** English TTS, natural online voices for Hindi & Indian languages, and **Gemini Live** voice calls with screen/camera vision. Offline wake words (`"Hey SMARAN"`, `"Hey Jarvis"`, plus `"Hey Amarya"` & `"Hey Myra"` on Android).
+- **SMARAN Code & VS Code Codex Extension (`v2.31.0`)**: Autonomous coding agent with `repo_map`, `multi_edit`, `run_python`, terminal execution, file checkpoints with one-click undo, shared task history between the desktop app and the **SMARAN.AI Codex** VS Code extension (`Plan`, `Manual`, `Edit automatically`, and `Auto` modes), and a built-in **Browser** tab that opens local dev servers (`localhost:8000` / `3000` / `5173`), reads console & page errors, and tests web apps while blocking the app's own backend port (`3003`) and cross-origin local navigation.
+- **Multi-Source Deep Research & Sparkpages**: Ranked web search across web, academic papers, news, and forums with live citation verification (`[n]`), follow-up suggestions, and rich **Research Pages**.
+- **Pictures, Video & Music in the Free Cloud**:
+  - **Images**: Zero-key **FLUX on Hugging Face** and zero-key **Pollinations** (with automatic WebP-to-PNG conversion and Speed/Standard/Quality 1/2/4 batch modes), plus optional free **NVIDIA FLUX** key.
+  - **Video**: Free **Wan 2.2** and **LTX-Video** on Hugging Face's shared GPUs, with 5 / 10 / 15-second **Continue this video** extensions from the last frame, voice-over, and soundtrack.
+  - **Music**: Cloud **Lyria** / **MusicGen** on Hugging Face, plus a built-in local PC synthesizer (`music_synth.py`).
+- **Live Browser & Whole-Computer Use**: Vision + Windows UI Automation agent that inspects live screenshots, reads control names, verifies typed text in plain text editors, stops when destructive file/disk dialogs appear, never types passwords/OTPs, and leaves final `send / submit / delete / publish / confirm / sign up` actions to you on real websites.
+- **Drive, Studio, Dots, Mail & Team**:
+  - **Drive & Studio**: Central **Drive** for everything SMARAN creates — **Pages** (rich documents + **Record meeting** transcription & **Enhance notes** without a bot joining your call), **Slides** (presentations with Wikimedia photos/GIFs/clips, transitions & `.pptx` export), **Sheets** (spreadsheets with **Dashboard** summary formulas/charts & styled `.xlsx` export), **Two-Host Podcasts**, **Design Studio** HTML sites, and **Find & Download** agent (ranks 64-bit Windows installers first).
+  - **Dots**: Specialist autonomous helpers (**Researcher**, **Monitor**, **Writer**, **Developer**) with per-dot isolated Chrome browser profiles (sign in once, kept across restarts), **Take over / Hand back** live control, `multi_edit` & `run_python`, triggered on a schedule, webhook, matching incoming email, or from Telegram/Slack.
+  - **Mail, Team & Dispatch**: Gmail-style IMAP/SMTP **Mail** inbox (drafts & AI replies, sending only when you press Send), Wi-Fi **Team** workspace (`lan_guard.py` isolates teammates with one-time invites, member/viewer roles, shared board & files), and PC-to-phone **Dispatch**.
+- **Standalone Phone & PC Pairing**: Android app works standalone — including **Continue without an account** and keyless cloud answers & picture/video generation on the phone, plus Spotify/YouTube/WhatsApp voice & Hinglish commands — or paired with your PC over Wi-Fi.
+- **Live Hardware & AI Performance Telemetry**: Real-time host CPU, GPU (VRAM/load), RAM, disk, network, battery/charging state, tokens/sec, first-token latency, and session token tracking from 320 px mobile screens up to 4K desktops.
 
 ---
 
-## What's New in `v1.1.54`
+## What's New in `v1.1.58` – `v1.1.59` & Extension `v2.31.0`
 
-- **15-Platform Free Parity Upgrades**: Added **HuggingFace GGUF Hub** (`GET /api/ollama/hf-gguf` + Model Hub UI tab), zero-key **Pollinations** cloud fallback, `repo_map` + `multi_edit` + `run_python` coding tools, multi-source Deep Research + Sparkpages, and expanded **Dots**, **Drive**, **Mail**, and **Team** workflows.
-- **Strict RAG Device & Session Fixes**: Fixed `"Answer from my files"` gating on both standalone Android/device mode and desktop backend so strict document queries only use verified uploaded context.
-- **PyMuPDF ONNX Packaging Fix**: Fixed `layout_rf2.4.1+imf1.onnx` (`%2B` URL-encoding mismatch) during PyInstaller bundling in `build_exe.py` so the Microsoft Store MSIX and Windows builds launch cleanly without ONNX startup errors.
-- **Cleaner Hero & Mobile Composer**: Removed the legacy hero badge/tagline clutter and tuned mobile input placeholder and font sizing across Android and small viewports.
+- **Code's Live Browser & VS Code Extension `v2.31.0` Browser Tab**:
+  - Added a real browser inside **SMARAN Code** and a **Browser** tab inside the **SMARAN.AI Codex** VS Code extension (`v2.31.0`) so the coding agent can start a local dev server (`localhost:8000`, `3000`, `5173`, etc.), open the page, read console & page errors, click, type, scroll, and fix UI bugs automatically.
+  - Hardened browser safety (`1.1.59`): blocks the SMARAN backend port (`3003`) across `localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`, decimal/hex/IPv6-mapped loopback, `.localhost` subdomains, and this machine's hostname/LAN IPs; blocks local dev pages from navigating to a different local port; restricts typed keys to safe editing/navigation keys; and stops before clicking `send / submit / delete / publish / confirm / sign up` on real websites.
+- **Keyless Hugging Face FLUX Images + Honest No-Answer**:
+  - **Images**: Added zero-key **FLUX on Hugging Face** alongside **Pollinations** (with WebP-to-PNG conversion so downloaded `.png` files are genuine PNGs) and optional **NVIDIA FLUX**.
+  - **Honest No-Answer**: Removed the unrequested desktop Pollinations chat/coding fallback and raw-search-snippet synthesis. When no local or configured cloud model answers on desktop, SMARAN states clearly that no model answered instead of sending local chats to an unchosen service.
+- **Smart App Control & Store-Signed Updates (`1.1.59`)**:
+  - When Windows Smart App Control is active in Enforcement mode, **Settings → Software Updates** detects it (`smart_app_control_blocks_unsigned_exe`) and directs updates to the Microsoft Store-signed package (`9P5GW587VP6G`) rather than downloading an unsigned `.exe`.
+- **Full Feature Restoration (`1.1.58`)**:
+  - Restored all capabilities from `1.1.35`–`1.1.51` that were accidentally overwritten in `1.1.54`, including **Speak**'s three characters (**Amarya**, **Myra**, **Energy Core**) and moving worlds, **Amarya**'s live facial expressions (`faceMood.js`), specialist **Dots** with isolated browser profiles and webhook/email triggers, **Drive** (**Pages**, **Slides**, **Sheets**, **Podcasts**, **Music**, **Research Pages**, **Find & Download**), **Mail**, **Team** (`lan_guard.py`), **Report** button on AI replies, and in-app **Delete account**.
 
 ---
 
@@ -70,10 +84,11 @@ SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobi
 
 | Platform | Package / Channel | Notes |
 | --- | --- | --- |
-| **Windows 10/11 (64-bit)** | [GitHub Releases (`SMARAN.AI-Setup.exe`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Microsoft Store (`v1.1.54`) | Full desktop app + host telemetry bridge + CUDA speech option |
-| **Android 7.0+** | [GitHub Releases (`SMARAN-AI.apk`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Google Play Closed Testing (`v1.1.54`) | Standalone mobile AI + encrypted LAN pairing with your PC |
-| **Linux (x86-64)** | `.deb`, `.rpm`, `.tar.gz` (glibc 2.28+) | Works on Ubuntu 20.04+, Debian 10+, Fedora, Mint, RHEL |
-| **VS Code** | [SMARAN.AI Codex Extension](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex) | Autonomous sidebar coding agent sharing local keys & history |
+| **Windows 10/11 (64-bit)** | [Microsoft Store (`v1.1.59`)](https://apps.microsoft.com/detail/9P5GW587VP6G) · [GitHub Releases (`SMARAN.AI-Setup.exe`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) | Store copy is signed by Microsoft (passes SmartScreen & Smart App Control) and updates automatically |
+| **Android 7.0+** | [GitHub Releases (`SMARAN-AI.apk`, `v1.1.59`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Google Play Closed Testing (`v1.1.59`) | Works standalone (even without an account or API key) or paired with your PC over Wi-Fi |
+| **Linux (x86-64)** | [AppImage, `.deb`, `.rpm`, `.tar.gz` (`v1.1.17`, glibc 2.28+)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/tag/v1.1.17) | Works on Ubuntu 20.04+, Debian 10+, Fedora, Mint, RHEL |
+| **VS Code** | [SMARAN.AI Codex Extension (`v2.31.0`)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex) | Autonomous sidebar coding agent + live Browser tab sharing local keys & history |
+| **Command Line (`smaran`)** | [`smaran.exe` (Windows `v1.1.59`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe) · [`smaran-linux-x86_64` (`v1.1.17`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.17/smaran-linux-x86_64) | Single-binary terminal client talking to the running desktop app |
 
 ---
 
@@ -110,8 +125,8 @@ Then open **<http://localhost:3003>** (verify Docker shows `0.0.0.0:3003->3003/t
 - The default starter model (`qwen2.5:1.5b`) is a small text model — not a vision model — and no quality or latency guarantee is made for it.
 - First-time local STT (`faster-whisper`) or Kokoro CUDA acceleration downloads model weights into the persistent data folder when requested.
 - Computer Use relies on whichever vision/UI model is active; typing read-back is verified only where Windows exposes text fields (Notepad, WordPad, classic inputs) and is not supported on Linux Wayland.
-- Free cloud image/video providers (NVIDIA, Pollinations, Hugging Face Spaces) have upstream rate limits or queue times; prompts sent to cloud providers leave your machine.
-- Large local media models (e.g., Wan 2.2 14B, HunyuanVideo) require more VRAM than a 6 GB GPU; use cloud mode for those.
+- Free cloud image/video/music providers (Hugging Face Spaces, Pollinations, NVIDIA) have upstream daily allowances or queue times at busy hours; prompts sent to cloud providers leave your machine.
+- On Windows PCs with Smart App Control in Enforcement mode, unsigned `.exe` installers are blocked by Windows; install or update from the Microsoft Store (`9P5GW587VP6G`), which is signed by Microsoft.
 
 ---
 

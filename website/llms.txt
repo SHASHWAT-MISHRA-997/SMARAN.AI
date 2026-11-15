@@ -17,10 +17,10 @@ Also written "SMARAN AI" or "Smaran AI". Not affiliated with other products of a
 - **Voice**: tap Speak for a hands-free conversation; replies are spoken in the language you use (English, Hindi, Hinglish, Tamil, Telugu, Marathi, Gujarati, Bengali, Kannada, Malayalam and more). Optional Gemini Live calls. Calls remember earlier conversations.
 - **Web answers with sources**: with Web on, it searches, reads the best pages and cites every sentence.
 - **Your documents**: answers from files you add, and says so when the answer is not in them.
-- **Work tools**: meeting notes without a bot in the call, dictation into any app, pages, slides and spreadsheets, Dots (AI helpers that run on a schedule with the tools you allow), deep research reports, podcasts.
-- **SMARAN Code**: an AI coding agent with approvals and one-click undo; computer use in a real browser with every step shown. It never types passwords and asks before paying, buying, restarting or shutting down.
-- **Pictures, video and music**: made in the free cloud (NVIDIA FLUX or Pollinations pictures, Hugging Face video and music).
-- **Phone app**: works on its own with your own AI key, or paired with your PC over Wi-Fi; carries out phone commands such as "open WhatsApp" or "YouTube pe lo-fi chalao".
+- **Work tools**: meeting notes without a bot in the call, dictation into any app, Drive (pages, slides with .pptx export, spreadsheets with Dashboard summary & .xlsx export, two-host podcasts, research pages), Mail (IMAP/SMTP inbox), Dots (specialist AI helpers with their own browser profiles that run on a schedule, webhook or matching email with the tools you allow).
+- **SMARAN Code & VS Code extension (`v2.31.0`)**: an AI coding agent (`repo_map`, `multi_edit`, `run_python`) with approvals, one-click undo, and a built-in Browser tab that tests local web apps; computer use in a real browser with every step shown. It never types passwords and asks before paying, buying, restarting or shutting down.
+- **Pictures, video and music**: made in the free cloud (zero-key FLUX on Hugging Face, zero-key Pollinations, or free NVIDIA FLUX key for pictures; Hugging Face Wan 2.2 & LTX-Video with 5/10/15s last-frame continuation for video; Hugging Face Lyria/MusicGen + local PC synth for music).
+- **Phone app**: works on its own — even without an account or API key ("Continue without an account"), or with your own AI key — or paired with your PC over Wi-Fi; carries out phone commands such as "open WhatsApp" or "YouTube pe lo-fi chalao".
 - **Team**: share the PC's assistant with people on the same Wi-Fi, with member and viewer roles.
 
 ## Privacy
