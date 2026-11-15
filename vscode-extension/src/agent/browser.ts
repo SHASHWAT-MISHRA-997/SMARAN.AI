@@ -274,8 +274,22 @@ async function attach(): Promise<void> {
     await send('Network.enable');
 }
 
-/** Ports and network ranges the IDE browser must never open. */
-const BLOCKED_LOCAL_PORTS = new Set([3003, 8000]);
+/**
+ * Ports on this computer the agent's browser must never open: where the
+ * SMARAN.AI app itself answers. 3003 is its usual port; the panel adds the
+ * one in the `smaran.backendUrl` setting.
+ *
+ * 8000 was listed here too and is not: it is where `python -m http.server`,
+ * Django and uvicorn serve the project being worked on, so blocking it
+ * stopped the agent looking at the very page it had just been asked to build.
+ */
+const BLOCKED_LOCAL_PORTS = new Set([3003]);
+
+/** Also keep the agent's browser away from this port (the app's own address). */
+export function protectLocalPort(value: number | string): void {
+    const n = Number(value);
+    if (Number.isInteger(n) && n > 0 && n < 65536) BLOCKED_LOCAL_PORTS.add(n);
+}
 
 export function checkUrlAllowed(rawUrl: string, debugPort: number = port): string {
     let s = String(rawUrl ?? '').trim();

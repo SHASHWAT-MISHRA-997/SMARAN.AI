@@ -111,7 +111,9 @@ def _flux_answers(monkeypatch, tmp_path, answer):
         return {"url": answer}
 
     def download(url, path, label):
-        Path(path).write_bytes(b"picture")
+        # a real picture, in the format the address names
+        from PIL import Image
+        Image.new("RGB", (4, 4), "red").save(path, "WEBP" if path.endswith(".webp") else "PNG")
 
     monkeypatch.setattr(cloud_media, "_gradio", gradio)
     monkeypatch.setattr(cloud_media, "_download", download)
@@ -124,7 +126,9 @@ def test_a_saved_pollinations_choice_is_made_with_flux_on_hugging_face(monkeypat
     made = cloud_media.generate_image("pollinations", "keyless", "a red apple", "16:9",
                                       str(tmp_path / "a.png"), lambda _m: None)
     assert made["used"] == ("huggingface", "flux-1-schnell")
-    assert made["path"].endswith(".webp") and Path(made["path"]).exists()
+    # WebP comes back; the library keeps PNG, so that is what is saved
+    assert made["path"].endswith(".png") and Path(made["path"]).exists()
+    assert not Path(made["path"]).with_suffix(".webp").exists()
     # the description, then seed, randomise, width, height, steps
     assert asked[0][0].startswith("a red apple") and asked[0][3:5] == [1344, 768] and asked[0][5] == 4
 
@@ -163,6 +167,7 @@ def test_a_busy_hugging_face_is_made_on_ai_horde_and_said(monkeypatch, tmp_path)
     made = cloud_media.generate_image("huggingface", "flux-1-schnell", "a kite", "9:16",
                                       str(tmp_path / "c.png"), notes.append)
     assert made["used"] == ("huggingface", "ai-horde-fallback") and Path(made["path"]).exists()
+    assert made["path"].endswith(".png")
     assert (made["width"], made["height"]) == (320, 576)
     assert any("AI Horde" in n for n in notes)
     # the service is told which build is calling, not a version typed in once
@@ -176,3 +181,14 @@ def test_stop_is_not_answered_by_another_service(monkeypatch, tmp_path):
     with pytest.raises(cloud_media.CloudMediaError, match="Stopped"):
         cloud_media.generate_image("huggingface", "flux-1-schnell", "a kite", "1:1",
                                    str(tmp_path / "d.png"), lambda _m: None)
+
+
+def test_a_file_that_is_not_a_picture_is_said_not_saved(tmp_path):
+    bad = tmp_path / "x.webp"
+    bad.write_bytes(b"<html>busy</html>")
+    with pytest.raises(cloud_media.CloudMediaError, match="could not be read"):
+        cloud_media._as_png(str(bad))
+    assert not bad.exists()
+    kept = tmp_path / "y.jpg"
+    kept.write_bytes(b"jpeg")
+    assert cloud_media._as_png(str(kept)) == str(kept)

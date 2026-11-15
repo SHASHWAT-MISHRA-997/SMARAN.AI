@@ -518,6 +518,11 @@ export class AgentPanel implements vscode.WebviewViewProvider {
     private syncConfig(): SyncConfig {
         const config = vscode.workspace.getConfiguration('smaran');
         const backendUrl = config.get<string>('backendUrl') || 'http://127.0.0.1:3003';
+        try {
+            // wherever the app answers is not a page for the agent's browser
+            const at = new URL(backendUrl);
+            browser.protectLocalPort(at.port || (at.protocol === 'https:' ? 443 : 80));
+        } catch { /* a mistyped setting protects nothing extra */ }
         const folderPath = this.folder();
         const projectId = folderPath ? path.basename(folderPath as string) : 'default';
         return { backendUrl, projectId };

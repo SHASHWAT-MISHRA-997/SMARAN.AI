@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.31.0
+
+- **The Browser tab is safer.** Addresses are checked before the agent's browser
+  opens them, and what a page says is shown as text, never run.
+- The website link in the extension points to the new site.
+
 ## 2.30.0
 
 - **A Browser tab in the panel.** Open a dev server or any page, see a picture

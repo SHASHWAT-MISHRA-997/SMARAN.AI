@@ -82,3 +82,13 @@ def test_after_one_picture_the_rest_skip_what_failed(monkeypatch, tmp_path):
                       str(tmp_path / f"{job}.png"))
     assert routes._jobs[job]["result"]["files"] == [job, f"{job}-1", f"{job}-2", f"{job}-3"]
     assert asked == ["nvidia", "huggingface", "huggingface", "huggingface", "huggingface"]
+
+
+def test_every_provider_that_is_listed_can_be_asked(monkeypatch):
+    """The free provider was offered in the list and refused by the request."""
+    monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-x")
+    for listed in cloud_media.providers("image"):
+        routes.CloudImageRequest(prompt="a kite", provider=listed["id"])
+    routes.CloudImageRequest(prompt="a kite", provider="huggingface", model="flux-1-schnell")
+    with pytest.raises(Exception):
+        routes.CloudImageRequest(prompt="a kite", provider="replicate")

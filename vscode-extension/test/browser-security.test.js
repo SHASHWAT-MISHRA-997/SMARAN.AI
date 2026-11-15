@@ -23,7 +23,6 @@ test('checkUrlAllowed blocks dangerous schemes, internal SMARAN/CDP ports, and p
         'edge://settings',
         'about:blank',
         'http://localhost:3003/api/privacy/audit',
-        'http://127.0.0.1:8000',
         'http://[::1]:3003/',
         'http://127.0.0.1:9222/json',
         'http://localhost:9232/',
@@ -211,4 +210,18 @@ test('panel.js Browser tab renders immediately on click and tracks Opening state
     const updatedOpenBtn = elementsById.browserView.querySelectorAll('button').find((b) => b.textContent === 'Open');
     assert.ok(updatedOpenBtn, 'Open button should return to Open after browserState arrives');
     assert.equal(updatedOpenBtn.disabled, false);
+});
+
+test('the project\'s own dev server on 8000 opens; the app\'s own port never does', () => {
+    const { protectLocalPort } = require('../out/agent/browser');
+    // python -m http.server, Django and uvicorn all serve the project here
+    assert.equal(checkUrlAllowed('localhost:8000'), 'http://localhost:8000/');
+    assert.equal(checkUrlAllowed('http://127.0.0.1:8000/index.html'), 'http://127.0.0.1:8000/index.html');
+    // wherever smaran.backendUrl says the app answers is added to the refused ports
+    assert.equal(checkUrlAllowed('http://127.0.0.1:4455/'), 'http://127.0.0.1:4455/');
+    protectLocalPort('4455');
+    assert.throws(() => checkUrlAllowed('http://127.0.0.1:4455/api/chat/sessions'));
+    assert.throws(() => checkUrlAllowed('http://localhost:3003/'));
+    protectLocalPort('not a port');
+    assert.equal(checkUrlAllowed('localhost:5173'), 'http://localhost:5173/');
 });

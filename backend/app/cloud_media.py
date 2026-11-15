@@ -252,12 +252,15 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
             ext = ".webp" if ".webp" in found["url"].lower() else ".png"
             path = os.path.splitext(out_path)[0] + ext
             _download(found["url"], path, "FLUX.1-schnell")
+            path = _as_png(path)
             return {"path": path, "width": width, "height": height, "seed": seed,
                     "used": ("huggingface", "flux-1-schnell")}
         except CloudMediaError as exc:
             if (should_stop and should_stop()) or str(exc) == "Stopped.":
                 raise
-            note("Hugging Face busy; switching to free AI Horde (no watermark)…")
+            # Said as it was reported: "busy" was shown for a used-up free quota
+            # too, which a free token fixes and waiting does not.
+            note("%s Making it on the free AI Horde instead (no watermark)…" % (str(exc).split(". ")[0].rstrip(".") + "."))
             hw, hh = (576, 320) if aspect == "16:9" else (320, 576) if aspect == "9:16" else (512, 512)
             headers = {"apikey": "0000000000", "Client-Agent": "SMARAN.AI:%s:app" % _app_version()}
             sub = httpx.post("https://aihorde.net/api/v2/generate/async", headers=headers, json={
@@ -282,6 +285,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                         raise CloudMediaError("AI Horde finished without an image.")
                     path = os.path.splitext(out_path)[0] + ".webp"
                     _download(img_url, path, "AI Horde")
+                    path = _as_png(path)
                     return {"path": path, "width": hw, "height": hh, "seed": seed,
                             "used": ("huggingface", "ai-horde-fallback")}
                 if chk.get("wait_time"):
@@ -294,6 +298,30 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
         return generate_image("huggingface", "flux-1-schnell", prompt, aspect, out_path, note, quality,
                               should_stop=should_stop)
     raise CloudMediaError("Choose where to make it.")
+
+
+def _as_png(path: str) -> str:
+    """A WebP picture saved again as PNG; anything else is left as it is.
+
+    FLUX on Hugging Face and AI Horde both answer with WebP. The picture
+    library, the Drive and the file route keep PNG and JPEG only, so every
+    free picture was made and then refused as "an unexpected file path"
+    (found 2026-11-15). Returns the path the picture is at now."""
+    if not path.lower().endswith(".webp"):
+        return path
+    from PIL import Image
+    target = os.path.splitext(path)[0] + ".png"
+    try:
+        with Image.open(path) as picture:
+            picture.save(target, "PNG")
+    except Exception as exc:  # noqa: BLE001 - not a picture at all
+        raise CloudMediaError("The picture that came back could not be read.") from exc
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return target
 
 
 def _hf_headers() -> Dict[str, str]:

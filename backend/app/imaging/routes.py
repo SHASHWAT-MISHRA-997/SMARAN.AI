@@ -77,7 +77,10 @@ async def file(job_id: str):
 
 class CloudImageRequest(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=20000)
-    provider: str = Field("nvidia", pattern=r"^(local|nvidia|pollinations|gemini)$")
+    # Every provider cloud_media.providers("image") can list, and "pollinations"
+    # for a choice saved before pictures moved to Hugging Face. "huggingface"
+    # was missing here, so the one provider that needs no key answered 422.
+    provider: str = Field("nvidia", pattern=r"^(local|nvidia|huggingface|pollinations|gemini)$")
     model: str = Field("", max_length=160)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
     # Grok Imagine makes four per prompt and has Speed and Quality modes.
