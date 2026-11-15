@@ -22,6 +22,7 @@ import { WEB_EVENTS, WEB_LABELS, dayOf, encodeWebKey, json } from '../lib/shared
    Origin is set by the caller — it just stops accidental cross-counting. */
 const ALLOWED_ORIGINS = [
   'https://smaran-ai.netlify.app',
+  'https://shashwat-mishra-997.github.io',
   'http://localhost:8000',
   'http://127.0.0.1:8000',
 ];

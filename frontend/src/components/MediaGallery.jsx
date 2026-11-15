@@ -31,7 +31,7 @@ export default function MediaGallery({ kind, items, loading, error, busy, onRetr
       await saveMediaFile(item.blob || item.url, filename, mime);
       setSavedNotice('Saved to your Downloads folder');
       setTimeout(() => setSavedNotice(''), 3500);
-    } catch (err) {
+    } catch {
       setSavedNotice('Could not save — please try again');
       setTimeout(() => setSavedNotice(''), 4000);
     } finally {

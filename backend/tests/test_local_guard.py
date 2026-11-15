@@ -16,6 +16,10 @@ from app import local_guard
     ("POST", "/api/cloud/save-key"), ("POST", "/api/auth/set-password"), ("POST", "/api/lock/disable"),
     ("POST", "/api/companion/pairing/start"), ("POST", "/api/agent/runs/abc/undo"), ("POST", "/api/dots"),
     ("POST", "/api/dots/x/requests/y"), ("POST", "/api/updates/install"), ("POST", "/api/memory"),
+    ("GET", "/api/mail/accounts"), ("GET", "/api/mail/acc1/messages"), ("POST", "/api/mail/acc1/draft"),
+    ("POST", "/api/mail/oauth/google/start"), ("POST", "/api/workspace/open"), ("GET", "/api/workspace/file"),
+    ("POST", "/api/workspace/propose/write"), ("POST", "/api/office/notepad"), ("POST", "/api/drive/open-folder"),
+    ("POST", "/api/orchestrator/runs"),
 ])
 def test_dangerous_routes_need_the_window(method, path):
     assert local_guard.needs_window(method, path)
@@ -26,7 +30,8 @@ def test_dangerous_routes_need_the_window(method, path):
     ("POST", "/api/control/stop"), ("POST", "/api/dots/stop-all"), ("POST", "/api/browse/stop"),
     ("POST", "/api/video/job/1/stop"), ("POST", "/api/auth/login"), ("POST", "/api/auth/recover-questions"),
     ("POST", "/api/lock/verify"), ("POST", "/api/image/generate"), ("GET", "/api/privacy/clear-all"),
-    ("POST", "/api/agent/plan"), ("GET", "/"),
+    ("POST", "/api/agent/plan"), ("GET", "/"), ("GET", "/api/mail/oauth/google/callback"),
+    ("POST", "/api/orchestrator/runs/r1/cancel"),
 ])
 def test_everything_else_is_unchanged(method, path):
     assert not local_guard.needs_window(method, path)
@@ -102,3 +107,56 @@ def test_a_session_close_to_expiry_is_renewed_while_the_window_is_used():
     db.delete(user)
     db.commit()
     db.close()
+
+
+@pytest.mark.real_window_guard
+def test_window_session_requires_existing_valid_token_and_guards_new_routes():
+    from datetime import datetime, timedelta
+    from fastapi.testclient import TestClient
+    from app.database import Base, SessionLocal, engine
+    from app.main import app
+    from app.models import User
+
+    Base.metadata.create_all(bind=engine)
+    script = TestClient(app, client=("127.0.0.1", 40002))
+
+    # Unauthenticated caller must NOT be able to mint an owner token
+    r_unauth = script.post("/api/auth/window-session", json={})
+    assert r_unauth.status_code == 401
+    r_bogus = script.post("/api/auth/window-session", json={"email": "owner@example.com"},
+                          headers={"Authorization": "Bearer bogus-token"})
+    assert r_bogus.status_code == 401
+
+    # Newly guarded local routes refuse unauthenticated scripts on loopback
+    for method, path, body in [
+        ("GET", "/api/mail/accounts", None),
+        ("GET", "/api/mail/acc1/messages", None),
+        ("POST", "/api/workspace/open", {"folder": "."}),
+        ("GET", "/api/workspace/file?path=x", None),
+        ("POST", "/api/office/notepad", {"text": "hi"}),
+        ("POST", "/api/drive/open-folder", {}),
+        ("POST", "/api/orchestrator/runs", {"goal": "test"}),
+    ]:
+        res = script.request(method, path, json=body)
+        assert res.status_code == 403, f"Expected 403 for {method} {path}, got {res.status_code}"
+
+    db = SessionLocal()
+    user = User(
+        username="ws_test_%d" % datetime.now().timestamp(),
+        role="user",
+        is_approved=True,
+        session_token="tok-ws-valid",
+        session_expires=datetime.now() + timedelta(days=5),
+    )
+    db.add(user)
+    db.commit()
+    try:
+        r_ok = script.post("/api/auth/window-session", json={},
+                           headers={"Authorization": "Bearer tok-ws-valid"})
+        assert r_ok.status_code == 200
+        assert r_ok.json().get("access_token") == "tok-ws-valid"
+        assert "session_token=tok-ws-valid" in r_ok.headers.get("set-cookie", "")
+    finally:
+        db.delete(user)
+        db.commit()
+        db.close()

@@ -168,7 +168,7 @@ export default function PhoneStudio({ kind }) {
                       await saveMediaFile(url, name, video ? (isWebm ? 'video/webm' : 'video/mp4') : 'image/png');
                       setSavedIdx(idx);
                       setTimeout(() => setSavedIdx((v) => (v === idx ? -1 : v)), 3000);
-                    } catch (err) {
+                    } catch {
                       setError('Could not save — please try again.');
                     }
                   }}

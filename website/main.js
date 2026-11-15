@@ -779,10 +779,10 @@
         // navigating away to the file.
         fetch(HIT_ENDPOINT, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'text/plain;charset=UTF-8' },
           body: JSON.stringify({ event: event, label: label }),
           keepalive: true,
-          mode: 'cors'
+          mode: 'no-cors'
         }).catch(function () {});
       } catch (err) { /* never interrupt a visitor for a counter */ }
     };

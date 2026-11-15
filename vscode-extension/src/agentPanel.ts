@@ -361,9 +361,8 @@ export class AgentPanel implements vscode.WebviewViewProvider {
 
             case 'browserOpen': {
                 const rawUrl = String(message.url || '').trim();
-                const target = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl) ? rawUrl : `http://${rawUrl}`;
                 try {
-                    await browser.open(target);
+                    await browser.open(rawUrl);
                     await this.sendBrowserState();
                 } catch (err) {
                     await this.sendBrowserState((err as Error).message);

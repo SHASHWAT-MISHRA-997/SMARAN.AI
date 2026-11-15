@@ -160,6 +160,17 @@ export async function ensureWindowSession(force = false) {
           device_fingerprint: deviceFingerprint,
         }),
       });
+      if (res.status === 401) {
+        try {
+          localStorage.removeItem('sm_session_token');
+          localStorage.removeItem('session_token');
+          if (savedUser?.session_token) {
+            const { session_token: _drop, ...rest } = savedUser;
+            localStorage.setItem('smaran_google_user', JSON.stringify(rest));
+          }
+        } catch {}
+        return null;
+      }
       if (res.ok) {
         const data = await res.json();
         if (data?.access_token) {

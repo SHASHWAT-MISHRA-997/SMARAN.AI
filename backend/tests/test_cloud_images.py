@@ -37,21 +37,6 @@ def test_speed_and_quality_change_flux_steps(monkeypatch, tmp_path):
     assert seen == [16, 28, 50]
 
 
-def test_quality_asks_pollinations_to_enhance(monkeypatch, tmp_path):
-    asked = []
-
-    class R:
-        status_code = 200
-        headers = {"content-type": "image/jpeg"}
-        content = bytes([0xFF, 0xD8, 0xFF]) + b"0" * 50
-        text = ""
-
-    monkeypatch.setattr(cloud_media.httpx, "get", lambda url, params=None, **k: asked.append(params) or R())
-    cloud_media.generate_image("pollinations", "keyless", "a kite", "1:1", str(tmp_path / "b.png"),
-                               lambda _m: None, "quality")
-    assert asked[0]["enhance"] == "true"
-
-
 def test_four_pictures_per_prompt_and_a_failure_keeps_the_rest(monkeypatch, tmp_path):
     import time
     calls = []
@@ -90,11 +75,10 @@ def test_after_one_picture_the_rest_skip_what_failed(monkeypatch, tmp_path):
         return {"path": path}
 
     monkeypatch.setattr(cloud_media, "generate_image", fake)
-    monkeypatch.setattr(cloud_media, "pollinations_key", lambda: "")
     job = "abcdef012345"
     routes._jobs[job] = {"id": job, "status": "running", "messages": [], "result": None, "error": None,
                          "started": time.time(), "updated": time.time()}
-    routes._run_cloud(job, routes.CloudImageRequest(prompt="a kite", provider="nvidia", count=4, allow_watermark=True),
+    routes._run_cloud(job, routes.CloudImageRequest(prompt="a kite", provider="nvidia", count=4),
                       str(tmp_path / f"{job}.png"))
     assert routes._jobs[job]["result"]["files"] == [job, f"{job}-1", f"{job}-2", f"{job}-3"]
-    assert asked == ["nvidia", "pollinations", "pollinations", "pollinations", "pollinations"]
+    assert asked == ["nvidia", "huggingface", "huggingface", "huggingface", "huggingface"]

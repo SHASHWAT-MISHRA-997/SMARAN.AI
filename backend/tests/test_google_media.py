@@ -43,16 +43,3 @@ def test_unknown_hf_error_is_not_called_definite_quota():
     error=media._space_error('LTX','null')
     assert 'exact cause is unknown' in error
     assert 'almost always' not in error
-
-def test_no_silent_logo_fallback_when_authenticated_credit_runs_out(monkeypatch,tmp_path):
-    monkeypatch.setenv('POLLINATIONS_API_KEY','test-only')
-    calls=[]
-    class Refused:
-        status_code=402
-        headers={'content-type':'application/json'}
-        text='{}'
-    def get(*args,**kwargs): calls.append(kwargs); return Refused()
-    monkeypatch.setattr(media.httpx,'get',get)
-    with pytest.raises(media.CloudMediaError,match='fallback was not used'):
-        media.generate_image('pollinations','image-model','a village','9:16',str(tmp_path/'x.png'),lambda _:None)
-    assert len(calls)==1

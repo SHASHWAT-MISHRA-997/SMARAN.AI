@@ -858,8 +858,11 @@ async def google_mail_oauth_callback(state: str = "", code: str = "", error: str
         flow["status"] = "error"
         flow["error"] = str(exc)
     ok = flow["status"] == "complete"
-    title = "Gmail connected to SMARAN.AI" if ok else "Gmail sign-in could not complete"
-    sub = "You can close this tab and return to SMARAN.AI." if ok else flow.get("error", "Please return to SMARAN.AI and try again.")
+    title = html_lib.escape("Gmail connected to SMARAN.AI" if ok else "Gmail sign-in could not complete")
+    sub = html_lib.escape(
+        "You can close this tab and return to SMARAN.AI."
+        if ok else str(flow.get("error", "Please return to SMARAN.AI and try again."))
+    )
     return HTMLResponse(
         f"<!doctype html><html><head><meta charset='utf-8'><title>{title}</title></head>"
         f"<body style='margin:0;min-height:100vh;display:grid;place-items:center;background:#09090b;color:#f4f4f5;font-family:system-ui,sans-serif'>"

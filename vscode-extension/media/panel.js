@@ -626,7 +626,10 @@
         composer.hidden = which !== 'chat';
         if (which === 'history') vscode.postMessage({ type: 'listSessions' });
         if (which === 'setup') vscode.postMessage({ type: 'setup' });
-        if (which === 'browser') vscode.postMessage({ type: 'browserStatus' });
+        if (which === 'browser') {
+            drawBrowser();
+            vscode.postMessage({ type: 'browserStatus' });
+        }
     }
 
     $('tabBrowser').addEventListener('click', () =>
@@ -1287,6 +1290,8 @@
         error: '',
     };
 
+    let browserOpening = false;
+
     function drawBrowser() {
         browserView.replaceChildren();
         const wrap = el('div', 'browser-pane');
@@ -1303,15 +1308,23 @@
         urlBox.type = 'text';
         urlBox.value = browserState.url || 'http://localhost:3000';
         urlBox.placeholder = 'http://localhost:3000 or https://...';
-        urlBox.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && urlBox.value.trim()) {
-                vscode.postMessage({ type: 'browserOpen', url: urlBox.value.trim() });
+        let openBtn;
+        const triggerOpen = () => {
+            if (!urlBox.value.trim() || browserOpening) return;
+            browserOpening = true;
+            if (openBtn) {
+                openBtn.disabled = true;
+                openBtn.textContent = 'Opening…';
             }
+            vscode.postMessage({ type: 'browserOpen', url: urlBox.value.trim() });
+        };
+        urlBox.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') triggerOpen();
         });
         bar.appendChild(urlBox);
-        bar.appendChild(button('Open', null, () => {
-            if (urlBox.value.trim()) vscode.postMessage({ type: 'browserOpen', url: urlBox.value.trim() });
-        }));
+        openBtn = button(browserOpening ? 'Opening…' : 'Open', null, triggerOpen);
+        openBtn.disabled = browserOpening;
+        bar.appendChild(openBtn);
         wrap.appendChild(bar);
 
         const controls = el('div', 'browser-controls');
@@ -1574,6 +1587,7 @@
                 break;
 
             case 'browserState':
+                browserOpening = false;
                 browserState = {
                     open: Boolean(message.open),
                     url: message.url || browserState.url || 'http://localhost:3000',

@@ -60,6 +60,12 @@ SIZES = {"16:9": (1344, 768), "9:16": (768, 1344), "1:1": (1024, 1024), "4:3": (
 _catalog_cache: Dict[str, tuple] = {}
 
 
+def _app_version() -> str:
+    """This build's version, for services that ask who is calling."""
+    from app.updates import APP_VERSION
+    return APP_VERSION
+
+
 def _key(env: str) -> str:
     return "".join((os.getenv(env) or "").split())
 
@@ -253,7 +259,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                 raise
             note("Hugging Face busy; switching to free AI Horde (no watermark)…")
             hw, hh = (576, 320) if aspect == "16:9" else (320, 576) if aspect == "9:16" else (512, 512)
-            headers = {"apikey": "0000000000", "Client-Agent": "SMARAN.AI:1.1.55:app"}
+            headers = {"apikey": "0000000000", "Client-Agent": "SMARAN.AI:%s:app" % _app_version()}
             sub = httpx.post("https://aihorde.net/api/v2/generate/async", headers=headers, json={
                 "prompt": f"{prompt[:850]} ### blurry, cartoon, anime, illustration, painting, low quality, oversaturated, distorted, watermark, text",
                 "params": {"steps": 24, "cfg_scale": 7, "karras": True, "width": hw, "height": hh, "n": 1, "sampler_name": "k_euler_a"},
@@ -282,75 +288,11 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                     note(f"AI Horde free queue: ~{chk['wait_time']}s…")
             raise CloudMediaError("AI Horde timed out.") from exc
     if provider == "pollinations":
-        return generate_image("huggingface", "flux-1-schnell", prompt, aspect, out_path, note, quality, should_stop=should_stop)
-        key = pollinations_key()
-        prompt = _fitted(prompt, 1800, "Pollinations", note)
-        if key and model != "keyless":
-            note(f"Making it on Pollinations ({model})…")
-            url = f"{POLLINATIONS}/image/{parse.quote(prompt)}"
-            params = {"model": model, "width": width, "height": height, "seed": seed}
-            if quality == "quality":
-                params["enhance"] = "true"
-            headers = {"Authorization": f"Bearer {key}"}
-        else:
-            note("Making it on Pollinations (basic, no key)…")
-            url = POLLINATIONS_KEYLESS + parse.quote(prompt)
-            params = {"width": width, "height": height, "seed": seed, "nologo": "true", "model": "flux"}
-            if quality == "quality":
-                params["enhance"] = "true"
-            headers = {}
-        response = None
-        for attempt in range(3):
-            _check_stopped(should_stop)
-            try:
-                response = httpx.get(url, params=params, headers=headers, timeout=180, follow_redirects=True)
-                # The keyless server answers 500 now and then and the same
-                # request works seconds later (measured): tried again.
-                if response.status_code >= 500 and attempt < 2:
-                    note("Pollinations was busy; trying again…")
-                    params = {**params, "seed": random.randint(1, 2 ** 31 - 1)}
-                    _cancel_wait(3, should_stop)
-                    continue
-                break
-            except (httpx.TransportError, OSError) as exc:
-                if attempt:
-                    raise CloudMediaError("Could not reach Pollinations - check the internet connection and try again.") from exc
-                note("The connection dropped; trying again…")
-                _cancel_wait(3, should_stop)
-        # Keyless: Pollinations lets one connection make one free picture
-        # about every 45 seconds (was 15) and answers 402 with Retry-After to
-        # the rest. The time it asks for is waited, then it is asked again.
-        if not headers:
-            for _wait in range(3):
-                if response.status_code not in (402, 429):
-                    break
-                try:
-                    pause = min(90, max(5, int(response.headers.get("retry-after") or 46)))
-                except ValueError:
-                    pause = 46
-                note("Pollinations allows one free picture about every 45 seconds - waiting %d s…" % pause)
-                _cancel_wait(pause + 1, should_stop)
-                try:
-                    response = httpx.get(url, params=params, headers=headers, timeout=180, follow_redirects=True)
-                except (httpx.TransportError, OSError) as exc:
-                    raise CloudMediaError("Could not reach Pollinations - check the internet connection and try again.") from exc
-        # The key's free daily credit used up (402) or the key refused: the
-        # keyless picture costs no credit, so it is made that way instead of
-        # ending in an error (seen: NVIDIA 504 -> Pollinations 402 -> nothing).
-        if headers and response.status_code in (401, 402, 403, 429):
-            if not allow_watermark:
-                raise CloudMediaError(_describe(response.status_code, 'Pollinations', response.text) + ' A logo-bearing fallback was not used.')
-            note(f"{_describe(response.status_code, 'Pollinations', response.text)} Making it without the key…")
-            return generate_image("pollinations", "keyless", prompt, aspect, out_path, note, quality, allow_watermark=True, should_stop=should_stop)
-        if response.status_code != 200 or not response.headers.get("content-type", "").startswith("image/"):
-            raise CloudMediaError(_describe(response.status_code, "Pollinations", response.text), retryable=False, status=response.status_code)
-        _check_stopped(should_stop)
-        ext = ".png" if response.content[:4] == b"\x89PNG" else ".jpg"
-        path = os.path.splitext(out_path)[0] + ext
-        with open(path, "wb") as handle:
-            handle.write(response.content)
-        return {"path": path, "width": width, "height": height, "seed": seed,
-                "used": ("pollinations", model if headers else "keyless")}
+        # Pictures are no longer made on Pollinations (its free service puts a
+        # logo on them and allows one about every 45 seconds). A saved choice
+        # of it is made with FLUX on Hugging Face instead: free, no logo.
+        return generate_image("huggingface", "flux-1-schnell", prompt, aspect, out_path, note, quality,
+                              should_stop=should_stop)
     raise CloudMediaError("Choose where to make it.")
 
 

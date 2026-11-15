@@ -274,15 +274,70 @@ async function attach(): Promise<void> {
     await send('Network.enable');
 }
 
+/** Ports and network ranges the IDE browser must never open. */
+const BLOCKED_LOCAL_PORTS = new Set([3003, 8000]);
+
+export function checkUrlAllowed(rawUrl: string, debugPort: number = port): string {
+    let s = String(rawUrl ?? '').trim();
+    if (!s) {
+        throw new BrowserError('No URL was given.');
+    }
+    if (/^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|::1)(?::\d+)?(?:\/|$)/i.test(s)) {
+        s = 'http://' + s;
+    } else if (!/^[a-z][a-z0-9+.-]*:/i.test(s) || /^[a-z0-9.-]+:\d+(?:\/|$)/i.test(s)) {
+        s = 'https://' + s;
+    }
+    let parsed: URL;
+    try {
+        parsed = new URL(s);
+    } catch {
+        throw new BrowserError(`Invalid URL: ${rawUrl}`);
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:' && parsed.protocol !== 'file:') {
+        throw new BrowserError(
+            `Only http:, https:, and file: addresses may be opened, not ${parsed.protocol}`,
+        );
+    }
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+        if (!host) {
+            throw new BrowserError('That URL has no host.');
+        }
+        const effectivePort = parsed.port
+            ? Number(parsed.port)
+            : (parsed.protocol === 'https:' ? 443 : 80);
+        if (host === '0.0.0.0') {
+            throw new BrowserError('Refused: 0.0.0.0 cannot be opened.');
+        }
+        const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1' || /^127\./.test(host);
+        if (isLoopback) {
+            const isCdpPort = (effectivePort >= 9222 && effectivePort <= 9232)
+                || (debugPort > 0 && effectivePort === debugPort);
+            if (BLOCKED_LOCAL_PORTS.has(effectivePort) || isCdpPort) {
+                throw new BrowserError(
+                    `Refused: port ${effectivePort} belongs to SMARAN.AI or browser debugging.`,
+                );
+            }
+        }
+        const isPrivateOrMetadata = /^10\./.test(host)
+            || /^192\.168\./.test(host)
+            || /^169\.254\./.test(host)
+            || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+            || /^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(host)
+            || /^fe80:/i.test(host)
+            || /^f[cd][0-9a-f]{2}:/i.test(host);
+        if (isPrivateOrMetadata) {
+            throw new BrowserError(
+                'Refused: private network and cloud metadata addresses cannot be opened.',
+            );
+        }
+    }
+    return parsed.toString();
+}
+
 /** Open a page, replacing whatever was open before. */
 export async function open(url: string): Promise<string> {
-    // Any scheme, not only http. Checking for http:// alone turned a
-    // file:// path into http://file:///... and Chrome went looking for a
-    // host called "file" - which is what the first run of this actually did.
-    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
-        // A bare "localhost:3000" is what anybody types, and it is unambiguous.
-        url = `http://${url}`;
-    }
+    url = checkUrlAllowed(url, port);
 
     if (!socket || !child || child.exitCode !== null) {
         await close();

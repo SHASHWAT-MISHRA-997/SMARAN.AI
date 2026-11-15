@@ -30,30 +30,6 @@ def no_keys(monkeypatch):
     ])
 
 
-def test_images_work_with_no_key_at_all_and_nvidia_leads_when_saved(monkeypatch):
-    listed = {p["id"]: p for p in cloud_media.providers("image")}
-    assert listed["pollinations"]["ready"] and listed["pollinations"]["models"][0]["id"] == "keyless"
-    assert not listed["nvidia"]["ready"] and "replicate" not in listed
-    monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test")
-    first = cloud_media.providers("image")[0]
-    assert first["id"] == "nvidia" and first["ready"] and first["cost"] == "free"
-
-
-def test_video_is_free_with_no_key_and_pollinations_only_when_it_has_free_models(monkeypatch):
-    listed = cloud_media.providers("video")
-    assert listed[0]["id"] == "huggingface" and listed[0]["ready"] and listed[0]["cost"] == "free"
-    assert [m["id"] for m in listed[0]["models"]] == ["wan-2.2", "ltx-video"]
-    assert "nvidia" not in {p["id"] for p in listed}
-    # No key: Pollinations has no free video, so it is not offered at all.
-    assert "pollinations" not in {p["id"] for p in listed}
-    monkeypatch.setenv("POLLINATIONS_API_KEY", "sk_test")
-    polli = next(p for p in cloud_media.providers("video") if p["id"] == "pollinations")
-    assert polli["ready"] and [m["id"] for m in polli["models"]] == ["free/model"]
-    # Every video model paid (what Pollinations lists now): gone again.
-    monkeypatch.setattr(cloud_media, "_pollinations_catalog", lambda kind: [{"name": "paid/model", "paid_only": True}])
-    assert "pollinations" not in {p["id"] for p in cloud_media.providers("video")}
-
-
 def test_video_never_offers_replicate_even_with_a_key(monkeypatch):
     monkeypatch.setenv("REPLICATE_API_TOKEN", "r8_test")
     assert "replicate" not in {p["id"] for p in cloud_media.providers("video")}
@@ -76,34 +52,6 @@ def test_busy_wan_falls_back_to_ltx(monkeypatch, tmp_path):
                                       str(tmp_path / "v.mp4"), notes.append)
     assert made == {"path": "made.mp4"} and tried == ["wan-2.2", "ltx-video"]
     assert "LTX-Video instead" in notes[-1]
-
-
-def test_keyless_image_is_saved_with_its_real_format(monkeypatch, tmp_path):
-    seen = {}
-
-    def fake_get(url, params=None, headers=None, **_):
-        seen.update(url=url, params=params, headers=headers)
-        return _Resp(content=b"\xff\xd8\xff" + b"0" * 100)
-
-    monkeypatch.setattr(cloud_media.httpx, "get", fake_get)
-    made = cloud_media.generate_image("pollinations", "keyless", "a red apple", "16:9",
-                                      str(tmp_path / "a.png"), lambda _m: None)
-    assert made["path"].endswith(".jpg") and Path(made["path"]).exists()
-    assert seen["url"].startswith(cloud_media.POLLINATIONS_KEYLESS)
-    assert (seen["params"]["width"], seen["params"]["height"]) == (1344, 768)
-    assert not seen["headers"]
-
-
-def test_a_refused_or_exhausted_key_is_said_plainly(monkeypatch, tmp_path):
-    monkeypatch.setenv("POLLINATIONS_API_KEY", "sk_test")
-    monkeypatch.setattr(cloud_media.httpx, "get",
-                        lambda *a, **k: _Resp(status=402, ctype="application/json", text='{"error":"no pollen"}'))
-    with pytest.raises(cloud_media.CloudMediaError, match="free credit is used up"):
-        cloud_media.generate_image("pollinations", "free/model", "x y", "1:1", str(tmp_path / "b.png"), lambda _m: None)
-    monkeypatch.setattr(cloud_media.httpx, "get",
-                        lambda *a, **k: _Resp(status=401, ctype="application/json", text="{}"))
-    with pytest.raises(cloud_media.CloudMediaError, match="did not accept the key"):
-        cloud_media.generate_image("pollinations", "free/model", "x y", "1:1", str(tmp_path / "c.png"), lambda _m: None)
 
 
 def test_video_without_a_key_does_not_try(tmp_path):
@@ -132,33 +80,99 @@ def test_nvidia_busy_is_tried_again(monkeypatch, tmp_path):
     assert any("trying again" in n for n in notes)
 
 
-def test_used_up_pollinations_credit_falls_back_to_the_keyless_picture(monkeypatch, tmp_path):
+def test_images_work_with_no_key_at_all_and_nvidia_leads_when_saved(monkeypatch):
+    listed = {p["id"]: p for p in cloud_media.providers("image")}
+    assert listed["huggingface"]["ready"] and listed["huggingface"]["cost"] == "free"
+    assert not listed["nvidia"]["ready"]
+    # Pictures are not made on Pollinations any more, and never on Replicate.
+    assert "pollinations" not in listed and "replicate" not in listed
+    monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test")
+    ids = [p["id"] for p in cloud_media.providers("image")]
+    nvidia = next(p for p in cloud_media.providers("image") if p["id"] == "nvidia")
+    assert nvidia["ready"] and nvidia["cost"] == "free" and ids.index("nvidia") < ids.index("huggingface")
+
+
+def test_video_is_free_with_no_key_on_hugging_face_only(monkeypatch):
+    listed = cloud_media.providers("video")
+    assert listed[0]["id"] == "huggingface" and listed[0]["ready"] and listed[0]["cost"] == "free"
+    assert [m["id"] for m in listed[0]["models"]] == ["wan-2.2", "ltx-video"]
     monkeypatch.setenv("POLLINATIONS_API_KEY", "sk_test")
-    calls = []
+    assert {p["id"] for p in cloud_media.providers("video")} == {"huggingface"}
 
-    def fake_get(url, params=None, headers=None, **_):
-        calls.append(bool(headers))
-        if headers:
-            return _Resp(status=402, text='{"error": "credit"}', content=b"")
-        return _Resp(content=bytes([0xFF, 0xD8, 0xFF]) + b"0" * 100)
 
-    monkeypatch.setattr(cloud_media.httpx, "get", fake_get)
+def _flux_answers(monkeypatch, tmp_path, answer):
+    """Stand in for the Hugging Face Space and the file download."""
+    asked = []
+
+    def gradio(space, endpoint, data, should_stop, label):
+        asked.append(data)
+        if isinstance(answer, Exception):
+            raise answer
+        return {"url": answer}
+
+    def download(url, path, label):
+        Path(path).write_bytes(b"picture")
+
+    monkeypatch.setattr(cloud_media, "_gradio", gradio)
+    monkeypatch.setattr(cloud_media, "_download", download)
+    return asked
+
+
+def test_a_saved_pollinations_choice_is_made_with_flux_on_hugging_face(monkeypatch, tmp_path):
+    asked = _flux_answers(monkeypatch, tmp_path, "https://space.example/file/out.webp")
+    monkeypatch.setattr(cloud_media.httpx, "get", lambda *a, **k: pytest.fail("Pollinations was asked"))
+    made = cloud_media.generate_image("pollinations", "keyless", "a red apple", "16:9",
+                                      str(tmp_path / "a.png"), lambda _m: None)
+    assert made["used"] == ("huggingface", "flux-1-schnell")
+    assert made["path"].endswith(".webp") and Path(made["path"]).exists()
+    # the description, then seed, randomise, width, height, steps
+    assert asked[0][0].startswith("a red apple") and asked[0][3:5] == [1344, 768] and asked[0][5] == 4
+
+
+def test_quality_asks_flux_for_more_steps(monkeypatch, tmp_path):
+    asked = _flux_answers(monkeypatch, tmp_path, "https://space.example/file/out.png")
+    made = cloud_media.generate_image("huggingface", "flux-1-schnell", "a kite", "1:1",
+                                      str(tmp_path / "b.png"), lambda _m: None, "quality")
+    assert asked[0][5] == 8 and made["path"].endswith(".png")
+
+
+def test_a_busy_hugging_face_is_made_on_ai_horde_and_said(monkeypatch, tmp_path):
+    from app.updates import APP_VERSION
+    _flux_answers(monkeypatch, tmp_path, cloud_media.CloudMediaError("FLUX.1-schnell on Hugging Face is busy."))
+    sent = {}
+
+    class Answer:
+        def __init__(self, body, status=200):
+            self._body, self.status_code = body, status
+
+        def json(self):
+            return self._body
+
+    def post(url, headers=None, json=None, **_):
+        sent.update(url=url, headers=headers, body=json)
+        return Answer({"id": "job1"}, 202)
+
+    def get(url, **_):
+        if "/check/" in url:
+            return Answer({"done": True})
+        return Answer({"generations": [{"img": "https://horde.example/out.webp"}]})
+
+    monkeypatch.setattr(cloud_media.httpx, "post", post)
+    monkeypatch.setattr(cloud_media.httpx, "get", get)
     notes = []
-    made = cloud_media.generate_image("pollinations", "free/model", "a red apple", "1:1",
-                                      str(tmp_path / "a.png"), notes.append, allow_watermark=True)
-    assert calls == [True, False] and made["path"].endswith(".jpg")
-    assert any("without the key" in n for n in notes)
+    made = cloud_media.generate_image("huggingface", "flux-1-schnell", "a kite", "9:16",
+                                      str(tmp_path / "c.png"), notes.append)
+    assert made["used"] == ("huggingface", "ai-horde-fallback") and Path(made["path"]).exists()
+    assert (made["width"], made["height"]) == (320, 576)
+    assert any("AI Horde" in n for n in notes)
+    # the service is told which build is calling, not a version typed in once
+    assert sent["headers"]["Client-Agent"] == "SMARAN.AI:%s:app" % APP_VERSION
+    assert sent["body"]["nsfw"] is False and sent["body"]["censor_nsfw"] is True
 
 
-def test_keyless_waits_when_asked_and_says_which_made_it(monkeypatch, tmp_path):
-    refused = _Resp(status=402, text="{}", content=b"")
-    refused.headers["retry-after"] = "31"
-    answers = [refused, _Resp(content=bytes([0xFF, 0xD8, 0xFF]) + b"0" * 100)]
-    monkeypatch.setattr(cloud_media.httpx, "get", lambda *a, **k: answers.pop(0))
-    slept = []
-    monkeypatch.setattr(cloud_media.time, "sleep", slept.append)
-    notes = []
-    made = cloud_media.generate_image("pollinations", "keyless", "a kite", "1:1", str(tmp_path / "k.png"), notes.append)
-    # The time the service asks for, plus a second.
-    assert made["used"] == ("pollinations", "keyless") and slept == [32]
-    assert any("every 45 seconds" in n and "31 s" in n for n in notes)
+def test_stop_is_not_answered_by_another_service(monkeypatch, tmp_path):
+    _flux_answers(monkeypatch, tmp_path, cloud_media.CloudMediaError("Stopped."))
+    monkeypatch.setattr(cloud_media.httpx, "post", lambda *a, **k: pytest.fail("AI Horde was asked after Stop"))
+    with pytest.raises(cloud_media.CloudMediaError, match="Stopped"):
+        cloud_media.generate_image("huggingface", "flux-1-schnell", "a kite", "1:1",
+                                   str(tmp_path / "d.png"), lambda _m: None)

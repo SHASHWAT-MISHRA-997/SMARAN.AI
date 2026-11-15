@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   MessageSquare, Plus, Trash2, X,
   Settings, Pencil, Check, Brain,
-  ChevronDown, PanelLeftOpen, PanelLeftClose, Menu, Database,
+  PanelLeftOpen, PanelLeftClose, Menu, Database,
   LogIn, Blocks, FolderOpen, Compass, ArrowDownToLine, Terminal, Users,
   Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail
 } from 'lucide-react';

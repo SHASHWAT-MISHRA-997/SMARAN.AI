@@ -49,12 +49,17 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("POST", r"^/api/agent/scheduler/jobs(/[^/]+/run)?$"),
     ("PATCH", r"^/api/agent/scheduler/jobs/[^/]+$"),
     ("POST", r"^/api/agent/gateway/[^/]+/(start|unpair)$"),
+    ("POST", r"^/api/orchestrator/runs$"),
     ("POST", r"^/api/orchestrator/runs/[^/]+/apply$"),
-    ("POST", r"^/api/workspace/(apply|propose/delete)$"),
-    ("POST", r"^/api/office/message(/by-name)?$"),
-    # mail: an account is a password; sending speaks for the person
+    ("GET", r"^/api/workspace/(browse|tree|file|pending|history)$"),
+    ("POST", r"^/api/workspace/(open|close|reveal|apply|propose/(write|delete))$"),
+    ("POST", r"^/api/drive/open-folder$"),
+    ("POST", r"^/api/office/(word|excel|powerpoint|notepad|contacts|message(/by-name)?)$"),
+    # mail: an account is a password; reading private mail and sending speak for the person
+    ("GET", r"^/api/mail/(accounts|[^/]+/(folders|messages|message))$"),
     ("POST", r"^/api/mail/accounts$"),
-    ("POST", r"^/api/mail/[^/]+/(send|trash|bulk-trash|empty-trash|flags|archive)$"),
+    ("POST", r"^/api/mail/oauth/google/(start|poll)$"),
+    ("POST", r"^/api/mail/[^/]+/(attachment|draft|send|trash|bulk-trash|empty-trash|flags|archive)$"),
     ("POST", r"^/api/companion/(command|dispatch|pairing/start)$"),
     # installing things
     ("POST", r"^/api/updates/(install|download)$"),

@@ -18,6 +18,8 @@
 import { Capacitor } from '@capacitor/core';
 import { device } from './devicePlugin.js';
 
+// Told to services that ask who is calling: this build, not a version typed in once.
+const APP_VERSION = (import.meta.env && import.meta.env.VITE_APP_VERSION) || 'dev';
 export const SIZES = { '16:9': [1344, 768], '9:16': [768, 1344], '1:1': [1024, 1024] };
 const FLUX_SPACE = 'https://black-forest-labs-flux-1-schnell.hf.space';
 const AI_HORDES = ['https://aihorde.net/api/v2', 'https://stablehorde.net/api/v2'];
@@ -58,11 +60,6 @@ async function httpJson(url, { method = 'GET', headers = {}, body, signal, fetch
   let parsed = null;
   try { parsed = await res.json(); } catch {}
   return { ok: res.ok, status: res.status, data: parsed };
-}
-
-export function imageUrl(prompt, aspect = '1:1', seed = 1) {
-  const [width, height] = SIZES[aspect] || SIZES['1:1'];
-  return `${FLUX_SPACE}/gradio_api/call/infer#${width}x${height}:${seed}:${encodeURIComponent(String(prompt).slice(0, 200))}`;
 }
 
 const wait = (ms, signal) => new Promise((resolve, reject) => {
@@ -119,7 +116,7 @@ export async function loadImage(url, { fetchImpl = fetch, timeoutMs = 120000, si
   }
 }
 
-/** `count` pictures, one after another, waiting out the free limit between them. */
+/** One picture from the free AI Horde queue: submit, wait for a worker, return its address. */
 async function hordeImage(prompt, aspect = '1:1', { onNote = () => {}, signal, fetchImpl = fetch, pause = wait } = {}) {
   const [width, height] = aspect === '16:9' ? [576, 320] : aspect === '9:16' ? [320, 576] : [512, 512];
   let base = AI_HORDES[0];
@@ -128,7 +125,7 @@ async function hordeImage(prompt, aspect = '1:1', { onNote = () => {}, signal, f
     base = candidate;
     submit = await httpJson(`${base}/generate/async`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: '0000000000', 'Client-Agent': 'SMARAN.AI:1.1.55:app' },
+      headers: { 'Content-Type': 'application/json', apikey: '0000000000', 'Client-Agent': `SMARAN.AI:${APP_VERSION}:app` },
       body: JSON.stringify({
         prompt: `${enhanceVisualPrompt(prompt).slice(0, 850)} ### blurry, cartoon, anime, illustration, painting, low quality, plastic skin, oversaturated, distorted, watermark, text`,
         params: { steps: 24, cfg_scale: 7, karras: true, width, height, n: 1, sampler_name: 'k_euler_a' },

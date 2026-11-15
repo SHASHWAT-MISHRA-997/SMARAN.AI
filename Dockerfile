@@ -13,8 +13,8 @@ LABEL org.opencontainers.image.version="2.8.5"
 LABEL org.opencontainers.image.vendor="SMARAN AI"
 LABEL maintainer="shashwatmishra062"
 LABEL org.opencontainers.image.docker.cmd="docker run -p 3003:3003 shashwatmishra062/smaran-ai:latest"
-LABEL org.opencontainers.image.source="https://github.com/shashwatmishra997/SMARAN.AI"
-LABEL org.opencontainers.image.documentation="https://github.com/shashwatmishra997/SMARAN.AI/blob/main/README.md"
+LABEL org.opencontainers.image.source="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI"
+LABEL org.opencontainers.image.documentation="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI/blob/main/README.md"
 LABEL org.opencontainers.image.features="ResponsiveChat,LocalVoice,SourceLabelledTelemetry,UploadedFileRAG,WebSearch,ModelRouting"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

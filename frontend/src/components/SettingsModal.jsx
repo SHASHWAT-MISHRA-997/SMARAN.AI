@@ -193,7 +193,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         setGpu((prev) => ({
-          ...(prev || {}),
+          ...prev,
           status: "failed",
           error: errData?.detail || `Install request failed (${res.status}).`,
         }));
@@ -202,7 +202,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
       }
     } catch (err) {
       setGpu((prev) => ({
-        ...(prev || {}),
+        ...prev,
         status: "failed",
         error: err?.message || "Could not start the graphics card installer.",
       }));

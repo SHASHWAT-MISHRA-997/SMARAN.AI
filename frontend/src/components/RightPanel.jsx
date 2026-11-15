@@ -744,7 +744,7 @@ const RightPanel = ({ selectedModel, showPanel, onClose, position = "right" }) =
                     <button
                       type="button"
                       onClick={() => {
-                        const url = "https://github.com/shashwatmishra997/SMARAN.AI/blob/main/run-host-telemetry.ps1";
+                        const url = "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI/blob/main/run-host-telemetry.ps1";
                         window.open(url, "_blank", "noopener,noreferrer");
                       }}
                       className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[10px] font-black flex items-center gap-1.5 transition-all cursor-pointer"

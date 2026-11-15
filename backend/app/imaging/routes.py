@@ -124,18 +124,14 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_pat
                                               path, note, req.quality, allow_watermark=req.allow_watermark, image_size=req.image_size, should_stop=stopping,**reference_options)
         except cloud_media.CloudMediaError as first:
             cloud_media._check_stopped(stopping)
-            # NVIDIA kept failing: made on Pollinations instead, and said so,
-            # rather than a busy provider ending in no picture at all.
-            if provider != "nvidia" or not req.allow_watermark:
+            # NVIDIA kept failing: made with FLUX on Hugging Face instead, and
+            # said so, rather than a busy provider ending in no picture at all.
+            if provider != "nvidia":
                 raise
-            note(f"{first} - making it on Pollinations instead.")
-            provider = "pollinations"
-            model = "keyless"
-            if cloud_media.pollinations_key():
-                free = cloud_media._pollinations_models("image")  # noqa: SLF001
-                model = free[0]["id"] if free else "keyless"
+            note(f"{first} - making it with FLUX on Hugging Face instead.")
+            provider, model = "huggingface", "flux-1-schnell"
             made = cloud_media.generate_image(provider, model, req.prompt, req.aspect_ratio or "1:1",
-                                              path, note, req.quality, allow_watermark=req.allow_watermark, image_size=req.image_size, should_stop=stopping)
+                                              path, note, req.quality, image_size=req.image_size, should_stop=stopping)
         return made, provider, model
 
     files, last_error, used = [], None, (req.provider, req.model)
@@ -214,8 +210,6 @@ async def cloud_generate(req: CloudImageRequest,user=Depends(get_current_user_de
         if req.provider!='local':raise HTTPException(400,'Reference photos are supported only by This PC. No cloud upload was made.')
         from app.image_references import resolve
         reference_path=resolve(user.id,req.reference_id)
-    if req.provider == 'pollinations' and (req.model == 'keyless' or not cloud_media.pollinations_key()) and not req.allow_watermark:
-        raise HTTPException(400, 'The free basic service adds a visible logo. Choose Gemini/NVIDIA, or explicitly allow a watermark.')
     if req.image_size != '1K' and req.provider != 'gemini':
         raise HTTPException(400, 'This provider does not support the requested 2K/4K size. Choose Google Gemini or change the requested size.')
     from app.config import settings

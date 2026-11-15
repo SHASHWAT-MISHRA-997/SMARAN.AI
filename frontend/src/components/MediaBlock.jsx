@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ImageOff, RefreshCw, Upload } from 'lucide-react';
+import { ImageOff, RefreshCw } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 
 /**

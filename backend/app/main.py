@@ -53,7 +53,7 @@ from typing import Generator, List, Optional, Tuple
 from pydantic import BaseModel as PydanticBaseModel, BaseModel, EmailStr, field_validator
 import requests
 import httpx
-from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Form, WebSocket, WebSocketDisconnect, Request, Response, Cookie, Query
+from fastapi import Body, FastAPI, Depends, HTTPException, status, UploadFile, File, Form, WebSocket, WebSocketDisconnect, Request, Response, Cookie, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -1489,19 +1489,19 @@ class WindowSessionRequest(BaseModel):
 @app.post("/api/auth/window-session")
 @auth_limiter.limit("30/minute")
 async def ensure_window_session(
-    req: WindowSessionRequest,
     response: Response,
     request: Request,
+    req: Optional[WindowSessionRequest] = Body(default=None),
     db: Session = Depends(get_db),
     session_token: Optional[str] = Cookie(None),
 ):
-    """Ensure the signed-in SMARAN window on this computer has a live session token.
+    """Verify and refresh a live session token for the signed-in SMARAN window.
 
-    When the desktop window restarts after an update, a database snapshot restore,
-    or a WebView cookie wipe, localStorage still holds the signed-in profile
-    (smaran_google_user) so GoogleAuthGate lets the user in, while SQLite may have
-    no matching session_token - causing LocalGuard to reject Settings actions
-    (Screen lock, GPU speech install, etc.) with 'your sign-in has expired'.
+    Security note: This endpoint must NEVER mint or return a session token
+    without first verifying a valid, unexpired `session_token` (via httpOnly
+    cookie or `Authorization: Bearer` header). Otherwise any local script on
+    this computer could POST `{}` to obtain the owner's bearer token and
+    bypass `LocalGuard`.
     """
     client_ip = request.client.host if request.client else ""
     if client_ip not in LOOPBACK_HOSTS and client_ip != "testclient":
@@ -1509,51 +1509,31 @@ async def ensure_window_session(
     if request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(status_code=403, detail="Cross-site session requests are refused.")
 
-    # 1. Check if caller already has a valid, unexpired session token
     auth_header = request.headers.get("Authorization", "").strip()
     candidates = []
-    if auth_header.startswith("Bearer "):
+    if auth_header.lower().startswith("bearer "):
         candidates.append(auth_header[7:].strip())
     if session_token:
-        candidates.append(session_token)
+        candidates.append(session_token.strip())
+    presented = [tok for tok in candidates if tok and tok not in ("undefined", "null")]
+
     user = None
-    for tok in candidates:
-        if not tok or tok in ("undefined", "null"):
-            continue
+    now = datetime.now()
+    for tok in presented:
         found = db.query(User).filter(User.session_token == tok).first()
-        if found and found.session_expires and found.session_expires > datetime.now():
+        if found and found.session_expires and found.session_expires > now:
             user = found
             break
 
-    # 2. Otherwise resolve or create the signed-in desktop owner account
-    email = (req.email or "").strip().lower()
-    if user is None and email:
-        user = db.query(User).filter(User.email == email).first()
-        if user is None:
-            uname = (req.name or "").strip() or f"{req.provider or 'local'}_{secrets.token_hex(8)}"
-            if db.query(User).filter(User.username == uname).first():
-                uname = f"{uname}_{secrets.token_hex(4)}"
-            user = User(
-                username=uname,
-                email=email,
-                role="user",
-                is_approved=True,
-                email_verified=True,
-            )
-            db.add(user)
-            db.flush()
+    if not presented or user is None:
+        raise HTTPException(status_code=401, detail="Not signed in.")
 
-    fp = (req.device_fingerprint or request.headers.get("X-Device-Fingerprint") or "").strip() or None
-    if user is None:
-        user = _local_owner(db, fp)
-
+    fp = ((req.device_fingerprint if req else None) or request.headers.get("X-Device-Fingerprint") or "").strip() or None
     if fp and not user.device_fingerprint:
         user.device_fingerprint = fp
 
-    if not user.session_token or not user.session_expires or user.session_expires <= datetime.now():
-        user.session_token = generate_session_token()
-    user.session_expires = datetime.now() + timedelta(days=30)
-    user.last_login = datetime.now()
+    user.session_expires = now + timedelta(days=30)
+    user.last_login = now
     db.commit()
     db.refresh(user)
 
@@ -1568,6 +1548,7 @@ async def ensure_window_session(
         path="/",
     )
     return {
+        "ok": True,
         "access_token": token,
         "token_type": "bearer",
         "user": {
@@ -4017,6 +3998,32 @@ async def _resolve_auto_cloud_models(provider: str, api_key: str, limit: int = 3
     tired = [m for m in ranked if _route_in_cooldown(provider, m)]
     return (fresh + tired)[:limit]
 
+def _sources_as_found(references) -> str:
+    """What a search or the documents turned up, listed as found - not as a reply.
+
+    Shown under the reason no model answered, so the person still has the
+    links they asked the search for. Empty when nothing usable was found."""
+    seen = {}
+    for ref in references or []:
+        key = ref.get("url") or "%s:%s:%s" % (ref.get("document_name"), ref.get("document_id"),
+                                              ref.get("chunk_index"))
+        seen.setdefault(key, ref)
+    lines = []
+    for index, ref in enumerate(seen.values(), 1):
+        text = (ref.get("text", "") or ref.get("snippet", "")).strip()
+        first = next((line.strip() for line in text.splitlines()
+                      if line.strip() and not line.startswith(("[Web Page", "URL:"))), "")
+        if not first:
+            continue
+        title = ref.get("document_name") or ref.get("title") or "Source %d" % index
+        link = " (%s)" % ref["url"] if ref.get("url") else ""
+        lines.append("- **%s**%s: %s" % (title, link, first[:240]))
+    if not lines:
+        return ""
+    return ("The search did find these sources. They are listed as found - no model has read them, "
+            "so this is not an answer:\n\n" + "\n".join(lines[:8]))
+
+
 def _nothing_answered(raw_model: str, available_models, installed_models) -> str:
     """Why no model answered, route by route, in words that say what to do.
 
@@ -5952,62 +5959,22 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                             except Exception as oe:
                                 logger.warning(f"Ollama OpenAI stream error on {ourl}: {oe}")
 
-                # 3. Intelligent Conversation & Task Synthesis
+                # 3. No model answered: say so, and why.
+                #
+                # Search results used to be printed here under "Based on retrieved
+                # context:" as if they were the reply - a question answered with a
+                # list of page snippets nobody had read (seen 2026-11-14: "reply
+                # with two words" got Wikipedia's entry on OK). What was found is
+                # still shown, named as sources that were found and not as an answer.
                 if not inference_success:
-                    user_query = chat_req.prompt.strip().lower()
-                    clean_prompt = chat_req.prompt.strip()
-
-                    if False and any(w in user_query for w in ["how are you", "kaise ho", "kya haal", "how r u", "kaisa chal", "how do you do"]):
-                        if any(w in user_query for w in ["kaise ho", "kya haal", "kaisa chal"]):
-                            clean_reply = "Main bilkul theek hoon! Aapke har desktop task, coding, aur sawal me madad karne ke liye active aur ready hoon. Aap batayein, aaj hum kya build ya automate karein?"
-                        else:
-                            clean_reply = "I'm doing great! I am SMARAN.AI, your high-performance AI coding and desktop assistant. All systems and neural engines are fully operational. How can I assist you today?"
-                        accumulated_response = clean_reply
-                        for word in clean_reply.split(" "):
-                            yield json.dumps({"token": word + " "}) + "\n"
-                            await asyncio.sleep(0.01)
-                        inference_success = True
-                    elif False and any(w in user_query for w in ["hi", "hello", "hey", "hlo", "namaste", "good morning", "good evening", "who are you", "what can you do", "kaun ho"]):
-                        if "who are you" in user_query or "kaun ho" in user_query:
-                            clean_reply = "I am SMARAN.AI — your intelligent, autonomous AI coding companion and J.A.R.V.I.S.-style Desktop Assistant. I can write production code, control your desktop and apps, execute voice commands, and optimize multi-LLM workflows."
-                        elif "what can you do" in user_query:
-                            clean_reply = "I can help you build full-stack web applications, control your desktop (open apps, launch YouTube, take screenshots, manage files), speak in real-time hands-free voice, and route across 19 multi-LLM strategies."
-                        else:
-                            clean_reply = "Hello! I am SMARAN.AI. I'm ready to assist you with coding, automation, and real-time voice tasks. What would you like to do?"
-                        accumulated_response = clean_reply
-                        for word in clean_reply.split(" "):
-                            yield json.dumps({"token": word + " "}) + "\n"
-                            await asyncio.sleep(0.01)
-                        inference_success = True
-                    elif web_references or retrieved_chunks:
-                        evidence_texts = [r.get("text", "") or r.get("snippet", "") for r in (web_references + retrieved_chunks)]
-                        evidence_combined = "\n".join([t for t in evidence_texts if t]).strip()
-                        if len(evidence_combined) > 30:
-                            unique_evidence = {}
-                            for ref in (web_references + retrieved_chunks):
-                                key = ref.get("url") or f"{ref.get('document_name')}:{ref.get('document_id')}:{ref.get('chunk_index')}"
-                                unique_evidence.setdefault(key, ref)
-                            sections = []
-                            for index, ref in enumerate(unique_evidence.values(), 1):
-                                evidence = (ref.get("text", "") or ref.get("snippet", "")).strip()
-                                lines = [line.strip() for line in evidence.splitlines()
-                                         if line.strip() and not line.startswith("[Web Page") and not line.startswith("URL:")]
-                                if lines:
-                                    title = ref.get("document_name") or ref.get("title") or f"Source {index}"
-                                    sections.append(f"**{title}**:\n" + "\n".join(f"- {line}" for line in lines[:5]))
-                            formatted_summary = "Based on retrieved context:\n\n" + "\n\n".join(sections)
-                            accumulated_response = formatted_summary
-                            for word in formatted_summary.split(" "):
-                                yield json.dumps({"token": word + " "}) + "\n"
-                                await asyncio.sleep(0.01)
-                            inference_success = True
-
-                    if not inference_success:
-                        accumulated_response = _nothing_answered(raw_model, available_models, installed_models)
-                        for word in accumulated_response.split(" "):
-                            yield json.dumps({"token": word + " "}) + "\n"
-                            await asyncio.sleep(0.01)
-                        inference_success = True
+                    accumulated_response = _nothing_answered(raw_model, available_models, installed_models)
+                    found = _sources_as_found(web_references + retrieved_chunks)
+                    if found:
+                        accumulated_response += "\n\n" + found
+                    for word in accumulated_response.split(" "):
+                        yield json.dumps({"token": word + " "}) + "\n"
+                        await asyncio.sleep(0.01)
+                    inference_success = True
 
 
             
