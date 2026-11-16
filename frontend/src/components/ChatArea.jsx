@@ -4355,7 +4355,7 @@ const ChatArea = ({
         messages: conversationFor(prompt, deviceRagDocs),
         signal: controller.signal,
         onWait: (seconds) => setMessages((prev) => prev.map((m) =>
-          m.id === assistantId ? { ...m, content: `The free no-key AI allows one reply about every 45 seconds - answering in ${seconds} s. (A free Gemini or Groq key in Settings → AI Provider is much faster.)`, isLoading: true } : m)),
+          m.id === assistantId ? { ...m, content: `The provider asked to wait - answering in ${seconds} s.`, isLoading: true } : m)),
         onToken: (chunk) => {
           sofar += chunk;
           setMessages((prev) => prev.map((m) =>

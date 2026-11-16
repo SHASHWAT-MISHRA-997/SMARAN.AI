@@ -700,7 +700,9 @@ const App = () => {
     <div className="sm-app-shell w-full flex flex-col overflow-hidden">
       {needsModel() && (
         <div className="shrink-0 z-30 px-4 py-2.5 flex items-center justify-between gap-3 bg-indigo-500/10 border-b border-indigo-500/30 text-[13px] text-indigo-700 dark:text-indigo-200">
-          <span>Answering with the free no-key AI (one reply about every 45 s). Add a free Gemini or Groq key for faster replies.</span>
+          {/* The "free no-key AI" this used to promise was Pollinations, removed
+              on 2026-11-16 - with no key there is nothing answering. */}
+          <span>No AI is set up yet. Add a free Gemini or Groq key, or download a model that runs on this phone with no internet.</span>
           <button
             type="button"
             onClick={() => { setSettingsTab('provider'); setIsSettingsOpen(true); }}

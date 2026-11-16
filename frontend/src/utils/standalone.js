@@ -195,7 +195,8 @@ export const setModel = (id) => {
 /** Is there a provider and a key to talk to right now? */
 export const isReady = () => {
   const provider = getProvider();
-  return Boolean(provider && loadKeys()[provider]);
+  // The phone's own model needs no key: once chosen it is ready.
+  return Boolean(provider && (provider === 'phone' || loadKeys()[provider]));
 };
 
 /* ── listing what a key can actually run ───────────────────────────────── */
