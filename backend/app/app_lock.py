@@ -19,6 +19,7 @@ it is what was asked for.
 
 from __future__ import annotations
 
+from app import sessions as _sessions
 import json
 import os
 import time
@@ -276,7 +277,7 @@ def reset_pin(payload: PinReset, request: Request):
 
     db: Session = SessionLocal()
     try:
-        user = db.query(User).filter(User.session_token == token).first()
+        user = _sessions.user_for(db, token)
         now = datetime.now()
         # Sessions are issued for SESSION_DAYS, so what is left on the clock
         # says how long ago this one was minted. Anything older than the

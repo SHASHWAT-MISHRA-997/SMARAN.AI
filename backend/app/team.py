@@ -249,8 +249,8 @@ def remove_member(user_id: int, user=Depends(_owner), db: Session = Depends(get_
     if not member:
         raise HTTPException(status_code=404, detail="No such team member.")
     member.role = "removed"
-    member.session_token = None
-    member.session_expires = None
+    from app import sessions as _s
+    _s.end_all(db, member)
     member.password_hash = None
     db.commit()
     return {"removed": True}

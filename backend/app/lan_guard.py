@@ -19,6 +19,7 @@ computer; this stops other computers.
 """
 from __future__ import annotations
 
+from app import sessions as _sessions
 import json
 from datetime import datetime
 from typing import Optional
@@ -100,8 +101,8 @@ def _valid(paired: str, session: str):
         if paired and db.query(PairedDevice).filter(PairedDevice.token == paired).first():
             return True
         if session:
-            user = db.query(User).filter(User.session_token == session).first()
-            if user and user.session_expires and user.session_expires > datetime.now():
+            user = _sessions.user_for(db, session)
+            if user:
                 if user.role in TEAM_ROLES:
                     return user.role
                 return user.role != "removed"

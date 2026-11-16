@@ -20,6 +20,7 @@ Windows user could still dig the cookie out of the window's profile.
 """
 from __future__ import annotations
 
+from app import sessions as _sessions
 import json
 import re
 from datetime import datetime
@@ -110,8 +111,8 @@ def _valid_session(token: Optional[str]) -> bool:
     from app.models import User
     db = SessionLocal()
     try:
-        user = db.query(User).filter(User.session_token == token).first()
-        return bool(user and user.session_expires and user.session_expires > datetime.now())
+        user = _sessions.user_for(db, token)
+        return bool(user)
     finally:
         db.close()
 
@@ -148,12 +149,12 @@ def _renew(tokens) -> Optional[str]:
     db = SessionLocal()
     try:
         for token in tokens:
-            user = db.query(User).filter(User.session_token == token).first()
-            if not user or not user.session_expires or user.session_expires <= datetime.now():
+            user = _sessions.user_for(db, token)
+            if not user:
                 continue
-            if user.session_expires - datetime.now() > timedelta(days=RENEW_WITHIN_DAYS):
+            if _sessions.expires_of(db, token) - datetime.now() > timedelta(days=RENEW_WITHIN_DAYS):
                 return None
-            user.session_expires = datetime.now() + timedelta(days=SESSION_DAYS)
+            _sessions.extend(db, token, SESSION_DAYS)
             db.commit()
             return token
         return None

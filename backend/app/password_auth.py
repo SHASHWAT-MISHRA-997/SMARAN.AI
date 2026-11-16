@@ -35,6 +35,7 @@ So:
 
 from __future__ import annotations
 
+from app import sessions as _sessions
 import hmac
 import json
 import re
@@ -321,8 +322,8 @@ def make_router(get_db, hash_password, verify_password, verify_password_strength
         user.password_hash = hash_password(payload.new_password)
         # Every other device is signed out: if the password was forgotten
         # because somebody else changed it, this is what takes it back.
-        user.session_token = None
-        user.session_expires = None
+        from app import sessions as _s
+        _s.end_all(db, user)
         clear_failures(db, user)
 
         return start_session(user, response, request, db)
@@ -341,8 +342,8 @@ def make_router(get_db, hash_password, verify_password, verify_password_strength
         header = request.headers.get("authorization") or ""
         if not token and header.lower().startswith("bearer "):
             token = header[7:].strip()
-        user = db.query(User).filter(User.session_token == token).first() if token else None
-        if not user or not user.session_expires or user.session_expires <= datetime.now():
+        user = _sessions.user_for(db, token) if token else None
+        if not user:
             raise HTTPException(401, "Sign in first, then choose a new password.")
 
         check_strength(payload.new_password)
@@ -365,8 +366,8 @@ def make_router(get_db, hash_password, verify_password, verify_password_strength
         header = request.headers.get("authorization") or ""
         if not token and header.lower().startswith("bearer "):
             token = header[7:].strip()
-        user = db.query(User).filter(User.session_token == token).first() if token else None
-        if not user or not user.session_expires or user.session_expires <= datetime.now():
+        user = _sessions.user_for(db, token) if token else None
+        if not user:
             return {"signed_in": False, "has_password": False, "has_questions": False}
         return {"signed_in": True, "has_password": bool(user.password_hash),
                 "has_questions": bool(decode_questions(user))}

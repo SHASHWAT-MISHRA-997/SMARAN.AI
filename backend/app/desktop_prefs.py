@@ -29,7 +29,7 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+Space", "keep_awake": False,
+DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+J", "keep_awake": False,
             # Closing the window hides it to the tray instead of quitting, so
             # Dots, Telegram and scheduled jobs keep going (app/tray_icon.py).
             "keep_running": False,
@@ -84,6 +84,8 @@ def load() -> Dict:
         saved = {}
     prefs = dict(DEFAULTS)
     prefs.update({k: v for k, v in saved.items() if k in DEFAULTS})
+    if str(prefs.get("quick_entry_shortcut", "")).lower() in _RETIRED_SHORTCUTS:
+        prefs["quick_entry_shortcut"] = DEFAULTS["quick_entry_shortcut"]
     return prefs
 
 
@@ -207,7 +209,12 @@ def parse_hotkey(text: str):
 #: None of them may be one of SMARAN's own in-app shortcuts
 #: (frontend/src/utils/shortcuts.js): a system-wide hotkey swallows the key,
 #: so suggesting Ctrl+Alt+S - Open Settings - broke that shortcut.
-_ALTERNATIVES = ["Ctrl+Shift+Alt+Space", "Ctrl+Alt+J", "Alt+Shift+S", "Ctrl+Alt+K"]
+#: No Space-based shortcut: the Claude desktop app hooks Ctrl+Alt+Space and its
+#: Shift variant at a level RegisterHotKey cannot see, so they read as free and
+#: then opened Claude (owner's PC, 2026-11-16).
+_ALTERNATIVES = ["Ctrl+Alt+J", "Alt+Shift+S", "Ctrl+Alt+K", "Ctrl+Shift+Alt+J"]
+#: Defaults that turned out to be taken by other apps; a saved one is moved on.
+_RETIRED_SHORTCUTS = {"ctrl+alt+space", "ctrl+shift+alt+space"}
 
 
 def _is_free(text: str) -> bool:

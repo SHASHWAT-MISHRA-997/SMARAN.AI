@@ -3,6 +3,7 @@
 Clients must retain unsynced changes when a write returns 409. A tombstone
 prevents a stale offline client from resurrecting a deleted task.
 """
+from app import sessions as _sessions
 import json
 from datetime import datetime
 from typing import Literal
@@ -25,8 +26,8 @@ def sync_user(request: Request, db: Session = Depends(get_db)):
     if authorization.startswith('Bearer '):
         token = authorization[7:].strip()
     if token:
-        user = db.query(User).filter(User.session_token == token).first()
-        if user and user.session_expires and user.session_expires > datetime.now():
+        user = _sessions.user_for(db, token)
+        if user:
             return user
 
     # 2. Local loopback connection (Desktop SMARAN Code and local VS Code extension)

@@ -61,4 +61,13 @@ def test_hotkey_parsing(text, ok):
 def test_a_bad_hotkey_is_reported_and_not_saved():
     out = d.save({"quick_entry_shortcut": "Space"})
     assert out["errors"]
-    assert d.load()["quick_entry_shortcut"] == "Ctrl+Alt+Space"
+    assert d.load()["quick_entry_shortcut"] == "Ctrl+Alt+J"
+
+
+def test_a_saved_space_shortcut_moves_off_the_one_claude_takes(tmp_path, monkeypatch):
+    import json
+    from app import desktop_prefs as d
+    monkeypatch.setattr(d, "_path", lambda: str(tmp_path / "prefs.json"))
+    (tmp_path / "prefs.json").write_text(json.dumps({"quick_entry_shortcut": "Ctrl+Shift+Alt+Space"}))
+    assert d.load()["quick_entry_shortcut"] == "Ctrl+Alt+J"
+    assert not any("space" in c.lower() for c in d._ALTERNATIVES)

@@ -37,6 +37,18 @@ class User(Base):
     chunks = relationship("DocumentChunk", back_populates="user", cascade="all, delete-orphan")
 
 
+class UserSession(Base):
+    """One signed-in device. An account used to hold a single session token,
+    so signing in on the phone silently signed the PC window out of every
+    protected action (delete, link a phone, save a key). See app/sessions.py."""
+    __tablename__ = "user_sessions"
+
+    token = Column(String, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    expires = Column(DateTime, nullable=False)
+    created = Column(DateTime, default=datetime.datetime.now)
+
+
 class Collection(Base):
     __tablename__ = "collections"
 

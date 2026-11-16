@@ -8,12 +8,17 @@ import './index.css';
 import { isHandheld } from './utils/device';
 import { installCompanionFetch } from './utils/companionAuth';
 import { installHaptics } from './utils/haptics';
+import { installSessionWatch } from './utils/sessionExpired';
 import { removeRetiredProviderSettings } from './utils/providerMigration.js';
 
 removeRetiredProviderSettings();
 
 // The paired phone proves itself on every request to its desktop, chat included.
 installCompanionFetch();
+
+// A protected action refused because this window's sign-in ended says so,
+// with a Sign in again button (utils/sessionExpired).
+installSessionWatch(() => import('./components/GoogleAuthGate.jsx').then((m) => m.signOutEverywhere()));
 
 // Every control answers a press with a small sound and, on a phone, a tick
 // (utils/haptics; Settings -> Appearance turns it off).

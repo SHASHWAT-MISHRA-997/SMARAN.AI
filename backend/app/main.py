@@ -1,3 +1,4 @@
+from app import sessions as _sessions
 import base64
 import json
 import logging
@@ -1165,9 +1166,7 @@ def _finish_provider_login(claims, response, request, db):
         db.flush()
     user.email_verified = True
     user.last_login = datetime.now()
-    token = generate_session_token()
-    user.session_token = token
-    user.session_expires = datetime.now() + timedelta(days=30)
+    token = _sessions.issue(db, user)   # this device only; other devices stay signed in
     db.commit()
     response.set_cookie("session_token", token, httponly=True,
                         secure=request.url.scheme == "https", samesite="lax",
@@ -1197,9 +1196,7 @@ def _start_password_session(user, response, request, db):
     of them drift.
     """
     user.last_login = datetime.now()
-    token = generate_session_token()
-    user.session_token = token
-    user.session_expires = datetime.now() + timedelta(days=30)
+    token = _sessions.issue(db, user)   # this device only; other devices stay signed in
     db.commit()
     response.set_cookie("session_token", token, httponly=True,
                         secure=request.url.scheme == "https", samesite="lax",
@@ -1278,8 +1275,8 @@ def get_current_user(request: Request, db: Session = Depends(get_db), session_to
     for token in candidates:
         if not token or token in ("undefined", "null"):
             continue
-        user = db.query(User).filter(User.session_token == token).first()
-        if user and user.session_expires and user.session_expires > datetime.now():
+        user = _sessions.user_for(db, token)
+        if user:
             return user
     
     device_id = request.headers.get("X-Device-ID", "").strip()
@@ -1360,9 +1357,11 @@ def require_verified_email(current_user: User = Depends(get_current_user)) -> Us
 
 # Auth Endpoints
 @app.post("/api/auth/logout")
-async def logout(response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    current_user.session_token = None
-    current_user.session_expires = None
+async def logout(request: Request, response: Response, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    # This device only: signing out on the phone no longer signs the PC out.
+    auth = request.headers.get("Authorization", "")
+    _sessions.end(db, request.cookies.get("session_token") or (auth[7:].strip() if auth.startswith("Bearer ") else None),
+                  current_user)
     db.commit()
     response.delete_cookie(key="session_token", path="/")
     return {"message": "Logged out successfully"}
@@ -1520,8 +1519,8 @@ async def ensure_window_session(
     user = None
     now = datetime.now()
     for tok in presented:
-        found = db.query(User).filter(User.session_token == tok).first()
-        if found and found.session_expires and found.session_expires > now:
+        found = _sessions.user_for(db, tok)
+        if found:
             user = found
             break
 
@@ -7710,8 +7709,8 @@ def _websocket_user_id(websocket: WebSocket) -> Optional[int]:
     try:
         token = (websocket.cookies.get("session_token") or "").strip()
         if token:
-            user = db.query(User).filter(User.session_token == token).first()
-            if user and user.session_expires and user.session_expires > datetime.now():
+            user = _sessions.user_for(db, token)
+            if user:
                 return user.id
         paired = (websocket.query_params.get("companion_token") or "").strip()
         if paired:
@@ -7738,8 +7737,8 @@ def _websocket_may_act(websocket: WebSocket) -> bool:
     try:
         token = (websocket.cookies.get("session_token") or "").strip()
         if token:
-            user = db.query(User).filter(User.session_token == token).first()
-            if user and user.session_expires and user.session_expires > datetime.now():
+            user = _sessions.user_for(db, token)
+            if user:
                 return True
         paired = (websocket.query_params.get("companion_token") or "").strip()
         if paired and db.query(PairedDevice).filter(PairedDevice.token == paired).first():
@@ -7797,8 +7796,8 @@ def websocket_caller_allowed(websocket: WebSocket) -> bool:
             return True
         token = (websocket.cookies.get("session_token") or "").strip()
         if token:
-            user = db.query(User).filter(User.session_token == token).first()
-            if user and user.session_expires and user.session_expires > datetime.now():
+            user = _sessions.user_for(db, token)
+            if user:
                 return True
     finally:
         db.close()

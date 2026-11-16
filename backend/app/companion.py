@@ -21,6 +21,7 @@ Three things live here:
 
 from __future__ import annotations
 
+from app import sessions as _sessions
 import io
 import ipaddress
 import json
@@ -95,9 +96,8 @@ def get_current_user_dep(request: Request, db: Session = Depends(get_db)) -> Use
                 detail="These controls are driven from the machine SMARAN.AI "
                        "is running on, or from a paired device.",
             )
-        holder = db.query(User).filter(User.session_token == token).first()
-        if not holder or not holder.session_expires or \
-                holder.session_expires <= datetime.now():
+        holder = _sessions.user_for(db, token)
+        if not holder:
             raise HTTPException(status_code=401, detail="That session is not valid.")
         return holder
 
