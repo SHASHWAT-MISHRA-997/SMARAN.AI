@@ -30,6 +30,7 @@ import { parseCodeFence } from '../utils/codeFence';
  * lags the voice, which is the complaint this exists to answer. */
 const LIVE_DICTATION_MS = 1200;
 import * as standalone from '../utils/standalone';
+import { cleanDictation } from '../utils/dictationClean';
 import * as localChat from '../utils/localChat';
 import * as nativeSpeech from '../utils/nativeSpeech';
 import { speakableText } from '../utils/speakableText';
@@ -2553,6 +2554,18 @@ const ChatArea = ({
       sidebarDictationRef.current = null;
       setIsDictating(false);
       window.dispatchEvent(new CustomEvent('smaran:dictation-state', { detail: { active: false } }));
+      // What was dictated, as meant: no um/uh, self-corrections applied,
+      // noise ("Thank you for watching") dropped. After the recogniser's last
+      // words have landed; what was typed before dictation is left alone.
+      if (active && typeof active.startingText === 'string') {
+        const before = active.startingText;
+        window.setTimeout(() => {
+          const now = inputValueRef.current || '';
+          if (!now.startsWith(before)) return;
+          const cleaned = cleanDictation(now.slice(before.length));
+          setInput([before, cleaned].filter(Boolean).join(' ').trim());
+        }, 600);
+      }
     };
     const startRecordedDictation = async () => {
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -2573,7 +2586,7 @@ const ChatArea = ({
         audioChunksRef.current = [];
         recorder.ondataavailable = (event) => { if (event.data?.size) audioChunksRef.current.push(event.data); };
         recorder.onstop = async () => {
-          const transcript = await transcribeRecordedAudio();
+          const transcript = cleanDictation(await transcribeRecordedAudio());
           if (transcript) {
             setInput([startingText, transcript].filter(Boolean).join(' ').trim());
             return;
@@ -2639,7 +2652,7 @@ const ChatArea = ({
     const startNativeDictation = async () => {
       const startingText = inputValueRef.current.trim();
       let heardSpeech = false;
-      const session = { kind: 'native', stop: () => {} };
+      const session = { kind: 'native', stop: () => {}, startingText };
       sidebarDictationRef.current = session;
       setIsDictating(true);
       try {
@@ -2755,6 +2768,7 @@ const ChatArea = ({
         stop();
       };
       recognition.onend = () => { if (sidebarDictationRef.current === recognition) stop(); };
+      recognition.startingText = startingText;
       sidebarDictationRef.current = recognition;
       try {
         recognition.start();

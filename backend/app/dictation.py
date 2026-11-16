@@ -163,11 +163,32 @@ def _write_wav(pcm: bytes) -> str:
     return path
 
 
+def has_speech(pcm: bytes) -> bool:
+    """Whether any 30 ms stretch is clearly louder than the room. A recording
+    of a fan or a quiet room is not sent to the recogniser at all - that is
+    where "Thank you for watching" comes from."""
+    import array
+    samples = array.array("h", pcm[: len(pcm) // 2 * 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    step = RATE * 3 // 100
+    levels = []
+    for start in range(0, len(samples) - step, step):
+        part = samples[start:start + step]
+        levels.append((sum(s * s for s in part) / len(part)) ** 0.5)
+    if not levels:
+        return False
+    levels.sort()
+    floor = levels[len(levels) // 10] or 1.0     # the quietest tenth: the room
+    loud = levels[-max(1, len(levels) // 20)]    # the loudest twentieth
+    return loud > 500 and loud > floor * 4
+
+
 def transcribe(pcm: bytes, hint: str = "") -> Optional[str]:
     """Speech to text for a recording. None when it is too short to be speech
     (under a third of a second: a double press). Used by the screen buddy too.
     `hint`: names and terms to expect (the dictionary)."""
-    if len(pcm) < RATE * 2 // 3:
+    if len(pcm) < RATE * 2 // 3 or not has_speech(pcm):
         return None
     path = _write_wav(pcm)
     try:
@@ -186,8 +207,9 @@ STYLES = ("tidy", "as_spoken", "polished", "formal", "casual", "email")
 MAX_WORDS = 300
 MAX_SNIPPETS = 100
 _AI_STYLES = {
-    "polished": "Fix grammar and punctuation, drop filler words, false starts and repeats. Keep the speaker's "
-                "own words, meaning and tone; do not add anything.",
+    "polished": "Fix grammar and punctuation, drop filler words, false starts and repeats. When the speaker "
+                "corrects themselves (\"5 baje, nahi 6 baje\", \"Rahul, no wait, Amit\"), keep only the "
+                "correction. Keep the speaker's own words, meaning and tone; do not add anything.",
     "formal": "Rewrite it in a clear, professional tone with correct grammar and punctuation.",
     "casual": "Make it a short, friendly chat message with natural punctuation.",
     "email": "Write it as the body of an email: a greeting line, short paragraphs, and a sign-off line. "
@@ -207,9 +229,63 @@ _FILLERS = re.compile(r"(?i)(?<![\w'])(?:u+m+|u+h+m*|e+r+m*|h+m+|a+h+)(?![\w'])[
 _STUTTER = re.compile(r"(?i)\b(the|a|an|i|to|and|we|it|you|in|of|for|my|this|is|was|are)(?:\s+\1\b)+")
 
 
+# Lines speech engines write for silence, fans or music; nobody dictates them.
+# Same list as frontend/src/utils/dictationClean.js.
+_NOISE_LINES = [re.compile(p, re.I) for p in (
+    r"^\s*[\[(]?\s*(?:music|applause|laughter|silence|noise|inaudible|background noise|blank_audio)\s*[\])]?\s*$",
+    r"^[\s♪♫🎵.…,-]*$",
+    r"^\s*(?:thank you|thanks)(?: so much)?(?: for watching| for listening)?[.!]*\s*$",
+    r"^\s*(?:please )?(?:like and )?subscribe(?: to (?:my|the|our) channel)?[.!]*\s*$",
+    r"^\s*(?:subtitles|captions) (?:by|from) .{0,40}$",
+    r"^\s*you\s*$",
+)]
+_CORRECTION = re.compile(r"[,.]?\s*\b(?:no no|no wait|no,? sorry|sorry|i mean|i meant|actually|wait|rather|"
+                         r"nahi nahi|nahi|matlab|mera matlab|galti se)\b[,.]?\s+", re.I)
+_SCRATCH = re.compile(r"(?:^|(?<=[.!?]))[^.!?]*?[,.]?\s*\b(?:scratch that|delete that|cancel that|ignore that|"
+                      r"ye hatao|isko hatao)\b[.!]?\s*", re.I)
+
+
+def drop_noise(text: str) -> str:
+    """What was heard, without the lines a recogniser invents for noise."""
+    lines = [l for l in re.split(r"\n+", text or "") if not any(p.match(l) for p in _NOISE_LINES)]
+    return " ".join(lines).strip()
+
+
+def _key(word: str) -> str:
+    return re.sub(r"[^\w]", "", word.lower())
+
+
+def apply_corrections(sentence: str) -> str:
+    """"kal 5 baje milte hain, nahi 6 baje" -> "kal 6 baje milte hain". The
+    words after the marker replace the same number of words, starting at the
+    last number (for a number) or the last word they begin with. An ordinary
+    "nahi" ("main nahi aaunga") matches nothing and is left alone."""
+    text = sentence
+    for _ in range(4):
+        m = _CORRECTION.search(text)
+        if not m or m.start() == 0:
+            break
+        before, after = text[:m.start()].split(), text[m.end():].split()
+        if not before or not after:
+            break
+        cut = -1
+        if after[0][:1].isdigit():
+            cut = next((i for i in range(len(before) - 1, -1, -1) if before[i][:1].isdigit()), -1)
+        else:
+            cut = next((i for i in range(len(before) - 1, -1, -1) if _key(before[i]) == _key(after[0])), -1)
+        if cut < 0:
+            break
+        kept = " ".join(before[cut + len(after):]).rstrip(",.")
+        text = " ".join(w for w in (" ".join(before[:cut]), " ".join(after), kept) if w)
+    return text
+
+
 def tidy(text: str) -> str:
-    """Speech as written words, on this computer: no um/uh, no "the the", a
-    capital to start and a full stop to end (Latin script only)."""
+    """Speech as written words, on this computer: no um/uh, no "the the",
+    self-corrections applied, a capital to start and a full stop to end
+    (Latin script only)."""
+    text = _SCRATCH.sub(lambda m: " ", drop_noise(text))
+    text = " ".join(apply_corrections(s) for s in re.split(r"(?<=[.!?])\s+", text))
     out = _STUTTER.sub(r"\1", _FILLERS.sub("", text or ""))
     out = re.sub(r"\s+([,.!?;:])", r"\1", re.sub(r"\s{2,}", " ", out)).strip(" ,")
     if out[:1].isascii() and out[:1].islower():
@@ -290,7 +366,9 @@ def shape(text: str, prefs: Dict, app: str = "") -> tuple:
     saved = snippet_for(text, prefs)
     if saved is not None:
         return saved, ""
-    text = apply_words(text, prefs)
+    text = apply_words(drop_noise(text), prefs)
+    if not text:
+        return "", ""
     style = style_for(prefs, app)
     if style == "as_spoken":
         return text, ""
@@ -321,6 +399,9 @@ def _finish(pcm: bytes, selection: Optional[str] = None) -> None:
         note = ""
         if selection is None:
             text, note = shape(text, prefs, _state.get("app", ""))
+            if not text:
+                _state["error"] = "Only background noise was heard, so nothing was typed."
+                return
         else:
             prompt = "Instruction: %s" % text
             if selection.strip():

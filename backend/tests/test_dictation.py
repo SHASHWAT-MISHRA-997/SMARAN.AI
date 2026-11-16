@@ -10,6 +10,11 @@ import pytest
 from app import desktop_prefs, dictation
 from app.config import settings
 
+# A second of quiet room, then half a second of a loud voice: the recorder's
+# speech check (dictation.has_speech) lets it through.
+SPEECH = __import__("array").array("h", [40 * (i % 3 - 1) for i in range(dictation.RATE)]
+                                   + [int(6000 * __import__("math").sin(i / 3)) for i in range(dictation.RATE // 2)]).tobytes()
+
 
 @pytest.fixture(autouse=True)
 def own_prefs(monkeypatch, tmp_path):
@@ -18,12 +23,12 @@ def own_prefs(monkeypatch, tmp_path):
 
 
 def test_wav_is_16k_mono(tmp_path):
-    pcm = b"\x00\x01" * dictation.RATE   # one second
+    pcm = SPEECH   # one second
     path = dictation._write_wav(pcm)
     try:
         with wave.open(path) as w:
             assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2)
-            assert w.getnframes() == dictation.RATE
+            assert w.getnframes() == len(SPEECH) // 2
     finally:
         import os
         os.remove(path)
@@ -41,7 +46,7 @@ def test_words_are_pasted(monkeypatch):
     pasted = []
     monkeypatch.setattr("app.utils._transcribe_local_media", lambda path, lang, live, hint='': " namaste duniya ")
     monkeypatch.setattr("app.pc_direct._paste_text", pasted.append)
-    dictation._finish(b"\x00\x01" * dictation.RATE)
+    dictation._finish(SPEECH)
     assert pasted == ["Namaste duniya."]          # tidy, the default style
     assert dictation._state["last_chars"] == len("Namaste duniya.")
 
@@ -49,7 +54,7 @@ def test_words_are_pasted(monkeypatch):
 def test_silence_says_why(monkeypatch):
     monkeypatch.setattr("app.utils._transcribe_local_media", lambda path, lang, live, hint='': "")
     monkeypatch.setattr("app.pc_direct._paste_text", lambda text: pytest.fail("nothing to paste"))
-    dictation._finish(b"\x00\x01" * dictation.RATE)
+    dictation._finish(SPEECH)
     assert "Nothing was heard" in dictation._state["error"]
 
 
@@ -89,7 +94,7 @@ def test_dictionary_spells_words_its_way_and_primes_the_recogniser(monkeypatch):
                         lambda path, lang, live, hint="": hints.append(hint) or "hi shashwat")
     pasted = []
     monkeypatch.setattr("app.pc_direct._paste_text", pasted.append)
-    dictation._finish(b"\x00\x01" * dictation.RATE)
+    dictation._finish(SPEECH)
     assert hints == ["SMARAN, SMARAN.AI, Shashwat"] and pasted == ["hi Shashwat"]
 
 
@@ -99,7 +104,7 @@ def test_a_snippet_is_said_whole_or_not_at_all(monkeypatch):
     monkeypatch.setattr("app.pc_direct._paste_text", pasted.append)
     for heard in ("My address.", "my address changed"):
         monkeypatch.setattr("app.utils._transcribe_local_media", lambda path, lang, live, hint="", h=heard: h)
-        dictation._finish(b"\x00\x01" * dictation.RATE)
+        dictation._finish(SPEECH)
     assert pasted == ["12 MG Road, Pune", "My address changed."]
 
 
@@ -114,21 +119,21 @@ def test_ai_style_uses_the_model_and_falls_back_to_tidy(monkeypatch):
     monkeypatch.setattr("app.utils._transcribe_local_media", lambda path, lang, live, hint="": "um send report today")
     pasted = []
     monkeypatch.setattr("app.pc_direct._paste_text", pasted.append)
-    dictation._finish(b"\x00\x01" * dictation.RATE)
+    dictation._finish(SPEECH)
     assert pasted == ["Could you send the report today?"]
     assert "<dictation>\num send report today\n</dictation>" in asked[0]   # marked as material
 
     async def nobody(messages, task="", wait=0, tries=0):
         return None
     monkeypatch.setattr("app.agent.loop._ask_best_cloud", nobody)
-    dictation._finish(b"\x00\x01" * dictation.RATE)
+    dictation._finish(SPEECH)
     assert pasted[-1] == "Send report today." and "tidied on this computer" in dictation._state["error"]
 
 
 def test_command_mode_rewrites_the_selection(monkeypatch):
     monkeypatch.setattr("app.pc_direct._copy_selection", lambda: "we was late")
     monkeypatch.setattr(dictation._recorder, "start", lambda: None)
-    monkeypatch.setattr(dictation._recorder, "stop", lambda: b"\x00\x01" * dictation.RATE)
+    monkeypatch.setattr(dictation._recorder, "stop", lambda: SPEECH)
     monkeypatch.setattr(dictation, "_beep", lambda rising: None)
     monkeypatch.setattr("app.utils._transcribe_local_media", lambda path, lang, live, hint="": "fix the grammar")
     asked = []
@@ -176,7 +181,7 @@ def test_the_app_in_front_when_recording_starts_picks_the_style(monkeypatch):
     desktop_prefs.save({"dictation_style": "as_spoken", "dictation_app_styles": {"notepad.exe": "tidy"}})
     monkeypatch.setattr("app.computer_agent.foreground_app", lambda: "notepad.exe")
     monkeypatch.setattr(dictation._recorder, "start", lambda: None)
-    monkeypatch.setattr(dictation._recorder, "stop", lambda: b"\x00\x01" * dictation.RATE)
+    monkeypatch.setattr(dictation._recorder, "stop", lambda: SPEECH)
     monkeypatch.setattr(dictation, "_beep", lambda rising: None)
     monkeypatch.setattr("app.utils._transcribe_local_media", lambda path, lang, live, hint="": "um hello there")
     pasted = []
