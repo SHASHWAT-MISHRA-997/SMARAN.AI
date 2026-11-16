@@ -5,7 +5,7 @@
  * phone used on its own they could not make anything (2026-11-10). These go
  * to the same free services the PC uses, from the phone itself:
  *
- *   * pictures: Pollinations, no key - about one picture every 45 seconds
+ *   * pictures: FLUX.1-schnell on Hugging Face, else the free AI Horde queue
  *     is allowed without a key, so several are made one after another,
  *     waiting the time the service asks for between them;
  *   * video: LTX-Video on Hugging Face, through its public Gradio API (it
@@ -71,7 +71,7 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
  * The picture as a data: URL, or an error saying how long to wait.
  *
  * Loaded as an <img>, a picture over the free limit came back as a picture
- * too - Pollinations' yellow "Free limit reached" card - and was shown as the
+ * too - a service's "Free limit reached" card - and was shown as the
  * result (seen on the phone, 2026-11-10). Fetched, the same request answers
  * HTTP 402 with Retry-After, which can be waited for.
  */
@@ -158,14 +158,6 @@ async function hordeImage(prompt, aspect = '1:1', { onNote = () => {}, signal, f
   throw new Error('AI Horde timed out.');
 }
 
-async function pollinationsImage(prompt, aspect = '1:1', { signal, load = loadImage } = {}) {
-  const [width, height] = aspect === '16:9' ? [1024, 576] : aspect === '9:16' ? [576, 1024] : [768, 768];
-  const seed = Math.floor(Math.random() * 2147483647);
-  const enhanced = enhanceVisualPrompt(prompt).slice(0, 600);
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(enhanced)}?width=${width}&height=${height}&model=flux&enhance=true&nologo=true&private=true&seed=${seed}`;
-  return load(url, { signal });
-}
-
 export async function makeImages(prompt, { count = 4, aspect = '1:1', onNote = () => {}, onMade = async () => {}, signal, fetchImpl = fetch, load = loadImage, pause = wait } = {}) {
   const made = [];
   let lastError = null;
@@ -204,17 +196,6 @@ export async function makeImages(prompt, { count = 4, aspect = '1:1', onNote = (
       await onMade(source);
       made.push(source);
       return;
-    } catch (error) {
-      if (signal?.aborted || error.name === 'AbortError') throw new DOMException('Stopped', 'AbortError');
-      lastError = error;
-    }
-    try {
-      if (idx === 0) onNote('Generating via fast free backup…');
-      if (idx > 0) await pause(idx * 4000, signal);
-      const source = await pollinationsImage(cleanPrompt, aspect, { signal, load });
-      if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
-      await onMade(source);
-      made.push(source);
     } catch (error) {
       if (signal?.aborted || error.name === 'AbortError') throw new DOMException('Stopped', 'AbortError');
       lastError = error;

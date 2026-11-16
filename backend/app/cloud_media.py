@@ -7,17 +7,15 @@ machine before writing this:
 
     NVIDIA  black-forest-labs/flux.1-dev   1344x768 in ~11 s   (the NVIDIA key
                                                                   chat already uses)
-    Pollinations, no key                   ~890x665 in ~6 s, watermarked, and
-                                           it ignored "watercolour"
-    Pollinations, with a free account key  its free-tier image models, and
-                                           Amazon Nova Reel for video
     Hugging Face Spaces (free GPUs, no key) LTX-Video: text to 704x512 video in
                                            ~17 s. Wan 2.2: a FLUX picture made
                                            to move, 832x608 in ~41 s.
 
 So a provider is offered when it can answer, best first, and each one says what
 it costs. Replicate (paid per run) was removed on the owner's request: only
-free providers make pictures and video here.
+free providers make pictures and video here. Pollinations was removed on the
+owner's request too (2026-11-16): its free pictures carried a logo, it allowed
+one about every 45 seconds, and pictures already came from FLUX.
 """
 
 from __future__ import annotations
@@ -34,9 +32,6 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-POLLINATIONS = "https://gen.pollinations.ai"
-POLLINATIONS_KEYLESS = "https://image.pollinations.ai/prompt/"
-POLLINATIONS_KEY_URL = "https://enter.pollinations.ai"
 HF_KEY_URL = "https://huggingface.co/settings/tokens"
 
 # Free video on Hugging Face's shared GPUs (ZeroGPU). Each is a public Space
@@ -57,7 +52,6 @@ LTX_SIZES = {"16:9": (768, 448), "9:16": (448, 768), "1:1": (576, 576)}
 
 SIZES = {"16:9": (1344, 768), "9:16": (768, 1344), "1:1": (1024, 1024), "4:3": (1152, 896), "3:4": (896, 1152)}
 
-_catalog_cache: Dict[str, tuple] = {}
 
 
 def _app_version() -> str:
@@ -74,45 +68,8 @@ def nvidia_key() -> str:
     return _key("NVIDIA_API_KEY")
 
 
-def pollinations_key() -> str:
-    return _key("POLLINATIONS_API_KEY")
-
-
 def huggingface_key() -> str:
     return _key("HUGGINGFACE_API_KEY")
-
-
-def _pollinations_catalog(kind: str) -> List[Dict]:
-    """Pollinations' own model list, cached ten minutes. Never guessed."""
-    cached = _catalog_cache.get(kind)
-    if cached and time.time() - cached[0] < 600:
-        return cached[1]
-    try:
-        response = httpx.get(f"{POLLINATIONS}/{kind}/models", timeout=15)
-        response.raise_for_status()
-        models = [m for m in response.json() if isinstance(m, dict) and m.get("name")]
-    except Exception as exc:  # noqa: BLE001 - the tab still offers the others
-        logger.warning("Pollinations %s models could not be listed: %s", kind, exc)
-        models = []
-    _catalog_cache[kind] = (time.time(), models)
-    return models
-
-
-def _pollinations_models(kind: str) -> List[Dict]:
-    out = []
-    for m in _pollinations_catalog(kind):
-        if m.get("community") or m.get("paid_only"):
-            continue                    # free tier only; paid ones cost pollen you buy
-        # The image catalogue also lists video models (Nova Reel appeared in
-        # the Images model list); only what makes this kind is offered.
-        outputs = m.get("output_modalities") or []
-        if outputs and kind not in outputs:
-            continue
-        health = (m.get("health") or {}).get("status")
-        if health not in (None, "healthy", "unknown"):
-            continue
-        out.append({"id": m["name"], "label": m.get("title") or m["name"], "note": "free daily credit"})
-    return out
 
 
 def providers(kind: str) -> List[Dict]:
@@ -188,7 +145,7 @@ def _describe(status: int, provider: str, body: str) -> str:
 
 
 #: Speed / Quality, as in Grok Imagine's two modes. On NVIDIA FLUX it is the
-#: number of steps (FLUX.1-dev takes up to 50); Pollinations has no steps, so
+#: number of steps (FLUX.1-dev takes up to 50); FLUX.1-schnell on Hugging Face takes 4 or 8, so
 #: Quality there asks it to enhance the prompt.
 QUALITY_STEPS = {"speed": 16, "standard": 28, "quality": 50}
 
@@ -207,7 +164,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
         return result
     width, height = SIZES.get(aspect or "1:1", SIZES["1:1"])
     seed = random.randint(1, 2 ** 31 - 1)
-    # FLUX and Pollinations take no negative prompt; a "Negative prompt:"
+    # FLUX takes no negative prompt; a "Negative prompt:"
     # section left in would be drawn.
     from app.prompt_fit import split_negative
     prompt, theirs = split_negative(prompt)
@@ -291,12 +248,6 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                 if chk.get("wait_time"):
                     note(f"AI Horde free queue: ~{chk['wait_time']}s…")
             raise CloudMediaError("AI Horde timed out.") from exc
-    if provider == "pollinations":
-        # Pictures are no longer made on Pollinations (its free service puts a
-        # logo on them and allows one about every 45 seconds). A saved choice
-        # of it is made with FLUX on Hugging Face instead: free, no logo.
-        return generate_image("huggingface", "flux-1-schnell", prompt, aspect, out_path, note, quality,
-                              should_stop=should_stop)
     raise CloudMediaError("Choose where to make it.")
 
 
@@ -519,7 +470,7 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
                          seconds, 9, 42, True, 1, True], should_stop, entry["label"])
     else:
         # Wan 2.2 brings a picture to life, so the picture comes first - FLUX
-        # on the free NVIDIA key, or Pollinations without one.
+        # on the free NVIDIA key, or FLUX.1-schnell on Hugging Face without one.
         note("Painting the first frame (FLUX, free)…")
         start = os.path.splitext(out_path)[0] + "-start.png"
         made = None
@@ -556,29 +507,6 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
                 raise
             note(f"{exc} Making it with LTX-Video instead (free)…")
             return _hf_video("ltx-video", prompt, aspect, duration, out_path, note, should_stop)
-    if provider == "pollinations":
-        key = pollinations_key()
-        if not key:
-            raise CloudMediaError("Paste a free Pollinations key first (enter.pollinations.ai).")
-        prompt = _fitted(prompt, 1800, "Pollinations", note)
-        note(f"Making it on Pollinations ({model}) - video takes a minute or two…")
-        params = {"model": model, "aspectRatio": aspect or "16:9"}
-        if duration:
-            params["duration"] = int(duration)
-        with httpx.stream("GET", f"{POLLINATIONS}/video/{parse.quote(prompt)}", params=params,
-                          headers={"Authorization": f"Bearer {key}"}, timeout=httpx.Timeout(900, connect=30),
-                          follow_redirects=True) as response:
-            if response.status_code != 200:
-                raise CloudMediaError(_describe(response.status_code, "Pollinations", response.read().decode("utf-8", "replace")))
-            kind = response.headers.get("content-type", "")
-            if not kind.startswith("video/"):
-                raise CloudMediaError(f"Pollinations answered with {kind or 'nothing'} instead of a video.")
-            with open(out_path, "wb") as handle:
-                for chunk in response.iter_bytes():
-                    if should_stop and should_stop():
-                        raise CloudMediaError("Stopped.")
-                    handle.write(chunk)
-        return {"path": out_path}
     raise CloudMediaError("Choose where to make it.")
 
 
@@ -617,7 +545,7 @@ def _gemini_image(model, prompt, aspect, out_path, note, image_size):
         raise CloudMediaError("Choose a supported Gemini image model.")
     key = _key("GEMINI_API_KEY")
     if not key: raise CloudMediaError("Add your Gemini API key first.")
-    note("Generating with Google Gemini Image; API billing applies. No Pollinations fallback.")
+    note("Generating with Google Gemini Image; API billing applies. No free fallback is used.")
     data = _google_response(httpx.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": key}, timeout=240,

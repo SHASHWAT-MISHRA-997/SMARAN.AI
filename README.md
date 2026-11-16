@@ -6,7 +6,7 @@
 
 **Your Free, Local-First Autonomous AI Workspace — Windows, Android, Linux & VS Code**
 
-[![Latest Release](https://img.shields.io/badge/version-1.1.60-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
+[![Latest Release](https://img.shields.io/badge/version-1.1.61-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
 [![Models Catalog](https://img.shields.io/badge/catalog-63_models-10b981?style=for-the-badge)](#why-smaranai)
 [![Platforms](https://img.shields.io/badge/platforms-Windows_%7C_Android_%7C_Linux_%7C_VS_Code-0ea5e9?style=for-the-badge)](#install--download)
 [![Privacy](https://img.shields.io/badge/telemetry-zero_tracking-f59e0b?style=for-the-badge)](#data-and-privacy)
@@ -18,10 +18,10 @@
 
 ---
 
-## Interface & Highlights (`v1.1.60`)
+## Interface & Highlights (`v1.1.61`)
 
 <p align="center">
-  <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.60 Desktop Workspace" width="960" />
+  <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.61 Desktop Workspace" width="960" />
 </p>
 
 | Workspace Modules & Sidebar | Settings & Preferences |
@@ -50,7 +50,7 @@ SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobi
 - **SMARAN Code & VS Code Codex Extension (`v2.31.0`)**: Autonomous coding agent with `repo_map`, `multi_edit`, `run_python`, terminal execution, file checkpoints with one-click undo, shared task history between the desktop app and the **SMARAN.AI Codex** VS Code extension (`Plan`, `Manual`, `Edit automatically`, and `Auto` modes), and a built-in **Browser** tab that opens local dev servers (`localhost:8000` / `3000` / `5173`), reads console & page errors, and tests web apps while blocking the app's own backend port (`3003`) and cross-origin local navigation.
 - **Multi-Source Deep Research & Sparkpages**: Ranked web search across web, academic papers, news, and forums with live citation verification (`[n]`), follow-up suggestions, and rich **Research Pages**.
 - **Pictures, Video & Music in the Free Cloud**:
-  - **Images**: Zero-key **FLUX on Hugging Face**, with the free **AI Horde** queue as backup when Hugging Face is out of free GPU (WebP results saved as PNG; Speed/Standard/Quality; 1-4 pictures per prompt), plus an optional free **NVIDIA FLUX** key. On a phone used on its own, Pollinations is the last free fallback.
+  - **Images**: Zero-key **FLUX on Hugging Face**, with the free **AI Horde** queue as backup when Hugging Face is out of free GPU (WebP results saved as PNG; Speed/Standard/Quality; 1-4 pictures per prompt), plus an optional free **NVIDIA FLUX** key.
   - **Video**: Free **Wan 2.2** and **LTX-Video** on Hugging Face's shared GPUs, with 5 / 10 / 15-second **Continue this video** extensions from the last frame, voice-over, and soundtrack.
   - **Music**: Cloud **Lyria** / **MusicGen** on Hugging Face, plus a built-in local PC synthesizer (`music_synth.py`).
 - **Live Browser & Whole-Computer Use**: Vision + Windows UI Automation agent that inspects live screenshots, reads control names, verifies typed text in plain text editors, stops when destructive file/disk dialogs appear, never types passwords/OTPs, and leaves final `send / submit / delete / publish / confirm / sign up` actions to you on real websites.
@@ -63,15 +63,15 @@ SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobi
 
 ---
 
-## What's New in `v1.1.58` – `v1.1.60` & Extension `v2.31.0`
+## What's New in `v1.1.58` – `v1.1.61` & Extension `v2.31.0`
 
 - **Code's Live Browser & VS Code Extension `v2.31.0` Browser Tab**:
   - Added a real browser inside **SMARAN Code** and a **Browser** tab inside the **SMARAN.AI Codex** VS Code extension (`v2.31.0`) so the coding agent can start a local dev server (`localhost:8000`, `3000`, `5173`, etc.), open the page, read console & page errors, click, type, scroll, and fix UI bugs automatically.
-  - Hardened browser safety (`1.1.60`): blocks the SMARAN backend port (`3003`) across `localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`, decimal/hex/IPv6-mapped loopback, `.localhost` subdomains, and this machine's hostname/LAN IPs; blocks local dev pages from navigating to a different local port; restricts typed keys to safe editing/navigation keys; and stops before clicking `send / submit / delete / publish / confirm / sign up` on real websites.
+  - Hardened browser safety (`1.1.61`): blocks the SMARAN backend port (`3003`) across `localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`, decimal/hex/IPv6-mapped loopback, `.localhost` subdomains, and this machine's hostname/LAN IPs; blocks local dev pages from navigating to a different local port; restricts typed keys to safe editing/navigation keys; and stops before clicking `send / submit / delete / publish / confirm / sign up` on real websites.
 - **Keyless Hugging Face FLUX Images + Honest No-Answer**:
   - **Images**: The zero-key **FLUX on Hugging Face** provider now works on the desktop (it was refused before), with AI Horde as backup and WebP results saved as genuine PNGs; optional **NVIDIA FLUX**.
-  - **Honest No-Answer**: Removed the unrequested desktop Pollinations chat/coding fallback and raw-search-snippet synthesis. When no local or configured cloud model answers on desktop, SMARAN states clearly that no model answered instead of sending local chats to an unchosen service.
-- **Smart App Control & Store-Signed Updates (`1.1.60`)**:
+  - **Honest No-Answer**: Removed the unrequested desktop free-cloud chat/coding fallback and raw-search-snippet synthesis. When no local or configured cloud model answers on desktop, SMARAN states clearly that no model answered instead of sending local chats to an unchosen service.
+- **Smart App Control & Store-Signed Updates (`1.1.61`)**:
   - When Windows Smart App Control is active in Enforcement mode, **Settings → Software Updates** detects it (`smart_app_control_blocks_unsigned_exe`) and directs updates to the Microsoft Store-signed package (`9P5GW587VP6G`) rather than downloading an unsigned `.exe`.
 - **Full Feature Restoration (`1.1.58`)**:
   - Restored all capabilities from `1.1.35`–`1.1.51` that were accidentally overwritten in `1.1.54`, including **Speak**'s three characters (**Amarya**, **Myra**, **Energy Core**) and moving worlds, **Amarya**'s live facial expressions (`faceMood.js`), specialist **Dots** with isolated browser profiles and webhook/email triggers, **Drive** (**Pages**, **Slides**, **Sheets**, **Podcasts**, **Music**, **Research Pages**, **Find & Download**), **Mail**, **Team** (`lan_guard.py`), **Report** button on AI replies, and in-app **Delete account**.
@@ -84,11 +84,11 @@ SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobi
 
 | Platform | Package / Channel | Notes |
 | --- | --- | --- |
-| **Windows 10/11 (64-bit)** | [Microsoft Store (`v1.1.60`)](https://apps.microsoft.com/detail/9P5GW587VP6G) · [GitHub Releases (`SMARAN.AI-Setup.exe`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) | Store copy is signed by Microsoft (passes SmartScreen & Smart App Control) and updates automatically |
-| **Android 7.0+** | [GitHub Releases (`SMARAN-AI.apk`, `v1.1.60`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Google Play Closed Testing (`v1.1.60`) | Works standalone (even without an account or API key) or paired with your PC over Wi-Fi |
+| **Windows 10/11 (64-bit)** | [Microsoft Store (`v1.1.61`)](https://apps.microsoft.com/detail/9P5GW587VP6G) · [GitHub Releases (`SMARAN.AI-Setup.exe`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) | Store copy is signed by Microsoft (passes SmartScreen & Smart App Control) and updates automatically |
+| **Android 7.0+** | [GitHub Releases (`SMARAN-AI.apk`, `v1.1.61`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Google Play Closed Testing (`v1.1.61`) | Works standalone (even without an account or API key) or paired with your PC over Wi-Fi |
 | **Linux (x86-64)** | [AppImage, `.deb`, `.rpm`, `.tar.gz` (`v1.1.17`, glibc 2.28+)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/tag/v1.1.17) | Works on Ubuntu 20.04+, Debian 10+, Fedora, Mint, RHEL |
 | **VS Code** | [SMARAN.AI Codex Extension (`v2.31.0`)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex) | Autonomous sidebar coding agent + live Browser tab sharing local keys & history |
-| **Command Line (`smaran`)** | [`smaran.exe` (Windows `v1.1.60`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe) · [`smaran-linux-x86_64` (`v1.1.17`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.17/smaran-linux-x86_64) | Single-binary terminal client talking to the running desktop app |
+| **Command Line (`smaran`)** | [`smaran.exe` (Windows `v1.1.61`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe) · [`smaran-linux-x86_64` (`v1.1.17`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.17/smaran-linux-x86_64) | Single-binary terminal client talking to the running desktop app |
 
 ---
 
@@ -125,7 +125,7 @@ Then open **<http://localhost:3003>** (verify Docker shows `0.0.0.0:3003->3003/t
 - The default starter model (`qwen2.5:1.5b`) is a small text model — not a vision model — and no quality or latency guarantee is made for it.
 - First-time local STT (`faster-whisper`) or Kokoro CUDA acceleration downloads model weights into the persistent data folder when requested.
 - Computer Use relies on whichever vision/UI model is active; typing read-back is verified only where Windows exposes text fields (Notepad, WordPad, classic inputs) and is not supported on Linux Wayland.
-- Free cloud image/video/music providers (Hugging Face Spaces, Pollinations, NVIDIA) have upstream daily allowances or queue times at busy hours; prompts sent to cloud providers leave your machine.
+- Free cloud image/video/music providers (Hugging Face Spaces, AI Horde, NVIDIA) have upstream daily allowances or queue times at busy hours; prompts sent to cloud providers leave your machine.
 - On Windows PCs with Smart App Control in Enforcement mode, unsigned `.exe` installers are blocked by Windows; install or update from the Microsoft Store (`9P5GW587VP6G`), which is signed by Microsoft.
 
 ---

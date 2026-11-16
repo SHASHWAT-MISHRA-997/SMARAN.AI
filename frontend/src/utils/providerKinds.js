@@ -2,7 +2,7 @@
    conversation: TypeSafe (Jev) returns typed
    decisions, not text. Offering their models for chat, Design or Compare -
    or trying them as a chat fallback - could only end in an error. */
-export const REMOVED_CLOUD_PROVIDERS = new Set(['together', 'mistral', 'cerebras']);
+export const REMOVED_CLOUD_PROVIDERS = new Set(['together', 'mistral', 'cerebras', 'pollinations']);
 
 export const NOT_CHAT_PROVIDERS = new Set(['typesafe', 'pexels']);
 

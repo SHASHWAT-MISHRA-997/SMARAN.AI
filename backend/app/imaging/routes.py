@@ -71,16 +71,15 @@ async def file(job_id: str):
 
 
 # ---------------------------------------------------------------------------
-# Cloud images: FLUX on the free NVIDIA key, or Pollinations - app/cloud_media.py.
+# Cloud images: FLUX on the free NVIDIA key, or FLUX on Hugging Face - app/cloud_media.py.
 # Seconds instead of a local install and a big GPU.
 # ---------------------------------------------------------------------------
 
 class CloudImageRequest(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=20000)
-    # Every provider cloud_media.providers("image") can list, and "pollinations"
-    # for a choice saved before pictures moved to Hugging Face. "huggingface"
-    # was missing here, so the one provider that needs no key answered 422.
-    provider: str = Field("nvidia", pattern=r"^(local|nvidia|huggingface|pollinations|gemini)$")
+    # Every provider cloud_media.providers("image") can list. "huggingface"
+    # was missing, so the one provider that needs no key answered 422.
+    provider: str = Field("nvidia", pattern=r"^(local|nvidia|huggingface|gemini)$")
     model: str = Field("", max_length=160)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
     # Grok Imagine makes four per prompt and has Speed and Quality modes.

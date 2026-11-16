@@ -97,7 +97,7 @@ Data types (all *Collected*, none *Shared*, none processed ephemerally):
 
 | Type | Why it leaves the phone | Required? | Purpose |
 | --- | --- | --- | --- |
-| Messages > Other in-app messages | Chat text goes to the AI provider the user picked, with the user's key; a picture or video description goes to Pollinations or Hugging Face; a reported reply goes to the developer | Required (chat) | App functionality |
+| Messages > Other in-app messages | Chat text goes to the AI provider the user picked, with the user's key; a picture or video description goes to Hugging Face or AI Horde; a reported reply goes to the developer | Required (chat) | App functionality |
 | Audio > Voice or sound recordings | Speech recognition and Gemini Live voice calls | Optional | App functionality |
 | Personal info > Email address | Only if the user signs in with Google, or types it into a report | Optional | Account management |
 

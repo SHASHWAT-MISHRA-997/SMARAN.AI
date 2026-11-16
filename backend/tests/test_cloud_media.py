@@ -19,15 +19,10 @@ class _Resp:
 
 @pytest.fixture(autouse=True)
 def no_keys(monkeypatch):
-    for env in ("NVIDIA_API_KEY", "POLLINATIONS_API_KEY", "REPLICATE_API_TOKEN"):
+    for env in ("NVIDIA_API_KEY", "REPLICATE_API_TOKEN"):
         monkeypatch.delenv(env, raising=False)
     # The free limit's real waits (up to 90 s each) are not waited in tests.
     monkeypatch.setattr(cloud_media.time, "sleep", lambda _s: None)
-    monkeypatch.setattr(cloud_media, "_pollinations_catalog", lambda kind: [
-        {"name": "free/model", "title": "Free one", "health": {"status": "healthy"}},
-        {"name": "paid/model", "paid_only": True},
-        {"name": "community/x", "community": True},
-    ])
 
 
 def test_video_never_offers_replicate_even_with_a_key(monkeypatch):
@@ -54,12 +49,6 @@ def test_busy_wan_falls_back_to_ltx(monkeypatch, tmp_path):
     assert "LTX-Video instead" in notes[-1]
 
 
-def test_video_without_a_key_does_not_try(tmp_path):
-    with pytest.raises(cloud_media.CloudMediaError, match="Pollinations key"):
-        cloud_media.generate_video("pollinations", "free/model", "a kite", "16:9", 5,
-                                   str(tmp_path / "v.mp4"), lambda _m: None)
-
-
 def test_nvidia_busy_is_tried_again(monkeypatch, tmp_path):
     from app import media_router
     monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test")
@@ -84,8 +73,8 @@ def test_images_work_with_no_key_at_all_and_nvidia_leads_when_saved(monkeypatch)
     listed = {p["id"]: p for p in cloud_media.providers("image")}
     assert listed["huggingface"]["ready"] and listed["huggingface"]["cost"] == "free"
     assert not listed["nvidia"]["ready"]
-    # Pictures are not made on Pollinations any more, and never on Replicate.
-    assert "pollinations" not in listed and "replicate" not in listed
+    # Only free services, and never Replicate.
+    assert set(listed) <= {"local", "nvidia", "huggingface"} and "replicate" not in listed
     monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test")
     ids = [p["id"] for p in cloud_media.providers("image")]
     nvidia = next(p for p in cloud_media.providers("image") if p["id"] == "nvidia")
@@ -96,7 +85,6 @@ def test_video_is_free_with_no_key_on_hugging_face_only(monkeypatch):
     listed = cloud_media.providers("video")
     assert listed[0]["id"] == "huggingface" and listed[0]["ready"] and listed[0]["cost"] == "free"
     assert [m["id"] for m in listed[0]["models"]] == ["wan-2.2", "ltx-video"]
-    monkeypatch.setenv("POLLINATIONS_API_KEY", "sk_test")
     assert {p["id"] for p in cloud_media.providers("video")} == {"huggingface"}
 
 
@@ -120,10 +108,9 @@ def _flux_answers(monkeypatch, tmp_path, answer):
     return asked
 
 
-def test_a_saved_pollinations_choice_is_made_with_flux_on_hugging_face(monkeypatch, tmp_path):
+def test_a_free_picture_is_made_with_flux_on_hugging_face(monkeypatch, tmp_path):
     asked = _flux_answers(monkeypatch, tmp_path, "https://space.example/file/out.webp")
-    monkeypatch.setattr(cloud_media.httpx, "get", lambda *a, **k: pytest.fail("Pollinations was asked"))
-    made = cloud_media.generate_image("pollinations", "keyless", "a red apple", "16:9",
+    made = cloud_media.generate_image("huggingface", "flux-1-schnell", "a red apple", "16:9",
                                       str(tmp_path / "a.png"), lambda _m: None)
     assert made["used"] == ("huggingface", "flux-1-schnell")
     # WebP comes back; the library keeps PNG, so that is what is saved
@@ -192,3 +179,11 @@ def test_a_file_that_is_not_a_picture_is_said_not_saved(tmp_path):
     kept = tmp_path / "y.jpg"
     kept.write_bytes(b"jpeg")
     assert cloud_media._as_png(str(kept)) == str(kept)
+
+
+def test_pollinations_is_gone_from_the_code():
+    import inspect
+    source = inspect.getsource(cloud_media).lower()
+    assert "pollinations.ai" not in source and "pollinations_key" not in source
+    with pytest.raises(cloud_media.CloudMediaError):
+        cloud_media.generate_video("pollinations", "x", "a kite", "16:9", 5, "unused.mp4", lambda _m: None)

@@ -12,7 +12,7 @@ import StudioHeader from './StudioHeader';
  * on new PCs, and on in the Microsoft Store edition's audience - Windows
  * refuses those unsigned files, so the tab was a download that ended in an
  * error. The owner removed it (2026-11-09). Pictures are made free in the
- * cloud: FLUX with a free NVIDIA key, or Pollinations with no key at all.
+ * cloud: FLUX with a free NVIDIA key, or FLUX on Hugging Face with no key at all.
  */
 const ImageStudio = () => (
   <div className="studio-shell h-full overflow-y-auto p-4 sm:p-7">

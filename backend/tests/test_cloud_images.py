@@ -52,7 +52,7 @@ def test_four_pictures_per_prompt_and_a_failure_keeps_the_rest(monkeypatch, tmp_
     job = "0123456789ab"
     routes._jobs[job] = {"id": job, "status": "running", "messages": [], "result": None, "error": None,
                          "started": time.time(), "updated": time.time()}
-    req = routes.CloudImageRequest(prompt="a kite", provider="pollinations", model="keyless",
+    req = routes.CloudImageRequest(prompt="a kite", provider="huggingface", model="flux-1-schnell",
                                    count=4, quality="quality")
     routes._run_cloud(job, req, str(tmp_path / f"{job}.png"))
     rec = routes._jobs[job]
@@ -92,3 +92,8 @@ def test_every_provider_that_is_listed_can_be_asked(monkeypatch):
     routes.CloudImageRequest(prompt="a kite", provider="huggingface", model="flux-1-schnell")
     with pytest.raises(Exception):
         routes.CloudImageRequest(prompt="a kite", provider="replicate")
+
+
+def test_pollinations_is_not_a_provider_any_more():
+    with pytest.raises(Exception):
+        routes.CloudImageRequest(prompt="a kite", provider="pollinations")

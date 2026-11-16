@@ -1,4 +1,4 @@
-"""Where a picture is made: NVIDIA's FLUX with a key, then the free Pollinations -
+"""Where a picture is made: NVIDIA's FLUX with a key, then the free FLUX on Hugging Face -
 tried in order, and said. (The on-device engine was removed on 2026-11-09.)"""
 import base64
 
@@ -32,7 +32,7 @@ def isolated(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def pollinations(monkeypatch):
+def free_flux(monkeypatch):
     """The free service, recorded instead of called."""
     asked = []
 
@@ -64,29 +64,29 @@ def test_a_key_uses_flux_on_nvidia_and_says_so(tmp_path, monkeypatch):
     assert (calls[0][1]["width"], calls[0][1]["height"]) == (1280, 768)   # within 768-1344, multiples of 64
 
 
-def test_out_of_credit_falls_back_to_the_free_service_and_is_passed_over_next_time(tmp_path, monkeypatch, pollinations):
+def test_out_of_credit_falls_back_to_the_free_service_and_is_passed_over_next_time(tmp_path, monkeypatch, free_flux):
     use_http(monkeypatch, FakeResponse(402, {"detail": "Payment required"}))
     made = media_router.generate_image("a fox", str(tmp_path / "b.png"))
-    assert made["made_by"] == "Pollinations (free cloud)" and pollinations
+    assert made["made_by"] == "FLUX.1-schnell (free cloud)" and free_flux
     assert "FLUX.1-dev (NVIDIA): Payment required" in made["fallback_reason"]
     flux = [s for s in media_router.image_sources() if s["model"] == "black-forest-labs/flux.1-dev"][0]
     assert not flux["usable"] and "credit" in flux["why"]
 
 
-def test_a_safety_refusal_is_about_the_prompt_not_the_model(tmp_path, monkeypatch, pollinations):
+def test_a_safety_refusal_is_about_the_prompt_not_the_model(tmp_path, monkeypatch, free_flux):
     use_http(monkeypatch, FakeResponse(200, {"artifacts": [{"base64": "", "finishReason": "CONTENT_FILTERED"}]}))
     media_router.generate_image("a fox", str(tmp_path / "d.png"))
     assert model_router.blocked("nvidia", "black-forest-labs/flux.1-dev") is None
 
 
-def test_without_a_key_the_free_service_makes_it_and_says_so(tmp_path, monkeypatch, pollinations):
+def test_without_a_key_the_free_service_makes_it_and_says_so(tmp_path, monkeypatch, free_flux):
     monkeypatch.delenv("NVIDIA_API_KEY")
     calls = use_http(monkeypatch, FakeResponse(200, {}))
     said = []
     made = media_router.generate_image("a fox", str(tmp_path / "e.png"), width=1344, height=768, progress=said.append)
-    assert calls == [] and pollinations == [("pollinations", "a fox", "16:9")]
-    assert made["made_by"] == "Pollinations (free cloud)" and made["fallback_reason"] == ""
-    assert any("pollinations.ai" in s for s in said)
+    assert calls == [] and free_flux == [("huggingface", "a fox", "16:9")]
+    assert made["made_by"] == "FLUX.1-schnell (free cloud)" and made["fallback_reason"] == ""
+    assert any("Hugging Face" in s for s in said)
 
 
 def test_no_seed_means_a_new_picture_each_time(tmp_path, monkeypatch):
@@ -108,7 +108,7 @@ def test_a_server_error_is_tried_again_before_moving_on(tmp_path, monkeypatch):
     assert made["made_by"] == "FLUX.1-dev (NVIDIA)"
 
 
-def test_out_of_credit_is_not_retried(tmp_path, monkeypatch, pollinations):
+def test_out_of_credit_is_not_retried(tmp_path, monkeypatch, free_flux):
     calls = use_http(monkeypatch, FakeResponse(402, {"detail": "Payment required"}))
     media_router.generate_image("a fox", str(tmp_path / "s.png"))
     assert len([c for c in calls if "flux.1-dev" in c[0]]) == 1
@@ -116,5 +116,5 @@ def test_out_of_credit_is_not_retried(tmp_path, monkeypatch, pollinations):
 
 def test_the_free_service_is_always_last_and_nothing_is_made_on_this_pc():
     rows = media_router.image_sources()
-    assert rows[-1]["provider"] == "pollinations"
+    assert rows[-1]["provider"] == "huggingface"
     assert all(r["kind"] == "cloud" for r in rows)

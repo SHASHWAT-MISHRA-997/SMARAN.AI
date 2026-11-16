@@ -82,7 +82,7 @@ async def job(job_id: str):
 
 class CloudRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=20000)
-    provider: str = Field("huggingface", pattern=r"^(huggingface|pollinations|gemini)$")
+    provider: str = Field("huggingface", pattern=r"^(huggingface|gemini)$")
     model: str = Field("", max_length=160)
     duration: Optional[int] = Field(None, ge=1, le=60)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")

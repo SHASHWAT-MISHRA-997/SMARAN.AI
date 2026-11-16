@@ -24,9 +24,9 @@ def test_a_prompt_without_one_is_only_tidied():
 
 def test_a_long_prompt_is_cut_at_a_sentence_and_says_so():
     text = "One sentence here. " * 200
-    kept, note = fit(text, 500, "Pollinations")
+    kept, note = fit(text, 500, "FLUX")
     assert len(kept) <= 500 and kept.endswith(".")
-    assert "Pollinations" in note and str(len(text.strip())) in note
+    assert "FLUX" in note and str(len(text.strip())) in note
     assert fit("short", 500, "x") == ("short", None)
 
 

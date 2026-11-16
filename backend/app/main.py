@@ -3283,9 +3283,6 @@ _CLOUD_PROVIDER_ENV_VARS = {
     "anthropic": "ANTHROPIC_API_KEY",
     # Video, not chat. Kept in the same store so it is saved, restored and
     # removed the same way every other key is.
-    # Images and video: a free account gets daily credit, and the key opens
-    # the video models (app/cloud_media.py).
-    "pollinations": "POLLINATIONS_API_KEY",
     # Decisions, not chat: a second opinion on risky steps (app/jev.py).
     "typesafe": "TYPESAFE_API_KEY",
     # Photos, not chat: Design Studio finds page photos on Pexels (app/design_photos.py).
@@ -3334,15 +3331,6 @@ async def _fetch_cloud_provider_models(provider: str, api_key: str) -> tuple[lis
     # Checked before the endpoint table, which lists chat providers only.
     if not api_key:
         raise HTTPException(status_code=400, detail="Provider or API key is unsupported.")
-    if provider == "pollinations":
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            checked = await client.get("https://gen.pollinations.ai/account/key",
-                                       headers={"Authorization": f"Bearer {api_key}"})
-        if checked.status_code in (401, 403):
-            raise HTTPException(status_code=401, detail="Pollinations did not accept this key. Copy it again from enter.pollinations.ai.")
-        if checked.status_code != 200:
-            raise HTTPException(status_code=502, detail=f"Pollinations could not check the key ({checked.status_code}).")
-        return ["pollinations-media"], False
     if provider == "pexels":
         # Photos for Design Studio, not chat: checked with one tiny search.
         async with httpx.AsyncClient(timeout=20.0) as client:
@@ -3524,7 +3512,7 @@ def _load_persisted_cloud_keys() -> None:
     Keys were previously kept in memory only, so every restart silently dropped
     them and the user had to paste the key again.
     """
-    for retired in ("TOGETHER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY"):
+    for retired in ("TOGETHER_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "POLLINATIONS_API_KEY"):
         os.environ.pop(retired, None)
     try:
         if not os.path.isfile(_CLOUD_KEYS_FILE):
@@ -3532,7 +3520,7 @@ def _load_persisted_cloud_keys() -> None:
         with open(_CLOUD_KEYS_FILE, "r", encoding="utf-8") as handle:
             stored = json.load(handle)
         removed = False
-        for retired in ("together", "mistral", "cerebras"):
+        for retired in ("together", "mistral", "cerebras", "pollinations"):
             if retired in stored:
                 stored.pop(retired)
                 removed = True
@@ -5119,7 +5107,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             from app.local_image import read_image_options
             clean_prompt, want_aspect, _want_target = read_image_options(clean_prompt)
             # Pictures are made in the cloud only (owner's decision, 2026-11-09):
-            # NVIDIA's FLUX with a free key, else Pollinations with none.
+            # NVIDIA's FLUX with a free key, else FLUX on Hugging Face with none.
             from app import media_router
             sizes = {"16:9": (1344, 768), "9:16": (768, 1344), "4:3": (1152, 896),
                      "3:4": (896, 1152), "1:1": (1024, 1024)}

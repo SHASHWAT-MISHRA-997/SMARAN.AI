@@ -4292,7 +4292,7 @@ const ChatArea = ({
           show(`Here is your video - made with LTX-Video on Hugging Face (free).\n<video controls src="${url}"></video>`, true);
         } else {
           const urls = await makeImages(description, { count: 2, aspect: '1:1', onNote: (t) => show(t) });
-          show(`Here ${urls.length === 1 ? 'is your picture' : `are ${urls.length} pictures`} - made with Pollinations (free).\n\n${urls.map((u) => `![${description.slice(0, 80).replace(/[[\]]/g, '')}](${u})`).join('\n\n')}`, true);
+          show(`Here ${urls.length === 1 ? 'is your picture' : `are ${urls.length} pictures`} - made with free AI (FLUX on Hugging Face, or AI Horde).\n\n${urls.map((u) => `![${description.slice(0, 80).replace(/[[\]]/g, '')}](${u})`).join('\n\n')}`, true);
         }
       } catch (err) {
         show(err.message || 'It could not be made just now - try again in a minute.', true);

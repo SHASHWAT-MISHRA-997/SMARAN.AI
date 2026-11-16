@@ -150,7 +150,7 @@ def scan(force: bool = False) -> dict:
     # The on-device engine was removed (owner's decision, 2026-11-09); these
     # are made by named cloud services, free (app/media_router.py,
     # app/cloud_media.py).
-    for name, how in (("text-to-image", "NVIDIA FLUX with a free key, else Pollinations (no key)."),
+    for name, how in (("text-to-image", "NVIDIA FLUX with a free key, else FLUX on Hugging Face (no key)."),
                       ("text-to-video", "Wan 2.2 / LTX-Video on Hugging Face (free, no key)."),
                       ("image-to-video", "Wan 2.2 / LTX-Video on Hugging Face (free, no key).")):
         caps[name] = {"available": True, "reason": "Made in the cloud: " + how, "engine": "cloud"}

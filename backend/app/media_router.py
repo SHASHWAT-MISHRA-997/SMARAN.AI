@@ -1,7 +1,7 @@
 """Where a picture is made - always a named cloud service, chosen, not hidden.
 
   NVIDIA-hosted FLUX.1-dev with a free NVIDIA key - a 1024x1024 photograph in
-  about four seconds, then Pollinations, free with no key (watermarked).
+  about four seconds, then FLUX.1-schnell on Hugging Face, free with no key.
 
 The on-device engine (Stable Diffusion after a 3 GB PyTorch download) was
 removed on the owner's decision (2026-11-09): with Windows' Smart App Control
@@ -29,15 +29,15 @@ CLOUD_IMAGE_MODELS = (
     {"provider": "nvidia", "model": "black-forest-labs/flux.1-dev", "label": "FLUX.1-dev (NVIDIA)",
      "steps": 28, "extra": {"cfg_scale": 3.5, "mode": "base"}},
     # FLUX.1-schnell on NVIDIA answered 504 three times in three (2026-09-29);
-    # listing it offered a source that never works. Pollinations serves it.
+    # listing it offered a source that never works. Hugging Face serves it.
 )
 
 #: Free and keyless - the same service as the Images page (app/cloud_media.py),
 #: used when there is no NVIDIA key or NVIDIA fails. It is named wherever it is
-#: used: the prompt goes to pollinations.ai, and its pictures carry a small
-#: watermark.
-POLLINATIONS_SOURCE = {"provider": "pollinations", "model": "keyless", "label": "Pollinations (free cloud)",
-                       "sends_to": "pollinations.ai"}
+#: used: the prompt goes to Hugging Face (or the AI Horde queue when Hugging
+#: Face's free GPU is used up). No watermark.
+FREE_FLUX_SOURCE = {"provider": "huggingface", "model": "flux-1-schnell", "label": "FLUX.1-schnell (free cloud)",
+                    "sends_to": "Hugging Face, or AI Horde"}
 
 
 def _aspect_of(width: int, height: int) -> str:
@@ -147,9 +147,9 @@ def image_sources() -> List[Dict]:
             if blocked:
                 usable, why = False, model_router.plain_reason(blocked)
         rows.append({"kind": "cloud", **entry, "sends_to": "NVIDIA", "usable": usable, "why": why})
-    # The free, watermarked service is the last resort.
-    blocked = model_router.blocked(POLLINATIONS_SOURCE["provider"], POLLINATIONS_SOURCE["model"])
-    rows.append({"kind": "cloud", **POLLINATIONS_SOURCE, "usable": not blocked,
+    # The free service is the last resort.
+    blocked = model_router.blocked(FREE_FLUX_SOURCE["provider"], FREE_FLUX_SOURCE["model"])
+    rows.append({"kind": "cloud", **FREE_FLUX_SOURCE, "usable": not blocked,
                  "why": model_router.plain_reason(blocked) if blocked else ""})
     return rows
 
@@ -171,10 +171,10 @@ def generate_image(prompt: str, out_path: str, *, width: Optional[int] = None,
     for source in usable:
         started = time.time()
         try:
-            if source["provider"] == "pollinations":
+            if source["provider"] == "huggingface":
                 progress("Making it with %s - the prompt goes to %s." % (source["label"], source["sends_to"]))
                 from app import cloud_media
-                result = cloud_media.generate_image("pollinations", "", prompt,
+                result = cloud_media.generate_image("huggingface", "flux-1-schnell", prompt,
                                                     _aspect_of(width or 1024, height or 1024), out_path, progress)
             else:
                 progress("Making it with %s - the prompt goes to NVIDIA." % source["label"])

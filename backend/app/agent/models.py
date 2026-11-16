@@ -70,7 +70,6 @@ OPENAI_COMPATIBLE = {
     "nvidia": "https://integrate.api.nvidia.com/v1",
     "sambanova": "https://api.sambanova.ai/v1",
     "huggingface": "https://router.huggingface.co/v1",
-    "free_cloud": "https://text.pollinations.ai/openai",
 }
 
 #: Where each provider's saved key is found. The Model Hub stores keys on the
@@ -234,7 +233,6 @@ async def complete(messages: List[Dict], model: str = "",
         # A local model stays local. When Ollama failed, this used to send the
         # whole conversation - the files the agent had read included - to a
         # free cloud service without saying so, and did it even after Stop.
-        # The free cloud is still there to be chosen by name ("free_cloud").
         return _ollama(model, messages, stop)
 
     # Providers go busy. Gemini answered 503 "experiencing high demand" in the
