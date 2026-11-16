@@ -39,6 +39,9 @@ export const PET_FORMS = {
    Idle, the pet now holds still on a touch screen (or for anyone who asked
    for less motion); the moment it has something to show - talking, waving,
    reviewing - it moves again. */
+/** Pets that have a studio render in public/pets/render. */
+const RENDERED = new Set(['smaru', 'fennec', 'hoots', 'dewey', 'sprout', 'bloop', 'pixel', 'comet', 'nori', 'buzz', 'pebble']);
+
 const holdStillWhenIdle = () => typeof window !== 'undefined' && Boolean(
   document.documentElement.classList.contains('is-handheld')
   || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
@@ -61,6 +64,23 @@ export const PetAvatar = ({ pet = 'smaru', size = 56, activity = 'idle', classNa
   const kind = PET_FORMS[pet]?.kind || 'cyber';
   const isTalking = activity === 'typing' || activity === 'running' || activity === 'review';
   const isJoyful = activity === 'waving' || activity === 'jumping';
+  const [renderFailed, setRenderFailed] = useState(false);
+
+  /* Studio-rendered pets (public/pets/render/*.webp, made with FLUX). The
+     drawn SVGs below were the only look, and read as cheap clip-art next to
+     the rest of the app. The picture carries the character; what the app is
+     doing still shows - a bob when idle, a cyan glow while answering, a hop
+     when pleased, a red dim on a failure. The SVG stays as the fallback. */
+  if (!renderFailed && RENDERED.has(pet)) {
+    const mood = activity === 'failed' ? 'failed' : isTalking ? 'talking' : isJoyful ? 'joy' : activity === 'waiting' ? 'waiting' : 'idle';
+    return (
+      <span className={`pet-render pet-render--${mood} ${still ? 'pet-render--still' : ''} ${className}`}
+        style={{ width: size, height: size }} aria-hidden="true">
+        <img src={`${import.meta.env.BASE_URL || '/'}pets/render/${pet}.webp`} alt="" width={size} height={size}
+          draggable={false} onError={() => setRenderFailed(true)} />
+      </span>
+    );
+  }
 
 
   /* The face, decided in one place from what the app is doing.

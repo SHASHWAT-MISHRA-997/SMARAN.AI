@@ -365,9 +365,9 @@ def _download(url: str, out_path: str, label: str) -> None:
     try:
         response = httpx.get(url, headers=_hf_headers(), timeout=120, follow_redirects=True)
     except (httpx.TransportError, OSError) as exc:
-        raise CloudMediaError(f"{label} made the video but the download dropped - try again.") from exc
+        raise CloudMediaError(f"{label} made it but the download dropped - try again.") from exc
     if response.status_code != 200 or len(response.content) < 1000:
-        raise CloudMediaError(f"{label} made the video but it could not be downloaded ({response.status_code}).")
+        raise CloudMediaError(f"{label} made it but it could not be downloaded ({response.status_code}).")
     with open(out_path, "wb") as handle:
         handle.write(response.content)
 

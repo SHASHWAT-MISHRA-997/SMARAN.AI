@@ -1964,6 +1964,27 @@ body.sidebar-open { overflow:hidden; overscroll-behavior:none; }
 }
 .pet-float { animation: pet-float 2.8s ease-in-out infinite; }
 
+/* Studio-rendered pets (DesktopPet.jsx). The mood is shown by motion and light. */
+.pet-render { position: relative; display: inline-block; flex: none; user-select: none; }
+.pet-render img { width: 100%; height: 100%; object-fit: contain; display: block;
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); transition: filter .3s ease; }
+.pet-render::after { content: ""; position: absolute; left: 18%; right: 18%; bottom: -2%; height: 8%;
+  border-radius: 50%; background: radial-gradient(rgba(0,0,0,.35), transparent 70%); z-index: -1; }
+.pet-render--idle img { animation: pet-bob 3.2s ease-in-out infinite; }
+.pet-render--waiting img { animation: pet-bob 3.2s ease-in-out infinite, pet-tilt 2.4s ease-in-out infinite; }
+.pet-render--talking img { animation: pet-talk .45s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px rgba(56,189,248,.75)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--joy img { animation: pet-hop .6s cubic-bezier(.3,.7,.4,1) infinite;
+  filter: drop-shadow(0 0 12px rgba(250,204,21,.7)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--failed img { filter: grayscale(.45) drop-shadow(0 0 10px rgba(244,63,94,.65)); animation: pet-shake .5s ease-in-out 2; }
+.pet-render--still img { animation: none !important; }
+@keyframes pet-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-4%) } }
+@keyframes pet-tilt { 0%,100% { rotate: -3deg } 50% { rotate: 3deg } }
+@keyframes pet-talk { 0%,100% { transform: translateY(0) scale(1) } 50% { transform: translateY(-2%) scale(1.03) } }
+@keyframes pet-hop { 0%,100% { transform: translateY(0) scaleY(1) } 15% { transform: translateY(0) scaleY(.93) } 50% { transform: translateY(-14%) scaleY(1.02) } }
+@keyframes pet-shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-4%) } 75% { transform: translateX(4%) } }
+@media (prefers-reduced-motion: reduce) { .pet-render img { animation: none !important; } }
+
 /* Sidebar rows: neon rail that fills in from the left on hover. */
 .nav-neon {
   position: relative;

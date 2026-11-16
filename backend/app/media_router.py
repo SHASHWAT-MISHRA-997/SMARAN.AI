@@ -94,6 +94,11 @@ def _nvidia_image(entry: Dict, prompt: str, width: int, height: int, seed: Optio
     if should_stop():
         raise _SourceFailed(None, "Stopped.", kind="cancelled")
     response = httpx.post(NVIDIA_URL + entry["model"], headers=headers, json=body, timeout=60)
+    if response.status_code == 422 and "seed" in response.text and "extra_forbidden" in response.text:
+        # NVIDIA's FLUX stopped accepting a seed (2026-11-16): every picture
+        # failed with "Extra inputs are not permitted". Asked again without it.
+        body.pop("seed", None)
+        response = httpx.post(NVIDIA_URL + entry["model"], headers=headers, json=body, timeout=60)
     # NVIDIA queues busy functions and answers 202 with an id to poll.
     request_id = response.headers.get("nvcf-reqid")
     while response.status_code == 202 and time.time() - started < CLOUD_TIMEOUT:
@@ -123,7 +128,7 @@ def _nvidia_image(entry: Dict, prompt: str, width: int, height: int, seed: Optio
         raise _SourceFailed(None, "Stopped.", kind="cancelled")
     with open(path, "wb") as handle:
         handle.write(raw)
-    return {"path": path, "width": w, "height": h, "seed": body["seed"], "steps": body["steps"]}
+    return {"path": path, "width": w, "height": h, "seed": body.get("seed") or artifact.get("seed"), "steps": body["steps"]}
 
 
 class _SourceFailed(Exception):
