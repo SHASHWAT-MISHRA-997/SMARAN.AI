@@ -3449,6 +3449,25 @@ _CLOUD_KEYS_FILE = os.path.join(settings.DATA_DIR, "cloud_keys.json")
 LOCAL_AUTO_WAIT_SEC = 20.0
 LOCAL_TOO_SLOW_SKIP_SEC = 30 * 60
 _LOCAL_TOO_SLOW_UNTIL: dict = {}
+LOCAL_MIN_TOKENS_PER_SEC = 4.0
+
+
+async def _local_model_mostly_on_cpu(ollama_url: str) -> bool:
+    """Whether the model Ollama has loaded sits mostly outside the GPU.
+
+    gemma4:12b on a 6 GB RTX 2060 had 0.9 of its 8 GB in VRAM (Ollama's
+    /api/ps): four minutes a reply. Unknown (nothing loaded, no answer)
+    counts as no, so the model still gets its chance."""
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(1.5, connect=0.5)) as client:
+            loaded = (await client.get(f"{ollama_url}/api/ps")).json().get("models") or []
+    except Exception:  # noqa: BLE001
+        return False
+    for model in loaded:
+        size, vram = float(model.get("size") or 0), float(model.get("size_vram") or 0)
+        if size > 0 and vram / size < 0.5:
+            return True
+    return False
 
 
 def _clean_key(value) -> str:
@@ -5856,6 +5875,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 local_timed_out = False
                 if auto_with_cloud and time.time() < _LOCAL_TOO_SLOW_UNTIL.get("t", 0.0):
                     ollama_candidates = []
+                elif auto_with_cloud and ollama_candidates and await _local_model_mostly_on_cpu(ollama_candidates[0]):
+                    # Mostly outside the GPU means minutes per reply; the cloud
+                    # answers in seconds. Not even tried.
+                    _LOCAL_TOO_SLOW_UNTIL["t"] = time.time() + LOCAL_TOO_SLOW_SKIP_SEC
+                    ollama_candidates = []
                 if not inference_success and ollama_candidates:
                     installed_ollama = _installed_ollama_models()
                     ollama_model = _matches_installed(model_to_use, installed_ollama) or ""
@@ -5909,6 +5933,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                                         measured_prompt_tokens = max(0, prompt_eval_count)
                                                         measured_eval_duration_sec = eval_duration_ns / 1_000_000_000
                                                         token_measurement_source = "ollama_runtime"
+                                                        # Started in time but crawled (a design
+                                                        # took six minutes): not asked again in
+                                                        # Auto for half an hour.
+                                                        if auto_with_cloud and eval_count / measured_eval_duration_sec < LOCAL_MIN_TOKENS_PER_SEC:
+                                                            _LOCAL_TOO_SLOW_UNTIL["t"] = time.time() + LOCAL_TOO_SLOW_SKIP_SEC
                                                 token = chunk.get("message", {}).get("content", "")
                                                 if token:
                                                     inference_success = True
