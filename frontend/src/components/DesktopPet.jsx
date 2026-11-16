@@ -424,17 +424,17 @@ export const PetAvatar = ({ pet = 'smaru', size = 56, activity = 'idle', classNa
         </ellipse>
         {/* Body with stripes */}
         <ellipse cx="32" cy="38" rx="17" ry="15" fill="#fbbf24" />
-        <path d="M 19 33 Q 32 29 45 33 L 46.5 37 Q 32 33 17.5 37 Z" fill="#1f2937" />
-        <path d="M 17.5 43 Q 32 39 46.5 43 L 45 47 Q 32 44 19 47 Z" fill="#1f2937" />
+        <path d="M 17 39 Q 32 35 47 39 L 47.5 43 Q 32 39 16.5 43 Z" fill="#1f2937" />
+        <path d="M 18 47 Q 32 43 46 47 L 43.5 50.5 Q 32 47.5 20.5 50.5 Z" fill="#1f2937" />
         {/* Antennae */}
         <path d="M 27 25 Q 24 16 20 15" stroke="#1f2937" strokeWidth="1.6" fill="none" strokeLinecap="round" />
         <path d="M 37 25 Q 40 16 44 15" stroke="#1f2937" strokeWidth="1.6" fill="none" strokeLinecap="round" />
         <circle cx="20" cy="15" r="1.8" fill="#1f2937" />
         <circle cx="44" cy="15" r="1.8" fill="#1f2937" />
         {/* Face sits on the yellow band between the stripes */}
-        <Eyes cx1={26} cx2={38} cy={31} r={2.8} color="#111827" shape={face.eyes} />
-        <Cheeks cx1={21} cx2={43} cy={34} r={2} fill="#fb7185" />
-        <Mouth cx={32} cy={36} shape={face.mouth} stroke="#111827" />
+        <Eyes cx1={26} cx2={38} cy={29.5} r={2.8} color="#111827" shape={face.eyes} />
+        <Cheeks cx1={21} cx2={43} cy={33} r={2} fill="#fb7185" />
+        <Mouth cx={32} cy={34} shape={face.mouth} stroke="#111827" />
       </>
     );
   }
