@@ -51,6 +51,14 @@
         <intent>
             <action android:name="android.intent.action.MEDIA_BUTTON" />
         </intent>
+        <!-- "Ramesh ko 200 bhejo": the UPI apps that can take a filled-in
+             payment. The person picks one and enters the PIN there. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" />
+        </intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -70,6 +78,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- "Message Ramesh on WhatsApp": finding Ramesh's number. Asked for the
+         first time a name is looked up; only the matches are read. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <!-- Declared as optional so the app still installs on hardware without
          them; the features that need them explain themselves at runtime. -->

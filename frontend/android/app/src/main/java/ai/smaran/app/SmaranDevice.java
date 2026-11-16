@@ -64,7 +64,9 @@ import java.util.Locale;
  * launchable apps only, which is exactly the set a person can name, and asks
  * for nothing that needs justifying.
  */
-@CapacitorPlugin(name = "SmaranDevice")
+@CapacitorPlugin(name = "SmaranDevice", permissions = {
+    @com.getcapacitor.annotation.Permission(alias = "contacts", strings = {android.Manifest.permission.READ_CONTACTS})
+})
 public class SmaranDevice extends Plugin {
     private static final String TAG = "SmaranDevice";
     static final String PREFS = "smaran_voice";
@@ -972,5 +974,54 @@ public class SmaranDevice extends Plugin {
                 call.reject("Save failed: " + error.getMessage());
             }
         }).start();
+    }
+
+    // ── tasks asked for in words (PhoneTasks): the last step is the person's ──
+
+    /** People whose name matches; asks for the contacts permission first. */
+    @PluginMethod
+    public void findContacts(PluginCall call) {
+        if (getPermissionState("contacts") != com.getcapacitor.PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "contactsAnswered");
+            return;
+        }
+        String name = call.getString("name", "");
+        new Thread(() -> call.resolve(PhoneTasks.findContacts(getContext(), name))).start();
+    }
+
+    @com.getcapacitor.annotation.PermissionCallback
+    private void contactsAnswered(PluginCall call) {
+        if (getPermissionState("contacts") != com.getcapacitor.PermissionState.GRANTED) {
+            call.resolve(new JSObject().put("people", new JSArray()).put("error", "no-permission"));
+            return;
+        }
+        String name = call.getString("name", "");
+        new Thread(() -> call.resolve(PhoneTasks.findContacts(getContext(), name))).start();
+    }
+
+    /** WhatsApp chat opened with the message typed in; never sent from here. */
+    @PluginMethod
+    public void whatsappDraft(PluginCall call) {
+        call.resolve(PhoneTasks.openWhatsAppDraft(getContext(), call.getString("number", ""), call.getString("text", "")));
+    }
+
+    /** UPI app opened with payee and amount; the person checks it and enters the PIN. */
+    @PluginMethod
+    public void upiPay(PluginCall call) {
+        call.resolve(PhoneTasks.openUpiPayment(getContext(), call.getString("vpa", ""), call.getString("name", ""),
+            call.getString("amount", ""), call.getString("note", "")));
+    }
+
+    @PluginMethod
+    public void readScreen(PluginCall call) {
+        call.resolve(PhoneTasks.readScreen());
+    }
+
+    @PluginMethod
+    public void screenStep(PluginCall call) {
+        Integer index = call.getInt("index", -1);
+        Integer print = call.getInt("fingerprint", 0);
+        call.resolve(PhoneTasks.screenStep(call.getString("action", ""), index == null ? -1 : index,
+            call.getString("text", ""), print == null ? 0 : print));
     }
 }

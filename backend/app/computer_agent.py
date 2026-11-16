@@ -92,6 +92,15 @@ _NEEDS_OWNER = re.compile(
     r"shut ?down|restart|reboot|format|delete all|factory reset|uninstall)\b", re.I)
 
 
+# Sending speaks for the owner and cannot be taken back: a misheard name is a
+# message to the wrong person. Pressing Send, Post or Submit is always left for
+# the owner - the message is written and waiting, never sent.
+_SENDS = re.compile(r"\b(send|sent|post|publish|submit|reply all|forward|bhejo|bhej do|bhejna)\b", re.I)
+#: Places where Enter sends what was typed.
+_SENDS_ON_ENTER = re.compile(r"\b(whatsapp|telegram|signal|messenger|instagram|message|messages|sms|chat|"
+                             r"mail|email|gmail|outlook|teams|slack|discord|linkedin|twitter|x\.com|bhejo)\b", re.I)
+
+
 # Goals that really do ask for existing content to go.
 _GOAL_REPLACES = re.compile(r"\b(select all|clear|erase|delete|remove|replace|overwrite|empty|wipe|copy all|cut)\b",
                             re.I)
@@ -270,6 +279,11 @@ def needs_owner(step: Dict[str, Any], goal: str = "") -> Optional[str]:
     if step.get("action") in ("type", "click", "open_url", "open_app", "open_file", "key", "press", "fill") \
             and _NEEDS_OWNER.search(words):
         return "It involves money, a purchase, a password or the power of the PC."
+    if step.get("action") in ("click", "press") and _SENDS.search(
+            " ".join(str(step.get(k, "")) for k in ("element_name", "name", "text"))):
+        return "It would send or post something. The message is written - press Send yourself."
+    if step.get("action") == "key" and str(step.get("key", "")).lower().replace(" ", "") in ("enter", "return", "ctrl+enter")             and _SENDS_ON_ENTER.search(goal + " " + str(step.get("thought", ""))):
+        return "Enter would send it. The message is written - press Send yourself."
     if step.get("action") == "key":
         # Select-all is how existing work gets wiped: in a test, Notepad
         # reopened with the owner's README in it, and the model pressed

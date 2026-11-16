@@ -5182,7 +5182,7 @@ const ChatArea = ({
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, screen_followup: Date.now() - lastScreenLookRef.current < 90000 }),
       });
       if (!res.ok) return null;
       const data = await res.json();
@@ -5339,6 +5339,29 @@ const ChatArea = ({
     if (!existing) {
       const user = { id: `user-${Date.now()}`, role: 'user', content: said };
       setMessages((prev) => [...prev, user, { id: assistantId, role: 'assistant', content: '', isLoading: true }]);
+    }
+    if (act.kind === 'screen') {
+      // Answered by looking at the screen, the same way Speak does it.
+      let reply = act.off || '';
+      if (!reply) {
+        try {
+          const res = await fetch(`${API_BASE}/api/desktop/voice-command`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ text: said, language: selectedLanguage, confirmed: false,
+              screen_followup: Date.now() - lastScreenLookRef.current < 90000 }),
+          });
+          const data = await res.json().catch(() => ({}));
+          lastScreenLookRef.current = data?.action === 'ask_screen' && data?.success ? Date.now() : 0;
+          reply = data?.message || 'I could not look at the screen just now.';
+        } catch {
+          reply = 'I could not look at the screen just now.';
+        }
+      }
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: reply, isLoading: false, isAction: true } : m)));
+      if (voice) emitVoiceReply(reply);
+      return true;
     }
     if (act.kind === 'app') {
       const reply = await runAppAction(act, { voice });

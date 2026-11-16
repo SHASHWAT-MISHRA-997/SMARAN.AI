@@ -30,6 +30,9 @@ class Goal(BaseModel):
 
 class Said(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000)
+    #: A screen question was answered in the last minute and a half, so
+    #: "and this button?" is about the same screen.
+    screen_followup: bool = False
 
 
 @router.post("/classify")
@@ -38,6 +41,14 @@ def classify(said: Said, _user=Depends(get_current_user)):
     does nothing by itself: the page then runs it, through /run or the app's
     own controls. `off` says the Capabilities switch forbids the computer."""
     from . import act, control_prefs
+    from .main import is_screen_question
+    # "Meri screen par kya dikh raha hai?" typed in chat went to a web search:
+    # only the Speak path asked this. A question about the screen is answered
+    # by looking at it.
+    if is_screen_question(said.text, follow_up=said.screen_followup):
+        if control_prefs.switched_off():
+            return {"kind": "screen", "off": control_prefs.OFF_MESSAGE}
+        return {"kind": "screen"}
     got = act.classify(said.text)
     if got and got["kind"] == "computer" and control_prefs.switched_off():
         return {**got, "off": control_prefs.OFF_MESSAGE}

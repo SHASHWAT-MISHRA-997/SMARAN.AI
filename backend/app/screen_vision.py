@@ -120,6 +120,18 @@ def _local_model() -> Optional[str]:
     except Exception:
         return None
     names = [m.get("name", "") for m in (tags.get("models") or [])]
+    # Ollama says what each model can do. Guessing from the name missed
+    # gemma4:12b - it sees, and the owner had it installed - and the screen
+    # question ended in "install llava". The names are only the fallback for an
+    # Ollama too old to report capabilities.
+    for name in names:
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                shown = client.post(f"{settings.OLLAMA_URL.rstrip('/')}/api/show", json={"model": name}).json()
+        except Exception:
+            continue
+        if "vision" in (shown.get("capabilities") or []):
+            return name
     return next((n for n in names if any(h in n.lower() for h in LOCAL_VISION_HINTS)), None)
 
 

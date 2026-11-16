@@ -110,6 +110,7 @@ _HI_DO = re.compile(
     r"dhoondo|dhundo|dhoondho|dhundho|dhoondh do|dhundh do|khojo|click karo|dabao|daba do|on karo|off karo|"
     r"on kar do|off kar do|badhao|badha do|kam karo|kam kar do|ghatao|set karo|set kar do|badlo|badal do|"
     r"change karo|change kar do|bhejo|bhej do|send karo|send kar do|delete karo|delete kar do|mitao|mita do|"
+    r"message karo|message kar do|msg karo|msg kar do|text karo|payment karo|payment kar do|pay karo|pay kar do|"
     r"save karo|save kar do|download karo|download kar do|install karo|screenshot lo|screenshot le lo|"
     r"dikhao|dikha do|copy karo|paste karo|move karo|rename karo|folder banao|file banao|minimize karo|"
     r"maximize karo|open karo|open kar do|close karo|close kar do|start karo|start kar do|"

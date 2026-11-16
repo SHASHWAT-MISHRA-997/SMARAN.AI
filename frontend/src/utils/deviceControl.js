@@ -5,6 +5,7 @@ import { answerLiveQuestion } from './liveAnswers';
 import { ensureMicrophone } from './nativeSpeech';
 import { floatsAtAll } from './floatView';
 import * as standalone from './standalone';
+import { handlePhoneTask } from './phoneTasks';
 
 
 /**
@@ -317,6 +318,20 @@ export async function handleIfDeviceCommand(utterance) {
   }
   if (/\b(pc|computer|laptop|desktop)\b/i.test(String(utterance || ''))) return null;
   // The same permission state is used in the full app and the floating service.
+  // WhatsApp, UPI and steps on the screen: asks who / what / which, fills it
+  // in, and leaves Send or the PIN to the person.
+  try {
+    const task = await handlePhoneTask(utterance, { phone: device, ai: async (messages) => {
+      const s = await assistantSession();
+      if (!s.provider) throw new Error('no ai');
+      return standalone.streamReply({ ...s, messages, onToken: () => {} });
+    } });
+    if (task) return { ...task, floated: false, startsPlayback: false };
+  } catch (error) {
+    if (!/not implemented|not available|not a function/i.test(String(error?.message || ''))) {
+      return { spoken: 'Ye kaam nahi ho paaya. Kuch bheja ya pay nahi kiya gaya.', floated: false };
+    }
+  }
   try {
     if (/^(yes|yes please|confirm|haan|ha|han|हाँ|हां)[.!।]?$/i.test(String(utterance).trim()) && floatsAtAll()) await armFloating();
     const result = await device.phoneAssistant({ text: utterance, assistant: await assistantSession() });
