@@ -165,6 +165,17 @@ class ProviderPlugin(BasePlugin):
     def get_capabilities(self) -> List[str]:
         return ["provider:chat", "provider:embeddings"]
 
+def _missing_program(plugin) -> str:
+    """The program a bridge plugin drives, when it is not on this computer
+    (INSTALL["program"], plus INSTALL["needs"] like Docker); else ""."""
+    import shutil
+    spec = getattr(plugin, "INSTALL", None) or {}
+    for program in [spec.get("program")] + list(spec.get("needs") or []):
+        if program and not shutil.which(program):
+            return program
+    return ""
+
+
 def _install_info(plugin):
     from app import plugin_installer
     try:
@@ -398,9 +409,18 @@ class PluginManager:
                     loaded = False
                     self.plugins[name]._initialized = False
                     self._load_errors[name] = str(exc)
-            if loaded:
+            missing = _missing_program(self.plugins.get(name)) if loaded else ""
+            if missing:
+                # Loaded is not working: google-agents-cli and Strix read
+                # "active" on a PC where agents-cli and strix were not
+                # installed, so every one of their tools failed (2026-11-16).
+                loaded = False
+                runtime_status = "setup_required"
+                status_detail = "%s is not installed on this computer, so this plugin cannot do anything yet. Press Install." % missing
+                caps = []
+            elif loaded:
                 runtime_status = "active"
-                status_detail = "This backend process reports initialized=true and exposes runtime capability definitions."
+                status_detail = "Ready: the program it uses is on this computer."
             elif not enabled:
                 runtime_status = "disabled"
                 status_detail = "Registered, but disabled by configuration."

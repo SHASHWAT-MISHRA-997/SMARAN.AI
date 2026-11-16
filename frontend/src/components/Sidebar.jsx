@@ -672,6 +672,8 @@ const Sidebar = ({
             </>
           )}
         </> : <>
+          {/* The collapsed rail had no way to the conversations at all. */}
+          <RailBtn icon={<MessageSquare className="h-4.5 w-4.5 text-sky-400"/>} label={`Chat history (${sessions.length})`} active={false} onClick={() => setExpanded(true)}/>
           <RailBtn icon={<FileText className="h-4.5 w-4.5 text-violet-400"/>} label="Pages" active={activeView === 'pages'} onClick={() => onNavigate('pages')}/>
           <RailBtn icon={<Blocks className="h-4.5 w-4.5 text-indigo-400"/>} label="Plugins & Skills" active={activeView === 'plugins'} onClick={() => onNavigate('plugins')}/>
           <RailBtn icon={<Terminal className="h-4.5 w-4.5 text-emerald-400"/>} label="Terminal" active={activeView === 'terminal'} onClick={() => onNavigate('terminal')}/>
