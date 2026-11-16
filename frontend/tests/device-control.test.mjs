@@ -33,6 +33,8 @@ async function setup({ floating = false, refused = false, microphone = true, flo
     answerLiveQuestion: async () => null,
     ensureMicrophone: async () => microphone,
     floatsAtAll: () => floats,
+    // WhatsApp / UPI / screen tasks are tested in phone-tasks.test.mjs.
+    handlePhoneTask: async () => null,
   };
   const dependency = new vm.SyntheticModule(Object.keys(values), function () {
     for (const [key, value] of Object.entries(values)) this.setExport(key, value);
