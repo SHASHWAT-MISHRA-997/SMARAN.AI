@@ -82,3 +82,35 @@ test('a refused video moves on to a still frame, and Stop ends it there', async 
     (error) => error.name === 'AbortError');
   assert.deepEqual(notes.slice(0, 3), ['Generating real AI video (LTX-Video)…', 'Rendering cinematic video…', 'Generating cinematic keyframe…']);
 });
+
+test('when no video model will make it, it says so - no stitched pictures are passed off as a video', async () => {
+  // LTX refuses; the keyframe is made; Wan refuses too.
+  const refused = 'event: error\ndata: null\n\n';
+  const fetchImpl = async (url, init) => {
+    if (String(url).includes('flux')) {
+      return init?.method === 'POST'
+        ? { ok: true, json: async () => ({ event_id: 'f1' }) }
+        : { ok: true, body: new Response('event: complete\ndata: [{"url": "https://x.hf.space/file=k.png"}]\n\n').body };
+    }
+    return init?.method === 'POST'
+      ? { ok: true, json: async () => ({ event_id: 'e1' }) }
+      : { ok: true, body: new Response(refused).body };
+  };
+  const realFetch = globalThis.fetch;
+  const realReader = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsDataURL(blob) {
+      blob.arrayBuffer().then((buf) => {
+        this.result = `data:${blob.type};base64,${Buffer.from(buf).toString('base64')}`;
+        this.onload?.();
+      });
+    }
+  };
+  globalThis.fetch = async () => new Response(new Blob(['png'], { type: 'image/png' }), { status: 200, headers: { 'content-type': 'image/png' } });
+  try {
+    await assert.rejects(makeVideo('waves', { fetchImpl, onNote: () => {} }), /No free AI video model/);
+  } finally {
+    globalThis.fetch = realFetch;
+    globalThis.FileReader = realReader;
+  }
+});
