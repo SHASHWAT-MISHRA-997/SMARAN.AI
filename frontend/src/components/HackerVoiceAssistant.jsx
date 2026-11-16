@@ -50,6 +50,7 @@ import {
 } from '../utils/voiceStatus';
 import { captionScrollTop, captionSplit } from '../utils/spokenProgress';
 import { openMicrophone } from '../utils/voiceSettings.js';
+import { getProvider } from '../utils/standalone';
 
 /* Prebuilt Gemini Live voices, grouped so a user can simply pick male or
    female. The service decides the exact timbre; these are its own voices. */
@@ -217,6 +218,12 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   // with the connection gone it went on drawing a healthy cyan idle core while
   // nothing could be reached - the one indicator on this screen saying the
   // opposite of the truth.
+  // A model downloaded on this phone answers when the internet is gone (ChatArea switches to it).
+  const [hasOfflineModel, setHasOfflineModel] = useState(false);
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    import('../utils/phoneModels').then((m) => m.downloadedPhoneModels()).then((list) => setHasOfflineModel(list.length > 0)).catch(() => {});
+  }, [isOpen]);
   const [online, setOnline] = useState(() => (
     typeof navigator === 'undefined' ? true : navigator.onLine !== false
   ));
@@ -1789,11 +1796,16 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     }
   };
 
+  const answersOffline = isNativeApp() && (getProvider() === 'phone' || hasOfflineModel);
   const liveVoiceStatus = (() => {
     // Ahead of everything except the microphone conditions below it, which are
     // local and remain true offline. Without this the line went on reporting
     // that it was waiting for a model response that could not arrive.
-    if (!online && micStatus !== 'denied' && voiceState !== 'muted') {
+    // With the phone's own model chosen nothing needs the network: hearing
+    // (the offline speech pack), answering (LocalLlm) and speaking (the
+    // phone's voice) all happen here. AMARYA, MYRA and the Energy Core read
+    // "Offline" with the internet off although every step still worked.
+    if (!online && !answersOffline && micStatus !== 'denied' && voiceState !== 'muted') {
       return {
         label: 'Offline',
         detail: 'No network connection, so nothing can be sent or answered. '
@@ -1959,7 +1971,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
 
   // Being offline outranks whatever the call thinks it is doing, except for
   // the microphone conditions, which are local and still the thing to act on.
-  const coreState = resolveCoreState({ voiceState, online });
+  const coreState = resolveCoreState({ voiceState, online: online || answersOffline });
 
   // The caption grows while she talks. Kept scrolled to its newest line, so a
   // long answer reads like subtitles rather than stopping wherever the box

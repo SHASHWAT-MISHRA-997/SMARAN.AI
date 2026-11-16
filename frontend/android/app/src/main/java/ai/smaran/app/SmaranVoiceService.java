@@ -605,7 +605,7 @@ public class SmaranVoiceService extends Service implements WakeSpotter.Listener 
             // switch between them mid-sentence. Pinning en-GB here was the
             // original reason Hindi came out as nonsense.
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, recognitionLanguage())
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, !SpeechEngine.online(this));
     }
 
     /* The phone's language, except that English means Indian English. This

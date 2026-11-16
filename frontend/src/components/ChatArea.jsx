@@ -4262,6 +4262,12 @@ const ChatArea = ({
     if (picked && standalone.loadKeys()[picked.provider]) {
       ({ provider, model } = picked);
     }
+    // No internet, but a model downloaded on this phone: answer with that
+    // instead of failing - chat, Speak, AMARYA, MYRA and the Energy Core alike.
+    if (isNativeApp() && provider !== 'phone' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offlineModel = await standalone.pickDefaultModel('phone');
+      if (offlineModel) { provider = 'phone'; model = offlineModel; }
+    }
     const key = standalone.loadKeys()[provider];
     const startedAt = performance.now();
 

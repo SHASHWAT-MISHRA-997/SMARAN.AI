@@ -203,7 +203,9 @@ public class SmaranSpeech extends Plugin {
                 // Use the explicit locale. Automatic language-switch requests are not
                 // implemented consistently by installed speech services and can yield
                 // repeated NO_MATCH without usable transcription on some phones.
-                intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+                // With no internet the phone's offline pack is the only thing that can
+                // hear anything; online, the cloud recogniser is more accurate.
+                intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, !SpeechEngine.online(getContext()));
 
                 recognizer.startListening(intent);
                 Log.i(TAG, "recognizer.startListening called with language: " + choice.language);

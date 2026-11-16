@@ -80,6 +80,17 @@ final class SpeechEngine {
         }
         return null;
     }
+    /** Whether the phone has a working internet connection right now. */
+    static boolean online(Context context) {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
     static boolean retrySystem(Choice choice,int code) {
         if(choice.local && (code==12 || code==13 || code==5)) {
             systemLocales.add(choice.language); return true;
