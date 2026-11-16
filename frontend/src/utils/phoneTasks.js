@@ -103,7 +103,19 @@ export async function handlePhoneTask(said, { phone, ai } = {}) {
     const field = pending.waiting;
     const people = pending.people;
     pending = null;
-    if (field === 'pick') {
+    if (field === 'approve') {
+      // Every step on the screen is asked about first (the in-app
+      // disclosure promises this).
+      if (!/^(haan|ha|han|yes|ok|okay|kar do|karo|theek hai|हाँ|हां)\b/i.test(String(said).trim())) {
+        return { spoken: 'Theek hai, wo step nahi kiya.' };
+      }
+      const move = task.step;
+      const result = await phone.screenStep({ action: move.action, index: Number(move.index ?? -1), text: move.text || '', fingerprint: task.fingerprint });
+      task.done = [...(task.done || []), `${move.action} ${move.index ?? ''} -> ${result?.said}`];
+      delete task.step;
+      if (!result?.ok) return { spoken: result?.said || 'Wo step nahi ho paaya.' };
+      await new Promise((r) => setTimeout(r, 900));
+    } else if (field === 'pick') {
       const person = pickPerson(people, said);
       if (!person) { pending = { task, waiting: 'pick', people, at: Date.now() }; return { spoken: `Kaun sa? Number boliye:\n${listPeople(people)}` }; }
       task.person = person;
@@ -190,25 +202,24 @@ Never type passwords, PINs, OTPs or card numbers.`;
 
 async function screen(task, phone, ai) {
   if (!ai) return { spoken: 'Screen samajhne ke liye Settings mein ek AI chuniye.' };
-  const done = [];
-  for (let step = 0; step < (task.readOnly ? 1 : 6); step++) {
-    const seen = await phone.readScreen();
-    if (!seen?.available) {
-      const why = { 'not-enabled': 'Screen dekhne ke liye Accessibility settings mein SMARAN.AI on kariye.',
-        sensitive: 'Is screen par password ya code hai - main ise nahi padhta.', 'no-app': 'Abhi koi app saamne nahi hai.' };
-      return { spoken: why[seen?.reason] || 'Screen nahi padh paaya.' };
-    }
-    const reply = await ai([
-      { role: 'system', content: SCREEN_RULES },
-      { role: 'user', content: `Goal: ${task.goal}\nApp: ${seen.app}\nDone so far: ${done.join('; ') || 'nothing'}\nItems: ${JSON.stringify(seen.items)}` },
-    ]);
-    let move;
-    try { move = JSON.parse(String(reply).match(/\{[\s\S]*\}/)[0]); } catch { return { spoken: String(reply || '').slice(0, 600) || 'Samajh nahi aaya.' }; }
-    if (!move.action || task.readOnly) return { spoken: move.say || 'Ho gaya.' };
-    const result = await phone.screenStep({ action: move.action, index: Number(move.index ?? -1), text: move.text || '', fingerprint: seen.fingerprint });
-    done.push(`${move.action} ${move.index ?? ''} -> ${result?.said}`);
-    if (!result?.ok) return { spoken: result?.said || 'Wo step nahi ho paaya.' };
-    await new Promise((r) => setTimeout(r, 900));
+  const done = task.done || [];
+  if (done.length >= 6) return { spoken: `Ye kiya: ${done.join('; ')}. Aage ka aap boliye.` };
+  const seen = await phone.readScreen();
+  if (!seen?.available) {
+    const why = { 'not-enabled': 'Screen dekhne ke liye Accessibility settings mein SMARAN.AI on kariye.',
+      sensitive: 'Is screen par password ya code hai - main ise nahi padhta.', 'no-app': 'Abhi koi app saamne nahi hai.' };
+    return { spoken: why[seen?.reason] || 'Screen nahi padh paaya.' };
   }
-  return { spoken: `Ye kiya: ${done.join('; ')}.` };
+  const reply = await ai([
+    { role: 'system', content: SCREEN_RULES },
+    { role: 'user', content: `Goal: ${task.goal}\nApp: ${seen.app}\nDone so far: ${done.join('; ') || 'nothing'}\nItems: ${JSON.stringify(seen.items)}` },
+  ]);
+  let move;
+  try { move = JSON.parse(String(reply).match(/\{[\s\S]*\}/)[0]); } catch { return { spoken: String(reply || '').slice(0, 600) || 'Samajh nahi aaya.' }; }
+  if (!move.action || task.readOnly) return { spoken: move.say || (done.length ? `Ho gaya: ${done.join('; ')}.` : 'Ho gaya.') };
+  // Nothing is pressed until the person says yes to this step.
+  const label = seen.items.find((it) => it.i === Number(move.index));
+  const what = { tap: `"${label?.text || label?.desc || move.index}" dabaun`, type: `"${move.text || ''}" likhun`,
+    scroll: 'scroll karun', back: 'peeche jaun' }[move.action] || move.action;
+  return ask({ ...task, done, step: move, fingerprint: seen.fingerprint }, 'approve', `${move.say ? move.say + ' - ' : ''}${what}? (haan / nahi)`);
 }

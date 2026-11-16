@@ -64,6 +64,35 @@ test('a person with two numbers is asked about', async () => {
   assert.equal(phone.calls.at(-1)[1].number, '9000000002');
 });
 
+test('a screen step is asked about before anything is pressed', async () => {
+  resetPhoneTask();
+  const steps = [];
+  const phone = {
+    readScreen: async () => ({ available: true, app: 'com.android.settings', fingerprint: 7, items: [{ i: 3, text: 'Wi-Fi', click: true }] }),
+    screenStep: async (a) => { steps.push(a); return { ok: true, said: 'Pressed' }; },
+  };
+  let calls = 0;
+  const ai = async () => (calls++ === 0 ? '{"action":"tap","index":3,"say":"Wi-Fi khol raha hoon"}' : '{"say":"Wi-Fi khul gaya"}');
+  const asked = await handlePhoneTask('Wi-Fi par tap karo', { phone, ai });
+  assert.match(asked.spoken, /"Wi-Fi" dabaun\? \(haan \/ nahi\)/);
+  assert.equal(steps.length, 0);
+  const done = await handlePhoneTask('haan', { phone, ai });
+  assert.deepEqual(steps, [{ action: 'tap', index: 3, text: '', fingerprint: 7 }]);
+  assert.match(done.spoken, /Wi-Fi khul gaya/);
+});
+
+test('saying no to a screen step presses nothing', async () => {
+  resetPhoneTask();
+  const steps = [];
+  const phone = {
+    readScreen: async () => ({ available: true, app: 'x', fingerprint: 1, items: [{ i: 0, text: 'OK', click: true }] }),
+    screenStep: async (a) => { steps.push(a); return { ok: true }; },
+  };
+  await handlePhoneTask('OK par tap karo', { phone, ai: async () => '{"action":"tap","index":0}' });
+  assert.match((await handlePhoneTask('nahi', { phone })).spoken, /rehne diya|nahi kiya/);
+  assert.equal(steps.length, 0);
+});
+
 test('cancel stops without opening anything', async () => {
   resetPhoneTask();
   const phone = fakePhone([]);
