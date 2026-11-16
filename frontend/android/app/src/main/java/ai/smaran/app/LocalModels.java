@@ -89,6 +89,9 @@ final class LocalModels {
         File done = fileOf(context, m);
         if (done.isFile()) return null;
         File part = new File(done.getPath() + ".part");
+        if (!SpeechEngine.online(context)) {
+            return "No internet connection. Downloading needs the internet once - it continues by itself when you are back online.";
+        }
         StatFs fs = new StatFs(context.getFilesDir().getPath());
         if (fs.getAvailableBytes() < m.bytes - part.length() + 300_000_000L) {
             return "Not enough free space on the phone for " + m.name + ".";
@@ -132,6 +135,9 @@ final class LocalModels {
                 return null;
             }
             return "Too many redirects.";
+        } catch (java.net.UnknownHostException | java.net.ConnectException | java.net.SocketTimeoutException e) {
+            // Seen with the internet off: "Unable to resolve host huggingface.co".
+            return "No internet connection. Downloading needs the internet once - it continues by itself when you are back online.";
         } catch (Exception e) {
             return "The download stopped (" + e.getMessage() + ") - press Download to continue where it left off.";
         } finally {

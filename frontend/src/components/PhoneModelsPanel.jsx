@@ -31,6 +31,25 @@ export default function PhoneModelsPanel({ onChosen }) {
     return () => handle?.remove?.();
   }, [refresh]);
 
+  /* Downloads that stopped for want of internet start again, from where they
+     stopped, as soon as the phone is back online - nobody has to come back
+     and press Download for each one. */
+  useEffect(() => {
+    const resume = () => {
+      setErrors((current) => {
+        Object.entries(current).forEach(([id, message]) => {
+          if (/No internet connection/i.test(message || '')) {
+            setProgress((p) => ({ ...p, [id]: p[id] || { done: 0, total: 0 } }));
+            device.localModelDownload({ id }).catch(() => {});
+          }
+        });
+        return Object.fromEntries(Object.entries(current).filter(([, m]) => !/No internet connection/i.test(m || '')));
+      });
+    };
+    window.addEventListener('online', resume);
+    return () => window.removeEventListener('online', resume);
+  }, []);
+
   if (state.unavailable) {
     return <p className="mt-2 text-xs text-zinc-500">On-device models need the SMARAN.AI Android app.</p>;
   }
