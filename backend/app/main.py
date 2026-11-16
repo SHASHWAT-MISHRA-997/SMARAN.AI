@@ -3444,6 +3444,12 @@ async def list_cloud_models(request: Request, current_user: User = Depends(get_c
 
 _CLOUD_KEYS_FILE = os.path.join(settings.DATA_DIR, "cloud_keys.json")
 
+#: Auto with a cloud key: how long a local model may take to start answering,
+#: and how long one that did not is skipped (see the Ollama step of the chat).
+LOCAL_AUTO_WAIT_SEC = 20.0
+LOCAL_TOO_SLOW_SKIP_SEC = 30 * 60
+_LOCAL_TOO_SLOW_UNTIL: dict = {}
+
 
 def _clean_key(value) -> str:
     """A provider key with nothing around it.
@@ -4033,7 +4039,7 @@ def _nothing_answered(raw_model: str, available_models, installed_models) -> str
         if status["state"] in ("no_credit", "refused", "failing"):
             why.append("%s: %s" % (provider.capitalize(), status["words"].rstrip(".")))
         else:
-            why.append("%s did not offer a model just now (its model list could not be read)" % provider.capitalize())
+            why.append("%s did not answer this time (its models were busy or timed out)" % provider.capitalize())
     if not saved:
         why.append("no cloud provider key is saved")
     return ("No model could answer this. " + "; ".join(why) + ". Fix one of these in Settings -> Model Matrix "
@@ -5837,6 +5843,19 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                             logger.warning(f"vLLM stream error on {vurl}: {he}")
 
                 # 2. If vLLM failed or engine == "ollama", try Ollama endpoints
+                #
+                # In Auto, with a cloud key saved, a local model gets 20 s to
+                # start answering, then the cloud is asked. gemma4:12b on a
+                # 6 GB RTX 2060 ran mostly on the CPU: four minutes a reply, and
+                # Auto waited 60 s + 60 s on it before trying anything else
+                # (owner's PC, 2026-11-16). One that was too slow is skipped for
+                # half an hour. Picking a local model by hand still waits for it.
+                cloud_ready = any(os.getenv(v, "").strip() for v in _CLOUD_PROVIDER_ENV_VARS.values() if v)
+                auto_with_cloud = cloud_ready and not manual_model_selection
+                local_wait = LOCAL_AUTO_WAIT_SEC if auto_with_cloud else 60.0
+                local_timed_out = False
+                if auto_with_cloud and time.time() < _LOCAL_TOO_SLOW_UNTIL.get("t", 0.0):
+                    ollama_candidates = []
                 if not inference_success and ollama_candidates:
                     installed_ollama = _installed_ollama_models()
                     ollama_model = _matches_installed(model_to_use, installed_ollama) or ""
@@ -5872,7 +5891,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                     "num_predict": 4096 if (context_str or chat_req.web_search) else 8192
                                 }
                             }
-                            async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=1.0)) as client:
+                            async with httpx.AsyncClient(timeout=httpx.Timeout(local_wait, connect=1.0)) as client:
                                 async with client.stream("POST", chat_url, json=payload) as r:
                                     if r.status_code == 200:
                                         async for raw_line in r.aiter_lines():
@@ -5900,10 +5919,13 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                             except Exception:
                                                 continue
                         except Exception as oe:
-                            logger.warning(f"Ollama native stream error on {ourl}: {oe}")
+                            logger.warning(f"Ollama native stream error on {ourl}: {oe!r}")
+                            if isinstance(oe, httpx.TimeoutException) and auto_with_cloud and not inference_success:
+                                local_timed_out = True
+                                _LOCAL_TOO_SLOW_UNTIL["t"] = time.time() + LOCAL_TOO_SLOW_SKIP_SEC
 
                         # Try Ollama OpenAI /v1/chat/completions fallback
-                        if not inference_success:
+                        if not inference_success and not local_timed_out:
                             try:
                                 chat_url = f"{ourl}/v1/chat/completions"
                                 payload = {
@@ -5916,7 +5938,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                     "max_tokens": 4096 if (context_str or chat_req.web_search) else 8192,
                                     "chat_template_kwargs": {"enable_thinking": False}
                                 }
-                                async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=1.0)) as client:
+                                async with httpx.AsyncClient(timeout=httpx.Timeout(local_wait, connect=1.0)) as client:
                                     async with client.stream("POST", chat_url, json=payload) as r:
                                         if r.status_code == 200:
                                             async for raw_line in r.aiter_lines():
