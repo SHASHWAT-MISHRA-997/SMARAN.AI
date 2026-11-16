@@ -93,6 +93,10 @@ export function resetPhoneTask() { pending = null; }
  */
 export async function handlePhoneTask(said, { phone, ai } = {}) {
   let task;
+  // A whole new request ("WhatsApp message karo" again) starts over; it is
+  // not the answer to "Kisko?".
+  const fresh = parsePhoneTask(said);
+  if (fresh && pending && pending.waiting !== 'text') pending = null;
   if (pending && Date.now() - pending.at < ASK_MS) {
     if (CANCEL.test(String(said).trim())) { pending = null; return { spoken: 'Theek hai, rehne diya. Kuch nahi bheja.' }; }
     task = { ...pending.task };
@@ -115,7 +119,7 @@ export async function handlePhoneTask(said, { phone, ai } = {}) {
       task[field] = String(said).trim();
     }
   } else {
-    task = parsePhoneTask(said);
+    task = fresh;
     if (!task) return null;
   }
   if (task.kind === 'message') return message(task, phone);
@@ -132,7 +136,10 @@ async function choosePerson(task, phone) {
   if (task.person) return { person: task.person };
   const found = await phone.findContacts({ name: task.name });
   if (found?.error === 'no-permission') return { reply: { spoken: 'Contacts dekhne ki permission nahi mili, isliye naam nahi dhoondh paaya.' } };
-  const people = (found?.people || []).filter((p) => p.numbers?.length);
+  // One choice per number: a person saved with two numbers is asked about
+  // too, instead of the first number being used silently.
+  const people = (found?.people || []).filter((p) => p.numbers?.length)
+    .flatMap((p) => p.numbers.map((n) => ({ name: p.name, numbers: [n] })));
   if (!people.length) { task.name = ''; return { reply: ask(task, 'name', `"${task.name || 'Us naam'}" contacts mein nahi mila. Kisko? Poora naam boliye.`) }; }
   if (people.length > 1) {
     return { reply: ask(task, 'pick', `${people.length} log mile. Kaun sa?\n${listPeople(people)}`, people) };

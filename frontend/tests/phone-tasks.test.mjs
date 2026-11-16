@@ -48,6 +48,22 @@ test('payment asks UPI ID and amount; the PIN stays with the person', async () =
   assert.equal(phone.calls.at(-1)[1].amount, '200');
 });
 
+test('asking again starts over instead of being taken as the name', async () => {
+  resetPhoneTask();
+  const phone = fakePhone([]);
+  assert.match((await handlePhoneTask('whatsapp message karo', { phone })).spoken, /Kisko/);
+  assert.match((await handlePhoneTask('whatsapp message karo', { phone })).spoken, /Kisko message/);
+  assert.equal(phone.calls.length, 0);
+});
+
+test('a person with two numbers is asked about', async () => {
+  resetPhoneTask();
+  const phone = fakePhone([{ name: 'Papa', numbers: ['9000000001', '9000000002'] }]);
+  assert.match((await handlePhoneTask('papa ko whatsapp karo ki hi', { phone })).spoken, /Kaun sa/);
+  await handlePhoneTask('2', { phone });
+  assert.equal(phone.calls.at(-1)[1].number, '9000000002');
+});
+
 test('cancel stops without opening anything', async () => {
   resetPhoneTask();
   const phone = fakePhone([]);
