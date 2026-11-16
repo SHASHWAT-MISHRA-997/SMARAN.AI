@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
 
 const STATES = {
@@ -45,6 +45,8 @@ const holdStillWhenIdle = () => typeof window !== 'undefined' && Boolean(
 
 export const PetAvatar = ({ pet = 'smaru', size = 56, activity = 'idle', className = '' }) => {
   const svgRef = useRef(null);
+  // Several pets can be on screen at once (the picker): each needs its own filter id.
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const still = activity === 'idle' && holdStillWhenIdle();
   useLayoutEffect(() => {
     const svg = svgRef.current;
@@ -130,12 +132,16 @@ export const PetAvatar = ({ pet = 'smaru', size = 56, activity = 'idle', classNa
     const shiftY = shape === 'up' ? -1.2 : 0;
     const wide = shape === 'curious' ? 1.15 : 1;      // curious: one eye wider
 
+    // Two catchlights - a big one from the key light, a small bounce below -
+    // are what make a drawn eye look wet and alive rather than a dot.
     return (
       <g className="pet-eyes">
         <ellipse cx={cx1} cy={cy} rx={r} ry={ry} fill={color}>{blink}</ellipse>
-        <circle cx={cx1 + 1 + shiftX} cy={cy - 1 + shiftY} r={r * 0.4} fill="#ffffff" />
+        <circle cx={cx1 + 1 + shiftX} cy={cy - 1.1 + shiftY} r={r * 0.42} fill="#ffffff" />
+        <circle cx={cx1 - 0.9 + shiftX} cy={cy + 1.2 + shiftY} r={r * 0.17} fill="#ffffff" opacity="0.75" />
         <ellipse cx={cx2} cy={cy} rx={r * wide} ry={ry * wide} fill={color}>{blink}</ellipse>
-        <circle cx={cx2 + 1 + shiftX} cy={cy - 1 + shiftY} r={r * 0.4} fill="#ffffff" />
+        <circle cx={cx2 + 1 + shiftX} cy={cy - 1.1 + shiftY} r={r * 0.42} fill="#ffffff" />
+        <circle cx={cx2 - 0.9 + shiftX} cy={cy + 1.2 + shiftY} r={r * 0.17} fill="#ffffff" opacity="0.75" />
       </g>
     );
   };
@@ -192,9 +198,37 @@ export const PetAvatar = ({ pet = 'smaru', size = 56, activity = 'idle', classNa
       stroke={stroke} strokeWidth="1.8" fill="none" strokeLinecap="round" />;
   };
 
+  /* Lit, not flat. Every pet was flat colour - a sticker - and read as
+     cheap next to the rest of the app. One light from the upper left now
+     shades each body (diffuse), puts a glossy highlight on it (specular),
+     and a soft contact shadow sits under it, so every form - fox, owl,
+     cloud - looks like a small rounded object rather than a drawing. */
+  const lightId = `pet-light-${uid}`;
   const wrapFrame = (children) => (
     <svg {...common}>
-      <g>
+      <defs>
+        <filter id={lightId} x="-20%" y="-20%" width="140%" height="140%" colorInterpolationFilters="sRGB">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="bump" />
+          <feDiffuseLighting in="bump" surfaceScale="5" diffuseConstant="1.15" lightingColor="#ffffff" result="diffuse">
+            <feDistantLight azimuth="225" elevation="52" />
+          </feDiffuseLighting>
+          <feComposite in="SourceGraphic" in2="diffuse" operator="arithmetic" k1="1" k2="0.18" k3="0" k4="0" result="shaded" />
+          <feSpecularLighting in="bump" surfaceScale="5" specularConstant="0.85" specularExponent="26" lightingColor="#ffffff" result="spec">
+            <fePointLight x="-12" y="-18" z="70" />
+          </feSpecularLighting>
+          <feComposite in="spec" in2="SourceAlpha" operator="in" result="gloss" />
+          <feComposite in="shaded" in2="gloss" operator="arithmetic" k1="0" k2="1" k3="0.55" k4="0" result="lit" />
+          <feComposite in="lit" in2="SourceAlpha" operator="in" />
+        </filter>
+        <radialGradient id={`${lightId}-shadow`}>
+          <stop offset="0%" stopColor="#000" stopOpacity="0.38" />
+          <stop offset="100%" stopColor="#000" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="32" cy="59.5" rx="15" ry="3" fill={`url(#${lightId}-shadow)`}>
+        <animate attributeName="rx" values={isJoyful ? '12;15;12' : '15;14;15'} dur={isJoyful ? '0.6s' : '2.4s'} repeatCount="indefinite" />
+      </ellipse>
+      <g filter={`url(#${lightId})`}>
         <animateTransform
           attributeName="transform"
           type="translate"
@@ -373,6 +407,52 @@ export const PetAvatar = ({ pet = 'smaru', size = 56, activity = 'idle', classNa
         <line x1="52" y1="35" x2="42" y2="36" stroke="#db2777" strokeWidth="1.2" />
         <line x1="52" y1="39" x2="42" y2="38" stroke="#db2777" strokeWidth="1.2" />
         <Mouth cx={32} cy={40} shape={face.mouth} stroke="#831843" />
+      </>
+    );
+  }
+
+  // Buzz Bee - it was listed in the picker and drawn as the plain fallback circle.
+  if (kind === 'bee') {
+    return wrapFrame(
+      <>
+        {/* Wings, fluttering */}
+        <ellipse cx="22" cy="20" rx="8" ry="11" fill="#e0f2fe" stroke="#7dd3fc" strokeWidth="1" opacity="0.85" transform="rotate(-25 22 20)">
+          <animate attributeName="ry" values="11;8;11" dur="0.18s" repeatCount="indefinite" />
+        </ellipse>
+        <ellipse cx="42" cy="20" rx="8" ry="11" fill="#e0f2fe" stroke="#7dd3fc" strokeWidth="1" opacity="0.85" transform="rotate(25 42 20)">
+          <animate attributeName="ry" values="11;8;11" dur="0.18s" repeatCount="indefinite" />
+        </ellipse>
+        {/* Body with stripes */}
+        <ellipse cx="32" cy="38" rx="17" ry="15" fill="#fbbf24" />
+        <path d="M 19 33 Q 32 29 45 33 L 46.5 37 Q 32 33 17.5 37 Z" fill="#1f2937" />
+        <path d="M 17.5 43 Q 32 39 46.5 43 L 45 47 Q 32 44 19 47 Z" fill="#1f2937" />
+        {/* Antennae */}
+        <path d="M 27 25 Q 24 16 20 15" stroke="#1f2937" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <path d="M 37 25 Q 40 16 44 15" stroke="#1f2937" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <circle cx="20" cy="15" r="1.8" fill="#1f2937" />
+        <circle cx="44" cy="15" r="1.8" fill="#1f2937" />
+        {/* Face sits on the yellow band between the stripes */}
+        <Eyes cx1={26} cx2={38} cy={31} r={2.8} color="#111827" shape={face.eyes} />
+        <Cheeks cx1={21} cx2={43} cy={34} r={2} fill="#fb7185" />
+        <Mouth cx={32} cy={36} shape={face.mouth} stroke="#111827" />
+      </>
+    );
+  }
+
+  // Pebble Stone - also listed, also the fallback circle until now.
+  if (kind === 'rock') {
+    return wrapFrame(
+      <>
+        <path d="M 12 44 C 9 33 15 21 28 19 C 41 17 53 25 54 37 C 55 47 46 53 32 53 C 20 53 14 50 12 44 Z" fill="#94a3b8" />
+        {/* Speckles and a crack */}
+        <circle cx="20" cy="40" r="1.2" fill="#64748b" />
+        <circle cx="45" cy="44" r="1.5" fill="#64748b" />
+        <circle cx="40" cy="23" r="1" fill="#cbd5e1" />
+        <path d="M 46 28 L 49 31 L 47 34" stroke="#64748b" strokeWidth="1" fill="none" strokeLinecap="round" />
+        {/* Gemstone eyes */}
+        <Eyes cx1={25} cx2={39} cy={34} r={3.3} color="#7c3aed" shape={face.eyes} />
+        <Cheeks cx1={19} cx2={45} cy={39} r={2.4} fill="#f9a8d4" />
+        <Mouth cx={32} cy={42} shape={face.mouth} stroke="#334155" />
       </>
     );
   }
