@@ -5815,7 +5815,9 @@ const ChatArea = ({
 
                     {current?.free_models === 'all' && (
                       <p className="px-4 pb-2 text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
-                        Everything here is on {current.label}&rsquo;s free tier.
+                        {current.id === 'phone'
+                          ? 'These run on this phone: free, offline, no key.'
+                          : <>Everything here is on {current.label}&rsquo;s free tier.</>}
                       </p>
                     )}
                     {current?.free_models === 'none' && (

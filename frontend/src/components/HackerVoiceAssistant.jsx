@@ -61,6 +61,15 @@ import { getProvider } from '../utils/standalone';
  * speaker: the shape carries the meaning, so seven of them read as a set
  * rather than as seven competing buttons.
  */
+/** Markdown marks taken out of a caption: emphasis, headings, inline code, bullets. */
+export const plainCaption = (text) => String(text || '')
+  .replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, '$1$2')
+  .replace(/(^|\s)[*_]([^*_\n]+)[*_](?=\s|[.,!?;:]|$)/g, '$1$2')
+  .replace(/`([^`]+)`/g, '$1')
+  .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+  .replace(/^\s*[-*•]\s+/gm, '')
+  .replace(/\*\*/g, '');
+
 const CallToggle = ({ icon: Icon, label, active = false, disabled = false, danger = false, muted = false, onClick }) => (
   <button
     type="button"
@@ -2047,8 +2056,10 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   // silently dropped the caption during them.
   const RESTING = ['idle', 'error', 'muted', 'permission'];
   const conversing = liveActive || !RESTING.includes(voiceState);
+  // A caption is read, not rendered as Markdown: "**Generative AI**" showed
+  // its asterisks under Energy Core (2026-11-17).
   const latestSpokenLine = conversing
-    ? (currentSpeakingText || voiceAiResponse || lastAssistantLine)
+    ? plainCaption(currentSpeakingText || voiceAiResponse || lastAssistantLine)
     : '';
   // What she is saying sets her face (Amarya): a joke, a sorry and a question
   // no longer share one expression.
@@ -2274,13 +2285,13 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
             content and so takes no height, and the figure above gets the
             space back. */}
         <div
-          className={`voice-caption shrink-0 px-6 sm:px-12 flex justify-center ${
+          className={`voice-caption shrink-0 min-h-0 overflow-hidden px-6 sm:px-12 flex justify-center ${
             latestSpokenLine ? 'py-2' : ''
           }`}
         >
           <div
             ref={captionRef}
-            className="voice-caption-scroll max-w-3xl max-h-full overflow-y-auto overscroll-contain"
+            className="voice-caption-scroll max-w-3xl min-h-0 max-h-full overflow-y-auto overscroll-contain"
           >
             <p
               aria-live="polite"

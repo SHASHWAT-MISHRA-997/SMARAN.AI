@@ -182,7 +182,7 @@ export default function PhoneStudio({ kind }) {
         </div>
       )}
       <p className="text-[11px] text-zinc-500">
-        100% free forever, no API key required, no watermark. Finished files are saved in the library on this phone.
+        Free, no API key, no watermark - made by free public AI services, which are sometimes busy. Finished files are saved in the library on this phone.
       </p>
       {confirmPaid && <div role="dialog" aria-label="Confirm paid generation" className="space-y-2 rounded-xl border border-zinc-300 p-3 text-sm dark:border-zinc-700">
         <p>This generation uses your Google API quota and can incur provider charges. Consumer-app free credits do not apply.</p>

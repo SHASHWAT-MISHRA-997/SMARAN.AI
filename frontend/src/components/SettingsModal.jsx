@@ -983,9 +983,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   </select>
                   {isMobile && (
                     <p className="mt-1.5 text-[10px] text-zinc-500">
-                      Local models are not offered on a phone - they need several
-                      gigabytes of memory and a GPU. Auto routes to the cloud
-                      models you have keys for, or to your paired computer.
+                      Auto routes to the cloud models you have keys for, or to your
+                      paired computer. To answer with no internet, download a model
+                      under AI Provider → On this phone (offline).
                     </p>
                   )}
                 </div>
@@ -1945,7 +1945,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 <div className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 overflow-hidden">
                   <div className="min-w-0 flex-1">
                     <span className="block text-xs font-extrabold text-zinc-900 dark:text-white">Show {isMobile ? "Mobile" : "Desktop"} Pet</span>
-                    <span className="block text-[11px] text-zinc-500">Live SVG animated facial reactions in the bottom corner</span>
+                    <span className="block text-[11px] text-zinc-500">A 3D companion in the corner that reacts to what the app is doing</span>
                   </div>
                   <button
                     onClick={() => {
