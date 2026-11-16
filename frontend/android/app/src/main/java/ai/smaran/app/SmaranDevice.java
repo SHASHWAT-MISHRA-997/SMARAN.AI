@@ -1012,6 +1012,72 @@ public class SmaranDevice extends Plugin {
             call.getString("amount", ""), call.getString("note", "")));
     }
 
+    // ── models on the phone (LocalModels / LocalLlm): no internet, no key ──
+
+    @PluginMethod
+    public void localModels(PluginCall call) {
+        call.resolve(LocalModels.list(getContext()));
+    }
+
+    /** Starts (or resumes) a download; progress arrives as "localModelProgress" events. */
+    @PluginMethod
+    public void localModelDownload(PluginCall call) {
+        LocalModels.Model m = LocalModels.byId(call.getString("id", ""));
+        if (m == null) { call.reject("Unknown model."); return; }
+        call.resolve(new JSObject().put("started", true));
+        new Thread(() -> {
+            String error = LocalModels.download(getContext(), m, (p) -> notifyListeners("localModelProgress",
+                new JSObject().put("id", m.id).put("done", p[0]).put("total", p[1])));
+            notifyListeners("localModelProgress", new JSObject().put("id", m.id).put("finished", error == null)
+                .put("error", error == null ? "" : error));
+        }, "model-download").start();
+    }
+
+    @PluginMethod
+    public void localModelCancel(PluginCall call) {
+        LocalModels.cancel(call.getString("id", ""));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void localModelDelete(PluginCall call) {
+        LocalModels.Model m = LocalModels.byId(call.getString("id", ""));
+        if (m == null) { call.reject("Unknown model."); return; }
+        call.resolve(new JSObject().put("deleted", LocalModels.delete(getContext(), m)));
+    }
+
+    /** One answer from a downloaded model; words arrive as "localToken" events with this turn's id. */
+    @PluginMethod
+    public void localChat(PluginCall call) {
+        LocalModels.Model m = LocalModels.byId(call.getString("id", ""));
+        if (m == null || !LocalModels.fileOf(getContext(), m).isFile()) {
+            call.reject("That model is not downloaded on this phone.");
+            return;
+        }
+        String turn = call.getString("turn", "");
+        call.resolve(new JSObject().put("started", true));
+        LocalLlm.chat(getContext(), LocalModels.fileOf(getContext(), m).getPath(),
+            call.getString("system", "You are SMARAN.AI, a helpful assistant."),
+            call.getString("prompt", ""), call.getString("image", null), m.vision,
+            new LocalLlm.Listener() {
+                @Override public void onToken(String text) {
+                    notifyListeners("localToken", new JSObject().put("turn", turn).put("text", text));
+                }
+                @Override public void onDone(String info) {
+                    notifyListeners("localToken", new JSObject().put("turn", turn).put("done", true).put("info", info));
+                }
+                @Override public void onError(String message) {
+                    notifyListeners("localToken", new JSObject().put("turn", turn).put("error", message));
+                }
+            });
+    }
+
+    @PluginMethod
+    public void localStop(PluginCall call) {
+        LocalLlm.stop();
+        call.resolve();
+    }
+
     @PluginMethod
     public void readScreen(PluginCall call) {
         call.resolve(PhoneTasks.readScreen());

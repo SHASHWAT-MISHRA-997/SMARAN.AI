@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     if (project.hasProperty('smaranReviewDemo')) { testBuildType 'release' }
@@ -15,8 +16,8 @@ android {
             ? "SMARAN.AI Demo" : "@string/app_name"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21225
-        versionName "1.1.65"
+        versionCode 21226
+        versionName "1.1.66"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Vosk (the offline "Hey SMARAN" listener) is the only native code in
         // the app, and every phone sold in years is arm64 or armv7. x86_64 (Intel
@@ -115,6 +116,9 @@ dependencies {
     // ...", where Vosk is a transcriber doing its best with names it has no
     // words for.
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.22.0'
+    // Models that run on the phone with no internet (LocalLlm.kt): Gemma 4,
+    // Qwen 3.5, Ministral 3, LFM2.5-VL in .litertlm form.
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.19.1'
 }
 
 /* The wake-word model, packaged into the APK.

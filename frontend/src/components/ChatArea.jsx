@@ -1724,7 +1724,7 @@ const ChatArea = ({
     setSheetModels([]);
     setSheetError('');
     const key = standalone.loadKeys()[providerId];
-    if (!providerId || !key) { setSheetBusy(false); return; }
+    if (!providerId || (!key && providerId !== 'phone')) { setSheetBusy(false); return; }
     setSheetBusy(true);
     setSheetError('');
     try {
@@ -4316,7 +4316,7 @@ const ChatArea = ({
       return;
     }
 
-    if (!provider || !key) {
+    if (!provider || (!key && provider !== 'phone')) {
       fail('No AI provider key is configured yet. Open Settings → AI Provider and add a free Google Gemini, Groq, or OpenRouter key to start chatting.');
       return;
     }
@@ -4325,6 +4325,10 @@ const ChatArea = ({
        they want, so choose from it here instead of handing the job back. */
     if (!model) {
       model = await standalone.pickDefaultModel(provider, key);
+      if (!model && provider === 'phone') {
+        fail('No model is downloaded on this phone yet. Open Settings → AI Provider → On this phone and download one (Gemma 4 E4B is the best all-rounder).');
+        return;
+      }
       if (!model) {
         fail('That key did not list any models, so there is nothing to run. '
           + 'Check it in Settings → AI Provider — a key that has been revoked '
@@ -5749,7 +5753,8 @@ const ChatArea = ({
             <div className="flex-1 overflow-y-auto">
               {(() => {
                 const keys = standalone.loadKeys();
-                const withKeys = standalone.PROVIDERS.filter((p) => keys[p.id]);
+                // The phone's own models need no key - offered whenever this is the app.
+                const withKeys = standalone.PROVIDERS.filter((p) => keys[p.id] || (p.noKey && isNativeApp()));
                 if (!withKeys.length) {
                   return (
                     <p className="px-4 py-6 text-xs text-zinc-500 leading-relaxed">

@@ -40,6 +40,16 @@ const MODEL_STORE = 'sm_direct_model';
  */
 export const PROVIDERS = [
   {
+    // Runs on the phone itself: no internet, no key, no quota (utils/phoneModels).
+    id: 'phone',
+    free_models: 'all',
+    label: 'On this phone (offline)',
+    free: true,
+    noKey: true,
+    keyUrl: '',
+    hint: 'Gemma 4, Qwen 3.5, Ministral 3 or LFM2.5-VL, downloaded once. Works with no internet.',
+  },
+  {
     id: 'gemini',
     free_models: 'all',
     label: 'Google Gemini',
@@ -209,6 +219,10 @@ export async function listModels(provider, key) {
     } while (page);
     return models;
   }
+  if (provider === 'phone') {
+    const { downloadedPhoneModels } = await import('./phoneModels.js');
+    return (await downloadedPhoneModels()).map((m) => ({ id: m.id, free: true }));
+  }
   if (provider === 'gemini') {
     const res = await fetchCatalog(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
@@ -292,6 +306,10 @@ const PREFERRED_DEFAULTS = {
  * a wrong key, usually, and that is worth seeing rather than papering over.
  */
 export async function pickDefaultModel(provider, key) {
+  if (provider === 'phone') {
+    const { downloadedPhoneModels } = await import('./phoneModels.js');
+    return (await downloadedPhoneModels())[0]?.id || '';
+  }
   if (!provider || !key) return '';
   let models;
   try {
@@ -392,6 +410,11 @@ async function streamWithLimit(options) {
 
 async function streamReplyOnce({ provider, model, key, messages, signal, onToken }) {
   const push = (text) => { if (text) onToken?.(text); };
+
+  if (provider === 'phone') {
+    const { streamPhoneReply } = await import('./phoneModels.js');
+    return streamPhoneReply({ model, messages, signal, onToken: push });
+  }
 
   if (provider === 'gemini') {
     const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');

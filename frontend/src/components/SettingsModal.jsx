@@ -1,6 +1,7 @@
 import { MAKER_TITLE } from '../utils/selfFacts.js';
 import ReportReply from './ReportReply';
 import React, { useEffect, useRef, useState, useCallback } from "react";
+import PhoneModelsPanel from "./PhoneModelsPanel";
 import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, Terminal, Download, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut, ChevronDown } from "lucide-react";
 import { API_BASE, fetchWithAuth } from "../context/AuthContext";
 import { companionHeaders } from "../utils/companionAuth";
@@ -1177,7 +1178,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   </p>
                 </div>
 
-                {standalone.PROVIDERS.map((p) => {
+                {standalone.PROVIDERS.filter((p) => !p.noKey || isNativeApp()).map((p) => {
                   const saved = Boolean(directKeys[p.id]);
                   const chosen = directProvider === p.id;
                   return (
@@ -1210,7 +1211,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         </span>
                       </button>
 
-                      <div className={`mt-2.5 flex flex-wrap items-center gap-2 ${p.unavailable ? "hidden" : ""}`}>
+                      {p.noKey && <PhoneModelsPanel onChosen={(id) => setDirectProvider(id)} />}
+                      <div className={`mt-2.5 flex flex-wrap items-center gap-2 ${p.unavailable || p.noKey ? "hidden" : ""}`}>
                         {/* The box only exists when there is a key to enter.
                             Once one is saved there is nothing to type, and a
                             field sitting under a KEY SAVED badge reads as the

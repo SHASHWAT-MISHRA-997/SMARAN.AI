@@ -41,10 +41,25 @@ const FALLBACK = `<script data-smaran-images>(function () {
    height fix has to win over them. */
 // And a sideways scrollbar from anything wider than the window (a wedding
 // page had one): images never wider than their box, nothing past the edge.
+/* Fit, rather than hide. overflow-x:hidden alone cut off whatever a design
+   made too wide - headings, cards, table columns ("text cut", 2026-11-16, at
+   360px: 127 elements past the edge of one mockup). Media and tables now shrink to the
+   screen, long words wrap, and flex/grid children may get narrower than
+   their content; the hidden overflow stays only as the last resort. */
 const SAFETY = '<style data-smaran-safety>*,*::before,*::after{box-sizing:border-box}'
-  + 'body{height:auto!important;min-height:100vh}html,body{overflow-x:hidden}img{max-width:100%}</style>';
+  + 'body{height:auto!important;min-height:100vh}html,body{overflow-x:hidden}'
+  + 'img,video,canvas,svg,iframe,table{max-width:100%}img,video{height:auto}'
+  + 'h1,h2,h3,h4,h5,h6,p,li,a,button,label,td,th,figcaption,blockquote{overflow-wrap:break-word;word-break:normal}'
+  + 'pre,code{white-space:pre-wrap;overflow-wrap:anywhere}'
+  + 'body :where(div,section,article,aside,main,header,footer,nav,li){min-width:0}'
+  + '@media (max-width:600px){table{display:block;overflow-x:auto}}</style>';
 
 function insertSafety(page) {
+  // A design without a viewport tag renders 980px wide on a phone - a shrunk
+  // desktop page with every card cut at the edge (a dashboard, 2026-11-16).
+  if (!/<meta[^>]+name=["']?viewport/i.test(page)) {
+    page = page.replace(/<head[^>]*>/i, (m) => m + '<meta name="viewport" content="width=device-width, initial-scale=1">');
+  }
   const head = page.search(/<head[^>]*>/i);
   if (head >= 0) {
     const at = page.indexOf('>', head) + 1;

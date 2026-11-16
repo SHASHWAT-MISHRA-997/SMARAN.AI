@@ -159,6 +159,11 @@
             </intent-filter>
         </service>
 
+        <!-- On-device models (LocalLlm) run on the GPU through OpenCL when the
+             phone has it; optional, so phones without it still install. -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false"/>
+        <uses-native-library android:name="libOpenCL.so" android:required="false"/>
+
         <!-- Reading the screen and doing a step on it when asked (PhoneTasks),
              skipping ads, starting Spotify songs. Off until the person turns it
              on in Android's Accessibility settings; only the system can bind it.
