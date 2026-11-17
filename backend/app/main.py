@@ -5915,10 +5915,18 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                     "num_predict": 4096 if (context_str or chat_req.web_search) else 8192
                                 }
                             }
+                            # The read timeout alone never fired: Ollama kept
+                            # sending chunks with an empty `content` (the model
+                            # thinking), each one resetting it, and a Design
+                            # Studio page sat empty for 30 minutes (2026-11-17).
+                            # A wall-clock limit on the first real word.
+                            first_word_deadline = time.time() + (local_wait if auto_with_cloud else 180.0)
                             async with httpx.AsyncClient(timeout=httpx.Timeout(local_wait, connect=1.0)) as client:
                                 async with client.stream("POST", chat_url, json=payload) as r:
                                     if r.status_code == 200:
                                         async for raw_line in r.aiter_lines():
+                                            if not inference_success and time.time() > first_word_deadline:
+                                                raise httpx.ReadTimeout("no words from the local model in time")
                                             line = raw_line.strip()
                                             if not line:
                                                 continue
@@ -5949,9 +5957,12 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                                 continue
                         except Exception as oe:
                             logger.warning(f"Ollama native stream error on {ourl}: {oe!r}")
-                            if isinstance(oe, httpx.TimeoutException) and auto_with_cloud and not inference_success:
+                            if isinstance(oe, httpx.TimeoutException) and not inference_success:
+                                # Not the same model again through /v1 for
+                                # another long wait.
                                 local_timed_out = True
-                                _LOCAL_TOO_SLOW_UNTIL["t"] = time.time() + LOCAL_TOO_SLOW_SKIP_SEC
+                                if auto_with_cloud:
+                                    _LOCAL_TOO_SLOW_UNTIL["t"] = time.time() + LOCAL_TOO_SLOW_SKIP_SEC
 
                         # Try Ollama OpenAI /v1/chat/completions fallback
                         if not inference_success and not local_timed_out:
