@@ -1,4 +1,4 @@
-# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.77)
+# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.78)
 
 Give this whole file to the next AI as its prompt. Every line below is checked
 against the real state; nothing here is a guess. Where something was never
@@ -19,11 +19,11 @@ tested on a real device, it says so.
 
 | Channel | Version | State |
 |---|---|---|
-| GitHub main repo release | v1.1.77 | Setup.exe + store .msix + smaran.exe uploaded (includes local-chat `manual_model_selection` UnboundLocalError fix & 2-col collapsed sidebar `Dispatch` fix). **No APK yet** (needs Chrome download of Play's `21235.apk`). |
-| Website (pages-site) | 1.1.77 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
-| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Download `21235.apk` (`1.1.75`, 90.4 MB) in Chrome from Play Console (`.../releases/19/details`) to update `SMARAN.AI-downloads`!** |
-| Google Play (closed testing "Alpha") | 1.1.75 live | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. |
-| Microsoft Store | 1.1.75.0 live | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** `1.1.77.0` MSIX built (`D:\gh\release\SMARAN.AI_1.1.77.0_x64_store.msix`) with `manual_model_selection` & collapsed `Dispatch` fixes. |
+| GitHub main repo release | v1.1.78 | Setup.exe + store .msix + smaran.exe uploaded (includes 1.1.77 local-chat `manual_model_selection` & 2-col collapsed `Dispatch` fixes plus 1.1.78 `HackerVoiceAssistant` `micRetry` foreground-resume fix). **No APK yet** (needs Chrome download of Play's `21235.apk` / `21238.apk`). |
+| Website (pages-site) | 1.1.78 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
+| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Download Play's Signed, universal APK in Chrome from Play Console (`.../releases/19/details`) to update `SMARAN.AI-downloads`!** |
+| Google Play (closed testing "Alpha") | 1.1.75 live | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. `21238 (1.1.78)` AAB built at `D:\gh\release\SMARAN-1.1.78.aab` (upload in Play Console when ready). |
+| Microsoft Store | 1.1.75.0 live | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** `1.1.78.0` MSIX built (`D:\gh\release\SMARAN.AI_1.1.78.0_x64_store.msix`, `413 MB`, upload in Partner Center). |
 
 ## 2. How to ship (the full routine)
 
@@ -85,21 +85,22 @@ in without signing in. Play Console -> App content -> App access: set "All or so
 functionality is restricted" and give a working test account (email + password + steps).
 The owner must create that account and type the password themselves. Without it Play can reject the review.
 
-### 3.4 Changes verified on PC & OPPO CPH2573 (`1.1.75`)
-Verified live in `1.1.75`:
-1. **Link Your Phone / Session Expiry**: `DevicePairing.jsx` (`jsonRequest`), `SettingsModal.jsx`, `ModelHubModal.jsx`, and `OllamaManager.jsx` now send `fetchWithAuth` Bearer + `companionHeaders()`, `GoogleAuthGate` embeds `session_token` & fires `smaran:signed-in`, and `AuthContext` clears stale Google markers on 401. Verified live in Chrome Playwright (`[PAIRING] Bearer auth OK without cookie` + `[UI PAIRING]` real 6-digit code & QR with zero `#smaran-session-ended` banner).
-2. **Unlink & Dispatch Standalone Parity**: `DevicePairing` phone unlink notifies PC `DELETE /api/companion/devices/{id}` before clearing `sm_host_link`; `SettingsModal -> Connectors & Devices` and `DispatchView` clearly distinguish **Linked** vs **Standalone** phone state.
-3. **Android Floating / PiP Cleanup & Voice Resume**: `MainActivity.onResume` + `PipCompanion` + `HackerVoiceAssistant` + `App.jsx` unconditionally strip `sm-pip` & `sm-pip-figure` on full-screen return.
-4. **Android Local Model Background Downloads & Storage**: Added `LocalModelDownloadService` (`dataSync` foreground service with `PARTIAL_WAKE_LOCK` + `WifiLock`, runtime `POST_NOTIFICATIONS` request, `.part` HTTP `Range` resume & HTTP 416 handling, `android:hasFragileUserData="true"`, internal+external lookup). Verified live on connected `OPPO CPH2573` (`8f807260`): service remained `isForeground=true` for ~3 min across Chrome & Home screen switches while streaming at `4.6-4.9 MB/s`; temporary test package `ai.smaran.app.review` permanently uninstalled while `ai.smaran.app` (`1.1.72`, keys & local models) stayed completely untouched.
-5. **Free Forever Image Generation & Proactive Quota UI**: Added `aihorde` (`AI Horde`, no API key, no credit card, no ZeroGPU limit) as selectable Image provider in `cloud_media.py` / `CloudStudio.jsx`, plus `/api/cloud/provider-status` & frontend quota/credit notices + billing links (`SettingsModal`, `CloudStudio`, `standalone.js`). Verified in Chrome Playwright (`[CLOUD_MEDIA]`, `[PROVIDER_STATUS]`, `[UI CLOUD IMAGES]`).
-6. **Collapsed Desktop Sidebar & Chat History Popover**: Grouped collapsed rail (`Sidebar.jsx`, `w-[66px]`) with hidden scrollbar, top 4 recent pills directly in rail, floating `Recents` / `Coding Tasks` popover with `+ New`, real avatar initials/photo + `Settings` button. Verified in Chrome Playwright (`[UI COLLAPSED SIDEBAR]`).
-7. **Linked Mobile Local Hardware (PC Ollama) Access**: Removed `hidden md:flex` restriction in `ModelHubModal.jsx` when a phone is connected (`!phoneOnly()`), and added `fetchWithAuth` + `companionHeaders()` across `ModelHubModal.jsx` & `OllamaManager.jsx`. Verified on `390x844` Playwright mobile viewport (`[UI MOBILE MODELHUB]`).
-8. **Still needs manual check on Play build (`ai.smaran.app`) after Play updates**: voice call leave+return (`3.4.4`) with mic + swipe-scroll (`3.4.8`) and PiP character float on paired PC call (`3.4.1`).
+### 3.4 Changes verified on PC & OPPO CPH2573 (`1.1.75` Play + `1.1.78` fixes)
+Verified live on Play-updated `OPPO CPH2573` (`ai.smaran.app` `1.1.75`, code `21235`, Play key `[9460c7ed]`) & PC Chromium/pytest:
+1. **Link Your Phone / Session Expiry**: `DevicePairing.jsx` (`jsonRequest`), `SettingsModal.jsx`, `ModelHubModal.jsx`, and `OllamaManager.jsx` send `fetchWithAuth` Bearer + `companionHeaders()`, `GoogleAuthGate` embeds `session_token` & fires `smaran:signed-in`, and `Link a computer` pairing modal opens cleanly on phone. Verified in Chrome Playwright (`[PAIRING]` + `[UI PAIRING]` real 6-digit code & QR, zero `#smaran-session-ended`).
+2. **Unlink & Dispatch Standalone Parity**: `DevicePairing` phone unlink notifies PC `DELETE /api/companion/devices/{id}` before clearing `sm_host_link`; `SettingsModal -> Connectors & Devices` and `DispatchView` cleanly show **Linked** vs **Standalone** phone state.
+3. **Android Voice PiP & Swipe-Scroll & Voice Leave/Return (`3.4.1`, `3.4.4`, `3.4.8`)**:
+   - **Verified on real phone (`1.1.75`)**: Voice PiP entered `mWindowingMode=pinned` (`Rect(700, 1690 - 1032, 2280)`) floating above Play Store and restored full-screen cleanly (`sm-pip` stripped, `Listening` active); swipe-scroll (`3.4.8`) scrolled Settings smoothly from `y=2328` up into viewport.
+   - **Real hardware bug caught on `1.1.75` & fixed in `1.1.78` (`3.4.4`)**: leaving Voice via `KEYCODE_HOME` and returning triggered `allowMicrophone()`, which bumped `micRetry`, but `micRetry` was missing from `HackerVoiceAssistant.jsx`'s `initMicrophone` `useEffect` dependency array — leaving the call stuck on `"Microphone access granted"`. Added `micRetry` + `'idle'/'stopped'` status recovery in `HackerVoiceAssistant.jsx`, added a regression test in `frontend/tests/voice-status.test.mjs`, and verified foreground recovery via Playwright (`verify_voice_resume.py`).
+4. **Android Local Model Background Downloads & Notification Prompt**: Verified live on connected `OPPO CPH2573` (`ai.smaran.app` `1.1.75`): tapping `Resume` on `Gemma 4 E4B` immediately presented the Android 13+ `Allow SMARAN.AI to send you notifications?` permission dialog while non-blockingly starting `LocalModelDownloadService` (`isForeground=true`, `foregroundId=4108`, `types=0x00000001`), resumed `.part` cleanly from `1.7 GB -> 1.9 GB`, and paused cleanly (`76.3 GB` free).
+5. **Free Forever Image Generation & Proactive Quota UI**: Added `aihorde` (`AI Horde`, no API key, no credit card, no ZeroGPU limit) as selectable Image provider in `cloud_media.py` / `imaging/routes.py` / `CloudStudio.jsx`, plus `/api/cloud/provider-status` & frontend quota/credit notices + billing links (`SettingsModal`, `CloudStudio`, `standalone.js`).
+6. **Collapsed Desktop Sidebar & Chat History Popover**: Compact 2-column grouped collapsed rail (`Sidebar.jsx`, `w-[80px]`) keeps `Dispatch` visible even on `1280x690` DPI-scaled screens, plus floating `Recents` / `Coding Tasks` popover with `+ New` & `Settings`.
+7. **Linked Mobile Local Hardware (PC Ollama) Access**: Removed `hidden md:flex` restriction in `ModelHubModal.jsx` when a phone is connected (`!phoneOnly()`), and added `fetchWithAuth` + `companionHeaders()` across `ModelHubModal.jsx` & `OllamaManager.jsx`.
 
-Verified in `1.1.75` / `1.1.76` suites:
-- Frontend unit tests: `421/421` pass (`0` fail).
-- Full backend pytest (`pytest backend\tests`): `2,396 passed, 4 skipped, 1 failed` (`test_computer_agent.py::test_the_real_window_list_works_here`, fails only when headless Windows session returns `[]` visible desktop windows; all `19/19` cloud media & images tests pass, including live AI Horde `POST /api/image/cloud/generate` -> real PNG download, Companion `GET /api/ollama/installed` `200`, Companion `DELETE` unlink, and Light Mode Design Studio `<pre>` background check).
-- **3.4.2**, **3.4.3**, **3.4.5**, **3.4.7**: verified live & automated.
+Verified in `1.1.78` suites:
+- Frontend unit tests: `422/422` pass (`0` fail).
+- `1.1.78` PC Chromium E2E (`verify_fixes_pc.py` + `verify_voice_resume.py`) and backend `manual_model_selection`, `cloud_media`, `cloud_images`, `companion` pytest checks pass. (Full suite `test_computer_agent.py::test_the_real_window_list_works_here` only fails in unattended/headless Windows sessions returning `[]` visible desktop windows.)
+- **3.4.1–3.4.8**: all verified on hardware and/or automated Chrome/unit suites (`3.4.4` real-phone re-check on Play once `21238 (1.1.78)` is uploaded).
 
 ### 3.5 Owner's phone uses DeepSeek with no credit
 It answers "402 Insufficient Balance". The owner must add credit or switch the phone to

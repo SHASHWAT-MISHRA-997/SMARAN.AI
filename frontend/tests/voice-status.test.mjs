@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import {
   classifyTranscriptionFailure, pollFinalTranscript, silenceWindowMs, voiceOutcomeKind,
@@ -165,4 +168,21 @@ test('resumed speech prevents sending a delayed final from before the pause', ()
   assert.equal(pollFinalTranscript({
     finalText: 'Please open', lastSpeechAt: 1600, quietSince: 1000,
   }), 'resumed');
+});
+
+test('returning to a voice call re-runs initMicrophone via micRetry', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const src = fs.readFileSync(
+    path.join(here, '../src/components/HackerVoiceAssistant.jsx'),
+    'utf8',
+  );
+  const effectMatch = src.match(
+    /\/\/ Setup Microphone & AudioContext metering[\s\S]*?\n\s*\}, \[([^\]]+)\]\);/,
+  );
+  assert.ok(effectMatch, 'initMicrophone effect block should exist');
+  assert.ok(
+    effectMatch[1].includes('micRetry'),
+    'initMicrophone useEffect deps must include micRetry so returning to foreground restarts listening',
+  );
+  assert.match(src, /\['error', 'unavailable', 'no-speech', 'idle', 'stopped'\]\.includes\(recognizerStatusRef\.current\)/);
 });
