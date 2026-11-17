@@ -590,7 +590,7 @@ const Sidebar = ({
       <div className={`shrink-0 ${expanded ? 'px-2.5 pb-2 space-y-0.5' : 'px-2 py-1.5 flex flex-col items-center gap-1.5'}`}>
         {expanded ? <>
           <p className="px-2.5 pt-2 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Studio & Creation</p>
-          {[
+          <div className="grid grid-cols-2 gap-1">{[
             { id: 'design', label: 'Design Studio', badge: 'UI', icon: <Palette className="h-4 w-4 text-amber-400"/> },
             { id: 'pages', label: 'Pages', badge: 'DOCS', icon: <FileText className="h-4 w-4 text-violet-400"/> },
             { id: 'images', label: 'Images', badge: '4K', icon: <ImageIcon className="h-4 w-4 text-pink-400"/> },
@@ -599,19 +599,18 @@ const Sidebar = ({
             <button
               key={item.id}
               onClick={() => onNavigate(item.id)}
-              className={`nav-neon sheen w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer ${
+              className={`nav-neon sheen w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
                 activeView === item.id
                   ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
               }`}
             >
-              <span className="flex items-center gap-2.5">{item.icon}<span>{item.label}</span></span>
-              <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">{item.badge}</span>
+              <span className="flex min-w-0 items-center gap-2">{item.icon}<span className="truncate">{item.label}</span></span>
             </button>
-          ))}
+          ))}</div>
 
           <p className="px-2.5 pt-3 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Autonomous Agents</p>
-          {[
+          <div className="grid grid-cols-2 gap-1">{[
             { id: 'browser', label: 'Live Browser', badge: 'AGENT', icon: <Compass className="h-4 w-4 text-cyan-400"/>, show: true },
             { id: 'dots', label: 'Dots', badge: '24/7', icon: <CircleDot className="h-4 w-4 text-emerald-400"/>, show: !handheld },
             { id: 'scheduled', label: 'Scheduled', badge: 'CRON', icon: <Clock className="h-4 w-4 text-amber-400"/>, show: !handheld },
@@ -621,19 +620,18 @@ const Sidebar = ({
             <button
               key={item.id}
               onClick={() => onNavigate(item.id)}
-              className={`nav-neon sheen w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer ${
+              className={`nav-neon sheen w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
                 activeView === item.id
                   ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
               }`}
             >
-              <span className="flex items-center gap-2.5">{item.icon}<span>{item.label}</span></span>
-              <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">{item.badge}</span>
+              <span className="flex min-w-0 items-center gap-2">{item.icon}<span className="truncate">{item.label}</span></span>
             </button>
-          ))}
+          ))}</div>
 
           <p className="px-2.5 pt-3 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Workspace & Mesh</p>
-          {[
+          <div className="grid grid-cols-2 gap-1">{[
             { id: 'drive', label: 'Drive', badge: 'VAULT', icon: <HardDrive className="h-4 w-4 text-sky-400"/>, show: !handheld },
             { id: 'mail', label: 'Mail', badge: 'INBOX', icon: <Mail className="h-4 w-4 text-rose-400"/>, show: !handheld },
             { id: 'team', label: 'Team', badge: 'MESH', icon: <Users className="h-4 w-4 text-violet-400"/>, show: !handheld },
@@ -642,16 +640,15 @@ const Sidebar = ({
             <button
               key={item.id}
               onClick={() => onNavigate(item.id)}
-              className={`nav-neon sheen w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-bold transition cursor-pointer ${
+              className={`nav-neon sheen w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
                 activeView === item.id
                   ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
                   : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
               }`}
             >
-              <span className="flex items-center gap-2.5">{item.icon}<span>{item.label}</span></span>
-              <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-200/70 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">{item.badge}</span>
+              <span className="flex min-w-0 items-center gap-2">{item.icon}<span className="truncate">{item.label}</span></span>
             </button>
-          ))}
+          ))}</div>
           {openProject && (
             <>
               <p className="px-2.5 pb-1 pt-3 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Active Project</p>

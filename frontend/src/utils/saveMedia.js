@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { device } from './devicePlugin';
+import { fetchWithAuth } from '../context/AuthContext';
 
 function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
@@ -34,7 +35,8 @@ export async function saveMediaFile(url, filename, mimeType = '') {
       resolvedMime = resolvedMime || match[1] || 'application/octet-stream';
       base64 = match[2];
     } else {
-      const response = await fetch(url);
+      // A PC-hosted file needs the phone's sign-in header; blob: URLs don't.
+      const response = url.startsWith('http') ? await fetchWithAuth(url) : await fetch(url);
       if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}).`);
       const blob = await response.blob();
       resolvedMime = resolvedMime || blob.type || 'application/octet-stream';

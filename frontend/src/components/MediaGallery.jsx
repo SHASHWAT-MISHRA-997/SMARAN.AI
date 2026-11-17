@@ -3,6 +3,13 @@ import { ArrowDownToLine, ArrowUpRight, Check, Film, FolderOpen, Grid2X2, Image 
 import MediaItemActions from './MediaItemActions';
 import { saveMediaFile } from '../utils/saveMedia';
 import './mediaStudio.css';
+import { mediaIsRemote, useAuthedSrc } from '../utils/authedSrc';
+
+function Media({ video, url, alt, thumb, ...rest }) {
+  const src = useAuthedSrc(url);
+  if (!src) return <span className="media-skeleton block w-full h-full" aria-label={alt} />;
+  return video ? <video {...rest} src={thumb ? `${src}#t=0.1` : src} /> : <img {...rest} src={src} alt={alt} />;
+}
 
 const sizeLabel = bytes => !bytes ? '' : bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
 const dateValue = item => item.created > 1e12 ? item.created : item.created * 1000;
@@ -63,7 +70,7 @@ export default function MediaGallery({ kind, items, loading, error, busy, onRetr
       <div><p className="studio-eyebrow"><FolderOpen size={13} /> YOUR COLLECTION</p>
         <h2>{video ? 'Video' : 'Image'} library <span className="media-count">{items.length}</span></h2>
         <p className="media-subtitle">Your ideas, saved. Pick up where you left off.</p></div>
-      <span className="media-local-badge"><Check size={12} /> On this device</span>
+      <span className="media-local-badge"><Check size={12} /> {mediaIsRemote() ? 'On your PC' : 'On this device'}</span>
     </header>
     <div className="media-gallery-toolbar">
       <label className="media-search"><Search size={16} /><input aria-label="Search saved creations" placeholder="Search your creations…" value={search} onChange={e=>setSearch(e.target.value)} /></label>
@@ -77,7 +84,7 @@ export default function MediaGallery({ kind, items, loading, error, busy, onRetr
       : <div className={`media-gallery-grid ${view==='list' ? 'media-gallery-list' : ''}`}>{shown.map(item=><article key={item.id} className={`media-creation-card ${view === 'list' ? 'media-creation-card-list' : ''}`}>
 
         <div className="media-preview-wrap"><button type="button" className="media-preview-button" onClick={()=>setPreview(item)} aria-label={`Preview ${displayName(item)}`}>
-          {video ? <><video preload="metadata" muted playsInline src={`${item.url}#t=0.1`} /><span className="media-play"><Play size={20} fill="currentColor" /></span></> : <img loading="lazy" src={item.url} alt={displayName(item)} />}
+          {video ? <><Media video thumb url={item.url} preload="metadata" muted playsInline /><span className="media-play"><Play size={20} fill="currentColor" /></span></> : <Media url={item.url} loading="lazy" alt={displayName(item)} />}
           <span className="media-preview-hint">{video ? 'Play video' : 'View image'} <ArrowUpRight size={13}/></span>
         </button><span className="media-kind-label"><Icon size={11}/>{video ? 'VIDEO' : 'IMAGE'}</span><button type="button" className="media-card-download" onClick={(e)=>handleDownload(e, item)} aria-label={`Download ${displayName(item)}`}><ArrowDownToLine size={15}/></button></div>
         <div className="media-card-content"><h3 title={displayName(item)}>{displayName(item)}</h3><p className="media-card-meta"><span>{item.provider || 'Saved creation'}</span><span>{new Date(dateValue(item)).toLocaleDateString(undefined,{month:'short',day:'numeric'})}{item.bytes || item.blob?.size ? ` · ${sizeLabel(item.bytes || item.blob.size)}` : ''}</span></p>
@@ -85,6 +92,6 @@ export default function MediaGallery({ kind, items, loading, error, busy, onRetr
           <MediaItemActions item={item} busy={busy===item.id} onRename={name=>onRename(item,name)} onDelete={()=>onDelete(item)} onEdit={onEdit}/>
         </div></article>)}</div>}
     {!!items.length && <p className="media-library-footnote">Editing a prompt creates a new version. Deleting here removes this device’s copy.</p>}
-    {preview && <div className="media-lightbox" onClick={()=>setPreview(null)}><div className="media-lightbox-dialog" role="dialog" aria-modal="true" aria-label={`Preview ${displayName(preview)}`} onClick={e=>e.stopPropagation()}><header><div><p className="studio-eyebrow">{video?'VIDEO':'IMAGE'} PREVIEW</p><h3>{displayName(preview)}</h3></div><button ref={closeRef} type="button" aria-label="Close preview" onClick={()=>setPreview(null)}><X size={22}/></button></header><div className="media-lightbox-stage">{video ? <video controls controlsList="nodownload" autoPlay playsInline src={preview.url}/> : <img src={preview.url} alt={displayName(preview)}/>}</div><footer><div className="min-w-0 flex-1 space-y-1.5"><p className="truncate text-xs text-zinc-300">{preview.prompt || 'Saved on this device'}</p>{savedNotice && <div className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${savedNotice.startsWith('Could not') ? 'border-rose-500/40 bg-rose-500/15 text-rose-200' : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'}`} role="status"><Check size={13}/>{savedNotice}</div>}</div><button type="button" disabled={downloading} onClick={(e)=>handleDownload(e, preview)} className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-60 ${savedNotice && !savedNotice.startsWith('Could not') ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-violet-600 hover:bg-violet-500'}`}><ArrowDownToLine size={16}/> {downloading ? 'Saving…' : savedNotice && !savedNotice.startsWith('Could not') ? 'Saved ✓' : 'Download'}</button></footer></div></div>}
+    {preview && <div className="media-lightbox" onClick={()=>setPreview(null)}><div className="media-lightbox-dialog" role="dialog" aria-modal="true" aria-label={`Preview ${displayName(preview)}`} onClick={e=>e.stopPropagation()}><header><div><p className="studio-eyebrow">{video?'VIDEO':'IMAGE'} PREVIEW</p><h3>{displayName(preview)}</h3></div><button ref={closeRef} type="button" aria-label="Close preview" onClick={()=>setPreview(null)}><X size={22}/></button></header><div className="media-lightbox-stage">{video ? <Media video url={preview.url} controls controlsList="nodownload" autoPlay playsInline/> : <Media url={preview.url} alt={displayName(preview)}/>}</div><footer><div className="min-w-0 flex-1 space-y-1.5"><p className="truncate text-xs text-zinc-300">{preview.prompt || 'Saved on this device'}</p>{savedNotice && <div className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${savedNotice.startsWith('Could not') ? 'border-rose-500/40 bg-rose-500/15 text-rose-200' : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'}`} role="status"><Check size={13}/>{savedNotice}</div>}</div><button type="button" disabled={downloading} onClick={(e)=>handleDownload(e, preview)} className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white shadow-sm transition disabled:opacity-60 ${savedNotice && !savedNotice.startsWith('Could not') ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-violet-600 hover:bg-violet-500'}`}><ArrowDownToLine size={16}/> {downloading ? 'Saving…' : savedNotice && !savedNotice.startsWith('Could not') ? 'Saved ✓' : 'Download'}</button></footer></div></div>}
   </section>;
 }

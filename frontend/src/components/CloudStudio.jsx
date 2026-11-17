@@ -2,6 +2,13 @@ import { studioOptions } from '../utils/studioOptions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cloud, HardDrive, Loader2, AlertCircle, Square, Play, Download, Sparkles, ArrowRight } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { useAuthedSrc } from '../utils/authedSrc';
+
+function AuthedMedia({ video, url, alt, ...rest }) {
+  const src = useAuthedSrc(url);
+  if (!src) return <div className={`${rest.className || ''} aspect-video animate-pulse`} aria-label={alt || 'Loading'} />;
+  return video ? <video {...rest} src={src} /> : <img {...rest} src={src} alt={alt} />;
+}
 import MediaLibrary from './MediaLibrary';
 import { takeStudioPrompt } from '../utils/studioHandoff';
 
@@ -449,7 +456,7 @@ export default function CloudVideo({ kind = 'video' }) {
               {kind === 'video'
                 ? (
                   <>
-                    <video controls controlsList="nodownload" src={`${API_BASE}${K.file}/${job.id}`} className="w-full rounded-xl bg-black" />
+                    <AuthedMedia video url={`${API_BASE}${K.file}/${job.id}`} controls controlsList="nodownload" className="w-full rounded-xl bg-black" />
                     <div className="flex flex-wrap items-center gap-3">
                       <a href={`${API_BASE}${K.file}/${job.id}`} download={`smaran-${job.id}.${K.ext}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-500">
                         <Download className="h-3.5 w-3.5" /> Download
@@ -470,7 +477,7 @@ export default function CloudVideo({ kind = 'video' }) {
                   <div className={(job.result?.files?.length || 1) > 1 ? 'grid grid-cols-2 gap-2' : ''}>
                     {(job.result?.files || [job.id]).map((id) => (
                       <figure key={id} className="space-y-1">
-                        <img src={`${API_BASE}${K.file}/${id}`} alt={prompt} className="w-full rounded-xl bg-black object-contain" />
+                        <AuthedMedia url={`${API_BASE}${K.file}/${id}`} alt={prompt} className="w-full rounded-xl bg-black object-contain" />
                         <a href={`${API_BASE}${K.file}/${id}`} download={`smaran-${id}.${K.ext}`} className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-500">
                           <Download className="h-3.5 w-3.5" /> Download
                         </a>

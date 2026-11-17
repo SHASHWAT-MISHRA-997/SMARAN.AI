@@ -3047,3 +3047,17 @@ html.is-handheld .animate-ping {
 @media (prefers-reduced-motion: reduce) {
   .sm-portal-card:hover { transform: none; }
 }
+
+/* The phone app is one screen with its own scrolling lists. A swipe could
+   still scroll the page itself, sliding the header, chat and input bar off the
+   top and leaving only the backdrop (what looked like a frozen Energy Core
+   screen with no buttons). Pin the page; only inner lists scroll. */
+html.is-handheld, html.is-handheld body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html.is-handheld #root {
+  height: 100%;
+  overflow: hidden;
+}

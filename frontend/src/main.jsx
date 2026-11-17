@@ -28,7 +28,12 @@ installHaptics();
 // `html.is-handheld`). Set by device, before the first render, rather than
 // left to a hover/pointer media query that not every WebView answers the
 // same way.
-if (isHandheld()) document.documentElement.classList.add('is-handheld');
+if (isHandheld()) {
+  document.documentElement.classList.add('is-handheld');
+  // The page itself must never scroll on a phone (index.css); if the keyboard
+  // or a focus jump still nudges it, put it back so the input bar stays put.
+  window.addEventListener('scroll', () => { if (window.scrollY) window.scrollTo(0, 0); }, { passive: true });
+}
 
 // Unregister ALL service workers — nginx cache-control headers handle caching.
 // This prevents stale SW caches from ever blocking updates again.

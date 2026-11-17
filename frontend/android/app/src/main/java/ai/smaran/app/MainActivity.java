@@ -21,6 +21,22 @@ public class MainActivity extends BridgeActivity {
         super.onStart();
     }
 
+    /* Expanding the floating window does not always deliver
+       onPictureInPictureModeChanged(false) to the page, which then stayed in
+       its character-only layout full screen, with no buttons and no way back.
+       Say it again whenever the activity is back in full. */
+    @Override public void onResume() {
+        super.onResume();
+        if (android.os.Build.VERSION.SDK_INT >= 24 && !isInPictureInPictureMode()
+                && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                "if(document.documentElement.classList.contains('sm-pip')){"
+                + "document.documentElement.classList.remove('sm-pip');"
+                + "window.dispatchEvent(new CustomEvent('smaran:pip',{detail:{floating:false}}));}",
+                null);
+        }
+    }
+
     @Override public void onStop() {
         super.onStop();
         SmaranVoiceService.setUiVisible(false);

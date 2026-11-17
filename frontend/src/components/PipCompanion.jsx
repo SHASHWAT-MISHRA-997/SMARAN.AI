@@ -41,9 +41,23 @@ export default function PipCompanion() {
       if (next) setView(getFloatView());
     };
     const onView = () => setView(getFloatView());
+    // A floating window is small. Back at full size the floating layout is
+    // stale (Android does not always say it left), so drop it here too.
+    const onResize = () => {
+      if (!document.documentElement.classList.contains('sm-pip')) return;
+      if (window.innerWidth >= 360 && window.innerHeight >= 560) {
+        document.documentElement.classList.remove('sm-pip');
+        setFloating(false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onResize);
+    onResize();
     window.addEventListener('smaran:pip', onPip);
     window.addEventListener(FLOAT_VIEW_EVENT, onView);
     return () => {
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onResize);
       window.removeEventListener('smaran:pip', onPip);
       window.removeEventListener(FLOAT_VIEW_EVENT, onView);
     };

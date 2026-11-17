@@ -198,9 +198,13 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
             {/* 1-Click Quick Dispatch Presets */}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               {[
-                'Summarize my unread notifications & top priorities',
-                'Check build & test status and send summary to phone',
-                'Prepare a 3-bullet executive standup update',
+                // Only tasks the receiving device can really do. "Summarize my
+                // unread notifications" and "check build status" were offered
+                // here, but nothing can read either, so the model web-searched
+                // and answered about Gemini and Aha! instead.
+                'Plan my day: top 3 priorities and a short schedule',
+                'Write a 3-bullet standup update from: ',
+                'Remind me what to pack for a one-day trip',
               ].map((preset) => (
                 <button
                   key={preset}

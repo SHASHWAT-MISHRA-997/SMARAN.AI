@@ -5,12 +5,10 @@
 # bytes on every unrelated commit wastes minutes and muddies the history.
 name: Deploy website
 
+# The live site is published from the separate pages-site repository
+# (website/publish_pages.py), so running this on every push only failed.
+# Kept for a manual run.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'website/**'
-      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
