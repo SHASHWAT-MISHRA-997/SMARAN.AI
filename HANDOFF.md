@@ -21,9 +21,9 @@ tested on a real device, it says so.
 |---|---|---|
 | GitHub main repo release | v1.1.75 | Setup.exe + store .msix uploaded. **No APK yet** (needs Play-signed APK, see 3.2). |
 | Website (pages-site) | 1.1.75 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
-| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Needs Play-signed APK from Play Console.** |
-| Google Play (closed testing "Alpha") | 1.1.72 live, 1.1.73 in review | **1.1.75 AAB built (`%TEMP%\SMARAN.aab`, versionCode 21235)** - needs Play Console upload. |
-| Microsoft Store | 1.1.66 live to users, 1.1.73 in certification | **1.1.75.0 MSIX built (`D:\gh\release\SMARAN.AI_1.1.75.0_x64_store.msix`)** - needs Partner Center upload. |
+| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Needs Play-signed APK from Play Console (`1.1.73` is already live, or wait for `1.1.75` approval).** |
+| Google Play (closed testing "Alpha") | 1.1.73 live, 1.1.75 in review | **`21235 (1.1.75)` submitted for review** (`Foreground service` video declaration saved & Publishing overview "Send changes for review" completed). |
+| Microsoft Store | 1.1.66 live to users, 1.1.75.0 in certification | **`1.1.75.0` (Submission 30) submitted for certification (`SMARAN.AI_1.1.75.0_x64_store.msix`)**. |
 
 ## 2. How to ship (the full routine)
 
