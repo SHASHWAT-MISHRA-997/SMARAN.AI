@@ -118,6 +118,29 @@ Gemini / Groq / an on-phone model in Settings -> AI Provider.
 - Owner only: sign in once on the PC (per-device sessions), rotate the Google OAuth
   client secret, get 12 testers active for 14 days so Play allows production.
 
+## 3.7 Practical details the next AI needs
+- Play Console: developer id 6157802955678012572, app id 4976053108284069320, package
+  `ai.smaran.app`, closed-testing track id 4698499506024952302. Play's app-signing key
+  SHA-256 starts `e8c6d12484476dd8`; our upload key starts `35116f3b2c0f7025`.
+- Partner Center: product 9P5GW587VP6G (SMARAN.AI, MSIX). Sessions expire often; the
+  owner signs in himself (never type his password).
+- Provider keys used by the scripts: `%LOCALAPPDATA%\SMARAN.AI\data\cloud_keys.json`
+  (nvidia, gemini, huggingface). The backend reads Hugging Face from env
+  `HUGGINGFACE_API_KEY` (not HF_TOKEN). Never print or commit these keys.
+- Uploading the 90 MB .aab / 415 MB .msix from the browser: run a small local file server
+  with CORS on 127.0.0.1:8797 serving `D:\gh\release` (Access-Control-Allow-Origin * and
+  Access-Control-Allow-Private-Network true), then in the page:
+  `fetch('http://127.0.0.1:8797/<file>') -> blob -> new File -> DataTransfer -> input[type=file].files`,
+  and dispatch a `change` event. Stop the server afterwards.
+- Phone automation: adb `shell uiautomator dump` for text and positions, `input tap/text/keyevent`,
+  `exec-out screencap -p` for screenshots. Release builds have WebView debugging off.
+- A side-by-side test install without touching the Play app: build with
+  `gradlew assembleRelease -PsmaranReviewDemo` (package `ai.smaran.app.review`, "SMARAN.AI Demo").
+  Uninstall it afterwards.
+- Desktop app's backend runs on port 3003; a throwaway test backend can run with
+  `DATA_DIR=%TEMP%\smaran_e2e` on port 3011 (copy cloud_keys.json there first).
+- Memory notes for Claude live in `C:\Users\shash\.claude\projects\C--Users-shash-OneDrive-Desktop-SMARAN-AI-main\memory\`.
+
 ## 4. Done and verified today (do not redo)
 - Play 1.1.72 published; owner's phone updated itself to 1.1.72 from Play.
 - Phone reinstalled from Play (it had the differently signed website APK).
