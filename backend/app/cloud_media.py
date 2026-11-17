@@ -230,7 +230,7 @@ def _describe(status: int, provider: str, body: str) -> str:
 QUALITY_STEPS = {"speed": 16, "standard": 28, "quality": 50}
 
 
-def _aihorde_image(prompt: str, aspect: str, out_path: str, note: Callable[[str], None], should_stop: Optional[Callable[[], bool]], seed: int) -> Dict:
+def _aihorde_image(prompt: str, aspect: str, out_path: str, note: Callable[[str], None], should_stop: Optional[Callable[[], bool]], seed: int, used: tuple = ("aihorde", "aihorde-flux-schnell")) -> Dict:
     hw, hh = (576, 320) if aspect == "16:9" else (320, 576) if aspect == "9:16" else (512, 512)
     headers = {"apikey": "0000000000", "Client-Agent": "SMARAN.AI:%s:app" % _app_version()}
     sub = httpx.post("https://aihorde.net/api/v2/generate/async", headers=headers, json={
@@ -257,7 +257,7 @@ def _aihorde_image(prompt: str, aspect: str, out_path: str, note: Callable[[str]
             _download(img_url, path, "AI Horde")
             path = _as_png(path)
             return {"path": path, "width": hw, "height": hh, "seed": seed,
-                    "used": ("aihorde", "aihorde-flux-schnell")}
+                    "used": used}
         if chk.get("wait_time"):
             note(f"AI Horde free queue: ~{chk['wait_time']}s…")
     raise CloudMediaError("AI Horde timed out.")
@@ -338,7 +338,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
             if (should_stop and should_stop()) or str(exc) == "Stopped.":
                 raise
             note("%s Making it on the free AI Horde instead (no watermark)…" % (str(exc).split(". ")[0].rstrip(".") + "."))
-            return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed)
+            return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed, used=("huggingface", "ai-horde-fallback"))
     raise CloudMediaError("Choose where to make it.")
 
 
@@ -457,8 +457,12 @@ def _space_error(label: str, payload: str) -> str:
 
 
 def _download(url: str, out_path: str, label: str) -> None:
+    from urllib.parse import urlparse
+    host = (urlparse(url).hostname or "").lower()
+    is_hf = host == "huggingface.co" or host.endswith((".huggingface.co", ".hf.space"))
+    headers = _hf_headers() if is_hf else {"User-Agent": "SMARAN.AI (+https://shashwat-mishra-997.github.io)"}
     try:
-        response = httpx.get(url, headers=_hf_headers(), timeout=120, follow_redirects=True)
+        response = httpx.get(url, headers=headers, timeout=120, follow_redirects=True)
     except (httpx.TransportError, OSError) as exc:
         raise CloudMediaError(f"{label} made it but the download dropped - try again.") from exc
     if response.status_code != 200 or len(response.content) < 1000:

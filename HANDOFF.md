@@ -1,4 +1,4 @@
-# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.75)
+# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.76)
 
 Give this whole file to the next AI as its prompt. Every line below is checked
 against the real state; nothing here is a guess. Where something was never
@@ -19,11 +19,11 @@ tested on a real device, it says so.
 
 | Channel | Version | State |
 |---|---|---|
-| GitHub main repo release | v1.1.75 | Setup.exe + store .msix uploaded. **No APK yet** (needs Play-signed APK, see 3.2). |
-| Website (pages-site) | 1.1.75 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
+| GitHub main repo release | v1.1.76 | Setup.exe + store .msix + smaran.exe uploaded (includes AI Horde CloudImageRequest & R2 header fix). **No APK yet** (needs Play-signed APK, see 3.2). |
+| Website (pages-site) | 1.1.76 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
 | Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Needs Play-signed APK from Play Console (`1.1.73` is already live, or wait for `1.1.75` approval).** |
-| Google Play (closed testing "Alpha") | 1.1.73 live, 1.1.75 in review | **`21235 (1.1.75)` submitted for review** (`Foreground service` video declaration saved & Publishing overview "Send changes for review" completed). |
-| Microsoft Store | 1.1.66 live to users, 1.1.75.0 in certification | **`1.1.75.0` (Submission 30) submitted for certification (`SMARAN.AI_1.1.75.0_x64_store.msix`)**. |
+| Google Play (closed testing "Alpha") | 1.1.73 live, 1.1.75 in review | **`21235 (1.1.75)` in review** (`Foreground service` video declaration saved & Publishing overview "Send changes for review" completed; zero Android/frontend changes between 1.1.75 and 1.1.76). |
+| Microsoft Store | 1.1.66 live to users, 1.1.75.0 in certification | **`1.1.75.0` (Submission 30) in certification**; **`1.1.76.0` MSIX built (`D:\gh\release\SMARAN.AI_1.1.76.0_x64_store.msix`)** with AI Horde image generation fix. |
 
 ## 2. How to ship (the full routine)
 
@@ -96,8 +96,9 @@ Verified live in `1.1.75`:
 7. **Linked Mobile Local Hardware (PC Ollama) Access**: Removed `hidden md:flex` restriction in `ModelHubModal.jsx` when a phone is connected (`!phoneOnly()`), and added `fetchWithAuth` + `companionHeaders()` across `ModelHubModal.jsx` & `OllamaManager.jsx`. Verified on `390x844` Playwright mobile viewport (`[UI MOBILE MODELHUB]`).
 8. **Still needs manual check on Play build (`ai.smaran.app`) after Play updates**: voice call leave+return (`3.4.4`) with mic + swipe-scroll (`3.4.8`) and PiP character float on paired PC call (`3.4.1`).
 
-Verified in `1.1.74` / `1.1.75` suites:
-- Frontend unit tests: `421/421` pass; Backend targeted pytest (`test_companion`, `test_local_guard`, `test_media_router`, `test_model_choice_is_honoured`, `test_pinned_cloud_model_uses_saved_key`, `test_fact_check`, `test_best_cloud_wait`): `83/83` pass.
+Verified in `1.1.75` / `1.1.76` suites:
+- Frontend unit tests: `421/421` pass (`0` fail).
+- Full backend pytest (`pytest backend\tests`): `2,396 passed, 4 skipped, 1 failed` (`test_computer_agent.py::test_the_real_window_list_works_here`, fails only when headless Windows session returns `[]` visible desktop windows; all `19/19` cloud media & images tests pass, including live AI Horde `POST /api/image/cloud/generate` -> real PNG download, Companion `GET /api/ollama/installed` `200`, Companion `DELETE` unlink, and Light Mode Design Studio `<pre>` background check).
 - **3.4.2**, **3.4.3**, **3.4.5**, **3.4.7**: verified live & automated.
 
 ### 3.5 Owner's phone uses DeepSeek with no credit

@@ -72,9 +72,10 @@ def test_nvidia_busy_is_tried_again(monkeypatch, tmp_path):
 def test_images_work_with_no_key_at_all_and_nvidia_leads_when_saved(monkeypatch):
     listed = {p["id"]: p for p in cloud_media.providers("image")}
     assert listed["huggingface"]["ready"] and listed["huggingface"]["cost"] == "free"
+    assert listed["aihorde"]["ready"] and str(listed["aihorde"]["cost"]).startswith("free")
     assert not listed["nvidia"]["ready"]
     # Only free services, and never Replicate.
-    assert set(listed) <= {"local", "nvidia", "huggingface"} and "replicate" not in listed
+    assert set(listed) <= {"local", "nvidia", "aihorde", "huggingface"} and "replicate" not in listed
     monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test")
     ids = [p["id"] for p in cloud_media.providers("image")]
     nvidia = next(p for p in cloud_media.providers("image") if p["id"] == "nvidia")
