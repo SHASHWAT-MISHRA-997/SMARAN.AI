@@ -1985,6 +1985,45 @@ body.sidebar-open { overflow:hidden; overscroll-behavior:none; }
 @keyframes pet-shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-4%) } 75% { transform: translateX(4%) } }
 @media (prefers-reduced-motion: reduce) { .pet-render img { animation: none !important; } }
 
+/* Moods from the answer (utils/petMood.js): acted with the body, with
+   marks drawn over the face. Sizes are in em of the pet's own size. */
+.pet-render--talking img { animation: pet-talk .45s ease-in-out infinite, pet-nod 1.2s ease-in-out infinite; }
+.pet-render--thinking img { animation: pet-bob 3.2s ease-in-out infinite, pet-tilt 1.8s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px rgba(167,139,250,.7)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--happy img { animation: pet-hop .6s cubic-bezier(.3,.7,.4,1) 3, pet-wiggle 1.2s ease-in-out .9s infinite;
+  filter: drop-shadow(0 0 12px rgba(250,204,21,.7)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--sad img { animation: pet-droop 1.4s ease-out forwards, pet-sigh 2.6s ease-in-out 1.4s infinite;
+  filter: saturate(.55) brightness(.9) drop-shadow(0 0 8px rgba(96,165,250,.55)); }
+.pet-render--surprised img { animation: pet-startle .5s cubic-bezier(.2,1.6,.4,1) 1, pet-bob 2s ease-in-out .5s infinite; }
+.pet-render--curious img { animation: pet-curious 2.2s ease-in-out infinite; }
+@keyframes pet-nod { 0%,100% { rotate: 0deg } 50% { rotate: 4deg } }
+@keyframes pet-wiggle { 0%,100% { rotate: 0deg } 25% { rotate: -6deg } 75% { rotate: 6deg } }
+@keyframes pet-droop { to { transform: translateY(6%) scaleY(.94) } }
+@keyframes pet-sigh { 0%,100% { transform: translateY(6%) scaleY(.94) } 50% { transform: translateY(8%) scaleY(.91) } }
+@keyframes pet-startle { 0% { transform: scale(1) } 40% { transform: translateY(-16%) scale(1.12) } 100% { transform: scale(1) } }
+@keyframes pet-curious { 0%,100% { rotate: 0deg; transform: translateX(0) } 40%,60% { rotate: -12deg; transform: translateX(-3%) } }
+
+.pet-mark { position: absolute; font-style: normal; pointer-events: none; line-height: 1; }
+.pet-blush { width: .2em; height: .1em; top: 47%; border-radius: 50%;
+  background: radial-gradient(rgba(251,113,133,.85), transparent 70%); animation: pet-fade-in .4s ease-out both; }
+.pet-blush-l { left: 24%; } .pet-blush-r { right: 24%; }
+.pet-spark { top: 0; right: 4%; font-size: .28em; color: #fde047; text-shadow: 0 0 6px #facc15;
+  animation: pet-twinkle 1s ease-in-out infinite; }
+.pet-tear { top: 40%; left: 33%; width: .09em; height: .13em; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: linear-gradient(#bfdbfe, #3b82f6); animation: pet-tear-fall 1.6s ease-in infinite; }
+.pet-pop { top: -8%; right: 0; font-size: .42em; font-weight: 900; color: #fbbf24;
+  text-shadow: 0 0 8px rgba(251,191,36,.8), 0 2px 0 #000; animation: pet-pop-in .4s cubic-bezier(.2,1.8,.4,1) both; }
+.pet-pop-q { color: #67e8f9; text-shadow: 0 0 8px rgba(103,232,249,.8), 0 2px 0 #000; }
+.pet-dots { top: 0; right: 2%; display: flex; gap: .03em; }
+.pet-dots b { width: .06em; height: .06em; border-radius: 50%; background: #c4b5fd; animation: pet-dot 1.2s ease-in-out infinite; }
+.pet-dots b:nth-child(2) { animation-delay: .2s } .pet-dots b:nth-child(3) { animation-delay: .4s }
+@keyframes pet-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes pet-twinkle { 0%,100% { opacity: .3; transform: scale(.7) } 50% { opacity: 1; transform: scale(1.15) } }
+@keyframes pet-tear-fall { 0% { opacity: 0; transform: translateY(0) } 20% { opacity: 1 } 100% { opacity: 0; transform: translateY(1.2em) } }
+@keyframes pet-pop-in { from { opacity: 0; transform: scale(.2) } to { opacity: 1; transform: scale(1) } }
+@keyframes pet-dot { 0%,100% { opacity: .25; transform: translateY(0) } 50% { opacity: 1; transform: translateY(-40%) } }
+.pet-render--still .pet-mark { animation: none !important; }
+
 /* Sidebar rows: neon rail that fills in from the left on hover. */
 .nav-neon {
   position: relative;
@@ -2811,43 +2850,7 @@ html[data-reduce-motion="on"] *::after {
   100% { transform: translateX(300%); }
 }
 
-/* The companion's neon ring, and dragging it.
- *
- * It sat pinned in the bottom-right corner with no way to move it, covering
- * whatever was underneath, and nothing marked it out as the assistant. The
- * ring is drawn behind the avatar and is inert - pointer-events are off, so
- * it never eats the click or the drag that the button underneath needs. */
-.sm-pet-ring {
-  position: absolute;
-  inset: -6px;
-  border-radius: 9999px;
-  pointer-events: none;
-  padding: 2px;
-  /* A conic sweep masked to the border, which gives a ring rather than a
-     filled disc without needing a second element behind it. */
-  background: conic-gradient(from 0deg,
-    #ff0055, #ff8a00, #ffe600, #34d399, #00f3ff, #6366f1, #d946ef, #ff0055);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-          mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-          mask-composite: exclude;
-  filter: drop-shadow(0 0 6px rgba(0, 243, 255, 0.55)) drop-shadow(0 0 12px rgba(217, 70, 239, 0.35));
-  /* The colour moves by turning the ring, not by animating its filter.
-     It used to animate `filter` - two drop-shadows and a hue-rotate - which
-     no browser can hand to the compositor: the masked, blurred ring was
-     re-rasterised on the CPU every frame, for ever. On a phone that was one
-     whole core, 95-130%, with the chat screen sitting idle - heat, battery,
-     lag, and an app Android is quicker to kill. A transform on its own layer
-     is drawn once and turned by the GPU; a conic rainbow turning reads as the
-     same cycling colour. */
-  will-change: transform;
-  animation: sm-pet-turn 6s linear infinite;
-}
-
-@keyframes sm-pet-turn {
-  to { transform: rotate(360deg); }
-}
-
+/* Dragging the companion. (Its neon ring was removed, 2026-11-17.) */
 /* Grabbing it should feel like grabbing it: the whole frame takes pointer
    events while dragging, and the usual position transition is dropped so it
    tracks the cursor instead of easing behind it. */
@@ -2860,7 +2863,6 @@ html[data-reduce-motion="on"] *::after {
 
 /* Someone who has asked for less motion should not be given a spinning ring. */
 @media (prefers-reduced-motion: reduce) {
-  .sm-pet-ring { animation: none; }
 }
 
 /* Phones and tablets: the decorations stand still.
@@ -2889,7 +2891,6 @@ html.is-handheld .auth-halo,
 html.is-handheld .auth-crest,
 html.is-handheld .auth-title,
 html.is-handheld .neon-ring-focus:focus-within,
-html.is-handheld .sm-pet-ring,
 /* The chat backdrop: 45 twinkling stars, two pulsing nebulae, three blurred
    orbs drifting, a scan sweep. Measured on the phone over the debugger, these
    were the rest of the 54 animations that kept an idle screen at 60 fps. */

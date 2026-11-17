@@ -6,6 +6,8 @@ import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaReque
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { fetchLocalSpeech } from '../utils/localSpeech';
+import { MOOD_MESSAGES, moodFromReply } from '../utils/petMood';
+import { trackVoice } from '../utils/lipSync';
 import GenerationProgress from './GenerationProgress';
 import { asList, parseJsonResponse } from '../utils/api';
 import { isNativeApp, loadLink, probeHost, queueForSync, rediscoverHost, syncWithHost } from '../utils/hostLink';
@@ -2256,6 +2258,7 @@ const ChatArea = ({
         audio.volume = 1.0;
         audio.muted = false;
         generatedAudioRef.current = audio;
+        trackVoice(audio, blob);
         const release = () => {
           URL.revokeObjectURL(url);
           if (generatedAudioUrlRef.current === url) generatedAudioUrlRef.current = '';
@@ -4937,6 +4940,8 @@ const ChatArea = ({
                     if (incomingQueueRef.current.length > 0) {
                       const next = incomingQueueRef.current.shift();
                       displayedResponse += next;
+                      // The companion's mouth shapes the words as they appear.
+                      window.dispatchEvent(new CustomEvent('smaran:pet-talk', { detail: { text: next } }));
                       setMessages((prev) =>
                         prev.map((msg) =>
                           msg.id === assistantMessage.id
@@ -5005,7 +5010,11 @@ const ChatArea = ({
       );
       releaseSend(mySend);
       haptic(finalResult ? 'success' : 'error');
-      window.setTimeout(() => window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'idle', message: '' } })), 1300);
+      // The companion reacts to what was said, not only that something was.
+      {
+        const mood = moodFromReply(finalResult);
+        window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: mood, message: MOOD_MESSAGES[mood] || '' } }));
+      }
       if (isVoiceModeOpenRef.current && voiceSession === voiceSessionRef.current) {
         const finalVoiceReply = finalResult || (selectedLanguage === 'hi' ? "मॉडल से कोई उत्तर नहीं मिला। कृपया मॉडल या API स्थिति जाँचें।" : "The selected model returned no answer. Please check its runtime or API status.");
         setVoiceAiResponse(finalVoiceReply);

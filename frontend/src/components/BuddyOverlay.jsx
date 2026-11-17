@@ -66,7 +66,7 @@ export default function BuddyOverlay() {
             <path d="M2 2 L22 10 L13 13 L10 22 Z" fill="currentColor" />
           </svg>
         )}
-        <PetAvatar pet="smaru" size={92} activity={FACE[state.phase] || 'idle'} />
+        <PetAvatar pet="luna" size={92} activity={FACE[state.phase] || 'idle'} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between">

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
+import PetVideo from './PetVideo';
 
 const STATES = {
   idle: { row: 0, frames: 6, speed: 420 },
@@ -12,20 +13,20 @@ const STATES = {
   running: { row: 7, frames: 6, speed: 180 },
   typing: { row: 7, frames: 6, speed: 115 },
   review: { row: 8, frames: 6, speed: 260 },
+  // Moods picked from the answer itself (utils/petMood.js).
+  happy: { row: 3, frames: 4, speed: 170 },
+  sad: { row: 5, frames: 8, speed: 180 },
+  surprised: { row: 4, frames: 5, speed: 150 },
+  curious: { row: 6, frames: 6, speed: 350 },
 };
 
+/* The companions: rendered characters that move in real clips (PetVideo.jsx).
+   The drawn pets, the 3D robot and the puppets before them were replaced at
+   the owner's request (2026-11-17). */
 export const PET_FORMS = {
-  smaru: { name: 'Smaru', description: 'The cute cyber companion with glowing eyes and lively reactions.', kind: 'cyber' },
-  fennec: { name: 'Fennec', description: 'A playful cheerful fox with twitching ears & glowing eyes.', kind: 'fox' },
-  hoots: { name: 'Hoots', description: 'A friendly owl that blinks and winks cheerfully.', kind: 'owl' },
-  dewey: { name: 'Dewey', description: 'A happy floating cloud that glows and sparkles.', kind: 'cloud' },
-  sprout: { name: 'Sprout', description: 'A cheerful dancing cactus with blooming flowers.', kind: 'cactus' },
-  bloop: { name: 'Bloop', description: 'A cute joyful jelly creature that bobs and smiles.', kind: 'jelly' },
-  pixel: { name: 'Pixel', description: 'A retro friendly robot with glowing neon expressive visor.', kind: 'bot' },
-  comet: { name: 'Comet', description: 'A shining star buddy with twinkling cosmic eyes.', kind: 'star' },
-  nori: { name: 'Nori', description: 'A fluffy cheerful cat that winks and purrs happily.', kind: 'cat' },
-  buzz: { name: 'Buzz', description: 'A friendly little honeybee with fluttering wings.', kind: 'bee' },
-  pebble: { name: 'Pebble', description: 'A cute gentle stone friend with sparkling gemstone eyes.', kind: 'rock' },
+  luna: { name: 'Luna', description: 'A fluffy white cat with holographic armour and a glowing heart core.', kind: 'video' },
+  blaze: { name: 'Blaze', description: 'A little pink dragon with glowing neon wings and a heart of light.', kind: 'video' },
+  fenn: { name: 'Fenn', description: 'A fennec fox with huge ears, silver armour and a glowing heart.', kind: 'video' },
 };
 
 /**
@@ -46,7 +47,7 @@ const holdStillWhenIdle = () => typeof window !== 'undefined' && Boolean(
   document.documentElement.classList.contains('is-handheld')
   || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-export const PetAvatar = ({ pet = 'smaru', size = 56, activity = 'idle', className = '' }) => {
+export const PetAvatar = ({ pet = 'luna', size = 56, activity = 'idle', className = '' }) => {
   const svgRef = useRef(null);
   // Several pets can be on screen at once (the picker): each needs its own filter id.
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -71,13 +72,35 @@ export const PetAvatar = ({ pet = 'smaru', size = 56, activity = 'idle', classNa
      the rest of the app. The picture carries the character; what the app is
      doing still shows - a bob when idle, a cyan glow while answering, a hop
      when pleased, a red dim on a failure. The SVG stays as the fallback. */
+  // The companions now move in real clips, chosen by what the app is doing
+  // (PetVideo.jsx); an unknown saved name falls back to Luna.
+  if (PET_FORMS[pet]?.kind === 'video' || !PET_FORMS[pet]) {
+    return (
+      <span className={`inline-block ${className}`} style={{ width: size, height: size }}>
+        <PetVideo pet={PET_FORMS[pet] ? pet : 'luna'} size={size} activity={activity} still={still || size < 40} />
+      </span>
+    );
+  }
   if (!renderFailed && RENDERED.has(pet)) {
-    const mood = activity === 'failed' ? 'failed' : isTalking ? 'talking' : isJoyful ? 'joy' : activity === 'waiting' ? 'waiting' : 'idle';
+    const mood = ['sad', 'surprised', 'curious', 'happy'].includes(activity) ? activity
+      : activity === 'failed' ? 'sad' : activity === 'running' ? 'thinking' : isTalking ? 'talking'
+      : isJoyful ? 'happy' : activity === 'waiting' ? 'waiting' : 'idle';
+    // A picture cannot change its face, so the face is acted with the body
+    // (index.css: squash, droop, tilt, jump) and drawn on top: blush and
+    // sparkles for happy, a tear for sad, "!" and "?" and thinking dots.
+    const marks = {
+      happy: <><i className="pet-mark pet-blush pet-blush-l" /><i className="pet-mark pet-blush pet-blush-r" /><i className="pet-mark pet-spark">✦</i></>,
+      sad: <i className="pet-mark pet-tear" />,
+      surprised: <i className="pet-mark pet-pop">!</i>,
+      curious: <i className="pet-mark pet-pop pet-pop-q">?</i>,
+      thinking: <i className="pet-mark pet-dots"><b /><b /><b /></i>,
+    }[mood];
     return (
       <span className={`pet-render pet-render--${mood} ${still ? 'pet-render--still' : ''} ${className}`}
-        style={{ width: size, height: size }} aria-hidden="true">
+        style={{ width: size, height: size, fontSize: size }} aria-hidden="true">
         <img src={`${import.meta.env.BASE_URL || '/'}pets/render/${pet}.webp`} alt="" width={size} height={size}
           draggable={false} onError={() => setRenderFailed(true)} />
+        {size >= 40 && marks}
       </span>
     );
   }
@@ -496,7 +519,11 @@ const labelFor = (state) => ({
   waiting: 'Awaiting your direction',
   waving: 'Glad to assist you!',
   jumping: 'Super excited!',
-  failed: 'Let me try that again'
+  failed: 'Let me try that again',
+  happy: 'Here you go!',
+  sad: 'Sorry about that…',
+  surprised: 'Whoa!',
+  curious: 'What do you think?',
 }[state] || 'SMARAN AI Companion');
 
 const DesktopPet = () => {
@@ -572,7 +599,7 @@ const DesktopPet = () => {
   const [visible, setVisible] = useState(() => localStorage.getItem('sm_pet_visible') !== 'false');
   const [pet, setPet] = useState(() => {
     const saved = localStorage.getItem('sm_pet_type');
-    return PET_FORMS[saved] ? saved : 'smaru';
+    return PET_FORMS[saved] ? saved : 'luna';
   });
   const [size, setSize] = useState(() => Number(localStorage.getItem('sm_pet_size') || 76));
   const [state, setState] = useState('idle');
@@ -596,7 +623,8 @@ const DesktopPet = () => {
       setShowMessage(Boolean(event.detail?.message));
       window.clearTimeout(stale);
       if (next !== 'idle' && next !== 'typing' && next !== 'running' && next !== 'review' && next !== 'waiting') {
-        stale = window.setTimeout(() => setState('idle'), 2400);
+        // A reaction to an answer is held long enough to be seen.
+        stale = window.setTimeout(() => setState('idle'), ['happy', 'sad', 'surprised', 'curious'].includes(next) ? 4500 : 2400);
       } else if (next !== 'idle') {
         stale = window.setTimeout(() => { setState('idle'); setShowMessage(false); }, 180000);
       }
@@ -709,7 +737,7 @@ const DesktopPet = () => {
         {/* Companion Avatar */}
         <button
           type="button"
-          aria-label={`${PET_FORMS[pet]?.name || 'Smaru'}, your animated SMARAN companion`}
+          aria-label={`${PET_FORMS[pet]?.name || 'Luna'}, your animated SMARAN companion`}
           title={`Click to wave! Double click to switch companion (${PET_FORMS[pet]?.name})`}
           onClick={() => {
             setState((prev) => (prev === 'waving' ? 'idle' : 'waving'));
@@ -735,13 +763,8 @@ const DesktopPet = () => {
           }}
           className="group relative border-0 bg-transparent p-0 cursor-pointer transform hover:scale-110 active:scale-95 transition-all duration-200 focus:outline-none"
         >
-          {/* The round neon ring the companion sits inside.
-              It was a bare figure on the page with nothing marking it out as
-              the assistant. The ring rotates its hue continuously, so the
-              colour cycles rather than sitting on one accent, and it reads as
-              a single glowing circle at any size. Purely decorative, and
-              behind the avatar, so nothing here intercepts a click or a drag. */}
-          <span aria-hidden="true" className="sm-pet-ring" />
+          {/* The neon ring that sat behind the companion was removed at the
+              owner's request (2026-11-17): the pet stands on its own. */}
           <span className="relative z-[1] block">
             <PetAvatar pet={pet} size={minimized ? 36 : size} activity={state} />
           </span>
