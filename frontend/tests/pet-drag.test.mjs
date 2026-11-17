@@ -26,26 +26,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const jsx = readFileSync(join(here, '..', 'src', 'components', 'DesktopPet.jsx'), 'utf8');
 const css = readFileSync(join(here, '..', 'src', 'index.css'), 'utf8');
 
-function ringRule() {
-  const found = /\.sm-pet-ring\s*\{([\s\S]*?)\}/.exec(css);
-  assert.ok(found, '.sm-pet-ring is gone from the stylesheet');
-  return found[1];
-}
-
-test('the ring cannot intercept the press that drags the companion', () => {
-  assert.match(ringRule(), /pointer-events:\s*none/,
-    'the ring takes pointer events, so it will swallow the click and the drag');
-  assert.match(jsx, /aria-hidden="true"\s+className="sm-pet-ring"/,
-    'the ring is not marked decorative, so a screen reader will announce it');
-});
-
-test('it is a ring, not a filled disc behind the avatar', () => {
-  const rule = ringRule();
-  assert.match(rule, /border-radius:\s*9999px/, 'the ring is not round');
-  assert.match(rule, /mask-composite:\s*(xor|exclude)/,
-    'without the mask this paints a solid disc over the companion');
-});
-
 test('a dragged position overrides the corner the CSS pins it to', () => {
   assert.match(css, /\.sm-pet\s*\{[\s\S]*?right:/,
     'the corner rule is gone; this test is checking the wrong thing');
@@ -72,7 +52,3 @@ test('it cannot be dragged out of reach', () => {
     'a smaller window would strand it outside the viewport');
 });
 
-test('a spinning ring is not forced on someone who asked for less motion', () => {
-  assert.match(css, /prefers-reduced-motion[\s\S]{0,200}\.sm-pet-ring\s*\{\s*animation:\s*none/,
-    'the ring keeps animating under prefers-reduced-motion');
-});

@@ -27,13 +27,16 @@ public class MainActivity extends BridgeActivity {
        Say it again whenever the activity is back in full. */
     @Override public void onResume() {
         super.onResume();
-        if (android.os.Build.VERSION.SDK_INT >= 24 && !isInPictureInPictureMode()
-                && getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().evaluateJavascript(
-                "if(document.documentElement.classList.contains('sm-pip')){"
-                + "document.documentElement.classList.remove('sm-pip');"
-                + "window.dispatchEvent(new CustomEvent('smaran:pip',{detail:{floating:false}}));}",
-                null);
+        if (android.os.Build.VERSION.SDK_INT >= 24 && !isInPictureInPictureMode()) {
+            SmaranVoiceService.setFloating(false);
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(
+                    "if(document.documentElement.classList.contains('sm-pip')||window.__smaranWasPip){"
+                    + "window.__smaranWasPip=false;"
+                    + "document.documentElement.classList.remove('sm-pip');"
+                    + "window.dispatchEvent(new CustomEvent('smaran:pip',{detail:{floating:false}}));}",
+                    null);
+            }
         }
     }
 
@@ -108,7 +111,8 @@ public class MainActivity extends BridgeActivity {
         SmaranVoiceService.setFloating(inPictureInPicture);
         if (getBridge() == null || getBridge().getWebView() == null) return;
         getBridge().getWebView().evaluateJavascript(
-            "document.documentElement.classList.toggle('sm-pip', " + inPictureInPicture + ");"
+            "window.__smaranWasPip=" + inPictureInPicture + ";"
+            + "document.documentElement.classList.toggle('sm-pip', " + inPictureInPicture + ");"
             + "window.dispatchEvent(new CustomEvent('smaran:pip',{detail:{floating:"
             + inPictureInPicture + "}}));",
             null);

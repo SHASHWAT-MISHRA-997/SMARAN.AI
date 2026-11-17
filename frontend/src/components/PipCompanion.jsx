@@ -48,6 +48,7 @@ export default function PipCompanion() {
       if (window.innerWidth >= 360 && window.innerHeight >= 560) {
         document.documentElement.classList.remove('sm-pip');
         setFloating(false);
+        window.dispatchEvent(new CustomEvent('smaran:pip', { detail: { floating: false } }));
       }
     };
     window.addEventListener('resize', onResize);

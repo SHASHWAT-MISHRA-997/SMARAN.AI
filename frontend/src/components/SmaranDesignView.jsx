@@ -215,7 +215,9 @@ export function rankCloudModels(list) {
 }
 
 async function discoverModels() {
-  const models = [];
+  const models = [
+    { id: 'auto', name: 'Auto (best available)', desc: 'Routes to the best working cloud or local model' },
+  ];
 
   // 1. Installed Local Engine (Ollama / vLLM)
   try {
@@ -324,8 +326,8 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
   // never saved a pick, so the model chosen here was gone on the next visit.
   const [selectedModel, setSelectedModel] = useState(() => {
     try {
-      return localStorage.getItem('sm_design_model') || localStorage.getItem('sm_selected_model') || '';
-    } catch { return ''; }
+      return localStorage.getItem('sm_design_model') || localStorage.getItem('sm_selected_model') || 'auto';
+    } catch { return 'auto'; }
   });
   useEffect(() => {
     try { if (selectedModel) localStorage.setItem('sm_design_model', selectedModel); } catch { /* storage off */ }
@@ -614,7 +616,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
               cloud_model: chosenModel.model,
               cloud_api_key: cloudKeyFor(chosenModel.provider),
             }
-            : { model: selectedModel || 'qwen2.5-coder:7b' }),
+            : { model: selectedModel || 'auto' }),
         }),
         signal: controller.signal,
       });

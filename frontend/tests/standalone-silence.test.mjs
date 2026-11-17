@@ -76,3 +76,38 @@ test('a stalled request is asked once more before giving up', async (t) => {
   assert.equal(got, 'Second time lucky');
   assert.equal(calls, 2);
 });
+
+test('Gemini 503 high demand retries and falls back across GEMINI_OVERLOAD_FALLBACKS', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  const triedUrls = [];
+  globalThis.fetch = (url) => {
+    triedUrls.push(String(url));
+    if (triedUrls.length <= 2) {
+      return Promise.resolve(new Response(JSON.stringify({
+        error: { code: 503, message: 'This model is currently experiencing high demand.' },
+      }), { status: 503 }));
+    }
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Fallback ok' }] } }] })}\n\n`));
+        controller.close();
+      },
+    });
+    return Promise.resolve(new Response(body, { status: 200 }));
+  };
+  const tokens = [];
+  const got = await streamReply({
+    provider: 'gemini',
+    model: 'gemini-3.7-flash',
+    key: 'test-key',
+    messages: [{ role: 'user', content: 'hi' }],
+    onToken: (x) => tokens.push(x),
+  });
+  assert.equal(got, 'Fallback ok');
+  assert.deepEqual(tokens, ['Fallback ok']);
+  assert.equal(triedUrls.length, 3);
+  assert.match(triedUrls[0], /models\/gemini-3\.7-flash:streamGenerateContent/);
+  assert.match(triedUrls[1], /models\/gemini-3\.7-flash:streamGenerateContent/);
+  assert.match(triedUrls[2], /models\/gemini-flash-latest:streamGenerateContent/);
+});

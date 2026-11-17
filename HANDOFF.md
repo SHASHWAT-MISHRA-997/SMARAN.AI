@@ -1,4 +1,4 @@
-# SMARAN.AI handoff - everything that is NOT finished (2026-11-17, after 1.1.73)
+# SMARAN.AI handoff - everything that is NOT finished (2026-11-17, after 1.1.74)
 
 Give this whole file to the next AI as its prompt. Every line below is checked
 against the real state; nothing here is a guess. Where something was never
@@ -19,11 +19,11 @@ tested on a real device, it says so.
 
 | Channel | Version | State |
 |---|---|---|
-| GitHub main repo release | v1.1.73 | Setup.exe + store .msix uploaded. **No APK yet** (needs Play-signed APK, see 3.2). |
-| Website (pages-site) | 1.1.73 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
-| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Needs v1.1.73.** |
-| Google Play (closed testing "Alpha") | 1.1.72 live, **1.1.73 in review** | Check Publishing overview; nothing to do until reviewed. |
-| Microsoft Store | 1.1.66 live to users, **1.1.73 in certification** (submission 29) | 1.1.72 certification was cancelled at owner's request. Wait 1-3 days. |
+| GitHub main repo release | v1.1.74 | Setup.exe + store .msix uploaded. **No APK yet** (needs Play-signed APK, see 3.2). |
+| Website (pages-site) | 1.1.74 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
+| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Needs 1.1.74.** |
+| Google Play (closed testing "Alpha") | 1.1.72 live, 1.1.73 in review | **1.1.74 AAB built (`%TEMP%\SMARAN.aab`, versionCode 21234)** - needs Play Console upload. |
+| Microsoft Store | 1.1.66 live to users, 1.1.73 in certification | **1.1.74.0 MSIX built (`D:\gh\release\SMARAN.AI_1.1.74.0_x64_store.msix`)** - needs Partner Center upload. |
 
 ## 2. How to ship (the full routine)
 
@@ -85,38 +85,27 @@ in without signing in. Play Console -> App content -> App access: set "All or so
 functionality is restricted" and give a working test account (email + password + steps).
 The owner must create that account and type the password themselves. Without it Play can reject the review.
 
-### 3.4 Changes that were built but NEVER tested on a real device
-Test each on the owner's phone (Play 1.1.73 once live) and on the PC app:
-1. Floating window: start a voice call (AMARYA / MYRA / Energy Core), make it float
-   (picture-in-picture), expand it again -> full app with End / Mute / Ambience must come
-   back. Fix in `MainActivity.java onResume` + `PipCompanion.jsx` (resize listener). Only the
-   "leave app and come back" path was tested; the real PiP expand was not.
-2. Linked phone shows the PC's images and videos (Images / Video library on the phone
-   while linked): `utils/authedSrc.js`, `MediaGallery.jsx`, `CloudStudio.jsx`. Not seen working.
-3. Voice call: a long reply caption no longer covers "Type a message" (`HackerVoiceAssistant.jsx`). Not seen.
-4. Voice call: after leaving the app and coming back, listening restarts by itself (no "Try again"). Not seen.
-5. Gemini "503 high demand" -> retries other Gemini models (`utils/standalone.js`
-   `GEMINI_OVERLOAD_FALLBACKS`). Not seen live; check those model ids still exist.
-6. Pet on the phone: thinking while a reply is made, talking while words arrive, mood at
-   the end (`ChatArea.jsx` direct/phone path). Not seen - the phone's DeepSeek key had no credit.
-7. PC sidebar: tools two per row, Recents gets room (`Sidebar.jsx`). Not looked at on the PC.
-8. Page cannot scroll off on a phone (`index.css` html.is-handheld + `main.jsx`): only
-   tested in a demo build with swipes, not in the Play build.
+### 3.4 Changes verified on PC; remaining phone tests
+Phone `OPPO CPH2573` (`8f807260`) was initially PIN-locked and later disconnected (`adb devices` empty), so these on-device phone checks still need the phone reconnected/unlocked:
+1. **3.4.1 Floating window**: Fix landed in `MainActivity.java` (`onResume`, `onPictureInPictureModeChanged`, `SmaranVoiceService.setFloating(false)`) and `PipCompanion.jsx` (`onResize` dispatches `smaran:pip`). Compiled cleanly in demo APK; **needs real PiP expand test on phone**.
+2. **3.4.4 Voice call resume**: Fix landed in `HackerVoiceAssistant.jsx` (fixed undefined `startNative()` call on `no-speech`, expanded `visibilitychange` resume for `'unavailable'`/`'no-speech'`/`'error'`). Compiled cleanly in demo APK; **needs real leave+return voice test on phone**.
+3. **3.4.8 Page cannot scroll off on a phone**: CSS/JS tested in code; **needs swipe test on Play build on phone**.
+
+Verified in this cycle (PC / automated suites):
+- **3.4.2**: `ChatArea.jsx` updated to `AuthedChatVideo`/`AuthedChatImage` using `useAuthedSrc` (`generated-media.test.mjs` 4/4 pass).
+- **3.4.3**: `.voice-caption` `max-height` CSS rules verified in Playwright Chrome.
+- **3.4.5**: All 4 `GEMINI_OVERLOAD_FALLBACKS` (`gemini-flash-latest`, `gemini-flash-lite-latest`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`) verified live against `generativelanguage.googleapis.com`; `standalone-silence.test.mjs` 6/6 pass.
+- **3.4.7**: Expanded desktop Sidebar `grid-cols-2` verified in Playwright Chrome.
 
 ### 3.5 Owner's phone uses DeepSeek with no credit
 It answers "402 Insufficient Balance". The owner must add credit or switch the phone to
 Gemini / Groq / an on-phone model in Settings -> AI Provider.
 
-### 3.6 Earlier list items still open
-- Sidebar "fake features" audit: only Dispatch presets were fixed. Still check Drive,
-  Mail, Team, Scheduled, Dots, Live Browser, Plugins, Terminal really work end to end on
-  the PC; remove or label anything that does not.
-- Design Studio "research" failed when the Gemini quota ran out - make it fall back to
-  another provider or say so clearly. (The empty "Technical Document" is fixed in 1.1.68.)
-- Dead code: `DesktopPet.jsx` still holds the old SVG pet drawings and the `RENDERED`
-  webp list (`frontend/public/pets/render/*.webp`); nothing reaches them now. Remove them.
+### 3.6 Owner-only items still open
 - Owner only: sign in once on the PC (per-device sessions), rotate the Google OAuth
   client secret, get 12 testers active for 14 days so Play allows production.
+
+(Done in 1.1.74: 8-sidebar API + UI audit passed for Drive, Mail, Team, Scheduled, Dots, Live Browser, Plugins, Terminal; Design Studio research/fact-check/chat fallback under Gemini 429 verified live via NVIDIA; dead SVG pet code, `RENDERED` list, `frontend/public/pets/render/`, and `frontend/public/pets/smaru/` removed; `pet-drag.test.mjs` updated and 421/421 frontend unit tests pass.)
 
 ## 3.7 Practical details the next AI needs
 - Play Console: developer id 6157802955678012572, app id 4976053108284069320, package

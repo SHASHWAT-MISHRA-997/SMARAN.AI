@@ -306,29 +306,35 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code",
     # (which answers, slowly) timed out - so it never got an answer and wrote
     # no files, while chat answered with the same keys (found 2026-11-07).
     slow_left = tries
+    dead_providers: set[str] = set()
     for route in ranked[:max(tries, QUICK_REFUSALS_LOOKED_AT)]:
         if slow_left <= 0:
             break
+        prov = route["provider"]
+        if prov in dead_providers:
+            continue
         began = _time.time()
         try:
             # Each one may take 300 s on its own (models.TIMEOUT), and the
             # next is only tried after: a scheduled "Reply READY" took 233 s
             # waiting on one slow provider. Past this, the next one is asked.
             reply = await asyncio.wait_for(
-                backends.complete(messages, route["model"], route["provider"], route["api_key"], attempts=1),
+                backends.complete(messages, route["model"], prov, route["api_key"], attempts=1),
                 timeout=wait or BEST_CLOUD_WAIT)
         except asyncio.TimeoutError:
-            model_router.record_failure(route["provider"], route["model"], None,
+            model_router.record_failure(prov, route["model"], None,
                                         "no answer within %d s" % (wait or BEST_CLOUD_WAIT))
             slow_left -= 1
             continue
         except Exception as exc:  # noqa: BLE001 - the next one may answer
-            model_router.record_failure(route["provider"], route["model"], getattr(exc, "status", None), str(exc))
-            if _time.time() - began > QUICK_REFUSAL_S:
+            kind = model_router.record_failure(prov, route["model"], getattr(exc, "status", None), str(exc))
+            if kind in ("billing", "auth"):
+                dead_providers.add(prov)
+            elif _time.time() - began > QUICK_REFUSAL_S:
                 slow_left -= 1
             continue
-        model_router.record_success(route["provider"], route["model"], latency_ms=(_time.time() - began) * 1000)
-        _ANSWERED_BY.set("%s · %s" % (route["provider"], route["model"]))
+        model_router.record_success(prov, route["model"], latency_ms=(_time.time() - began) * 1000)
+        _ANSWERED_BY.set("%s · %s" % (prov, route["model"]))
         return reply
     return None
 

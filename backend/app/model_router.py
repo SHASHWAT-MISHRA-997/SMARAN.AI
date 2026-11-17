@@ -92,18 +92,18 @@ PREFERENCES: Dict[str, Tuple[str, ...]] = {
                   r"gemini-\d.*pro", r"qwen.*(qwq|235b|thinking)", r"gemini-\d.*flash(?!-lite)",
                   r"llama.*(70b|405b)", r"gpt-oss"),
     "design": (r"claude.*(sonnet|opus)", r"gemini-\d.*pro", r"gpt-(4\.1|5|4o)(?!-mini)",
-               r"deepseek.*(chat|v3)", r"qwen.*coder", r"gemini-\d.*flash(?!-lite)", r"gpt-oss-120b",
-               r"llama.*(70b|405b)", r"qwen.*(32b|72b|235b)"),
+               r"deepseek.*(chat|v3)", r"qwen.*coder", r"mistral.*large", r"gemini-\d.*flash(?!-lite)",
+               r"nemotron.*(lightning|bolt)", r"gpt-oss-120b", r"llama.*(70b|405b)", r"qwen.*(32b|72b|235b)"),
     "writing": (r"claude", r"gemini-\d.*(pro|flash(?!-lite))", r"gpt-(4\.1|5|4o)", r"mistral-(large|medium)",
                 r"gpt-oss-120b", r"llama.*(70b|405b)", r"deepseek.*(chat|v3)", r"qwen.*(32b|72b|235b)",
                 r"gpt-oss"),
-    "search": (r"gemini-\d.*flash(?!-lite)", r"gemini-\d.*pro", r"gpt-oss-120b", r"llama.*(70b|405b)",
-               r"deepseek.*chat", r"gpt-oss", r"claude", r"mistral"),
+    "search": (r"gemini-\d.*flash(?!-lite)", r"gemini-\d.*pro", r"mistral.*large", r"nemotron.*(lightning|bolt)",
+               r"gpt-oss-120b", r"llama.*(70b|405b)", r"deepseek.*chat", r"gpt-oss", r"claude", r"mistral"),
     "vision": (r"gemini", r"gpt-4o|gpt-4\.1|gpt-5", r"claude", r"llama.*(vision|scout|maverick)",
                r"qwen.*vl", r"pixtral"),
-    "chat": (r"gemini-\d.*flash(?!-lite)", r"llama.*70b", r"gpt-oss-120b", r"deepseek.*chat",
-             r"claude.*(haiku|sonnet)", r"gpt-(4o|4\.1|5)-mini", r"mistral", r"llama.*8b",
-             r"gemini-\d.*flash-lite", r"qwen"),
+    "chat": (r"gemini-\d.*flash(?!-lite)", r"llama.*70b", r"mistral.*large", r"nemotron.*(lightning|bolt)",
+             r"gpt-oss-120b", r"deepseek.*chat", r"claude.*(haiku|sonnet)", r"gpt-(4o|4\.1|5)-mini",
+             r"mistral", r"llama.*8b", r"gemini-\d.*flash-lite", r"qwen"),
 }
 
 # Never worth sending text work to.
@@ -111,7 +111,7 @@ _NOT_CHAT = re.compile(r"(embed|whisper|tts|audio|imagen|image|veo|guard|moderat
                        r"transcri|search-preview|realtime|computer-use|aqa|live|lyria|robotics|"
                        # speech voices, fill-in-the-middle autocomplete, agents
                        # that are not chat endpoints, and scoring/parsing models
-                       r"orpheus|playai|(?<![a-z])fim(?![a-z])|deep-research|antigravity|"
+                       r"orpheus|playai|(?<![a-z])fim(?![a-z])|deep-research|antigravity|detector|riva-translate|"
                        r"safety|reward|nemotron-parse|nvclip|calibration|(?<![a-z])ocr(?![a-z])|voxtral|whisper)", re.I)
 
 # Models made for code: first choice for code, a poor one for a chat reply.

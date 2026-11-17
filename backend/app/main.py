@@ -3694,26 +3694,38 @@ def _research_llm(selected_model: str = ""):
             from app import model_router
             routes = await _auto_cloud_candidates("chat")
             ranked, _ = model_router.rank(routes, "chat")
-            for route in ranked[:3]:
+            dead_providers: set[str] = set()
+            slow_left = 3
+            for route in ranked[:12]:
+                prov = route["provider"]
+                if prov in dead_providers or slow_left <= 0:
+                    continue
                 began = time.time()
                 try:
                     # A few lines of JSON: a model silent for 45 s is skipped.
                     # Without a limit one stalled Gemini model held a research
                     # answer for the full 300 s request timeout (measured).
                     answer = await _asyncio.wait_for(
-                        complete(messages, model=route["model"], provider=route["provider"],
+                        complete(messages, model=route["model"], provider=prov,
                                  api_key=route["api_key"], attempts=1, quick=True),
                         timeout=_RESEARCH_HELPER_SECONDS)
-                    logger.info("research helper %s/%s answered in %.1f s", route["provider"], route["model"],
+                    logger.info("research helper %s/%s answered in %.1f s", prov, route["model"],
                                 time.time() - began)
-                    model_router.record_success(route["provider"], route["model"],
+                    model_router.record_success(prov, route["model"],
                                                 latency_ms=(time.time() - began) * 1000)
                     return answer
                 except Exception as exc:  # noqa: BLE001 - the next model may answer
-                    logger.info("research helper %s/%s failed after %.1f s: %s", route["provider"], route["model"],
+                    logger.info("research helper %s/%s failed after %.1f s: %s", prov, route["model"],
                                 time.time() - began, str(exc)[:120])
-                    model_router.record_failure(route["provider"], route["model"], getattr(exc, "status", None), str(exc))
-            local = selected_model if selected_model and selected_model != "auto" else ""
+                    kind = model_router.record_failure(prov, route["model"], getattr(exc, "status", None), str(exc))
+                    if kind in ("billing", "auth"):
+                        dead_providers.add(prov)
+                    elif time.time() - began > 5:
+                        slow_left -= 1
+            available = _installed_ollama_models()
+            local = _matches_installed(selected_model, available) if selected_model and selected_model != "auto" else ""
+            if not local and available:
+                local = _auto_route_model("", available)
             if local:
                 return await complete(messages, model=local, provider="", attempts=1)
             raise RuntimeError("no model available for planning")
@@ -3942,7 +3954,7 @@ def _cloud_body(model: str, messages: list, temperature: float, section: str, pr
 _NO_STREAM_USAGE = {"huggingface"}
 
 
-_CLOUD_AUTO_PROVIDER_ORDER = ("gemini", "groq", "openrouter", "cohere", "deepseek", "nvidia", "sambanova", "openai", "anthropic")
+_CLOUD_AUTO_PROVIDER_ORDER = ("gemini", "groq", "openrouter", "cohere", "deepseek", "nvidia", "sambanova", "openai", "anthropic", "huggingface")
 _CLOUD_AUTO_MODEL_PREFERENCES = {
     # Concrete versions before the "-latest" aliases. The aliases have been
     # answering 503 while the versioned models they stand for reply in about
@@ -3952,13 +3964,24 @@ _CLOUD_AUTO_MODEL_PREFERENCES = {
     "groq": (r"llama.*70b.*versatile", r"llama.*8b", r"llama"),
     "openrouter": (r":free$",),
     # NVIDIA's catalogue lists many models its chat endpoint will not serve
-    # (picking one alphabetically returned HTTP 404), so prefer known
-    # instruction-tuned chat families.
+    # (picking one alphabetically returned HTTP 404) or non-chat utilities,
+    # so prefer verified fast chat/instruct families.
     "nvidia": (
+        r"^mistralai/mistral-large",
+        r"^nvidia/nemotron-3\.5-(lightning|bolt)",
         r"^meta/llama-3\.\d+-\d+b-instruct$",
+        r"^google/gemma-4",
+        r"^openai/gpt-oss",
+        r"^z-ai/glm",
+        r"^minimaxai/",
         r"^nvidia/llama.*instruct",
-        r"^nvidia/nemotron.*",
-        r"instruct$",
+        r"^nvidia/nemotron.*lightning",
+    ),
+    "huggingface": (
+        r"Qwen.*(Coder|Instruct|27B|32B|72B)",
+        r"DeepSeek-(V|R)",
+        r"Llama-3\.\d+.*Instruct",
+        r"gemma-4",
     ),
 }
 _cloud_auto_model_cache: dict = {}
@@ -3996,9 +4019,12 @@ async def _resolve_auto_cloud_models(provider: str, api_key: str, limit: int = 3
         for match in matches:
             if match not in ranked:
                 ranked.append(match)
-    for model in model_ids:  # anything the patterns missed, as a last resort
-        if model not in ranked:
-            ranked.append(model)
+    # For NVIDIA, unmentioned catalogue entries are frequently unserved (404),
+    # so only include them when none of the preferred chat families matched.
+    if provider != "nvidia" or not ranked:
+        for model in model_ids:  # anything the patterns missed, as a last resort
+            if model not in ranked:
+                ranked.append(model)
     if task:
         # The shortlist is for this kind of work: a coder for code, a
         # reasoner for a proof. Stable sort keeps the provider order on ties.
@@ -5678,6 +5704,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             more = f' (and {len(failures) - 4} more)' if len(failures) > 4 else ''
             # A model on this computer can still answer: say why the cloud did
             # not, and carry on to it instead of ending the reply with an error.
+            if (not selected_model or selected_model not in available_models) and available_models:
+                fallback_local = _auto_route_model(processing_prompt, available_models)
+                if fallback_local and fallback_local in available_models:
+                    selected_model = fallback_local
+                    manual_model_selection = True
             if selected_model and selected_model in available_models:
                 yield json.dumps({'fallback_reason': f'No cloud model could answer ({detail}{more}), '
                                                      f'so it was answered on this computer by {selected_model}.'}) + '\n'

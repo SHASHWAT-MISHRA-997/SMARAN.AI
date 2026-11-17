@@ -23,6 +23,8 @@ import ShareConversation from './ShareConversation';
 import { isPhone, micIsBlockedByOrigin, MIC_BLOCKED_REASON } from '../utils/device';
 import { useBackClose } from '../utils/backStack';
 import { parseCodeFence } from '../utils/codeFence';
+import { mediaIsRemote, useAuthedSrc } from '../utils/authedSrc';
+import { saveMediaFile } from '../utils/saveMedia';
 
 /* How often dictation reads back what has been said so far.
  *
@@ -202,6 +204,31 @@ const ThinkBlock = ({ content }) => {
   );
 };
 
+const AuthedChatVideo = ({ src, ...rest }) => {
+  const videoSrc = useAuthedSrc(src);
+  if (!videoSrc) {
+    return (
+      <div className="w-full aspect-video rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-900/60 animate-pulse" aria-label="Loading video" />
+    );
+  }
+  return <video {...rest} src={videoSrc} />;
+};
+
+const AuthedChatImage = ({ src, alt, href, ...rest }) => {
+  const imageSrc = useAuthedSrc(src);
+  const resolvedHref = href && mediaIsRemote() ? imageSrc : href;
+  const img = imageSrc
+    ? <img {...rest} src={imageSrc} alt={alt} />
+    : <div className="w-full h-48 rounded-2xl bg-zinc-900/60 animate-pulse" aria-label={alt} />;
+  if (!href) return img;
+  return (
+    <a href={resolvedHref || '#'} target="_blank" rel="noopener noreferrer"
+      className="block overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xl">
+      {img}
+    </a>
+  );
+};
+
 // Markdown text & charts custom parser
 // Also handles <think>...</think> reasoning blocks from CoT models.
 const MarkdownText = ({ text }) => {
@@ -339,7 +366,7 @@ const MarkdownText = ({ text }) => {
         const videoName = `${(videoSrc.split('/').pop() || 'smaran-video').split('?')[0]}.mp4`;
         elements.push(
           <figure key={`video-${lineIdx}`} className="my-4 max-w-2xl">
-            <video
+            <AuthedChatVideo
               src={videoSrc}
               controls
               playsInline
@@ -349,6 +376,7 @@ const MarkdownText = ({ text }) => {
               {/* Chrome hides saving behind an overflow menu and a phone offers
                   nothing at all, so the way to keep it is spelled out. */}
               <a href={videoSrc} download={videoName}
+                onClick={(e) => { if (mediaIsRemote()) { e.preventDefault(); saveMediaFile(videoSrc, videoName).catch(() => {}); } }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">
                 <ArrowDown className="h-3.5 w-3.5" /> Download video
               </a>
@@ -371,13 +399,16 @@ const MarkdownText = ({ text }) => {
         const imageName = (imageSrc.split('/').pop() || 'smaran-image').split('?')[0];
         elements.push(
           <figure key={`image-${lineIdx}`} className="my-4 max-w-2xl">
-            <a href={imageSrc} target="_blank" rel="noopener noreferrer"
-              className="block overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xl">
-              <img src={imageSrc} alt={imageMatch[1] || 'Locally generated image'}
-                className="w-full h-auto object-contain bg-zinc-100 dark:bg-zinc-950" loading="lazy" />
-            </a>
+            <AuthedChatImage
+              src={imageSrc}
+              href={imageSrc}
+              alt={imageMatch[1] || 'Locally generated image'}
+              className="w-full h-auto object-contain bg-zinc-100 dark:bg-zinc-950"
+              loading="lazy"
+            />
             <figcaption className="mt-1.5">
               <a href={imageSrc} download={imageName}
+                onClick={(e) => { if (mediaIsRemote()) { e.preventDefault(); saveMediaFile(imageSrc, imageName).catch(() => {}); } }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800">
                 <ArrowDown className="h-3.5 w-3.5" /> Download image
               </a>

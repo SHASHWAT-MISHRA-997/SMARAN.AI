@@ -332,7 +332,11 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
       // Leaving the app stops Android's recogniser ("Dictation stopped because
       // the app moved to the background"); back in the call, listen again
       // without making the person press Try again.
-      if (micStatus !== 'denied' && (recognizerStatusRef.current === 'error' || voiceStateRef.current === 'error')) {
+      if (micStatus !== 'denied' && (
+        ['error', 'unavailable', 'no-speech'].includes(recognizerStatusRef.current)
+        || voiceStateRef.current === 'error'
+        || (isNativeApp() && !nativeStopRef.current && !isMutedRef.current && !isSpeakingRef.current && voiceStateRef.current !== 'thinking')
+      )) {
         allowMicrophone();
       }
     };
@@ -776,7 +780,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
                   setRecognizerIssue('');
                   setTimeout(() => {
                     if (isOpen && !isMutedRef.current && voiceStateRef.current !== 'thinking' && voiceStateRef.current !== 'speaking') {
-                      startNative();
+                      startRecognition();
                     }
                   }, 600);
                   return;
