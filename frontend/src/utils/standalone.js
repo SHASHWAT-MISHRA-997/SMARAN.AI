@@ -525,6 +525,11 @@ async function readError(res, who) {
     }
   } catch { /* nothing readable came back */ }
 
+  if (res.status === 402) {
+    // "Insufficient Balance" was shown as a bare code and request id.
+    return `${who} has no credit left on this key, so it cannot answer. Add balance on ${who}'s website, `
+      + 'or switch to a free provider (Gemini, Groq) or a model that runs on this phone in Settings → AI Provider.';
+  }
   if (res.status === 401 || res.status === 403) {
     return `${who} refused the key saved on this phone. Replace it in Settings → AI Provider.`;
   }

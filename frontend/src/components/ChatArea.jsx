@@ -4349,6 +4349,8 @@ const ChatArea = ({
     const controller = new AbortController();
     directAbortRef.current = controller;
     let sofar = '';
+    let petMood = 'idle';
+    window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'running', message: 'Thinking…' } }));
 
     try {
       await standalone.streamReply({
@@ -4361,10 +4363,13 @@ const ChatArea = ({
           m.id === assistantId ? { ...m, content: `The provider asked to wait - answering in ${seconds} s.`, isLoading: true } : m)),
         onToken: (chunk) => {
           sofar += chunk;
+          // The companion talks while the words arrive, here as on the PC.
+          window.dispatchEvent(new CustomEvent('smaran:pet-talk', { detail: { text: chunk } }));
           setMessages((prev) => prev.map((m) =>
             m.id === assistantId ? { ...m, content: sofar, isLoading: false } : m));
         },
       });
+      petMood = moodFromReply(sofar);
 
       if (!sofar.trim()) {
         sofar = 'The model returned an empty reply. Try again, or pick a '
@@ -4408,6 +4413,7 @@ const ChatArea = ({
       }
     } catch (error) {
       if (error?.name !== 'AbortError') {
+        petMood = 'sad';
         fail(error?.message || 'That request could not be completed.');
         return;
       }
@@ -4420,7 +4426,9 @@ const ChatArea = ({
       directAbortRef.current = null;
       setStreaming(false);
       streamingRef.current = false;
-      window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'idle' } }));
+      // How the answer went, acted out (utils/petMood.js); idle when stopped.
+      window.dispatchEvent(new CustomEvent('smaran:pet-state', {
+        detail: { state: petMood, message: MOOD_MESSAGES[petMood] || '' } }));
       setTimeout(scrollToBottom, 60);
     }
   };

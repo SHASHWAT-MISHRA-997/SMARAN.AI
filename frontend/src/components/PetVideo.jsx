@@ -60,14 +60,27 @@ export default function PetVideo({ pet, size = 120, activity = 'idle', still = f
   }, [clip, base, still]);
 
   const layer = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', transition: 'opacity .25s ease', pointerEvents: 'none' };
+  // The same moment acted on the picture itself (index.css .pet-render--*),
+  // so it reacts even where a clip is missing or video cannot play.
+  const mood = talkingNow ? 'talking'
+    : { running: 'thinking', curious: 'curious', happy: 'happy', jumping: 'happy', waving: 'happy', sad: 'sad', failed: 'sad', surprised: 'surprised', review: 'talking' }[activity] || 'idle';
+  const marks = size < 40 ? null : {
+    happy: <><i className="pet-mark pet-blush pet-blush-l" /><i className="pet-mark pet-blush pet-blush-r" /><i className="pet-mark pet-spark">✦</i></>,
+    sad: <i className="pet-mark pet-tear" />,
+    surprised: <i className="pet-mark pet-pop">!</i>,
+    curious: <i className="pet-mark pet-pop pet-pop-q">?</i>,
+    thinking: <i className="pet-mark pet-dots"><b /><b /><b /></i>,
+  }[mood];
   return (
-    <span style={{ position: 'relative', display: 'inline-block', width: size, height: size }} aria-hidden="true">
+    <span className={`pet-render pet-render--${mood} ${still ? 'pet-render--still' : ''}`}
+      style={{ position: 'relative', display: 'inline-block', width: size, height: size, fontSize: size }} aria-hidden="true">
       {/* A still first, so something lovely is there before any clip has loaded. */}
       <img src={`${base}/idle.webp`} alt="" style={{ ...layer, opacity: faded && !still ? 0 : 1 }} draggable={false} />
       {!still && <>
         <video ref={a} muted playsInline loop preload="auto" style={{ ...layer, opacity: 0 }} />
         <video ref={b} muted playsInline loop preload="auto" style={{ ...layer, opacity: 0 }} />
       </>}
+      {marks}
     </span>
   );
 }
