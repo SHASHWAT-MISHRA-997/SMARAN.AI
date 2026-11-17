@@ -87,3 +87,14 @@ def test_the_condition_is_still_a_single_branch():
     assert len(entries) == 1, (
         "cloud routing is entered from more than one place: %d" % len(entries)
     )
+
+
+def test_stream_generator_does_not_shadow_manual_model_selection():
+    """Reassigning manual_model_selection inside stream_generator without
+    nonlocal raised UnboundLocalError on local Ollama chat requests."""
+    import symtable
+    st = symtable.symtable(MAIN.read_text(encoding="utf-8"), str(MAIN), "exec")
+    ct = next(c for c in st.get_children() if c.get_name() == "_chat_turn")
+    sg = next(c for c in ct.get_children() if c.get_name() == "stream_generator")
+    sym = sg.lookup("manual_model_selection")
+    assert sym.is_free() and not sym.is_local()

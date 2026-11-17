@@ -5146,7 +5146,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
 
     # Streaming Response Generator
     async def stream_generator():
-        nonlocal selected_model
+        nonlocal selected_model, manual_model_selection
         # Image and video are answered here, at the top, before anything
         # else. The pair of branches that did this sat below the cloud-routing
         # block, and that block returns as soon as any provider is configured

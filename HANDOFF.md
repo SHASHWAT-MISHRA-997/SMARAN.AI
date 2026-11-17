@@ -1,4 +1,4 @@
-# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.76)
+# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.77)
 
 Give this whole file to the next AI as its prompt. Every line below is checked
 against the real state; nothing here is a guess. Where something was never
@@ -19,11 +19,11 @@ tested on a real device, it says so.
 
 | Channel | Version | State |
 |---|---|---|
-| GitHub main repo release | v1.1.76 | Setup.exe + store .msix + smaran.exe uploaded (includes AI Horde CloudImageRequest & R2 header fix). **No APK yet** (needs Play-signed APK, see 3.2). |
-| Website (pages-site) | 1.1.76 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
-| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Needs Play-signed APK from Play Console (`1.1.73` is already live, or wait for `1.1.75` approval).** |
-| Google Play (closed testing "Alpha") | 1.1.73 live, 1.1.75 in review | **`21235 (1.1.75)` in review** (`Foreground service` video declaration saved & Publishing overview "Send changes for review" completed; zero Android/frontend changes between 1.1.75 and 1.1.76). |
-| Microsoft Store | 1.1.66 live to users, 1.1.75.0 in certification | **`1.1.75.0` (Submission 30) in certification**; **`1.1.76.0` MSIX built (`D:\gh\release\SMARAN.AI_1.1.76.0_x64_store.msix`)** with AI Horde image generation fix. |
+| GitHub main repo release | v1.1.77 | Setup.exe + store .msix + smaran.exe uploaded (includes local-chat `manual_model_selection` UnboundLocalError fix & 2-col collapsed sidebar `Dispatch` fix). **No APK yet** (needs Chrome download of Play's `21235.apk`). |
+| Website (pages-site) | 1.1.77 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
+| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Download `21235.apk` (`1.1.75`, 90.4 MB) in Chrome from Play Console (`.../releases/19/details`) to update `SMARAN.AI-downloads`!** |
+| Google Play (closed testing "Alpha") | 1.1.75 live | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. |
+| Microsoft Store | 1.1.75.0 live | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** `1.1.77.0` MSIX built (`D:\gh\release\SMARAN.AI_1.1.77.0_x64_store.msix`) with `manual_model_selection` & collapsed `Dispatch` fixes. |
 
 ## 2. How to ship (the full routine)
 
