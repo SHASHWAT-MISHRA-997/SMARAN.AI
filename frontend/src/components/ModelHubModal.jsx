@@ -3,9 +3,10 @@ import { isChatProvider } from '../utils/providerKinds';
 import { X, Cpu, CheckCircle2, RefreshCw, Key, ExternalLink, Zap, Cloud, Info } from 'lucide-react';
 import ModelInfoPanel from './ModelInfoPanel';
 import OllamaManager from './OllamaManager';
-import { API_BASE } from '../context/AuthContext';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import * as standalone from '../utils/standalone';
 import { isNativeApp, loadLink } from '../utils/hostLink';
+import { companionHeaders } from '../utils/companionAuth';
 
 /* On the phone a key is checked with the provider itself and kept on the
    phone - the store the phone's chat reads (utils/standalone.js). It used to
@@ -61,12 +62,21 @@ const readJson = (key) => {
 
 const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel }) => {
   const setModel = onModelChange || onSelectModel;
-  const mobileDevice = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
-  const [activeTab, setActiveTab] = useState(() => mobileDevice ? 'cloud' : 'local'); // 'local' | 'cloud'
+  // Show PC's local Ollama models on desktop AND whenever a phone is connected to the PC.
+  // Hide only on standalone phone (not linked to any PC).
+  const [hasPcHost, setHasPcHost] = useState(() => !phoneOnly());
+  const [activeTab, setActiveTab] = useState(() => (!phoneOnly() ? 'local' : 'cloud')); // 'local' | 'cloud'
 
   useEffect(() => {
-    if (isOpen && mobileDevice) setActiveTab('cloud');
-  }, [isOpen, mobileDevice]);
+    const refresh = () => {
+      const linked = !phoneOnly();
+      setHasPcHost(linked);
+      if (!linked) setActiveTab('cloud');
+    };
+    refresh();
+    window.addEventListener('smaran:link-changed', refresh);
+    return () => window.removeEventListener('smaran:link-changed', refresh);
+  }, [isOpen]);
   // Installing a model Ollama has but this catalogue does not.
   const [pullNote, setPullNote] = useState('');
   // Which model's details are open (catalogue entry or cloud model), if any.
@@ -77,10 +87,9 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
     if (!name) return;
     setPullNote(`Starting ${name}…`);
     try {
-      const res = await fetch(`${API_BASE}/api/models/pull`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/models/pull`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...companionHeaders() },
         body: JSON.stringify({ name }),
       });
       const data = await res.json().catch(() => null);
@@ -93,7 +102,9 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
       // read very differently.
       const poll = setInterval(async () => {
         try {
-          const s = await fetch(`${API_BASE}/api/models/download-status`, { credentials: 'include' });
+          const s = await fetchWithAuth(`${API_BASE}/api/models/download-status`, {
+            headers: { ...companionHeaders() },
+          });
           const state = (await s.json())?.downloads?.[name];
           if (!state) return;
           if (state.status === 'error') {
@@ -181,10 +192,9 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
       }
     }
     try {
-      const res = await fetch(`${API_BASE}/api/cloud/models`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/cloud/models`, {
         method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { 'Content-Type': 'application/json', ...companionHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ provider: providerId, api_key: key }),
       });
       const data = await res.json().catch(() => ({}));
@@ -225,9 +235,9 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
         let onPc = '';
         if (!phoneOnly()) {
           try {
-            const pc = await fetch(`${API_BASE}/api/cloud/save-key`, {
-              method: 'POST', credentials: 'include',
-              headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            const pc = await fetchWithAuth(`${API_BASE}/api/cloud/save-key`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...companionHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
               body: JSON.stringify({ provider: providerId, api_key: cleanKey }),
             });
             onPc = pc.ok ? ' and on your PC' : ' (your PC did not take it)';
@@ -242,10 +252,9 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
         return;
       }
       if (!cleanKey) {
-        const removeResponse = await fetch(`${API_BASE}/api/cloud/save-key`, {
+        const removeResponse = await fetchWithAuth(`${API_BASE}/api/cloud/save-key`, {
           method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          headers: { 'Content-Type': 'application/json', ...companionHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({ provider: providerId, api_key: '' }),
         });
         if (!removeResponse.ok) throw new Error('The backend did not confirm key removal.');
@@ -259,10 +268,9 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
       }
       const verified = await loadProviderModels(providerId, cleanKey);
       if (verified) {
-        const saveResponse = await fetch(`${API_BASE}/api/cloud/save-key`, {
+        const saveResponse = await fetchWithAuth(`${API_BASE}/api/cloud/save-key`, {
           method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          headers: { 'Content-Type': 'application/json', ...companionHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({ provider: providerId, api_key: cleanKey }),
         });
         const saveBody = await saveResponse.json().catch(() => ({}));
@@ -346,29 +354,33 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
 
           {/* Primary View Navigation Tabs */}
           <div className="px-3 sm:px-6 pt-3 pb-0 bg-zinc-900/30 border-b border-zinc-800/80 flex items-center gap-2 shrink-0 overflow-x-auto">
-            <button
-              onClick={() => setActiveTab('local')}
-              className={`hidden md:flex items-center gap-2 px-4 py-2.5 rounded-t-2xl text-xs font-black transition-all border-t border-x cursor-pointer ${
-                activeTab === 'local'
-                  ? 'bg-zinc-950 border-zinc-800 text-indigo-400 shadow-md'
-                  : 'bg-zinc-900/40 border-transparent text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Cpu className="w-4 h-4 text-indigo-400" />
-              <span>Local Hardware Models (VRAM / RAM)</span>
-            </button>
+            {hasPcHost && (
+              <button
+                onClick={() => setActiveTab('local')}
+                className={`flex min-w-0 shrink-0 items-center gap-2 px-3 sm:px-4 py-2.5 rounded-t-2xl text-xs font-black transition-all border-t border-x cursor-pointer ${
+                  activeTab === 'local'
+                    ? 'bg-zinc-950 border-zinc-800 text-indigo-400 shadow-md'
+                    : 'bg-zinc-900/40 border-transparent text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Cpu className="w-4 h-4 text-indigo-400 shrink-0" />
+                <span className="sm:hidden">Local Models (PC)</span>
+                <span className="hidden sm:inline">Local Hardware Models (VRAM / RAM)</span>
+              </button>
+            )}
 
             <button
               onClick={() => setActiveTab('cloud')}
-              className={`flex min-w-0 items-center gap-2 px-3 sm:px-4 py-2.5 rounded-t-2xl text-xs font-black transition-all border-t border-x cursor-pointer ${
+              className={`flex min-w-0 shrink-0 items-center gap-2 px-3 sm:px-4 py-2.5 rounded-t-2xl text-xs font-black transition-all border-t border-x cursor-pointer ${
                 activeTab === 'cloud'
                   ? 'bg-zinc-950 border-zinc-800 text-amber-400 shadow-md'
                   : 'bg-zinc-900/40 border-transparent text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Zap className="w-4 h-4 text-amber-400 animate-pulse" />
+              <Zap className="w-4 h-4 text-amber-400 animate-pulse shrink-0" />
               <span className="flex min-w-0 items-center gap-1.5">
-                <span>Cloud Provider Keys</span>
+                <span className="sm:hidden">Cloud APIs</span>
+                <span className="hidden sm:inline">Cloud Provider Keys</span>
                 <span className="hidden sm:inline px-2 py-0.5 text-[9px] font-black rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-black uppercase tracking-wider shadow-sm">
                   Live model probe
                 </span>
@@ -377,7 +389,7 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
           </div>
 
           {/* TAB 1: LOCAL HARDWARE MODELS */}
-          {activeTab === 'local' && (
+          {hasPcHost && activeTab === 'local' && (
             /* One scrolling column, not a pinned block with a scrolling list
                under it. The install row, the company chips and the capability
                chips together are taller than a short window, so on a laptop

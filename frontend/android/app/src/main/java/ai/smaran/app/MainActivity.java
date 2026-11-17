@@ -31,9 +31,9 @@ public class MainActivity extends BridgeActivity {
             SmaranVoiceService.setFloating(false);
             if (getBridge() != null && getBridge().getWebView() != null) {
                 getBridge().getWebView().evaluateJavascript(
-                    "if(document.documentElement.classList.contains('sm-pip')||window.__smaranWasPip){"
-                    + "window.__smaranWasPip=false;"
-                    + "document.documentElement.classList.remove('sm-pip');"
+                    "window.__smaranWasPip=false;"
+                    + "if(document.documentElement.classList.contains('sm-pip')||document.documentElement.classList.contains('sm-pip-figure')){"
+                    + "document.documentElement.classList.remove('sm-pip','sm-pip-figure');"
                     + "window.dispatchEvent(new CustomEvent('smaran:pip',{detail:{floating:false}}));}",
                     null);
             }
@@ -113,6 +113,7 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().evaluateJavascript(
             "window.__smaranWasPip=" + inPictureInPicture + ";"
             + "document.documentElement.classList.toggle('sm-pip', " + inPictureInPicture + ");"
+            + (inPictureInPicture ? "" : "document.documentElement.classList.remove('sm-pip-figure');")
             + "window.dispatchEvent(new CustomEvent('smaran:pip',{detail:{floating:"
             + inPictureInPicture + "}}));",
             null);

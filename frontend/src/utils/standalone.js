@@ -55,7 +55,8 @@ export const PROVIDERS = [
     label: 'Google Gemini',
     free: true,
     keyUrl: 'https://aistudio.google.com/app/apikey',
-    hint: 'Free tier. A good first choice.',
+    billingUrl: 'https://aistudio.google.com/apikey',
+    hint: 'Free tier (no card). A good first choice.',
   },
   {
     id: 'groq',
@@ -63,7 +64,8 @@ export const PROVIDERS = [
     label: 'Groq',
     free: true,
     keyUrl: 'https://console.groq.com/keys',
-    hint: 'Free tier, and fast.',
+    billingUrl: 'https://console.groq.com/settings/billing',
+    hint: 'Free tier (no card), and very fast.',
   },
   {
     id: 'openrouter',
@@ -71,7 +73,8 @@ export const PROVIDERS = [
     label: 'OpenRouter',
     free: true,
     keyUrl: 'https://openrouter.ai/keys',
-    hint: 'Many models behind one key, several free.',
+    billingUrl: 'https://openrouter.ai/credits',
+    hint: 'Many models behind one key; :free models need no card.',
   },
   {
     id: 'cohere',
@@ -79,7 +82,8 @@ export const PROVIDERS = [
     label: 'Cohere',
     free: true,
     keyUrl: 'https://dashboard.cohere.com/api-keys',
-    hint: 'Free trial key. Evaluation only, not for commercial use.',
+    billingUrl: 'https://dashboard.cohere.com/billing',
+    hint: 'Free trial key (no card). Evaluation only.',
   },
   {
     id: 'siliconflow',
@@ -87,6 +91,7 @@ export const PROVIDERS = [
     label: 'SiliconFlow',
     free: true,
     keyUrl: 'https://cloud.siliconflow.cn/account/ak',
+    billingUrl: 'https://cloud.siliconflow.cn/account/billing',
     hint: 'Several models free, the rest billed.',
   },
   {
@@ -94,21 +99,24 @@ export const PROVIDERS = [
     free_models: 'none',
     label: 'Anthropic Claude',
     keyUrl: 'https://console.anthropic.com/settings/keys',
-    hint: 'Paid.',
+    billingUrl: 'https://console.anthropic.com/settings/billing',
+    hint: 'Paid credits required.',
   },
   {
     id: 'openai',
     free_models: 'none',
     label: 'OpenAI',
     keyUrl: 'https://platform.openai.com/api-keys',
-    hint: 'Paid.',
+    billingUrl: 'https://platform.openai.com/settings/organization/billing',
+    hint: 'Paid credits required.',
   },
   {
     id: 'deepseek',
     free_models: 'none',
     label: 'DeepSeek',
     keyUrl: 'https://platform.deepseek.com/api_keys',
-    hint: 'Paid, inexpensive.',
+    billingUrl: 'https://platform.deepseek.com/top_up',
+    hint: 'Paid credits required (inexpensive).',
   },
 ];
 
@@ -133,12 +141,39 @@ export const loadKeys = () => {
   }
 };
 
+const PHONE_HEALTH_STORE = 'sm_phone_provider_health';
+
+export const getPhoneProviderHealth = () => {
+  try {
+    return JSON.parse(localStorage.getItem(PHONE_HEALTH_STORE) || '{}') || {};
+  } catch {
+    return {};
+  }
+};
+
+export const recordPhoneProviderHealth = (provider, state, detail = '') => {
+  if (!provider) return;
+  try {
+    const all = getPhoneProviderHealth();
+    if (!state || state === 'working') {
+      if (provider in all) {
+        delete all[provider];
+        localStorage.setItem(PHONE_HEALTH_STORE, JSON.stringify(all));
+      }
+      return;
+    }
+    all[provider] = { state, detail: String(detail || '').slice(0, 200), at: Date.now() };
+    localStorage.setItem(PHONE_HEALTH_STORE, JSON.stringify(all));
+  } catch { /* storage disabled */ }
+};
+
 export const saveKey = (provider, key) => {
   if (REMOVED_CLOUD_PROVIDERS.has(provider)) throw new Error('This cloud provider has been removed.');
   const all = loadKeys();
   if (key && key.trim()) all[provider] = key.trim();
   else delete all[provider];
   localStorage.setItem(KEY_STORE, JSON.stringify(all));
+  recordPhoneProviderHealth(provider, 'working');
   return all;
 };
 
@@ -451,12 +486,13 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     if (!res.ok) {
-      const err = new Error(await readError(res, 'Google'));
+      const err = new Error(await readError(res, 'Google', 'gemini'));
       // 500/503 "high demand": Google's own capacity, not the key. Worth
       // another try, and another Gemini model is usually free at once.
       if (res.status === 503 || res.status === 500) err.overloaded = true;
       throw err;
     }
+    recordPhoneProviderHealth('gemini', 'working');
     return readSse(res, signal, (json) => {
       const parts = json?.candidates?.[0]?.content?.parts || [];
       const text = parts.map((p) => p.text || '').join('');
@@ -486,7 +522,8 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
       body: JSON.stringify(body),
       signal,
     });
-    if (!res.ok) throw new Error(await readError(res, 'Anthropic'));
+    if (!res.ok) throw new Error(await readError(res, 'Anthropic', 'anthropic'));
+    recordPhoneProviderHealth('anthropic', 'working');
     return readSse(res, signal, (json) => {
       const text = json?.delta?.text || '';
       push(text);
@@ -503,7 +540,8 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
     signal,
   });
   // Named: "The provider refused the key" left nothing to go on.
-  if (!res.ok) throw new Error(await readError(res, PROVIDERS.find((p) => p.id === provider)?.label || provider));
+  if (!res.ok) throw new Error(await readError(res, PROVIDERS.find((p) => p.id === provider)?.label || provider, provider));
+  recordPhoneProviderHealth(provider, 'working');
   return readSse(res, signal, (json) => {
     const text = json?.choices?.[0]?.delta?.content || '';
     push(text);
@@ -512,7 +550,7 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
 }
 
 /** Whatever the provider said went wrong, rather than a bare status code. */
-async function readError(res, who) {
+async function readError(res, who, providerId = '') {
   let detail = '';
   let parsed = null;
   try {
@@ -526,14 +564,17 @@ async function readError(res, who) {
   } catch { /* nothing readable came back */ }
 
   if (res.status === 402) {
+    recordPhoneProviderHealth(providerId, 'no_credit', 'Out of credit — add balance or switch to a free/on-phone model');
     // "Insufficient Balance" was shown as a bare code and request id.
     return `${who} has no credit left on this key, so it cannot answer. Add balance on ${who}'s website, `
       + 'or switch to a free provider (Gemini, Groq) or a model that runs on this phone in Settings → AI Provider.';
   }
   if (res.status === 401 || res.status === 403) {
+    recordPhoneProviderHealth(providerId, 'refused', 'Key refused or missing permission');
     return `${who} refused the key saved on this phone. Replace it in Settings → AI Provider.`;
   }
   if (res.status === 429) {
+    recordPhoneProviderHealth(providerId, 'quota_used', 'Daily usage or rate limit reached');
     /* What was actually exhausted, not just that something was.
      *
      * This said "is rate-limiting this key. Wait a moment" for every 429,

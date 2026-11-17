@@ -252,6 +252,7 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
       avatar: userData.avatar || null,
       provider: userData.provider,
       signedInAt: new Date().toISOString(),
+      ...(userData.access_token ? { session_token: userData.access_token } : {}),
     };
     try {
       localStorage.setItem(GOOGLE_STORAGE_KEY, JSON.stringify(user));
@@ -260,6 +261,7 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
     } catch {}
     setCurrentUser(user);
     onUserChange?.(user);
+    window.dispatchEvent(new CustomEvent('smaran:signed-in'));
     setBusyProvider('');
     setFinishing(false);
   }, [onUserChange]);

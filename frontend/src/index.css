@@ -571,8 +571,8 @@ html.theme-system .settings-modal-panel > div:nth-child(2) {
 }
 
 /* Custom code block styling */
-pre {
-  background: #09090b !important;
+.dark pre {
+  background: #09090b;
 }
 
 /* Shimmer wave keyframes for Gemini-style skeleton loader */

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, QrCode, RefreshCw, Smartphone, Trash2, X } from 'lucide-react';
-import { API_BASE } from '../context/AuthContext';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { checkLink, isNativeApp, loadLink, pairWithPayload, saveLink, syncWithHost } from '../utils/hostLink';
 import { companionHeaders } from '../utils/companionAuth';
 
@@ -22,7 +22,7 @@ import { companionHeaders } from '../utils/companionAuth';
 const POLL_MS = 4000;
 
 const jsonRequest = async (url, options = {}) => {
-  const response = await fetch(`${API_BASE}${url}`, {
+  const response = await fetchWithAuth(`${API_BASE}${url}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -75,6 +75,12 @@ const DesktopPairing = () => {
   useEffect(() => {
     startPairing();
     loadDevices();
+    const onSignedIn = () => {
+      startPairing();
+      loadDevices();
+    };
+    window.addEventListener('smaran:signed-in', onSignedIn);
+    return () => window.removeEventListener('smaran:signed-in', onSignedIn);
   }, [startPairing, loadDevices]);
 
   // A phone that pairs shows up in the list, which is how the desktop learns
@@ -323,12 +329,22 @@ const PhonePairing = ({ onPaired }) => {
     finishPairing({ v: 1, url: url.startsWith('http') ? url : `http://${url}`, code });
   };
 
-  const unlink = () => {
+  const unlink = async () => {
+    if (link?.url && link?.deviceId && link?.token) {
+      try {
+        await fetch(`${link.url}/api/companion/devices/${encodeURIComponent(link.deviceId)}`, {
+          method: 'DELETE',
+          headers: { 'X-Companion-Token': link.token },
+          signal: AbortSignal.timeout(2500),
+        });
+      } catch { /* offline PC must not stop unlinking on the phone */ }
+    }
     saveLink(null);
     setLink(null);
     setStatus('');
+    window.dispatchEvent(new CustomEvent('smaran:link-changed', { detail: { link: null } }));
     // Same reason as pairing: the API address is read once at start-up.
-    window.location.reload();
+    window.location.replace(window.location.pathname || '/');
   };
 
   if (link) {

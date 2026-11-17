@@ -63,21 +63,54 @@ final class LocalModels {
         return d;
     }
 
-    static File fileOf(Context context, Model m) { return new File(dir(context), m.file); }
+    static File extDir(Context context) {
+        File ext = context.getExternalFilesDir("models");
+        if (ext != null) ext.mkdirs();
+        return ext;
+    }
+
+    static File fileOf(Context context, Model m) {
+        File internal = new File(dir(context), m.file);
+        if (internal.isFile()) return internal;
+        File ext = extDir(context);
+        if (ext != null) {
+            File extFile = new File(ext, m.file);
+            if (extFile.isFile()) return extFile;
+        }
+        return internal;
+    }
 
     private static final ConcurrentHashMap<String, long[]> progress = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Boolean> queued = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Boolean> cancelled = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, String> lastErrors = new ConcurrentHashMap<>();
+
+    static void markQueued(String id) {
+        if (id == null) return;
+        queued.put(id, Boolean.TRUE);
+        lastErrors.remove(id);
+    }
+
+    static void clearQueued(String id) {
+        if (id != null) queued.remove(id);
+    }
 
     static JSObject list(Context context) {
         JSArray items = new JSArray();
         for (Model m : CATALOG) {
             File f = fileOf(context, m);
+            File part = new File(f.getPath() + ".part");
             long[] p = progress.get(m.id);
+            boolean isDownloading = p != null || queued.containsKey(m.id);
+            long partialBytes = (!f.isFile() && part.isFile()) ? part.length() : 0L;
             items.put(new JSObject().put("id", m.id).put("name", m.name).put("maker", m.maker)
                 .put("strengths", m.strengths).put("bytes", m.bytes).put("vision", m.vision)
                 .put("downloaded", f.isFile())
-                .put("downloading", p != null)
-                .put("done", p == null ? 0 : p[0]).put("total", p == null ? m.bytes : p[1]));
+                .put("downloading", isDownloading)
+                .put("partialBytes", partialBytes)
+                .put("error", lastErrors.getOrDefault(m.id, ""))
+                .put("done", p != null ? p[0] : partialBytes)
+                .put("total", p != null ? p[1] : m.bytes));
         }
         StatFs fs = new StatFs(context.getFilesDir().getPath());
         return new JSObject().put("models", items).put("freeBytes", fs.getAvailableBytes())
@@ -87,24 +120,57 @@ final class LocalModels {
     /** Download (or resume). `onProgress` gets done/total; returns the error, or null. */
     static String download(Context context, Model m, Consumer<long[]> onProgress) {
         File done = fileOf(context, m);
-        if (done.isFile()) return null;
+        if (done.isFile()) {
+            queued.remove(m.id);
+            lastErrors.remove(m.id);
+            return null;
+        }
         File part = new File(done.getPath() + ".part");
         if (!SpeechEngine.online(context)) {
-            return "No internet connection. Downloading needs the internet once - it continues by itself when you are back online.";
+            queued.remove(m.id);
+            String msg = "No internet connection. Downloading needs the internet once - it continues by itself when you are back online.";
+            lastErrors.put(m.id, msg);
+            return msg;
         }
         StatFs fs = new StatFs(context.getFilesDir().getPath());
         if (fs.getAvailableBytes() < m.bytes - part.length() + 300_000_000L) {
-            return "Not enough free space on the phone for " + m.name + ".";
+            queued.remove(m.id);
+            String msg = "Not enough free space on the phone for " + m.name + ".";
+            lastErrors.put(m.id, msg);
+            return msg;
         }
         cancelled.remove(m.id);
+        lastErrors.remove(m.id);
+        String finalError = null;
+        try {
+            for (int attempt = 0; attempt < 3; attempt++) {
+                if (cancelled.containsKey(m.id)) {
+                    finalError = "Paused.";
+                    return finalError;
+                }
+                finalError = downloadOnce(m, done, part, onProgress);
+                if (finalError == null || cancelled.containsKey(m.id)) return finalError;
+                if (!SpeechEngine.online(context)) break;
+                try { Thread.sleep(2500L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+            }
+            if (finalError != null) lastErrors.put(m.id, finalError);
+            return finalError;
+        } finally {
+            progress.remove(m.id);
+            queued.remove(m.id);
+        }
+    }
+
+    private static String downloadOnce(Model m, File done, File part, Consumer<long[]> onProgress) {
         try {
             URL url = new URL(m.url);
-            for (int hop = 0; hop < 6; hop++) {
+            boolean skipRange = false;
+            for (int hop = 0; hop < 8; hop++) {
                 HttpURLConnection c = (HttpURLConnection) url.openConnection();
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(20000);
                 c.setReadTimeout(60000);
-                long have = part.length();
+                long have = skipRange ? 0L : part.length();
                 if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
                 int code = c.getResponseCode();
                 if (code >= 300 && code < 400) {
@@ -112,36 +178,45 @@ final class LocalModels {
                     c.disconnect();
                     continue;
                 }
+                if (code == 416) {
+                    c.disconnect();
+                    if (part.length() >= (long) (m.bytes * 0.98) && part.renameTo(done)) {
+                        onProgress.accept(new long[] {done.length(), done.length()});
+                        return null;
+                    }
+                    part.delete();
+                    skipRange = true;
+                    continue;
+                }
                 if (code != 200 && code != 206) return "The download was refused (HTTP " + code + ").";
                 boolean append = code == 206;
-                long total = (append ? have : 0) + c.getContentLengthLong();
+                long contentLen = c.getContentLengthLong();
+                long total = contentLen > 0 ? ((append ? have : 0) + contentLen) : Math.max(m.bytes, have);
                 long got = append ? have : 0;
                 progress.put(m.id, new long[] {got, total});
+                onProgress.accept(new long[] {got, total});
                 try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part, append)) {
                     byte[] buf = new byte[1 << 16];
-                    long lastNote = 0;
+                    long lastNote = got;
                     int n;
                     while ((n = in.read(buf)) > 0) {
-                        if (cancelled.containsKey(m.id)) return "Stopped.";
+                        if (cancelled.containsKey(m.id)) return "Paused.";
                         out.write(buf, 0, n);
                         got += n;
                         progress.put(m.id, new long[] {got, total});
-                        if (got - lastNote > 8_000_000L) { lastNote = got; onProgress.accept(new long[] {got, total}); }
+                        if (got - lastNote > 2_000_000L) { lastNote = got; onProgress.accept(new long[] {got, total}); }
                     }
                 }
-                if (got < total) return "The download stopped early - press Download to continue.";
+                if (contentLen > 0 && got < total) return "The download paused early - tap Resume to continue.";
                 if (!part.renameTo(done)) return "The file could not be saved.";
-                onProgress.accept(new long[] {total, total});
+                onProgress.accept(new long[] {done.length(), done.length()});
                 return null;
             }
             return "Too many redirects.";
         } catch (java.net.UnknownHostException | java.net.ConnectException | java.net.SocketTimeoutException e) {
-            // Seen with the internet off: "Unable to resolve host huggingface.co".
             return "No internet connection. Downloading needs the internet once - it continues by itself when you are back online.";
         } catch (Exception e) {
-            return "The download stopped (" + e.getMessage() + ") - press Download to continue where it left off.";
-        } finally {
-            progress.remove(m.id);
+            return "The download paused (" + e.getMessage() + ") - tap Resume to continue where it left off.";
         }
     }
 

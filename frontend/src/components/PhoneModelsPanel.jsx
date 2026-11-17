@@ -14,13 +14,24 @@ export default function PhoneModelsPanel({ onChosen }) {
   const [errors, setErrors] = useState({});
   const [chosen, setChosen] = useState(() => (standalone.getProvider() === 'phone' ? standalone.getModel() : ''));
 
-  const refresh = useCallback(async () => setState(await listPhoneModels()), []);
+  const refresh = useCallback(async () => {
+    const next = await listPhoneModels();
+    setState(next);
+    const active = {};
+    const errs = {};
+    (next.models || []).forEach((m) => {
+      if (m.downloading) active[m.id] = { done: m.done || 0, total: m.total || m.bytes };
+      if (m.error) errs[m.id] = m.error;
+    });
+    setProgress((prev) => ({ ...active, ...Object.fromEntries(Object.entries(prev).filter(([id]) => active[id])) }));
+    if (Object.keys(errs).length) setErrors((prev) => ({ ...prev, ...errs }));
+  }, []);
 
   useEffect(() => {
     refresh();
     let handle;
     device.addListener('localModelProgress', (e) => {
-      if (e.finished || e.error !== undefined && e.done === undefined) {
+      if (e.finished || (e.error !== undefined && e.done === undefined)) {
         setProgress((p) => { const n = { ...p }; delete n[e.id]; return n; });
         if (e.error) setErrors((x) => ({ ...x, [e.id]: e.error }));
         refresh();
@@ -28,8 +39,22 @@ export default function PhoneModelsPanel({ onChosen }) {
       }
       setProgress((p) => ({ ...p, [e.id]: { done: e.done, total: e.total } }));
     }).then((h) => { handle = h; }).catch(() => {});
-    return () => handle?.remove?.();
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      handle?.remove?.();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [refresh]);
+
+  // Poll native download service every second while any download is active so
+  // switching tabs or returning from another app immediately reflects real progress.
+  const anyDownloading = Boolean((state.models || []).some((m) => m.downloading) || Object.keys(progress).length);
+  useEffect(() => {
+    if (!anyDownloading) return undefined;
+    const t = setInterval(refresh, 1000);
+    return () => clearInterval(t);
+  }, [anyDownloading, refresh]);
 
   /* Downloads that stopped for want of internet start again, from where they
      stopped, as soon as the phone is back online - nobody has to come back
@@ -64,12 +89,13 @@ export default function PhoneModelsPanel({ onChosen }) {
   return (
     <div className="mt-3 space-y-2.5">
       <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-        Download one once (Wi-Fi recommended). After that it answers with no internet and no limits.
+        Download one once (Wi-Fi recommended). Downloads continue in the background while you switch tabs or other apps, and are kept across app updates.
         Free space on this phone: <b>{formatBytes(state.freeBytes || 0)}</b>.
       </p>
       {state.models.map((m) => {
         const p = progress[m.id] || (m.downloading ? { done: m.done, total: m.total } : null);
         const pct = p && p.total ? Math.min(100, Math.round((p.done / p.total) * 100)) : 0;
+        const partial = !m.downloaded && !p && m.partialBytes > 0;
         return (
           <div key={m.id} className={`rounded-xl border p-3 ${chosen === m.id ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30' : 'border-zinc-200 dark:border-zinc-800'}`}>
             <div className="flex flex-wrap items-baseline gap-x-2">
@@ -78,6 +104,9 @@ export default function PhoneModelsPanel({ onChosen }) {
               {m.vision && <span className="rounded-full bg-sky-100 dark:bg-sky-900/40 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">Images</span>}
             </div>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{m.strengths}</p>
+            {partial && (
+              <p className="mt-1 text-[11px] font-semibold text-indigo-500">{formatBytes(m.partialBytes)} of {formatBytes(m.bytes)} saved — ready to resume</p>
+            )}
             {p && (
               <div className="mt-2">
                 <div className="h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
@@ -90,8 +119,8 @@ export default function PhoneModelsPanel({ onChosen }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {!m.downloaded && !p && (
                 <button type="button" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white"
-                  onClick={() => { setErrors((x) => ({ ...x, [m.id]: '' })); setProgress((x) => ({ ...x, [m.id]: { done: 0, total: m.bytes } })); device.localModelDownload({ id: m.id }); }}>
-                  Download
+                  onClick={() => { setErrors((x) => ({ ...x, [m.id]: '' })); setProgress((x) => ({ ...x, [m.id]: { done: m.partialBytes || 0, total: m.bytes } })); device.localModelDownload({ id: m.id }); }}>
+                  {partial ? 'Resume' : 'Download'}
                 </button>
               )}
               {p && (

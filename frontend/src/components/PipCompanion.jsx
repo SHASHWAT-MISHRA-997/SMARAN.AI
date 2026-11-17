@@ -3,6 +3,7 @@ import AvatarVideo from './AvatarVideo';
 import AvatarMMD from './AvatarMMD';
 import EnergyCore from './EnergyCore';
 import { isNativeApp } from '../utils/hostLink';
+import { device } from '../utils/devicePlugin';
 import { FLOAT_VIEW_EVENT, drawsFigure, getFloatView } from '../utils/floatView';
 import { isSpeakingNow, onSpeaking } from '../utils/speakingState';
 
@@ -42,11 +43,18 @@ export default function PipCompanion() {
     };
     const onView = () => setView(getFloatView());
     // A floating window is small. Back at full size the floating layout is
-    // stale (Android does not always say it left), so drop it here too.
+    // stale (Android does not always say it left), so ask native isFloating() too.
     const onResize = () => {
+      device.isFloating?.().then(({ floating: nativeFloating }) => {
+        if (nativeFloating === false && document.documentElement.classList.contains('sm-pip')) {
+          document.documentElement.classList.remove('sm-pip', 'sm-pip-figure');
+          setFloating(false);
+          window.dispatchEvent(new CustomEvent('smaran:pip', { detail: { floating: false } }));
+        }
+      }).catch(() => {});
       if (!document.documentElement.classList.contains('sm-pip')) return;
       if (window.innerWidth >= 360 && window.innerHeight >= 560) {
-        document.documentElement.classList.remove('sm-pip');
+        document.documentElement.classList.remove('sm-pip', 'sm-pip-figure');
         setFloating(false);
         window.dispatchEvent(new CustomEvent('smaran:pip', { detail: { floating: false } }));
       }

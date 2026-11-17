@@ -4062,7 +4062,7 @@ def _sources_as_found(references) -> str:
             "so this is not an answer:\n\n" + "\n".join(lines[:8]))
 
 
-def _nothing_answered(raw_model: str, available_models, installed_models) -> str:
+def _nothing_answered(raw_model: str, available_models, installed_models, local_reason: str = "") -> str:
     """Why no model answered, route by route, in words that say what to do.
 
     It used to say "Run the universal installer to start the local Ollama
@@ -4072,6 +4072,8 @@ def _nothing_answered(raw_model: str, available_models, installed_models) -> str
     (found 2026-11-07). None of that was on screen."""
     from app import model_router
     why = []
+    if local_reason:
+        why.append(local_reason)
     if raw_model and raw_model != "auto" and raw_model not in available_models:
         why.append("%s is not running on this computer - a downloaded model needs its engine started in "
                    "Model Hub (vLLM), and an Ollama model needs `ollama pull`" % raw_model)
@@ -4144,12 +4146,36 @@ async def cloud_ranked_models(task: str = "chat", current_user: User = Depends(g
                                      for r in ranked if r["provider"] not in dead]}
 
 
+_PROVIDER_BILLING_INFO = {
+    "nvidia": ("https://build.nvidia.com/", True),
+    "groq": ("https://console.groq.com/settings/billing", True),
+    "gemini": ("https://aistudio.google.com/apikey", True),
+    "openrouter": ("https://openrouter.ai/credits", True),
+    "cohere": ("https://dashboard.cohere.com/api-keys", True),
+    "huggingface": ("https://huggingface.co/pricing", True),
+    "deepseek": ("https://platform.deepseek.com/top_up", False),
+    "openai": ("https://platform.openai.com/settings/organization/billing", False),
+    "anthropic": ("https://console.anthropic.com/settings/billing", False),
+}
+
+
 @app.get("/api/cloud/provider-status")
 def cloud_provider_status(current_user: User = Depends(get_current_user)):
     """Each configured provider as it has actually behaved here (app.model_router)."""
-    from app import model_router
+    from app import cloud_media, model_router
     configured = [p for p, env in _CLOUD_PROVIDER_ENV_VARS.items() if os.getenv(env, "").strip()]
-    return {"providers": [model_router.provider_status(p) for p in sorted(configured)]}
+    out = []
+    for p in sorted(configured):
+        row = dict(model_router.provider_status(p))
+        bill_url, free_tier = _PROVIDER_BILLING_INFO.get(p, ("", False))
+        mq = cloud_media.media_quota_status(p)
+        row["billing_url"] = bill_url
+        row["free_tier"] = free_tier
+        if mq.get("status") not in ("", "ready") and row.get("state") in ("unused", "working", None):
+            row["media_state"] = mq["status"]
+            row["media_detail"] = mq.get("status_detail", "")
+        out.append(row)
+    return {"providers": out}
 
 
 @app.get("/api/models/route-health")
@@ -4208,8 +4234,9 @@ async def save_cloud_key_endpoint(request: Request, current_user: User = Depends
     _persist_cloud_key(provider, api_key)
     # A new key: what the old one was refused for (no credit, bad key) no
     # longer holds, so its models are eligible again straight away.
-    from app import model_router
+    from app import cloud_media, model_router
     model_router.forget_provider(provider)
+    cloud_media.clear_media_quota(provider)
     return {
         "status": "configured",
         "provider": provider,
@@ -5902,8 +5929,9 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 # half an hour. Picking a local model by hand still waits for it.
                 cloud_ready = any(os.getenv(v, "").strip() for v in _CLOUD_PROVIDER_ENV_VARS.values() if v)
                 auto_with_cloud = cloud_ready and not manual_model_selection
-                local_wait = LOCAL_AUTO_WAIT_SEC if auto_with_cloud else 60.0
+                local_wait = LOCAL_AUTO_WAIT_SEC if auto_with_cloud else 180.0
                 local_timed_out = False
+                local_reason = ""
                 if auto_with_cloud and time.time() < _LOCAL_TOO_SLOW_UNTIL.get("t", 0.0):
                     ollama_candidates = []
                 elif auto_with_cloud and ollama_candidates and await _local_model_mostly_on_cpu(ollama_candidates[0]):
@@ -5992,6 +6020,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                 # Not the same model again through /v1 for
                                 # another long wait.
                                 local_timed_out = True
+                                local_reason = f"Local model {ollama_model} timed out after {int(local_wait)}s"
                                 if auto_with_cloud:
                                     _LOCAL_TOO_SLOW_UNTIL["t"] = time.time() + LOCAL_TOO_SLOW_SKIP_SEC
 
@@ -6047,7 +6076,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 # with two words" got Wikipedia's entry on OK). What was found is
                 # still shown, named as sources that were found and not as an answer.
                 if not inference_success:
-                    accumulated_response = _nothing_answered(raw_model, available_models, installed_models)
+                    accumulated_response = _nothing_answered(raw_model, available_models, installed_models, local_reason=local_reason)
                     found = _sources_as_found(web_references + retrieved_chunks)
                     if found:
                         accumulated_response += "\n\n" + found

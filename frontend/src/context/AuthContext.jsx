@@ -164,7 +164,17 @@ export async function ensureWindowSession(force = false) {
         try {
           localStorage.removeItem('sm_session_token');
           localStorage.removeItem('session_token');
-          if (savedUser?.session_token) {
+          const nativeStandalone = Boolean(
+            typeof window !== 'undefined' &&
+            (window.Capacitor?.isNativePlatform?.() ?? window.Capacitor?.isNative) &&
+            !API_BASE
+          );
+          if (!nativeStandalone && savedUser) {
+            // Do not leave a stale signed-in profile when the desktop backend
+            // explicitly says the session is not valid (causes 403 on guarded routes).
+            localStorage.removeItem('smaran_google_user');
+            window.dispatchEvent(new CustomEvent('smaran:signed-out'));
+          } else if (savedUser?.session_token) {
             const { session_token: _drop, ...rest } = savedUser;
             localStorage.setItem('smaran_google_user', JSON.stringify(rest));
           }

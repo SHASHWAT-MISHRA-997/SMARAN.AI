@@ -76,6 +76,9 @@
     <!-- A short buzz when "Hey SMARAN" is heard, so waking is felt at once. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- "Message Ramesh on WhatsApp": finding Ramesh's number. Asked for the
@@ -88,6 +91,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application
         android:allowBackup="true"
+        android:hasFragileUserData="true"
         android:icon="@mipmap/ic_launcher"
         android:label="${smaranAppLabel}"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -182,5 +186,11 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/smaran_accessibility" />
         </service>
+
+        <!-- Keeps large on-device AI model downloads running when switching apps/tabs. -->
+        <service
+            android:name=".LocalModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

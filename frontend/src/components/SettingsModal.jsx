@@ -22,7 +22,7 @@ import SandboxPreferences from './SandboxPreferences';
 
 import { detectClientDevice } from './RightPanel';
 import { isPhone, isHandheld } from '../utils/device';
-import { isNativeApp, loadLink } from '../utils/hostLink';
+import { isNativeApp, loadLink, saveLink } from '../utils/hostLink';
 import * as standalone from '../utils/standalone';
 import * as localChat from '../utils/localChat';
 import { usagePercent } from '../utils/usageBar';
@@ -598,19 +598,16 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
   const [cloudProviders, setCloudProviders] = useState(null);
   const [providerHealth, setProviderHealth] = useState(null);
   useEffect(() => {
-    let cancelled = false;
-    fetch(`${API_BASE}/api/cloud/provider-status`, { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!cancelled && d) setProviderHealth(d.providers || []); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-  useEffect(() => {
     if (!isOpen) return undefined;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/models/local-status`, { credentials: 'include' });
+        const res = await fetchWithAuth(`${API_BASE}/api/cloud/provider-status`);
+        const d = res.ok ? await res.json() : null;
+        if (!cancelled && d) setProviderHealth(d.providers || []);
+      } catch {}
+      try {
+        const res = await fetchWithAuth(`${API_BASE}/api/models/local-status`);
         const data = res.ok ? await res.json() : null;
         if (cancelled) return;
         setLocalState(data);
@@ -619,7 +616,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
         if (!cancelled) { setLocalModels([]); setLocalState({ detail: 'The local model server could not be reached.' }); }
       }
       try {
-        const res = await fetch(`${API_BASE}/api/cloud/keys-status`, { credentials: 'include' });
+        const res = await fetchWithAuth(`${API_BASE}/api/cloud/keys-status`);
         const data = res.ok ? await res.json() : null;
         if (!cancelled) setCloudProviders(data?.configured_providers || []);
       } catch {
@@ -658,16 +655,46 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
   const [avatarError, setAvatarError] = useState('');
   useEffect(() => { setChosenAvatar(avatarFor(activeUser)); }, [activeUser]);
 
+  const [hostLink, setHostLink] = useState(() => loadLink());
   const [pairedDevices, setPairedDevices] = useState([]);
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [devicesError, setDevicesError] = useState('');
   const devicesRequest = useRef(null);
 
+  useEffect(() => {
+    const refreshLink = () => setHostLink(loadLink());
+    if (isOpen && activeTab === 'connections') refreshLink();
+    window.addEventListener('smaran:link-changed', refreshLink);
+    return () => window.removeEventListener('smaran:link-changed', refreshLink);
+  }, [isOpen, activeTab]);
+
+  const unlinkThisPhone = async (targetDevId) => {
+    const link = loadLink();
+    const idToRemove = targetDevId || link?.deviceId;
+    if (link?.url && idToRemove && link?.token) {
+      try {
+        await fetch(`${link.url}/api/companion/devices/${encodeURIComponent(idToRemove)}`, {
+          method: 'DELETE',
+          headers: { 'X-Companion-Token': link.token },
+          signal: AbortSignal.timeout(2500),
+        });
+      } catch { /* offline PC must not stop phone unlink */ }
+    }
+    saveLink(null);
+    setHostLink(null);
+    setPairedDevices([]);
+    setDevicesError('');
+    window.dispatchEvent(new CustomEvent('smaran:link-changed', { detail: { link: null } }));
+    window.location.replace(window.location.pathname || '/');
+  };
+
   const fetchPairedDevices = useCallback(async () => {
-    if (isNativeApp() && !loadLink()?.url) {
+    const currentLink = loadLink();
+    setHostLink(currentLink);
+    if (isNativeApp() && !currentLink?.url) {
       setPairedDevices([]);
       setLoadingDevices(false);
-      setDevicesError('No PC is linked. Open Device Connections to scan the QR code shown on your PC.');
+      setDevicesError('');
       return;
     }
     devicesRequest.current?.abort();
@@ -677,7 +704,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     setLoadingDevices(true);
     setDevicesError('');
     try {
-      const res = await fetch(`${API_BASE}/api/companion/devices`,
+      const res = await fetchWithAuth(`${API_BASE}/api/companion/devices`,
         { headers: companionHeaders(), signal: controller.signal });
       if (!res.ok) throw new Error(`Could not load linked devices (${res.status}).`);
       const data = await res.json();
@@ -1184,6 +1211,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 {standalone.PROVIDERS.filter((p) => !p.noKey || isNativeApp()).map((p) => {
                   const saved = Boolean(directKeys[p.id]);
                   const chosen = directProvider === p.id;
+                  const pHealth = standalone.getPhoneProviderHealth()?.[p.id];
                   return (
                     <div
                       key={p.id}
@@ -1201,18 +1229,36 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       >
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-black text-zinc-900 dark:text-white">{p.label}</span>
-                          {p.free && (
-                            <span className="rounded-full bg-violet-100 dark:bg-violet-900/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">Free tier</span>
+                          {p.noKey && (
+                            <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Free forever · Offline</span>
+                          )}
+                          {p.free && !p.noKey && (
+                            <span className="rounded-full bg-violet-100 dark:bg-violet-900/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">Free tier · No card</span>
                           )}
                           {saved && (
                             <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Key saved</span>
                           )}
+                          {pHealth?.state && (
+                            <span className="rounded-full bg-rose-100 dark:bg-rose-900/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700 dark:text-rose-300">
+                              {pHealth.state === 'no_credit' ? 'No credit' : pHealth.state === 'quota_used' ? 'Quota reached' : 'Key refused'}
+                            </span>
+                          )}
                           {chosen && <span className="ml-auto text-indigo-500">✓</span>}
                         </span>
                         <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
-                          {p.unavailable || p.hint}
+                          {pHealth?.detail || p.unavailable || p.hint}
                         </span>
                       </button>
+                      {pHealth?.state && p.billingUrl && (
+                        <a
+                          href={p.billingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1.5 inline-block text-[11px] font-bold text-rose-600 dark:text-rose-400 underline"
+                        >
+                          {pHealth.state === 'no_credit' ? 'Add credits on provider site ↗' : 'Check quota / plan ↗'}
+                        </a>
+                      )}
 
                       {p.noKey && <PhoneModelsPanel onChosen={(id) => setDirectProvider(id)} />}
                       <div className={`mt-2.5 flex flex-wrap items-center gap-2 ${p.unavailable || p.noKey ? "hidden" : ""}`}>
@@ -1726,21 +1772,33 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       the Model Matrix, from each provider's live list. */}
                   {(cloudProviders || []).map((p) => {
                     const health = (providerHealth || []).find((h) => h.provider === String(p).toLowerCase());
+                    const effectiveState = health?.media_state || health?.state;
                     const tone = {
                       working: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
                       no_credit: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+                      quota_used: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
                       refused: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
                       failing: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-                    }[health?.state] || 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-300';
+                    }[effectiveState] || 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-300';
                     const label = {
-                      working: 'Working', no_credit: 'No credit', refused: 'Key refused', failing: 'Not answering', unused: 'Not used yet',
-                    }[health?.state] || 'Checking…';
+                      working: 'Working', no_credit: 'No credit', quota_used: 'Quota used', refused: 'Key refused', failing: 'Not answering', unused: 'Not used yet',
+                    }[effectiveState] || 'Checking…';
+                    const needsAttention = effectiveState === 'no_credit' || effectiveState === 'quota_used' || effectiveState === 'refused';
                     return (
                       <div key={p} className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <span className="block text-xs font-extrabold text-zinc-900 dark:text-white truncate capitalize">{p}</span>
-                            <span className="block text-[10px] text-zinc-500">Cloud provider · {health?.words || 'key saved'}</span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-extrabold text-zinc-900 dark:text-white truncate capitalize">{p}</span>
+                              {health?.free_tier && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-600 dark:text-violet-300">Free tier · No card</span>}
+                            </div>
+                            <span className="block text-[10px] text-zinc-500 mt-0.5">Cloud provider · {health?.media_detail || health?.words || 'key saved'}</span>
+                            {needsAttention && health?.billing_url && (
+                              <a href={health.billing_url} target="_blank" rel="noopener noreferrer"
+                                 className="mt-1 inline-block text-[10px] font-bold text-indigo-500 underline">
+                                {effectiveState === 'no_credit' ? 'Add credits on provider site ↗' : 'Check usage / quota ↗'}
+                              </a>
+                            )}
                           </div>
                           <span className={`text-xs font-bold px-2 py-0.5 rounded-md shrink-0 ${tone}`}>{label}</span>
                         </div>
@@ -1841,25 +1899,60 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   </button>
                 </div>
 
-                <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col sm:flex-row items-start gap-3 sm:gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center shrink-0">
+                <div className={`p-4 sm:p-5 rounded-2xl border flex flex-col sm:flex-row items-start gap-3 sm:gap-4 ${
+                  isNativeApp() && hostLink
+                    ? 'border-emerald-500/40 bg-emerald-500/5'
+                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60'
+                }`}>
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                    isNativeApp() && hostLink ? 'bg-emerald-500/15 text-emerald-500' : 'bg-indigo-500/15 text-indigo-500'
+                  }`}>
                     <Smartphone className="w-6 h-6" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-extrabold text-zinc-900 dark:text-white">{isNativeApp() ? 'Link this phone to your PC' : 'Pair New Companion Device'}</h4>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-sm font-extrabold text-zinc-900 dark:text-white">
+                        {isNativeApp()
+                          ? (hostLink ? 'Linked to your PC' : 'Not linked to any PC')
+                          : 'Pair New Companion Device'}
+                      </h4>
+                      {isNativeApp() && (
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          hostLink ? 'bg-emerald-500/15 text-emerald-500' : 'bg-zinc-500/15 text-zinc-400'
+                        }`}>
+                          {hostLink ? 'Linked' : 'Standalone'}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
-                      {isNativeApp() ? 'Open Device Connections and scan the pairing QR code displayed by SMARAN.AI on your PC.' : 'Scan the local network QR code to control code generation, review diffs, and chat from your phone.'}
+                      {isNativeApp()
+                        ? (hostLink
+                          ? `Synced with ${hostLink.url?.match(/:(\d+)/) ? `SMARAN.AI:${hostLink.url.match(/:(\d+)/)[1]}` : 'your PC'}. Unlink to switch back to standalone phone mode.`
+                          : 'Running standalone on this phone. Scan the pairing QR code shown on your PC to sync chats and control it from here.')
+                        : 'Scan the local network QR code to control code generation, review diffs, and chat from your phone.'}
                     </p>
-                    <button
-                      onClick={onOpenConnections}
-                      className="mt-3 w-full sm:w-auto px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold whitespace-normal hover:bg-indigo-500 shadow-md transition cursor-pointer"
-                    >
-                      {isNativeApp() ? 'Open Device Connections' : 'Show Pairing QR Code'}
-                    </button>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        onClick={onOpenConnections}
+                        className="w-full sm:w-auto px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold whitespace-normal hover:bg-indigo-500 shadow-md transition cursor-pointer"
+                      >
+                        {isNativeApp() ? (hostLink ? 'Manage PC Connection' : 'Link this phone to your PC') : 'Show Pairing QR Code'}
+                      </button>
+                      {isNativeApp() && hostLink && (
+                        <button
+                          type="button"
+                          onClick={() => unlinkThisPhone(hostLink.deviceId)}
+                          className="w-full sm:w-auto px-3 py-2 rounded-xl border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 text-xs font-bold transition cursor-pointer"
+                        >
+                          Unlink this PC
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                {/* Paired Devices List */}
+                {/* Paired Devices List (hidden on unlinked phone so it never shows confusing PC empty-state) */}
+                {(!isNativeApp() || hostLink) && (
                 <div className="space-y-3">
                   <h4 className="text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                     Paired Devices{loadingDevices || devicesError ? '' : ` (${pairedDevices.length})`}
@@ -1913,10 +2006,14 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         <button
                           type="button"
                           onClick={async () => {
+                            if (isNativeApp() && hostLink && dev.id === hostLink.deviceId) {
+                              await unlinkThisPhone(dev.id);
+                              return;
+                            }
                             try {
-                              await fetch(`${API_BASE}/api/companion/devices/${dev.id}`,
+                              const res = await fetchWithAuth(`${API_BASE}/api/companion/devices/${dev.id}`,
                                 { method: 'DELETE', headers: companionHeaders() });
-                              setPairedDevices((prev) => prev.filter((d) => d.id !== dev.id));
+                              if (res.ok) setPairedDevices((prev) => prev.filter((d) => d.id !== dev.id));
                             } catch (e) {
                               console.error(e);
                             }
@@ -1930,6 +2027,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     ))}
                   </div>
                 </div>
+                )}
               </div>
             )}
 

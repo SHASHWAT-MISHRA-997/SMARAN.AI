@@ -93,7 +93,9 @@ export default function CloudVideo({ kind = 'video' }) {
     .then((data) => {
       setInfo(data);
       const ready = (data.providers || []).filter((p) => p.ready && p.models?.length);
-      const firstFree = ready.find((p) => !/paid/i.test(p.cost || '')) || ready[0];
+      const healthy = ready.filter((p) => !p.status || p.status === 'ready');
+      const pool = healthy.length ? healthy : ready;
+      const firstFree = pool.find((p) => !/paid/i.test(p.cost || '')) || pool[0];
       setProvider((current) => (ready.some((p) => p.id === current) ? current : firstFree?.id || ''));
     })
     .catch(() => setLoadError('Could not reach SMARAN on this computer.')), [kind]);
@@ -309,16 +311,43 @@ export default function CloudVideo({ kind = 'video' }) {
   }
 
   const running = job?.status === 'running';
-  const pill = (p) => (
-    <button key={p.id} type="button" onClick={() => setProvider(p.id)} disabled={running}
-            className={`rounded-full border px-3 py-1 text-xs font-bold transition ${provider === p.id ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-zinc-300 text-zinc-600 hover:border-indigo-400 dark:border-zinc-700 dark:text-zinc-300'}`}>
-      {p.label} <span className="font-normal opacity-80">· {p.cost}</span>
-    </button>
-  );
+  const pill = (p) => {
+    const depleted = p.status === 'quota_used' || p.status === 'no_credit' || p.status === 'refused';
+    return (
+      <button key={p.id} type="button" onClick={() => setProvider(p.id)} disabled={running}
+              className={`rounded-full border px-3 py-1 text-xs font-bold transition ${provider === p.id ? 'border-indigo-500 bg-indigo-600 text-white' : depleted ? 'border-amber-500/40 text-amber-600 dark:text-amber-300' : 'border-zinc-300 text-zinc-600 hover:border-indigo-400 dark:border-zinc-700 dark:text-zinc-300'}`}>
+        {p.label} <span className="font-normal opacity-80">· {depleted ? (p.status === 'no_credit' ? 'no credit' : p.status === 'refused' ? 'key issue' : 'quota used') : p.cost}</span>
+      </button>
+    );
+  };
+  const chosenDepleted = chosen && (chosen.status === 'quota_used' || chosen.status === 'no_credit' || chosen.status === 'refused');
+  const healthyAlternative = freeUsable.find((p) => p.id !== provider && (!p.status || p.status === 'ready'));
   return (
     <div className="space-y-4">
       <form onSubmit={start} className="studio-composer space-y-4 p-5 sm:p-6">
         <div className="studio-composer-heading"><h2><Sparkles className="mr-2 inline h-4 w-4 text-violet-400"/>Describe your {kind === 'video' ? 'scene' : 'vision'}</h2><span className="studio-eyebrow">{kind === 'video' ? 'MOTION & STORY' : 'IMAGE GENERATION'}</span></div>
+        {chosenDepleted && (
+          <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 space-y-1.5">
+            <p className="font-bold">
+              {chosen.label}: {chosen.status === 'no_credit' ? 'Credits exhausted' : chosen.status === 'refused' ? 'Key needs attention' : 'Daily free GPU quota reached'}
+            </p>
+            {chosen.status_detail && <p className="text-[11px] opacity-90">{chosen.status_detail}</p>}
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              {healthyAlternative && (
+                <button type="button" onClick={() => setProvider(healthyAlternative.id)}
+                        className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-500">
+                  Switch to {healthyAlternative.label} ({healthyAlternative.cost})
+                </button>
+              )}
+              {chosen.billing_url && (
+                <a href={chosen.billing_url} target="_blank" rel="noopener noreferrer"
+                   className="rounded-lg border border-amber-500/40 px-2.5 py-1 text-[11px] font-bold underline">
+                  Check credits / plan ↗
+                </a>
+              )}
+            </div>
+          </div>
+        )}
         <label className="studio-prompt-label" htmlFor={`studio-prompt-${kind}`}>Your prompt</label>
         <textarea ref={promptRef} data-studio-prompt id={`studio-prompt-${kind}`} value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} disabled={running}
                   placeholder={K.placeholder}

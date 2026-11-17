@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Trash2, RefreshCw, CheckCircle2, Search, Cpu, ChevronDown, ChevronUp, Cloud, ExternalLink, Play } from 'lucide-react';
-import { API_BASE } from '../context/AuthContext';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { companionHeaders } from '../utils/companionAuth';
 
 /**
  * Ollama without a terminal: what is on this PC (use, update, delete for
@@ -24,7 +25,10 @@ const CAP = {
 };
 
 async function call(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...options });
+  const res = await fetchWithAuth(`${API_BASE}${path}`, {
+    ...options,
+    headers: { ...companionHeaders(), ...(options.headers || {}) },
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
   return data;

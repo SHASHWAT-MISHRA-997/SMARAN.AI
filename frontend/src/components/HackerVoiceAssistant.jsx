@@ -20,6 +20,7 @@ import { Ambience } from '../utils/ambience';
 import * as nativeSpeech from '../utils/nativeSpeech';
 import { openAppSettings } from '../utils/deviceControl';
 import { isNativeApp, loadLink } from '../utils/hostLink';
+import { device } from '../utils/devicePlugin';
 import { isPhone, micIsBlockedByOrigin, MIC_BLOCKED_REASON } from '../utils/device';
 
 /** No computer behind the phone: the live session these controls need. */
@@ -157,6 +158,13 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   const [pipAvailable, setPipAvailable] = useState(false);
   const [pipOn, setPipOn] = useState(false);
   useEffect(() => {
+    if (isNativeApp()) {
+      // On Android phone, float uses native Picture-in-Picture (SmaranDevice.enterFloating),
+      // never the PC host's /api/window/pip (which pinned the PC while trapping the phone in sm-pip).
+      setPipAvailable(true);
+      setPipOn(false);
+      return undefined;
+    }
     let cancelled = false;
     (async () => {
       try {
@@ -188,6 +196,16 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   }, []);
 
   const togglePip = useCallback(async () => {
+    if (isNativeApp()) {
+      try {
+        const res = await device.enterFloating?.();
+        if (res?.floating) {
+          setPipOn(true);
+          document.documentElement.classList.add('sm-pip');
+        }
+      } catch { /* OS declined PiP; stay full screen */ }
+      return;
+    }
     const next = !pipOn;
     try {
       const res = await fetch(`${API_BASE}/api/window/pip`, {
@@ -201,20 +219,21 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
       });
       if (res.ok) {
         setPipOn(next);
-        // Shrinking the window is only half of it. At 420x560 the full
-        // interface is squeezed rather than adapted, which is why it looked
-        // wrong - so the page is told, and lays itself out for the size it is
-        // actually being shown at.
         document.documentElement.classList.toggle('sm-pip', next);
       }
     } catch  { /* the window stays as it is */ }
   }, [pipOn]);
 
   // If the window was already pinned when this mounted - reopened while in
-  // picture-in-picture - the class has to match.
+  // picture-in-picture - the class has to match. On closing, never leave sm-pip behind.
   useEffect(() => {
+    if (!isOpen) {
+      if (pipOn) setPipOn(false);
+      document.documentElement.classList.remove('sm-pip', 'sm-pip-figure');
+      return;
+    }
     document.documentElement.classList.toggle('sm-pip', pipOn);
-  }, [pipOn]);
+  }, [pipOn, isOpen]);
 
   // Scrolled to its newest line by the effect further down, once the line it
   // follows has been worked out.
@@ -273,6 +292,13 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   useEffect(() => {
     if (!pipOn) return undefined;
     const onResize = () => {
+      if (isNativeApp()) {
+        if (window.innerWidth >= 360 && window.innerHeight >= 520) {
+          setPipOn(false);
+          document.documentElement.classList.remove('sm-pip', 'sm-pip-figure');
+        }
+        return;
+      }
       if (window.innerWidth > 520) {
         fetch(`${API_BASE}/api/window/pip`, {
           method: 'POST',
@@ -1083,6 +1109,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
     const onPip = (event) => {
       const floating = Boolean(event?.detail?.floating);
       floatingRef.current = floating;
+      setPipOn(floating);
       if (floating) {
         stopRecognition();
       } else if (isOpen && !isMutedRef.current && !isSpeakingRef.current) {

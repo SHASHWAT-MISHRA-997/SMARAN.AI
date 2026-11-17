@@ -1019,23 +1019,40 @@ public class SmaranDevice extends Plugin {
         call.resolve(LocalModels.list(getContext()));
     }
 
-    /** Starts (or resumes) a download; progress arrives as "localModelProgress" events. */
+    /** Starts (or resumes) a download inside a Foreground Service so switching apps/tabs never pauses it. */
     @PluginMethod
     public void localModelDownload(PluginCall call) {
         LocalModels.Model m = LocalModels.byId(call.getString("id", ""));
         if (m == null) { call.reject("Unknown model."); return; }
+        LocalModelDownloadService.setCallback(new LocalModelDownloadService.Callback() {
+            @Override public void onProgress(String id, long done, long total) {
+                notifyListeners("localModelProgress",
+                    new JSObject().put("id", id).put("done", done).put("total", total));
+            }
+            @Override public void onFinished(String id, boolean ok, String error) {
+                notifyListeners("localModelProgress",
+                    new JSObject().put("id", id).put("finished", ok).put("error", error));
+            }
+        });
+        if (Build.VERSION.SDK_INT >= 33 && getActivity() != null
+                && androidx.core.content.ContextCompat.checkSelfPermission(
+                    getContext(), android.Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+            android.content.SharedPreferences prefs =
+                getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+            if (!prefs.getBoolean("model_noti_asked", false)) {
+                prefs.edit().putBoolean("model_noti_asked", true).apply();
+                androidx.core.app.ActivityCompat.requestPermissions(getActivity(),
+                    new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 4109);
+            }
+        }
+        LocalModelDownloadService.enqueue(getContext(), m.id);
         call.resolve(new JSObject().put("started", true));
-        new Thread(() -> {
-            String error = LocalModels.download(getContext(), m, (p) -> notifyListeners("localModelProgress",
-                new JSObject().put("id", m.id).put("done", p[0]).put("total", p[1])));
-            notifyListeners("localModelProgress", new JSObject().put("id", m.id).put("finished", error == null)
-                .put("error", error == null ? "" : error));
-        }, "model-download").start();
     }
 
     @PluginMethod
     public void localModelCancel(PluginCall call) {
-        LocalModels.cancel(call.getString("id", ""));
+        LocalModelDownloadService.cancel(getContext(), call.getString("id", ""));
         call.resolve();
     }
 

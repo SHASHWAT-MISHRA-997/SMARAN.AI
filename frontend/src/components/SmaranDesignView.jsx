@@ -365,7 +365,11 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
      Generating used to build a prompt, hand it to ChatArea and navigate away,
      so the one screen built for designing was the one screen that never showed
      a design. Everything below keeps it in place. */
-  const [result, setResult] = useState(() => lastDesign().result);
+  const isModelRefusal = (txt) => /^No model could answer this\./i.test(String(txt || '').trim());
+  const [result, setResult] = useState(() => {
+    const r = lastDesign().result;
+    return isModelRefusal(r) ? '' : r;
+  });
   const [generating, setGenerating] = useState(false);
   const library = useDesignProjects({prompt,result,system:selectedSystem.id,codeMode,generating,handed:Boolean(handed.current)}, saved => {
     setPrompt(saved.prompt); setResult(saved.result); setCodeMode(saved.codeMode);
@@ -446,7 +450,10 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
           }
         }
         localStorage.removeItem(DESIGN_JOB_KEY);
-        if (text.trim()) {
+        if (isModelRefusal(text)) {
+          setGenError(text.trim());
+          setResult('');
+        } else if (text.trim()) {
           const matched = await withMatchingPhotos(text, fetchPhotos, prompt);
           if (matched !== text) setResult(matched);
         }
@@ -678,7 +685,10 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
       if (!text.trim() && !engineError) setGenError('The engine returned nothing. Try again, or pick a different model.');
       localStorage.removeItem(DESIGN_JOB_KEY);
       // Photos of what the page is about, not whatever the model remembered.
-      if (text.trim()) {
+      if (isModelRefusal(text)) {
+        setGenError(text.trim());
+        setResult('');
+      } else if (text.trim()) {
         const matched = await withMatchingPhotos(text, fetchPhotos, prompt);
         if (matched !== text) { text = matched; setResult(matched); }
       }
@@ -1102,7 +1112,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
               </>
             ) : (
               !genError && (
-                <pre className="max-h-[520px] overflow-auto px-4 py-3 text-[11px] leading-relaxed font-mono whitespace-pre-wrap text-zinc-800 dark:text-zinc-200">
+                <pre className="max-h-[520px] overflow-auto px-4 py-3 text-[11px] leading-relaxed font-mono whitespace-pre-wrap bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-200">
                   {result || (generating ? 'Waiting for the first tokens…' : '')}
                 </pre>
               )
@@ -1241,7 +1251,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         )}
 
         {/* Saved projects: real work, never example placeholders. */}
-        {activeTab === 'projects' && <DesignLibrary library={library} onOpened={()=>setActiveTab('templates')}/>} 
+        {activeTab === 'projects' && <DesignLibrary library={library} generating={generating} onOpened={()=>setActiveTab('templates')}/>} 
       </main>
 
       {/* Bottom Dock Navigation matching Claude Design Studio */}

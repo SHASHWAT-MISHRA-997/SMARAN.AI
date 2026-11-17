@@ -33,6 +33,73 @@ import httpx
 logger = logging.getLogger(__name__)
 
 HF_KEY_URL = "https://huggingface.co/settings/tokens"
+_BILLING_URLS = {
+    "nvidia": "https://build.nvidia.com/",
+    "huggingface": "https://huggingface.co/pricing",
+    "gemini": "https://aistudio.google.com/apikey",
+    "aihorde": "https://aihorde.net/",
+}
+_MEDIA_QUOTA_TTL = {"quota_used": 1800, "no_credit": 6 * 3600, "refused": 24 * 3600}
+_media_quota: Dict[str, Dict] = {}
+
+
+def _quota_file() -> str:
+    try:
+        from app.config import settings
+        base = settings.DATA_DIR
+    except Exception:  # noqa: BLE001
+        base = os.getcwd()
+    return os.path.join(base, "media_quota.json")
+
+
+def _load_media_quota() -> Dict[str, Dict]:
+    if not _media_quota:
+        try:
+            with open(_quota_file(), encoding="utf-8") as handle:
+                data = json.load(handle) or {}
+                if isinstance(data, dict):
+                    _media_quota.update(data)
+        except (OSError, ValueError):
+            pass
+    return _media_quota
+
+
+def _save_media_quota() -> None:
+    try:
+        path = _quota_file()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(_media_quota, handle)
+    except OSError:
+        pass
+
+
+def record_media_quota(provider: str, state: str, detail: str = "") -> None:
+    if not provider or state not in _MEDIA_QUOTA_TTL:
+        return
+    _load_media_quota()
+    _media_quota[provider] = {
+        "state": state,
+        "detail": (detail or "")[:240],
+        "until": time.time() + _MEDIA_QUOTA_TTL[state],
+    }
+    _save_media_quota()
+
+
+def clear_media_quota(provider: str) -> None:
+    _load_media_quota()
+    if _media_quota.pop(provider, None) is not None:
+        _save_media_quota()
+
+
+def media_quota_status(provider: str) -> Dict[str, str]:
+    data = _load_media_quota()
+    entry = data.get(provider)
+    if not isinstance(entry, dict) or float(entry.get("until") or 0) <= time.time():
+        if entry:
+            clear_media_quota(provider)
+        return {"status": "ready", "status_detail": ""}
+    return {"status": str(entry.get("state") or "quota_used"), "status_detail": str(entry.get("detail") or "")}
 
 # Free video on Hugging Face's shared GPUs (ZeroGPU). Each is a public Space
 # called through its Gradio API; both were run from here before being listed.
@@ -73,27 +140,40 @@ def huggingface_key() -> str:
 
 
 def providers(kind: str) -> List[Dict]:
-    """What can make an image (or a video) here, best first."""
+    """What can make an image (or a video) here, best first, with live quota status."""
     listed: List[Dict] = []
     if kind == "image":
         from app.local_media import provider as local_provider
         local = local_provider()
         if local:
-            listed.append(local)
+            listed.append({**local, "status": "ready", "status_detail": ""})
+        nv_ready = bool(nvidia_key())
+        nv_q = media_quota_status("nvidia") if nv_ready else {"status": "key_needed", "status_detail": ""}
         listed.append({
-            "id": "nvidia", "label": "NVIDIA", "ready": bool(nvidia_key()), "cost": "free",
-            "why": "" if nvidia_key() else "Needs your NVIDIA key (free) - the same one chat can use.",
+            "id": "nvidia", "label": "NVIDIA", "ready": nv_ready, "cost": "free",
+            "why": "" if nv_ready else "Needs your NVIDIA key (free, no card) - the same one chat can use.",
             "key_url": "https://build.nvidia.com/", "key_provider": "nvidia",
+            "billing_url": _BILLING_URLS["nvidia"],
+            **nv_q,
             "models": [{"id": "black-forest-labs/flux.1-dev", "label": "FLUX.1-dev",
                         "note": "best quality, about 10 s"}],
         })
+        listed.append({
+            "id": "aihorde", "label": "AI Horde", "ready": True, "cost": "free forever · no key",
+            "why": "", "key_url": _BILLING_URLS["aihorde"], "key_provider": "",
+            "billing_url": _BILLING_URLS["aihorde"],
+            "status": "ready", "status_detail": "Free community GPUs — no API key, no credit card, no daily ZeroGPU cap.",
+            "models": [{"id": "aihorde-flux-schnell", "label": "Community FLUX / SD",
+                        "note": "free forever — no API key or card needed"}],
+        })
     hf_models = HF_IMAGE_MODELS if kind == "image" else HF_VIDEO_MODELS
+    hf_q = media_quota_status("huggingface")
     listed.append({
         "id": "huggingface", "label": "Hugging Face", "ready": True, "cost": "free",
         "why": "", "key_url": HF_KEY_URL, "key_provider": "huggingface",
-        # Optional: without one, everyone on this connection shares a few
-        # minutes of free GPU a day; a free token gives this account its own.
+        "billing_url": _BILLING_URLS["huggingface"],
         "key_optional": True, "has_key": bool(huggingface_key()),
+        **hf_q,
         "models": [{k: m[k] for k in ("id", "label", "note")} for m in hf_models],
     })
     return listed
@@ -150,6 +230,39 @@ def _describe(status: int, provider: str, body: str) -> str:
 QUALITY_STEPS = {"speed": 16, "standard": 28, "quality": 50}
 
 
+def _aihorde_image(prompt: str, aspect: str, out_path: str, note: Callable[[str], None], should_stop: Optional[Callable[[], bool]], seed: int) -> Dict:
+    hw, hh = (576, 320) if aspect == "16:9" else (320, 576) if aspect == "9:16" else (512, 512)
+    headers = {"apikey": "0000000000", "Client-Agent": "SMARAN.AI:%s:app" % _app_version()}
+    sub = httpx.post("https://aihorde.net/api/v2/generate/async", headers=headers, json={
+        "prompt": f"{prompt[:850]} ### blurry, cartoon, anime, illustration, painting, low quality, oversaturated, distorted, watermark, text",
+        "params": {"steps": 24, "cfg_scale": 7, "karras": True, "width": hw, "height": hh, "n": 1, "sampler_name": "k_euler_a"},
+        "nsfw": False, "censor_nsfw": True,
+    }, timeout=30)
+    if sub.status_code not in (200, 202):
+        raise CloudMediaError(f"AI Horde is busy ({sub.status_code}).")
+    job_id = sub.json().get("id")
+    if not job_id:
+        raise CloudMediaError("AI Horde did not start a job.")
+    for _ in range(60):
+        _cancel_wait(1.5, should_stop)
+        chk = httpx.get(f"https://aihorde.net/api/v2/generate/check/{job_id}", timeout=15).json()
+        if chk.get("faulted"):
+            raise CloudMediaError("AI Horde worker faulted.")
+        if chk.get("done"):
+            st = httpx.get(f"https://aihorde.net/api/v2/generate/status/{job_id}", timeout=20).json()
+            img_url = (st.get("generations") or [{}])[0].get("img")
+            if not img_url:
+                raise CloudMediaError("AI Horde finished without an image.")
+            path = os.path.splitext(out_path)[0] + ".webp"
+            _download(img_url, path, "AI Horde")
+            path = _as_png(path)
+            return {"path": path, "width": hw, "height": hh, "seed": seed,
+                    "used": ("aihorde", "aihorde-flux-schnell")}
+        if chk.get("wait_time"):
+            note(f"AI Horde free queue: ~{chk['wait_time']}s…")
+    raise CloudMediaError("AI Horde timed out.")
+
+
 def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path: str,
                    note: Callable[[str], None], quality: str = "standard", allow_watermark: bool = False, image_size: str = "1K", should_stop: Optional[Callable[[], bool]] = None, reference_path=None, reference_strength=.3) -> Dict:
     _check_stopped(should_stop)
@@ -161,6 +274,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
     if provider == "gemini":
         result = _gemini_image(model, prompt, aspect, out_path, note, image_size)
         _check_stopped(should_stop)
+        clear_media_quota("gemini")
         return result
     width, height = SIZES.get(aspect or "1:1", SIZES["1:1"])
     seed = random.randint(1, 2 ** 31 - 1)
@@ -171,6 +285,9 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
     if theirs:
         note("Left the \"Negative prompt\" part out - this model has no way to keep things out, "
              "and it would have drawn them.")
+    if provider == "aihorde":
+        note("Making it on AI Horde (free forever, no key, no watermark)…")
+        return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed)
     if provider == "nvidia":
         from app import media_router
         entry = next((e for e in media_router.CLOUD_IMAGE_MODELS if e["model"] == model), None) \
@@ -182,14 +299,18 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
         for attempt in range(len(waits) + 1):
             _check_stopped(should_stop)
             try:
-                return media_router._nvidia_image(entry, prompt, width, height, seed, out_path, note,
+                res = media_router._nvidia_image(entry, prompt, width, height, seed, out_path, note,
                     **({'should_stop': should_stop} if should_stop is not None else {}))
+                clear_media_quota("nvidia")
+                return res
             except media_router._SourceFailed as exc:  # noqa: SLF001
                 _check_stopped(should_stop)
                 if exc.status in (502, 503, 504) and attempt < len(waits):
                     note("NVIDIA was busy; trying again…")
                     _cancel_wait(waits[attempt], should_stop)
                     continue
+                if exc.status in (402, 429):
+                    record_media_quota("nvidia", "no_credit" if exc.status == 402 else "quota_used", str(exc))
                 raise CloudMediaError(f"NVIDIA: {exc}", retryable=False, status=exc.status) from None
             except (httpx.TransportError, OSError) as exc:
                 # "[Errno 11001] getaddrinfo failed" was shown as the answer
@@ -210,44 +331,14 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
             path = os.path.splitext(out_path)[0] + ext
             _download(found["url"], path, "FLUX.1-schnell")
             path = _as_png(path)
+            clear_media_quota("huggingface")
             return {"path": path, "width": width, "height": height, "seed": seed,
                     "used": ("huggingface", "flux-1-schnell")}
         except CloudMediaError as exc:
             if (should_stop and should_stop()) or str(exc) == "Stopped.":
                 raise
-            # Said as it was reported: "busy" was shown for a used-up free quota
-            # too, which a free token fixes and waiting does not.
             note("%s Making it on the free AI Horde instead (no watermark)…" % (str(exc).split(". ")[0].rstrip(".") + "."))
-            hw, hh = (576, 320) if aspect == "16:9" else (320, 576) if aspect == "9:16" else (512, 512)
-            headers = {"apikey": "0000000000", "Client-Agent": "SMARAN.AI:%s:app" % _app_version()}
-            sub = httpx.post("https://aihorde.net/api/v2/generate/async", headers=headers, json={
-                "prompt": f"{prompt[:850]} ### blurry, cartoon, anime, illustration, painting, low quality, oversaturated, distorted, watermark, text",
-                "params": {"steps": 24, "cfg_scale": 7, "karras": True, "width": hw, "height": hh, "n": 1, "sampler_name": "k_euler_a"},
-                "nsfw": False, "censor_nsfw": True,
-            }, timeout=30)
-            if sub.status_code not in (200, 202):
-                raise CloudMediaError(f"Both Hugging Face and AI Horde are busy ({sub.status_code}).") from exc
-            job_id = sub.json().get("id")
-            if not job_id:
-                raise CloudMediaError("AI Horde did not start a job.") from exc
-            for _ in range(60):
-                _cancel_wait(1.5, should_stop)
-                chk = httpx.get(f"https://aihorde.net/api/v2/generate/check/{job_id}", timeout=15).json()
-                if chk.get("faulted"):
-                    raise CloudMediaError("AI Horde worker faulted.")
-                if chk.get("done"):
-                    st = httpx.get(f"https://aihorde.net/api/v2/generate/status/{job_id}", timeout=20).json()
-                    img_url = (st.get("generations") or [{}])[0].get("img")
-                    if not img_url:
-                        raise CloudMediaError("AI Horde finished without an image.")
-                    path = os.path.splitext(out_path)[0] + ".webp"
-                    _download(img_url, path, "AI Horde")
-                    path = _as_png(path)
-                    return {"path": path, "width": hw, "height": hh, "seed": seed,
-                            "used": ("huggingface", "ai-horde-fallback")}
-                if chk.get("wait_time"):
-                    note(f"AI Horde free queue: ~{chk['wait_time']}s…")
-            raise CloudMediaError("AI Horde timed out.") from exc
+            return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed)
     raise CloudMediaError("Choose where to make it.")
 
 
@@ -348,7 +439,9 @@ def _space_error(label: str, payload: str) -> str:
     if "quota" in text.lower():
         hint = ("" if huggingface_key() else
                 " A free Hugging Face token (Settings -> AI Provider) gives you your own daily allowance.")
-        return f"{label}: today's free GPU time on Hugging Face is used up. {text[:200]}{hint}".strip()
+        msg = f"{label}: today's free GPU time on Hugging Face is used up. {text[:200]}{hint}".strip()
+        record_media_quota("huggingface", "quota_used", msg)
+        return msg
     if not text:
         # Gradio hides the reason. Measured: it is what a used-up daily
         # allowance looks like to a caller without a token.
@@ -356,8 +449,10 @@ def _space_error(label: str, payload: str) -> str:
                 " Without a token, everyone on your internet connection shares a few minutes of free GPU a day."
                 " A free Hugging Face token (read access is enough) gives you your own - paste it under"
                 " \"More free videos each day\" in this tab.")
-        return (f"{label} on Hugging Face refused this request without a reason. Possible causes include free "
-                f"GPU quota, a busy Space, or a provider error. The exact cause is unknown.{hint}")
+        msg = (f"{label} on Hugging Face refused this request without a reason. Possible causes include free "
+               f"GPU quota, a busy Space, or a provider error. The exact cause is unknown.{hint}")
+        record_media_quota("huggingface", "quota_used", msg)
+        return msg
     return f"{label} on Hugging Face: {text[:300]}"
 
 
@@ -488,6 +583,7 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
         found = _animate(entry, picture, prompt, seconds, negative, should_stop)
     note("Saving the video here…")
     _download(found["url"], out_path, entry["label"])
+    clear_media_quota("huggingface")
     return {"path": out_path}
 
 
@@ -536,8 +632,13 @@ def _google_response(response):
                     401: "Google did not accept the API key.", 403: "Google API access or billing is not enabled.",
                     404: "This Google model is unavailable to this account.",
                     429: "Google API quota or rate limit reached. Check media API quota and billing; a chat key alone does not guarantee media access."}
-        raise CloudMediaError(messages.get(response.status_code, "Google generation failed. Please retry later."),
-                              retryable=response.status_code >= 500, status=response.status_code)
+        msg = messages.get(response.status_code, "Google generation failed. Please retry later.")
+        if response.status_code in (429, 402):
+            record_media_quota("gemini", "no_credit" if response.status_code == 402 else "quota_used", msg)
+        elif response.status_code in (401, 403):
+            record_media_quota("gemini", "refused", msg)
+        raise CloudMediaError(msg, retryable=response.status_code >= 500, status=response.status_code)
+    clear_media_quota("gemini")
     return response.json()
 
 def _gemini_image(model, prompt, aspect, out_path, note, image_size):

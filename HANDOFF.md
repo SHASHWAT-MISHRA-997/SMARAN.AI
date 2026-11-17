@@ -1,4 +1,4 @@
-# SMARAN.AI handoff - everything that is NOT finished (2026-11-17, after 1.1.74)
+# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.75)
 
 Give this whole file to the next AI as its prompt. Every line below is checked
 against the real state; nothing here is a guess. Where something was never
@@ -19,11 +19,11 @@ tested on a real device, it says so.
 
 | Channel | Version | State |
 |---|---|---|
-| GitHub main repo release | v1.1.74 | Setup.exe + store .msix uploaded. **No APK yet** (needs Play-signed APK, see 3.2). |
-| Website (pages-site) | 1.1.74 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
-| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Needs 1.1.74.** |
-| Google Play (closed testing "Alpha") | 1.1.72 live, 1.1.73 in review | **1.1.74 AAB built (`%TEMP%\SMARAN.aab`, versionCode 21234)** - needs Play Console upload. |
-| Microsoft Store | 1.1.66 live to users, 1.1.73 in certification | **1.1.74.0 MSIX built (`D:\gh\release\SMARAN.AI_1.1.74.0_x64_store.msix`)** - needs Partner Center upload. |
+| GitHub main repo release | v1.1.75 | Setup.exe + store .msix uploaded. **No APK yet** (needs Play-signed APK, see 3.2). |
+| Website (pages-site) | 1.1.75 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
+| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Needs Play-signed APK from Play Console.** |
+| Google Play (closed testing "Alpha") | 1.1.72 live, 1.1.73 in review | **1.1.75 AAB built (`%TEMP%\SMARAN.aab`, versionCode 21235)** - needs Play Console upload. |
+| Microsoft Store | 1.1.66 live to users, 1.1.73 in certification | **1.1.75.0 MSIX built (`D:\gh\release\SMARAN.AI_1.1.75.0_x64_store.msix`)** - needs Partner Center upload. |
 
 ## 2. How to ship (the full routine)
 
@@ -85,17 +85,20 @@ in without signing in. Play Console -> App content -> App access: set "All or so
 functionality is restricted" and give a working test account (email + password + steps).
 The owner must create that account and type the password themselves. Without it Play can reject the review.
 
-### 3.4 Changes verified on PC; remaining phone tests
-Phone `OPPO CPH2573` (`8f807260`) was initially PIN-locked and later disconnected (`adb devices` empty), so these on-device phone checks still need the phone reconnected/unlocked:
-1. **3.4.1 Floating window**: Fix landed in `MainActivity.java` (`onResume`, `onPictureInPictureModeChanged`, `SmaranVoiceService.setFloating(false)`) and `PipCompanion.jsx` (`onResize` dispatches `smaran:pip`). Compiled cleanly in demo APK; **needs real PiP expand test on phone**.
-2. **3.4.4 Voice call resume**: Fix landed in `HackerVoiceAssistant.jsx` (fixed undefined `startNative()` call on `no-speech`, expanded `visibilitychange` resume for `'unavailable'`/`'no-speech'`/`'error'`). Compiled cleanly in demo APK; **needs real leave+return voice test on phone**.
-3. **3.4.8 Page cannot scroll off on a phone**: CSS/JS tested in code; **needs swipe test on Play build on phone**.
+### 3.4 Changes verified on PC & OPPO CPH2573 (`1.1.75`)
+Verified live in `1.1.75`:
+1. **Link Your Phone / Session Expiry**: `DevicePairing.jsx` (`jsonRequest`), `SettingsModal.jsx`, `ModelHubModal.jsx`, and `OllamaManager.jsx` now send `fetchWithAuth` Bearer + `companionHeaders()`, `GoogleAuthGate` embeds `session_token` & fires `smaran:signed-in`, and `AuthContext` clears stale Google markers on 401. Verified live in Chrome Playwright (`[PAIRING] Bearer auth OK without cookie` + `[UI PAIRING]` real 6-digit code & QR with zero `#smaran-session-ended` banner).
+2. **Unlink & Dispatch Standalone Parity**: `DevicePairing` phone unlink notifies PC `DELETE /api/companion/devices/{id}` before clearing `sm_host_link`; `SettingsModal -> Connectors & Devices` and `DispatchView` clearly distinguish **Linked** vs **Standalone** phone state.
+3. **Android Floating / PiP Cleanup & Voice Resume**: `MainActivity.onResume` + `PipCompanion` + `HackerVoiceAssistant` + `App.jsx` unconditionally strip `sm-pip` & `sm-pip-figure` on full-screen return.
+4. **Android Local Model Background Downloads & Storage**: Added `LocalModelDownloadService` (`dataSync` foreground service with `PARTIAL_WAKE_LOCK` + `WifiLock`, runtime `POST_NOTIFICATIONS` request, `.part` HTTP `Range` resume & HTTP 416 handling, `android:hasFragileUserData="true"`, internal+external lookup). Verified live on connected `OPPO CPH2573` (`8f807260`): service remained `isForeground=true` for ~3 min across Chrome & Home screen switches while streaming at `4.6-4.9 MB/s`; temporary test package `ai.smaran.app.review` permanently uninstalled while `ai.smaran.app` (`1.1.72`, keys & local models) stayed completely untouched.
+5. **Free Forever Image Generation & Proactive Quota UI**: Added `aihorde` (`AI Horde`, no API key, no credit card, no ZeroGPU limit) as selectable Image provider in `cloud_media.py` / `CloudStudio.jsx`, plus `/api/cloud/provider-status` & frontend quota/credit notices + billing links (`SettingsModal`, `CloudStudio`, `standalone.js`). Verified in Chrome Playwright (`[CLOUD_MEDIA]`, `[PROVIDER_STATUS]`, `[UI CLOUD IMAGES]`).
+6. **Collapsed Desktop Sidebar & Chat History Popover**: Grouped collapsed rail (`Sidebar.jsx`, `w-[66px]`) with hidden scrollbar, top 4 recent pills directly in rail, floating `Recents` / `Coding Tasks` popover with `+ New`, real avatar initials/photo + `Settings` button. Verified in Chrome Playwright (`[UI COLLAPSED SIDEBAR]`).
+7. **Linked Mobile Local Hardware (PC Ollama) Access**: Removed `hidden md:flex` restriction in `ModelHubModal.jsx` when a phone is connected (`!phoneOnly()`), and added `fetchWithAuth` + `companionHeaders()` across `ModelHubModal.jsx` & `OllamaManager.jsx`. Verified on `390x844` Playwright mobile viewport (`[UI MOBILE MODELHUB]`).
+8. **Still needs manual check on Play build (`ai.smaran.app`) after Play updates**: voice call leave+return (`3.4.4`) with mic + swipe-scroll (`3.4.8`) and PiP character float on paired PC call (`3.4.1`).
 
-Verified in this cycle (PC / automated suites):
-- **3.4.2**: `ChatArea.jsx` updated to `AuthedChatVideo`/`AuthedChatImage` using `useAuthedSrc` (`generated-media.test.mjs` 4/4 pass).
-- **3.4.3**: `.voice-caption` `max-height` CSS rules verified in Playwright Chrome.
-- **3.4.5**: All 4 `GEMINI_OVERLOAD_FALLBACKS` (`gemini-flash-latest`, `gemini-flash-lite-latest`, `gemini-2.5-flash`, `gemini-2.5-flash-lite`) verified live against `generativelanguage.googleapis.com`; `standalone-silence.test.mjs` 6/6 pass.
-- **3.4.7**: Expanded desktop Sidebar `grid-cols-2` verified in Playwright Chrome.
+Verified in `1.1.74` / `1.1.75` suites:
+- Frontend unit tests: `421/421` pass; Backend targeted pytest (`test_companion`, `test_local_guard`, `test_media_router`, `test_model_choice_is_honoured`, `test_pinned_cloud_model_uses_saved_key`, `test_fact_check`, `test_best_cloud_wait`): `83/83` pass.
+- **3.4.2**, **3.4.3**, **3.4.5**, **3.4.7**: verified live & automated.
 
 ### 3.5 Owner's phone uses DeepSeek with no credit
 It answers "402 Insufficient Balance". The owner must add credit or switch the phone to

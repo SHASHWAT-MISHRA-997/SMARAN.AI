@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MessageSquare, Plus, Trash2, X,
-  Settings, Pencil, Check, Brain,
+  Settings, Pencil, Check, Brain, History,
   PanelLeftOpen, PanelLeftClose, Menu, Database,
   LogIn, Blocks, FolderOpen, Compass, ArrowDownToLine, Terminal, Users,
   Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail
@@ -72,7 +72,7 @@ const Tip = ({ label, children }) => {
 };
 
 /* Collapsed icon button with high contrast in light & dark modes */
-const RailBtn = ({ icon, label, onClick, active = false, danger = false, violet = false }) => (
+const RailBtn = ({ icon, label, onClick, active = false, danger = false, violet = false, badge = null }) => (
   <Tip label={label}>
     <button
       type="button"
@@ -80,19 +80,24 @@ const RailBtn = ({ icon, label, onClick, active = false, danger = false, violet 
       aria-label={label}
       title={label}
       className={`
-        flex flex-col items-center justify-center gap-1 w-10 h-10 rounded-xl
+        flex flex-col items-center justify-center w-9 h-9 rounded-xl
         transition-all duration-200 cursor-pointer group relative border
         ${active
-          ? 'bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white border-indigo-400/60 shadow-[0_0_18px_rgba(99,102,241,0.45)] scale-[1.03]'
+          ? 'bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white border-indigo-400/60 shadow-[0_0_16px_rgba(99,102,241,0.4)] scale-[1.04]'
           : danger
             ? 'text-rose-500 hover:bg-rose-500/15 border-transparent'
             : violet
-              ? 'text-violet-600 dark:text-violet-400 hover:bg-violet-500/15 border-transparent'
+              ? 'text-violet-600 dark:text-violet-400 hover:bg-violet-500/15 border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-500/10'
               : 'text-zinc-700 dark:text-zinc-300 bg-white/90 dark:bg-zinc-900/90 border-zinc-200/80 dark:border-zinc-800/90 hover:border-indigo-500/40 hover:bg-indigo-50/60 dark:hover:bg-zinc-800/90 hover:text-indigo-600 dark:hover:text-white shadow-xs'
         }
       `}
     >
-      <span className="w-4.5 h-4.5 flex items-center justify-center group-hover:scale-110 transition-transform">{icon}</span>
+      <span className="w-4 h-4 flex items-center justify-center group-hover:scale-110 transition-transform">{icon}</span>
+      {badge !== null && badge !== undefined && badge !== 0 && (
+        <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-indigo-600 text-white text-[9px] font-black leading-none flex items-center justify-center shadow ring-2 ring-white dark:ring-[#0d0e14]">
+          {badge > 99 ? '99+' : badge}
+        </span>
+      )}
     </button>
   </Tip>
 );
@@ -126,6 +131,26 @@ const Sidebar = ({
   // is not. The way in is removed there rather than left to open an empty page.
   const handheld = isHandheld();
   const [showUtilityMenu, setShowUtilityMenu] = useState(false);
+  const [showRailHistory, setShowRailHistory] = useState(false);
+  const railHistoryRef = useRef(null);
+  useEffect(() => {
+    if (expanded) setShowRailHistory(false);
+  }, [expanded]);
+  useEffect(() => {
+    if (!showRailHistory) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setShowRailHistory(false); };
+    const onDown = (e) => {
+      if (railHistoryRef.current && !railHistoryRef.current.contains(e.target)) {
+        setShowRailHistory(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onDown);
+    };
+  }, [showRailHistory]);
   // The profile row had "SHASHWAT MISHRA" and the initials "SM" written into
   // it, so every install of SMARAN.AI showed one particular person's name as
   // the signed-in user. The user record was already being passed in and was
@@ -466,12 +491,12 @@ const Sidebar = ({
       bg-white/90 dark:bg-[#0d0e14]/95 backdrop-blur-2xl text-zinc-900 dark:text-zinc-100 sidebar-cyber-border
       ${position === 'right' ? 'md:order-3 h-screen sticky top-0 border-l border-indigo-500/15 dark:border-indigo-500/20' : 'md:order-1 h-screen sticky top-0 border-r border-indigo-500/15 dark:border-indigo-500/20'}
       transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
-      ${expanded ? 'w-[280px]' : 'w-[62px]'}
+      ${expanded ? 'w-[280px]' : 'w-[66px]'}
     `}>
 
       {/* TOP: 3D Motion Logo + Toggle */}
       <div className={`
-        flex items-center shrink-0 h-[58px] border-b border-zinc-200/60 dark:border-zinc-800/60
+        flex items-center shrink-0 h-[56px] border-b border-zinc-200/60 dark:border-zinc-800/60
         ${expanded ? 'px-4 justify-between' : 'justify-center px-0'}
       `}>
         {expanded ? (
@@ -507,16 +532,16 @@ const Sidebar = ({
               aria-label="Expand sidebar"
               title="Expand sidebar"
               onClick={() => setExpanded(true)}
-              className="p-2.5 rounded-xl text-indigo-600 dark:text-indigo-400 hover:text-white bg-zinc-200/80 dark:bg-zinc-900/90 hover:bg-indigo-600 border border-zinc-300 dark:border-indigo-500/30 hover:border-indigo-500 shadow-[0_0_15px_rgba(99,102,241,0.2)] hover:scale-105 transition-all cursor-pointer flex items-center justify-center btn-lightning-hover"
+              className="w-9 h-9 rounded-xl text-indigo-600 dark:text-indigo-400 hover:text-white bg-zinc-100/90 dark:bg-zinc-900/90 hover:bg-indigo-600 border border-zinc-200/80 dark:border-indigo-500/30 hover:border-indigo-500 shadow-xs hover:scale-105 transition-all cursor-pointer flex items-center justify-center btn-lightning-hover"
             >
-              <PanelLeftOpen className="w-5 h-5" />
+              <PanelLeftOpen className="w-4.5 h-4.5" />
             </button>
           </Tip>
         )}
       </div>
 
       {/* SECTION SWITCHER: SMARAN Chat vs SMARAN Code */}
-      <div className={`shrink-0 ${expanded ? 'px-2 pb-2 pt-1' : 'flex flex-col items-center gap-1.5 px-2 pb-2 pt-1'}`}>
+      <div className={`shrink-0 ${expanded ? 'px-2 pb-2 pt-1' : 'flex flex-col items-center gap-1.5 px-2 pt-2 pb-1'}`}>
         {expanded ? (
           <div className="flex items-center p-1 rounded-xl bg-zinc-900/90 dark:bg-zinc-900/90 border border-zinc-700/80 dark:border-zinc-700/80 shadow-inner">
             <button
@@ -545,25 +570,25 @@ const Sidebar = ({
             </button>
           </div>
         ) : (
-          <>
+          <div className="flex flex-col items-center gap-1 p-1 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 border border-zinc-200/80 dark:border-zinc-800/80">
             <RailBtn
-              icon={<MessageSquare className="w-5 h-5 text-indigo-500" />}
-              label="Chat"
+              icon={<MessageSquare className={`w-4 h-4 ${activeSection === 'chat' ? 'text-white' : 'text-indigo-500'}`} />}
+              label="Chat Mode"
               active={activeSection === 'chat'}
               onClick={() => onSectionChange?.('chat')}
             />
             <RailBtn
-              icon={<Terminal className="w-5 h-5 text-emerald-500" />}
-              label="Code"
+              icon={<Terminal className={`w-4 h-4 ${activeSection === 'code' ? 'text-white' : 'text-emerald-500'}`} />}
+              label="Code Mode"
               active={activeSection === 'code'}
               onClick={() => onSectionChange?.('code')}
             />
-          </>
+          </div>
         )}
       </div>
 
       {/* New conversation button */}
-      <div className={`shrink-0 ${expanded ? 'px-2.5 pb-1.5' : 'flex justify-center py-2 px-2'}`}>
+      <div className={`shrink-0 ${expanded ? 'px-2.5 pb-1.5' : 'flex justify-center py-1 px-2'}`}>
         {expanded ? (
           <button
             onClick={() => { onCreateSession(); onNavigate('chat'); }}
@@ -577,17 +602,17 @@ const Sidebar = ({
           </button>
         ) : (
           <RailBtn
-            icon={<Plus className="w-5 h-5" />}
-            label={activeSection === 'code' ? 'New Coding Task' : 'New Conversation'}
+            icon={<Plus className="w-4 h-4" />}
+            label={activeSection === 'code' ? 'New Coding Mission (Ctrl+N)' : 'New Neural Chat (Ctrl+N)'}
             onClick={() => { onCreateSession(); onNavigate('chat'); }}
-            active={false}
+            violet
           />
         )}
       </div>
 
-      {/* Destinations and conversations scroll together. */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain sm-inset-scroll">
-      <div className={`shrink-0 ${expanded ? 'px-2.5 pb-2 space-y-0.5' : 'px-2 py-1.5 flex flex-col items-center gap-1.5'}`}>
+      {/* Destinations stay pinned when expanded; only Recents / Coding Tasks scrolls. */}
+      <div className={`flex-1 min-h-0 flex flex-col ${expanded ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}`}>
+      <div className={`shrink-0 ${expanded ? 'px-2.5 pb-2 space-y-0.5 max-h-[56vh] overflow-y-auto overscroll-contain sm-inset-scroll border-b border-zinc-200/60 dark:border-zinc-800/70' : 'px-2 py-1 flex flex-col items-center gap-1'}`}>
         {expanded ? <>
           <p className="px-2.5 pt-2 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Studio & Creation</p>
           <div className="grid grid-cols-2 gap-1">{[
@@ -669,86 +694,130 @@ const Sidebar = ({
             </>
           )}
         </> : <>
-          {/* The collapsed rail had no way to the conversations at all. */}
-          <RailBtn icon={<MessageSquare className="h-4.5 w-4.5 text-sky-400"/>} label={`Chat history (${sessions.length})`} active={false} onClick={() => setExpanded(true)}/>
-          <RailBtn icon={<FileText className="h-4.5 w-4.5 text-violet-400"/>} label="Pages" active={activeView === 'pages'} onClick={() => onNavigate('pages')}/>
-          <RailBtn icon={<Blocks className="h-4.5 w-4.5 text-indigo-400"/>} label="Plugins & Skills" active={activeView === 'plugins'} onClick={() => onNavigate('plugins')}/>
-          <RailBtn icon={<Terminal className="h-4.5 w-4.5 text-emerald-400"/>} label="Terminal" active={activeView === 'terminal'} onClick={() => onNavigate('terminal')}/>
-          <RailBtn icon={<ImageIcon className="h-4.5 w-4.5 text-pink-400"/>} label="Images" active={activeView === 'images'} onClick={() => onNavigate('images')}/>
-          <RailBtn icon={<Film className="h-4.5 w-4.5 text-rose-400"/>} label="Video" active={activeView === 'videos'} onClick={() => onNavigate('videos')}/>
-          <RailBtn icon={<Compass className="h-4.5 w-4.5 text-cyan-400"/>} label="Live Browser" active={activeView === 'browser'} onClick={() => onNavigate('browser')}/>
-          {!handheld && <RailBtn icon={<Clock className="h-4.5 w-4.5 text-amber-400"/>} label="Scheduled" active={activeView === 'scheduled'} onClick={() => onNavigate('scheduled')}/>}
-          {!handheld && <RailBtn icon={<CircleDot className="h-4.5 w-4.5 text-emerald-400"/>} label="Dots" active={activeView === 'dots'} onClick={() => onNavigate('dots')}/>}
-          {!handheld && <RailBtn icon={<HardDrive className="h-4.5 w-4.5 text-sky-400"/>} label="Drive" active={activeView === 'drive'} onClick={() => onNavigate('drive')}/>}
-          {!handheld && <RailBtn icon={<Mail className="h-4.5 w-4.5 text-rose-400"/>} label="Mail" active={activeView === 'mail'} onClick={() => onNavigate('mail')}/>}
-          {!handheld && <RailBtn icon={<Users className="h-4.5 w-4.5 text-violet-400"/>} label="Team" active={activeView === 'team'} onClick={() => onNavigate('team')}/>}
-          <RailBtn icon={<Smartphone className="h-4.5 w-4.5 text-indigo-400"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
+          {/* Collapsed Chat History trigger (opens floating Recents drawer next to rail) */}
+          <RailBtn
+            icon={<History className="w-4 h-4 text-sky-400" />}
+            label={`${activeSection === 'code' ? 'Coding Tasks' : 'Chat History'} (${sessions.length})`}
+            active={showRailHistory}
+            badge={sessions.length || null}
+            onClick={() => setShowRailHistory((v) => !v)}
+          />
+          <div className="w-6 h-px bg-zinc-200/80 dark:bg-zinc-800 my-0.5" />
+          {/* Studio & Creation */}
+          <RailBtn icon={<Palette className="w-4 h-4 text-amber-400"/>} label="Design Studio" active={activeView === 'design'} onClick={() => onNavigate('design')}/>
+          <RailBtn icon={<FileText className="w-4 h-4 text-violet-400"/>} label="Pages" active={activeView === 'pages'} onClick={() => onNavigate('pages')}/>
+          <RailBtn icon={<ImageIcon className="w-4 h-4 text-pink-400"/>} label="Images" active={activeView === 'images'} onClick={() => onNavigate('images')}/>
+          <RailBtn icon={<Film className="w-4 h-4 text-rose-400"/>} label="Video" active={activeView === 'videos'} onClick={() => onNavigate('videos')}/>
+          <div className="w-6 h-px bg-zinc-200/80 dark:bg-zinc-800 my-0.5" />
+          {/* Autonomous Agents */}
+          <RailBtn icon={<Compass className="w-4 h-4 text-cyan-400"/>} label="Live Browser" active={activeView === 'browser'} onClick={() => onNavigate('browser')}/>
+          {!handheld && <RailBtn icon={<CircleDot className="w-4 h-4 text-emerald-400"/>} label="Dots" active={activeView === 'dots'} onClick={() => onNavigate('dots')}/>}
+          {!handheld && <RailBtn icon={<Clock className="w-4 h-4 text-amber-400"/>} label="Scheduled" active={activeView === 'scheduled'} onClick={() => onNavigate('scheduled')}/>}
+          <RailBtn icon={<Terminal className="w-4 h-4 text-emerald-400"/>} label="Terminal" active={activeView === 'terminal'} onClick={() => onNavigate('terminal')}/>
+          <RailBtn icon={<Blocks className="w-4 h-4 text-indigo-400"/>} label="Plugins & Skills" active={activeView === 'plugins'} onClick={() => onNavigate('plugins')}/>
+          <div className="w-6 h-px bg-zinc-200/80 dark:bg-zinc-800 my-0.5" />
+          {/* Workspace & Mesh */}
+          {!handheld && <RailBtn icon={<HardDrive className="w-4 h-4 text-sky-400"/>} label="Drive" active={activeView === 'drive'} onClick={() => onNavigate('drive')}/>}
+          {!handheld && <RailBtn icon={<Mail className="w-4 h-4 text-rose-400"/>} label="Mail" active={activeView === 'mail'} onClick={() => onNavigate('mail')}/>}
+          {!handheld && <RailBtn icon={<Users className="w-4 h-4 text-violet-400"/>} label="Team" active={activeView === 'team'} onClick={() => onNavigate('team')}/>}
+          <RailBtn icon={<Smartphone className="w-4 h-4 text-indigo-400"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
         </>}
       </div>
 
-      {/* Chat history. Scrolls with the destinations above, not against them. */}
-      <div className={`${expanded ? 'px-3 py-1' : 'px-2 py-1 flex flex-col items-center gap-1'}`}>
+      {/* Chat history. When expanded, only this section scrolls so STUDIO / AGENTS / WORKSPACE stay pinned above. */}
+      <div className={`${expanded ? 'flex-1 min-h-0 flex flex-col px-3 pt-2 pb-1' : 'px-2 py-1.5 flex flex-col items-center gap-1 border-t border-zinc-200/70 dark:border-zinc-800/80 mt-1'}`}>
+        {expanded ? (
+          <div className="shrink-0 flex items-center justify-between px-2.5 mb-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              {activeSection === 'code' ? 'Coding Tasks' : 'Recents'}
+            </span>
+            {sessions.length > 0 && (
+              <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500">{sessions.length}</span>
+            )}
+          </div>
+        ) : (
+          sessions.slice(0, 4).map((s) => {
+            const isActive = activeSessionId === s.id && activeView === 'chat';
+            const title = (s.title || 'New Chat').trim();
+            const abbr = title.replace(/^New\s+/i, '').slice(0, 2).toUpperCase() || 'CH';
+            return (
+              <Tip key={s.id} label={title}>
+                <button
+                  type="button"
+                  onClick={() => handleSessionClick(s.id)}
+                  aria-label={`Open ${title}`}
+                  className={`w-9 h-7 rounded-lg text-[10px] font-black tracking-tight flex items-center justify-center transition-all cursor-pointer border ${
+                    isActive
+                      ? 'bg-indigo-600/20 border-indigo-500/60 text-indigo-700 dark:text-indigo-200 shadow-xs'
+                      : 'bg-zinc-100/70 dark:bg-zinc-900/70 border-zinc-200/70 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-indigo-500/40 hover:text-zinc-950 dark:hover:text-white'
+                  }`}
+                >
+                  {abbr}
+                </button>
+              </Tip>
+            );
+          })
+        )}
+
         {expanded && (
-          <span className="block text-xs font-medium text-zinc-500 px-3 mb-2 mt-2">
-            {activeSection === 'code' ? 'Coding Tasks' : 'Recents'}
-          </span>
-        )}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain sm-inset-scroll pr-0.5">
+            {sessions.length === 0 && (
+              <p className="text-xs text-zinc-600 italic px-2 py-1 font-bold">No conversations yet.</p>
+            )}
 
-        {sessions.length === 0 && expanded && (
-          <p className="text-xs text-zinc-600 italic px-2 py-1 font-bold">No conversations yet.</p>
-        )}
+            {sessions.map((s) => {
+              const isActive = activeSessionId === s.id && activeView === 'chat';
+              const isEditing = editingSessionId === s.id;
+              const isConfirmDel = confirmDeleteId === s.id;
 
-        {expanded && sessions.map((s) => {
-          const isActive = activeSessionId === s.id && activeView === 'chat';
-          const isEditing = editingSessionId === s.id;
-          const isConfirmDel = confirmDeleteId === s.id;
-
-          return (
-            <div
-              key={s.id}
-              onClick={() => !isEditing && handleSessionClick(s.id)}
-              className={`
-                nav-neon sheen group w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm font-normal
-                cursor-pointer transition-all duration-200 mb-0.5
-                ${isActive
-                  ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60'}
-              `}
-            >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{s.title}</span>
-              </div>
-              <div className={`flex items-center gap-1 ${isEditing || isConfirmDel ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity`}>
-                {isEditing ? (
-                  <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                    <input
-                      value={editTitle}
-                      onChange={e => setEditTitle(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter') handleSave(s.id); if (e.key === 'Escape') handleCancel(); }}
-                      className="w-24 px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white outline-none"
-                      autoFocus
-                    />
-                    <button onClick={() => handleSave(s.id)} className="p-1 text-emerald-500 hover:text-emerald-400 cursor-pointer" title="Save"><Check className="w-3.5 h-3.5" /></button>
-                    <button onClick={handleCancel} className="p-1 text-zinc-400 hover:text-zinc-200 cursor-pointer" title="Cancel"><X className="w-3.5 h-3.5" /></button>
+              return (
+                <div
+                  key={s.id}
+                  onClick={() => !isEditing && handleSessionClick(s.id)}
+                  className={`
+                    nav-neon sheen group w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm font-normal
+                    cursor-pointer transition-all duration-200 mb-0.5
+                    ${isActive
+                      ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60'}
+                  `}
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{s.title}</span>
                   </div>
-                ) : (
-                  <>
-                    <button onClick={e => handleStartEdit(e, s)} className="p-1 text-zinc-500 hover:text-indigo-400 hover:bg-zinc-800 rounded cursor-pointer" title="Rename session"><Pencil className="w-3.5 h-3.5" /></button>
-                    {confirmDeleteId === s.id ? (
+                  <div className={`flex items-center gap-1 ${isEditing || isConfirmDel ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity`}>
+                    {isEditing ? (
                       <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                        <button onClick={() => { onDeleteSession(s.id); setConfirmDeleteId(null); }} className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg cursor-pointer">Delete</button>
-                        <button onClick={() => setConfirmDeleteId(null)} className="px-2 py-0.5 bg-zinc-300 dark:bg-zinc-700 hover:bg-zinc-400 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold rounded-lg cursor-pointer">Cancel</button>
+                        <input
+                          value={editTitle}
+                          onChange={e => setEditTitle(e.target.value)}
+                          onKeyDown={e => { if (e.key === 'Enter') handleSave(s.id); if (e.key === 'Escape') handleCancel(); }}
+                          className="w-24 px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white outline-none"
+                          autoFocus
+                        />
+                        <button onClick={() => handleSave(s.id)} className="p-1 text-emerald-500 hover:text-emerald-400 cursor-pointer" title="Save"><Check className="w-3.5 h-3.5" /></button>
+                        <button onClick={handleCancel} className="p-1 text-zinc-400 hover:text-zinc-200 cursor-pointer" title="Cancel"><X className="w-3.5 h-3.5" /></button>
                       </div>
                     ) : (
-                      <button onClick={e => { e.stopPropagation(); setConfirmDeleteId(s.id); }} className="p-1 text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 rounded cursor-pointer" title="Delete session"><Trash2 className="w-3.5 h-3.5" /></button>
+                      <>
+                        <button onClick={e => handleStartEdit(e, s)} className="p-1 text-zinc-500 hover:text-indigo-400 hover:bg-zinc-800 rounded cursor-pointer" title="Rename session"><Pencil className="w-3.5 h-3.5" /></button>
+                        {confirmDeleteId === s.id ? (
+                          <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                            <button onClick={() => { onDeleteSession(s.id); setConfirmDeleteId(null); }} className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg cursor-pointer">Delete</button>
+                            <button onClick={() => setConfirmDeleteId(null)} className="px-2 py-0.5 bg-zinc-300 dark:bg-zinc-700 hover:bg-zinc-400 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold rounded-lg cursor-pointer">Cancel</button>
+                          </div>
+                        ) : (
+                          <button onClick={e => { e.stopPropagation(); setConfirmDeleteId(s.id); }} className="p-1 text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 rounded cursor-pointer" title="Delete session"><Trash2 className="w-3.5 h-3.5" /></button>
+                        )}
+                      </>
                     )}
-                  </>
-                )}
-              </div>
-            </div>
-          );
-        })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
       </div>
 
@@ -852,18 +921,18 @@ const Sidebar = ({
           </>
         ) : (
           <>
-            {/* Design button in collapsed rail */}
+            {/* Settings button in collapsed rail */}
             <RailBtn
-              icon={<Palette className="w-5 h-5 text-amber-500" />}
-              label="Design Studio"
-              active={activeView === 'design'}
-              onClick={() => onNavigate('design')}
+              icon={<Settings className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />}
+              label="Settings"
+              active={activeView === 'settings'}
+              onClick={() => onNavigate('settings')}
             />
 
             {/* Sign in button in collapsed rail — only if not logged in */}
             {!isLoggedIn && (
               <RailBtn
-                icon={<LogIn className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />}
+                icon={<LogIn className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />}
                 label="Sign in / Register"
                 onClick={() => onOpenAuth ? onOpenAuth() : onNavigate('account')}
               />
@@ -871,25 +940,119 @@ const Sidebar = ({
 
             {/* Software Updates & Downloads button in collapsed rail */}
             <RailBtn
-              icon={<ArrowDownToLine className="w-5 h-5 text-red-500 hover:text-red-400" />}
+              icon={<ArrowDownToLine className="w-4 h-4 text-indigo-500" />}
               label="Software Updates & Downloads"
+              active={activeView === 'updates'}
               onClick={() => onNavigate('updates')}
             />
 
             {/* Profile Avatar button in collapsed rail */}
-            <Tip label={profileName}>
+            <Tip label={`${profileName}${isLoggedIn ? ' · Signed in' : ''}`}>
               <button
                 type="button"
                 aria-label={`${profileName} profile`}
                 onClick={() => { setExpanded(true); setShowUtilityMenu(true); }}
-                className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-pink-500 flex items-center justify-center text-xs font-black text-white shadow-md hover:scale-105 transition cursor-pointer border border-indigo-400/30"
+                className="relative w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-pink-500 flex items-center justify-center text-xs font-black text-white shadow-md hover:scale-105 transition cursor-pointer border border-indigo-400/30 overflow-hidden"
               >
-                SM
+                {profilePicture ? (
+                  <img
+                    src={profilePicture}
+                    alt=""
+                    onError={() => setProfilePicture(null)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  profileInitials
+                )}
+                {isLoggedIn && (
+                  <span className="absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-[#0d0e14]" />
+                )}
               </button>
             </Tip>
           </>
         )}
       </div>
+
+      {/* Floating Chat History Popover when sidebar is collapsed */}
+      {!expanded && showRailHistory && (
+        <div
+          ref={railHistoryRef}
+          className={`fixed top-16 z-50 w-72 max-h-[72vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-[#11131c]/95 backdrop-blur-2xl shadow-2xl overflow-hidden animate-in fade-in duration-150 ${
+            position === 'right' ? 'right-[74px]' : 'left-[74px]'
+          }`}
+          role="dialog"
+          aria-label="Recent conversations"
+        >
+          <div className="px-4 py-3 border-b border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between">
+            <div>
+              <h3 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white">
+                {activeSection === 'code' ? 'Coding Tasks' : 'Recents'}
+              </h3>
+              <p className="text-[10px] text-zinc-500">{sessions.length} conversation{sessions.length === 1 ? '' : 's'}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => { onCreateSession(); onNavigate('chat'); setShowRailHistory(false); }}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 text-[11px] font-bold transition cursor-pointer"
+              >
+                <Plus className="w-3 h-3" /> New
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRailHistory(false)}
+                aria-label="Close recent conversations"
+                className="p-1 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {sessions.length === 0 ? (
+              <p className="text-xs text-zinc-500 italic px-3 py-6 text-center">No conversations yet.</p>
+            ) : (
+              sessions.map((s) => {
+                const isActive = activeSessionId === s.id && activeView === 'chat';
+                return (
+                  <div
+                    key={s.id}
+                    onClick={() => { handleSessionClick(s.id); setShowRailHistory(false); }}
+                    className={`group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs cursor-pointer transition ${
+                      isActive
+                        ? 'bg-indigo-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white font-bold'
+                        : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 border border-transparent'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-indigo-500' : 'text-zinc-400'}`} />
+                      <span className="truncate">{s.title}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); onDeleteSession(s.id); }}
+                      title="Delete conversation"
+                      aria-label={`Delete ${s.title}`}
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded text-zinc-400 hover:text-rose-500 cursor-pointer transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+          <div className="px-3 py-2 border-t border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 flex justify-end">
+            <button
+              type="button"
+              onClick={() => { setShowRailHistory(false); setExpanded(true); }}
+              className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+            >
+              Expand full sidebar →
+            </button>
+          </div>
+        </div>
+      )}
     </aside>
   );
 

@@ -157,7 +157,10 @@ const App = () => {
      was treating each of them as a pinned window and hiding the thing you
      type into. Nothing about the packaged phone app is ever pinned. */
   useEffect(() => {
-    if (isNativeApp()) return undefined;
+    if (isNativeApp()) {
+      document.documentElement.classList.remove('sm-pip', 'sm-pip-figure');
+      return undefined;
+    }
 
     /* Width alone was never the signal, and guarding on the packaged app was
        not enough. A phone pointed at a paired computer - 192.168.1.5:3003 in

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Smartphone, Send, ArrowLeft, Plus } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { isNativeApp, loadLink } from '../utils/hostLink';
 
 export default function DispatchView({ onNavigate, onOpenPairing }) {
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deviceError, setDeviceError] = useState('');
+  const [unlinkedPhone, setUnlinkedPhone] = useState(() => isNativeApp() && !loadLink()?.url);
   const [dispatchPrompt, setDispatchPrompt] = useState('');
   const [selectedDevice, setSelectedDevice] = useState('all');
   const [dispatching, setDispatching] = useState(false);
@@ -30,6 +32,15 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
   // made Dispatch ignore clicks that landed during a refresh.
   const loadedOnce = useRef(false);
   const loadDevices = useCallback(async () => {
+    const phoneWithoutPc = isNativeApp() && !loadLink()?.url;
+    setUnlinkedPhone(phoneWithoutPc);
+    if (phoneWithoutPc) {
+      setDevices([]);
+      setDeviceError('');
+      loadedOnce.current = true;
+      setLoading(false);
+      return;
+    }
     if (!loadedOnce.current) setLoading(true);
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/companion/devices`, { signal: AbortSignal.timeout(5000) });
@@ -231,15 +242,19 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
         {!loading && !deviceError && devices.length === 0 && (
           <div className="p-8 text-center rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
             <Smartphone className="w-10 h-10 text-zinc-400 mx-auto mb-2 opacity-60" />
-            <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">No paired devices found</p>
+            <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
+              {unlinkedPhone ? 'This phone is not linked to a PC' : 'No paired devices found'}
+            </p>
             <p className="text-xs text-zinc-500 mt-1 max-w-sm mx-auto">
-              Pair a phone or a second computer to dispatch work to it.
+              {unlinkedPhone
+                ? 'Running standalone on this phone right now. Link this phone to your PC to send tasks between devices.'
+                : 'Pair a phone or a second computer to dispatch work to it.'}
             </p>
             <button
               onClick={onOpenPairing}
               className="mt-4 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-500/20 cursor-pointer"
             >
-              Pair a device
+              {unlinkedPhone ? 'Link this phone to your PC' : 'Pair a device'}
             </button>
           </div>
         )}
