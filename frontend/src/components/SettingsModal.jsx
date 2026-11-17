@@ -125,7 +125,10 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
   }, [isOpen, initialTab]);
 
   const [petVisible, setPetVisible] = useState(() => localStorage.getItem("sm_pet_visible") !== "false");
-  const [petType, setPetType] = useState(() => localStorage.getItem("sm_pet_type") || "smaru");
+  const [petType, setPetType] = useState(() => {
+    const saved = localStorage.getItem("sm_pet_type");
+    return PET_FORMS[saved] ? saved : "luna";
+  });
 
 
   // Updates State
