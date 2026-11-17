@@ -283,6 +283,10 @@ export const usable = (models) => {
     .sort((a, b) => score(a.id) - score(b.id) || a.id.localeCompare(b.id));
 };
 
+/* Tried in turn when Gemini says a model is overloaded (503). Aliases Google
+   keeps pointed at a current model, then the lighter ones that are seldom full. */
+const GEMINI_OVERLOAD_FALLBACKS = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+
 /* In order of preference, per provider: fast, free-tier, general models that
    follow instructions and answer in the language they are asked in. */
 const PREFERRED_DEFAULTS = {
@@ -363,6 +367,24 @@ export async function streamReply(options) {
     return await streamWithLimit(options);
   } catch (error) {
     if (error?.stalled && !options.signal?.aborted) return streamWithLimit(options);
+    if (error?.overloaded && !options.signal?.aborted) {
+      // "This model is currently experiencing high demand" ended the reply
+      // (seen on a fresh install, 2026-11-17). Once more after a breath,
+      // then the other Gemini models, before showing the error.
+      const tries = [options.model, ...GEMINI_OVERLOAD_FALLBACKS.filter((m) => m !== options.model)];
+      let last = error;
+      for (const [i, model] of tries.entries()) {
+        await new Promise((resolve) => setTimeout(resolve, i === 0 ? 1500 : 300));
+        if (options.signal?.aborted) break;
+        try {
+          return await streamWithLimit({ ...options, model });
+        } catch (next) {
+          last = next;
+          if (!next?.overloaded) break;
+        }
+      }
+      throw last;
+    }
     if (error?.retryAfter && !options.signal?.aborted) {
       // The free AI asked to wait: said on screen, waited, asked again once.
       options.onWait?.(error.retryAfter);
@@ -428,7 +450,13 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
-    if (!res.ok) throw new Error(await readError(res, 'Google'));
+    if (!res.ok) {
+      const err = new Error(await readError(res, 'Google'));
+      // 500/503 "high demand": Google's own capacity, not the key. Worth
+      // another try, and another Gemini model is usually free at once.
+      if (res.status === 503 || res.status === 500) err.overloaded = true;
+      throw err;
+    }
     return readSse(res, signal, (json) => {
       const parts = json?.candidates?.[0]?.content?.parts || [];
       const text = parts.map((p) => p.text || '').join('');

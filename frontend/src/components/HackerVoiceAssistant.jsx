@@ -323,14 +323,26 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   useEffect(() => {
     if (!isOpen) return undefined;
     const cameBack = () => {
-      if (document.visibilityState !== 'visible' || !sentToSettingsRef.current) return;
-      sentToSettingsRef.current = false;
-      setMicRetry((n) => n + 1);
+      if (document.visibilityState !== 'visible') return;
+      if (sentToSettingsRef.current) {
+        sentToSettingsRef.current = false;
+        setMicRetry((n) => n + 1);
+        return;
+      }
+      // Leaving the app stops Android's recogniser ("Dictation stopped because
+      // the app moved to the background"); back in the call, listen again
+      // without making the person press Try again.
+      if (micStatus !== 'denied' && (recognizerStatusRef.current === 'error' || voiceStateRef.current === 'error')) {
+        allowMicrophone();
+      }
     };
     document.addEventListener('visibilitychange', cameBack);
     return () => document.removeEventListener('visibilitychange', cameBack);
-  }, [isOpen]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, micStatus]);
   const [recognizerStatus, setRecognizerStatus] = useState('idle');
+  const recognizerStatusRef = useRef('idle');
+  recognizerStatusRef.current = recognizerStatus;
   const [recorderStatus, setRecorderStatus] = useState('idle');
   const [vadStatus, setVadStatus] = useState('idle');
 
@@ -2243,10 +2255,10 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
             figure gets the room that is left after the words and the controls
             have taken theirs, so they cannot overlap at any size. */}
         <div className="voice-stage absolute inset-0 flex flex-col">
-        <div className="voice-main flex-1 min-h-0 flex flex-col">
+        <div className="voice-main flex-1 min-h-0 flex flex-col overflow-hidden">
 
         {/* The character */}
-        <div key={showAvatar ? avatarId : 'core'} className="voice-figure character-enter relative flex-1 min-h-[280px] w-full h-full">
+        <div key={showAvatar ? avatarId : 'core'} className="voice-figure character-enter relative flex-1 min-h-[180px] w-full h-full">
           {!showAvatar ? (
             <div className="w-full h-full flex items-center justify-center">
               <EnergyCore
@@ -2285,7 +2297,9 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
             content and so takes no height, and the figure above gets the
             space back. */}
         <div
-          className={`voice-caption shrink-0 min-h-0 overflow-hidden px-6 sm:px-12 flex justify-center ${
+          /* Shrinks and scrolls rather than spilling onto the message box
+             below, as a long error did on a phone (2026-11-17). */
+          className={`voice-caption shrink min-h-0 max-h-[38%] overflow-hidden px-6 sm:px-12 flex justify-center ${
             latestSpokenLine ? 'py-2' : ''
           }`}
         >

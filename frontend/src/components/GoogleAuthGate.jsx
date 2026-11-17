@@ -605,16 +605,10 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
                             onClick={() => { setMode(RECOVER_QUESTIONS); setError(''); setPassword(''); setAskedQuestions(null); setQuestions([]); }}>
                       Forgot password?
                     </button>
-                    {/* A phone used on its own keeps everything on the phone,
-                        so an account protects nothing there and only stood in
-                        the way - of everyone, and of Google Play's reviewers,
-                        who cannot create accounts. */}
-                    {standalone && (
-                      <button type="button" className="basis-full whitespace-nowrap font-bold text-zinc-200 underline hover:text-white"
-                              onClick={() => handleSignInSuccess({ id: 'guest', name: 'Guest', email: '', provider: 'guest' })}>
-                        Continue without an account
-                      </button>
-                    )}
+                    {/* "Continue without an account" stood here. Removed at the
+                        owner's request (2026-11-17): everyone signs in. Google
+                        Play's reviewers then need a test login under App
+                        content -> App access. */}
                   </>
                 ) : (
                   <button type="button" className="whitespace-nowrap underline hover:text-zinc-200"
