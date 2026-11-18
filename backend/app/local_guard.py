@@ -49,7 +49,8 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("POST", r"^/api/agent/runs/[^/]+/undo$"),
     ("POST", r"^/api/agent/scheduler/jobs(/[^/]+/run)?$"),
     ("PATCH", r"^/api/agent/scheduler/jobs/[^/]+$"),
-    ("POST", r"^/api/agent/gateway/[^/]+/(start|unpair)$"),
+    ("POST", r"^/api/agent/gateway/[^/]+/(start|unpair|unlink|send)$"),
+    ("PUT", r"^/api/agent/gateway/[^/]+/config$"),
     ("POST", r"^/api/orchestrator/runs$"),
     ("POST", r"^/api/orchestrator/runs/[^/]+/apply$"),
     ("GET", r"^/api/workspace/(browse|tree|file|pending|history)$"),
@@ -73,7 +74,7 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("PATCH", r"^/api/(image|video)/library/[^/]+$"),
     # settings, keys, account, lock
     ("PUT", r"^/api/(control/preferences|cowork/settings|desktop/settings|memory/preferences|custom-instructions)$"),
-    ("PUT", r"^/api/agent/(safety|git-preferences)$"),
+    ("PUT", r"^/api/agent/(safety|git-preferences|sandbox/config)$"),
     ("POST", r"^/api/cloud/save-key$"),
     ("POST", r"^/api/auth/(set-password|security-questions|google/config)$"),
     ("POST PUT", r"^/api/personalization(/auto-research)?$"),

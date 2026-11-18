@@ -98,6 +98,8 @@ HIDDEN_IMPORTS = [
     # without it, which also meant PyInstaller's static scan never saw it and
     # the packaged build shipped without the library.
     "segno",
+    "app.gateway.whatsapp_bot",
+    "websockets.sync.client",
     "uvicorn.logging",
     "uvicorn.loops.auto",
     "uvicorn.protocols.http.auto",

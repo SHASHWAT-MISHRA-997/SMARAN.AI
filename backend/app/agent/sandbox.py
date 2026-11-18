@@ -150,10 +150,9 @@ class Sandbox:
     def __init__(self, config: Optional[SandboxConfig] = None):
         self.config = config or SandboxConfig()
         self._snapshots: Dict[str, Snapshot] = {}
-        self._snapshot_dir = os.path.join(
-            os.getenv("DATA_DIR", os.path.join(os.path.dirname(__file__), "..", "..", "data")),
-            "sandbox_snapshots",
-        )
+        from app.config import settings
+        self._data_dir = settings.DATA_DIR
+        self._snapshot_dir = os.path.join(self._data_dir, "sandbox_snapshots")
         os.makedirs(self._snapshot_dir, exist_ok=True)
 
     # ── Command execution ───────────────────────────────────────────────
@@ -401,15 +400,50 @@ class Sandbox:
 _sandbox: Optional[Sandbox] = None
 
 
+def _config_path() -> str:
+    from app.config import settings
+    return os.path.join(settings.DATA_DIR, "sandbox_config.json")
+
+
+def _load_saved_config() -> Dict[str, Any]:
+    try:
+        with open(_config_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def configure_sandbox(mode: Optional[str] = None, timeout_seconds: Optional[int] = None) -> SandboxConfig:
+    """Update and persist Sandbox mode / execution timeout."""
+    sb = get_sandbox()
+    if mode is not None:
+        sb.config.mode = SandboxMode(str(mode).strip().lower())
+    if timeout_seconds is not None:
+        t = int(timeout_seconds)
+        if t < 10 or t > 600:
+            raise ValueError("Execution timeout must be between 10 and 600 seconds.")
+        sb.config.timeout_seconds = t
+    path = _config_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"mode": sb.config.mode.value, "timeout_seconds": sb.config.timeout_seconds}, f, indent=2)
+    os.replace(tmp, path)
+    return sb.config
+
+
 def get_sandbox() -> Sandbox:
     """Get or create the global Sandbox instance."""
     global _sandbox
     if _sandbox is None:
-        # Read mode from environment
-        mode_str = os.getenv("SMARAN_SANDBOX_MODE", "permissive").lower()
+        saved = _load_saved_config()
+        mode_str = str(saved.get("mode") or os.getenv("SMARAN_SANDBOX_MODE", "permissive")).lower()
         try:
             mode = SandboxMode(mode_str)
         except ValueError:
             mode = SandboxMode.PERMISSIVE
-        _sandbox = Sandbox(SandboxConfig(mode=mode))
+        timeout = int(saved.get("timeout_seconds") or 120)
+        timeout = max(10, min(600, timeout))
+        _sandbox = Sandbox(SandboxConfig(mode=mode, timeout_seconds=timeout))
     return _sandbox

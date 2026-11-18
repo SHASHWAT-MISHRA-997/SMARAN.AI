@@ -47,11 +47,37 @@ export default function AgentSafetySettings() {
       <div>
         <h3 className="text-lg font-bold text-ink">Safety</h3>
         <p className="text-sm text-ink-muted">
-          Approval mode is <b className="text-ink">{{ manual: 'Manual', smart: 'Smart', off: 'Off' }[prefs.approval_mode]}</b> - switch it
-          with the Approval button in Code. Manual asks before every change; Smart runs reading, file edits (each run can be undone)
-          and known-safe commands such as tests and builds, and asks about the rest; Off asks about nothing. Commands that could
-          wipe a drive, format a disk or shut the computer down are refused in every mode.
+          Manual asks before every change; Smart runs reading, file edits (each run can be undone) and known-safe commands
+          such as tests and builds, and asks about the rest; Off asks about nothing. Commands that could wipe a drive,
+          format a disk or shut the computer down are refused in every mode.
         </p>
+      </div>
+
+      <div className="space-y-2 border-b border-line pb-4">
+        <div className="text-xs font-bold text-ink">Approval mode</div>
+        <div className="inline-flex rounded-xl border border-line bg-sunken p-1 gap-1" role="radiogroup" aria-label="Approval mode">
+          {[
+            { id: 'manual', label: 'Manual', hint: 'Ask before every change' },
+            { id: 'smart', label: 'Smart (Recommended)', hint: 'Auto-run safe reads/tests' },
+            { id: 'off', label: 'Off', hint: 'No prompts (dangerous)' },
+          ].map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={prefs.approval_mode === m.id}
+              onClick={() => save({ approval_mode: m.id })}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                prefs.approval_mode === m.id
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-ink-muted hover:text-ink'
+              }`}
+              title={m.hint}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="space-y-2 border-b border-line pb-4">

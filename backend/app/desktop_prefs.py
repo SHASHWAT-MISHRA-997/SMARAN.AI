@@ -95,8 +95,116 @@ def _executable() -> str:
 
 # --- run on startup -----------------------------------------------------------
 
+STARTUP_TASK_ID = "SmaranStartup"
+_STORE_DEFAULT_PFN = "SMARAN.AI.SMARAN.AI_3j1k1tjtcvrt6"
+
+
+def _store_pfn() -> str:
+    """Return the active MSIX PackageFamilyName when packaged, or the Store default."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import ctypes
+        length = ctypes.c_uint32(0)
+        rc = ctypes.windll.kernel32.GetCurrentPackageFamilyName(ctypes.byref(length), None)
+        # ERROR_INSUFFICIENT_BUFFER = 122
+        if rc == 122 and length.value > 0:
+            buf = ctypes.create_unicode_buffer(length.value)
+            if ctypes.windll.kernel32.GetCurrentPackageFamilyName(ctypes.byref(length), buf) == 0:
+                if buf.value:
+                    return buf.value
+    except Exception:
+        pass
+    return _STORE_DEFAULT_PFN
+
+
+def _store_startup_reg_path() -> str:
+    return (
+        r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion"
+        r"\AppModel\SystemAppData\%s\%s" % (_store_pfn(), STARTUP_TASK_ID)
+    )
+
+
+def _store_startup_reg_read() -> Optional[bool]:
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _store_startup_reg_path()) as key:
+            state, _ = winreg.QueryValueEx(key, "State")
+            # Windows StartupTaskState: 0=Disabled, 1=DisabledByUser, 2=Enabled, 3=DisabledByPolicy, 4=EnabledByPolicy
+            return int(state) in (2, 4)
+    except OSError:
+        return None
+
+
+def _store_startup_reg_set(on: bool) -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _store_startup_reg_path()) as key:
+            winreg.SetValueEx(key, "State", 0, winreg.REG_DWORD, 2 if on else 0)
+            if on:
+                winreg.SetValueEx(key, "UserEnabledStartupOnce", 0, winreg.REG_DWORD, 1)
+        return True
+    except OSError:
+        return False
+
+
+def _winrt_startup_task(action: str) -> Optional[str]:
+    """Call Windows.ApplicationModel.StartupTask for MSIX Store builds (no admin needed)."""
+    if sys.platform != "win32":
+        return None
+    import base64
+    import subprocess
+    ps_script = f"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }})[0]
+function Await($op, $resultType) {{
+  $netTask = $asTaskGeneric.MakeGenericMethod($resultType).Invoke($null, @($op))
+  $netTask.Wait(8000) | Out-Null
+  return $netTask.Result
+}}
+$stType = [Windows.ApplicationModel.StartupTask,Windows.ApplicationModel,ContentType=WindowsRuntime]
+$stateType = [Windows.ApplicationModel.StartupTaskState,Windows.ApplicationModel,ContentType=WindowsRuntime]
+$task = Await ($stType::GetAsync('{STARTUP_TASK_ID}')) $stType
+if ('{action}' -eq 'enable') {{
+  $st = Await ($task.RequestEnableAsync()) $stateType
+  Write-Output $st.ToString()
+}} elseif ('{action}' -eq 'disable') {{
+  $task.Disable()
+  Write-Output $task.State.ToString()
+}} else {{
+  Write-Output $task.State.ToString()
+}}
+""".strip()
+    encoded = base64.b64encode(ps_script.encode("utf-16le")).decode("ascii")
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        res = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded],
+            capture_output=True, text=True, timeout=10, creationflags=flags,
+        )
+        if res.returncode == 0:
+            lines = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip()]
+            return lines[-1] if lines else None
+    except Exception:
+        logger.debug("WinRT StartupTask(%s) fallback", action, exc_info=True)
+    return None
+
+
 def startup_registered() -> bool:
     if sys.platform == "win32":
+        if _store():
+            reg_state = _store_startup_reg_read()
+            if reg_state is not None:
+                return reg_state
+            st = _winrt_startup_task("status")
+            if st:
+                return st in ("Enabled", "EnabledByPolicy")
+            return False
         try:
             import winreg
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
@@ -117,11 +225,28 @@ def _store() -> bool:
 
 
 def set_startup(on: bool) -> None:
-    if _store():
-        raise RuntimeError("In the Microsoft Store copy, turn this on in Windows Settings > Apps > Startup.")
     if on and not installed():
         raise RuntimeError("Starting with the computer works in the installed app, not when run from source.")
     if sys.platform == "win32":
+        if _store():
+            action = "enable" if on else "disable"
+            st = _winrt_startup_task(action)
+            if on:
+                if st in ("Enabled", "EnabledByPolicy"):
+                    return
+                # If DisabledByUser or WinRT unavailable, write the official StartupTask registry state directly
+                if _store_startup_reg_set(True):
+                    return
+                if st == "DisabledByUser":
+                    raise RuntimeError("Windows Task Manager blocked startup for SMARAN.AI. Re-enable it once in Task Manager > Startup apps.")
+                raise RuntimeError("Could not enable Windows Startup for SMARAN.AI.")
+            else:
+                if st in ("Disabled", "DisabledByUser", "DisabledByPolicy"):
+                    _store_startup_reg_set(False)
+                    return
+                if _store_startup_reg_set(False):
+                    return
+                raise RuntimeError("Could not disable Windows Startup for SMARAN.AI.")
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
             if on:
@@ -427,6 +552,9 @@ def status() -> Dict:
 
     prefs = load()
     saved_dir = prefs.get("models_dir") or default_models_dir()
+    reg_on = startup_registered()
+    if installed():
+        prefs["run_on_startup"] = bool(reg_on)
     return {
         **prefs,
         **dictation.status(),
@@ -440,15 +568,13 @@ def status() -> Dict:
         "version": APP_VERSION,           # read live, never from the saved file
         "installed": installed(),
         "platform": sys.platform,
-        "startup_registered": startup_registered(),
+        "startup_registered": reg_on,
         "store_edition": _store(),
         "keep_awake_active": keep_awake.active,
         "quick_entry_active": hotkey.active,
         "quick_entry_error": hotkey.error,
         "supports": {
-            # The Store copy cannot write the Run key (MSIX virtualises it); its
-            # manifest declares a startup task the user switches on in Windows.
-            "run_on_startup": installed() and sys.platform in ("win32", "linux") and not _store(),
+            "run_on_startup": installed() and sys.platform in ("win32", "linux"),
             "keep_awake": sys.platform == "win32",
             "keep_running": sys.platform == "win32" and installed(),
             "quick_entry": sys.platform == "win32" and installed(),

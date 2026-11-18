@@ -198,11 +198,16 @@ class BaseGateway:
 
 
 async def send_to_owner(platform: str, text: str) -> bool:
-    """Text to the person who paired the Telegram or Slack bot. False when that
-    bot is not running or nobody has paired yet. Dots report this way, and
-    Pages sends a page this way."""
+    """Text to the person who paired the Telegram, Slack, or WhatsApp gateway.
+    False when that bot is not running or nobody has paired/linked yet. Dots
+    report this way, and Pages sends a page this way."""
     from app.agent.routes import _gateway
     bot = _gateway(platform)
+    if platform == "whatsapp":
+        if not (bot.is_running() and getattr(bot, "state", "") == "connected"):
+            return False
+        target = getattr(bot, "default_chat_id", "") or "self"
+        return await bot.send_message(target, text[:3900])
     if not (bot.is_running() and bot.default_chat_id):
         return False
     await bot.send_message(bot.default_chat_id, text[:3900])

@@ -3,8 +3,9 @@ import { Shield, RotateCcw, Camera, RefreshCw } from 'lucide-react';
 import { agentSettingsRequest } from '../utils/agentSettingsRequest';
 
 const MODE_TEXT = {
-  permissive: 'Commands run with a time limit and their output captured. They are not isolated from your files.',
-  strict: 'Commands run with a restricted environment and PATH. This is not operating-system isolation.',
+  off: 'No command filtering or isolation. Commands run directly on your machine.',
+  permissive: 'Commands run with a time limit and dangerous system commands blocked.',
+  strict: 'Commands run with dangerous command blocking, a restricted environment, and minimal PATH.',
 };
 
 /** SMARAN Code's safety at a glance, and the runs that changed files - each one undoable. */
@@ -89,6 +90,9 @@ export default function SandboxPreferences() {
   const [snapshots, setSnapshots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [restoreBusy, setRestoreBusy] = useState(false);
+  const [configBusy, setConfigBusy] = useState(false);
+  const [snapBusy, setSnapBusy] = useState(false);
+  const [workspaceRoot, setWorkspaceRoot] = useState('');
   const [notice, setNotice] = useState('');
 
   const fetchSandboxData = async () => {
@@ -111,6 +115,47 @@ export default function SandboxPreferences() {
   useEffect(() => {
     fetchSandboxData();
   }, []);
+
+  const updateSandboxConfig = async (patch) => {
+    setConfigBusy(true);
+    setNotice('');
+    try {
+      const updated = await agentSettingsRequest('/sandbox/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      setSandboxInfo(updated);
+      setNotice(`Sandbox updated: mode = ${updated.mode}, timeout = ${updated.timeout_seconds}s.`);
+    } catch (err) {
+      setNotice(err.message || String(err));
+    } finally {
+      setConfigBusy(false);
+    }
+  };
+
+  const createSnapshotNow = async () => {
+    const root = workspaceRoot.trim();
+    if (!root) {
+      setNotice('Enter a workspace folder path to snapshot (e.g. D:\\gh\\my-project).');
+      return;
+    }
+    setSnapBusy(true);
+    setNotice('');
+    try {
+      const res = await agentSettingsRequest('/sandbox/snapshots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ root, description: 'Manual checkpoint from Sandbox & Security' }),
+      });
+      setNotice(`Saved checkpoint ${res.id} (${res.files_count} files).`);
+      await fetchSandboxData();
+    } catch (err) {
+      setNotice(err.message || String(err));
+    } finally {
+      setSnapBusy(false);
+    }
+  };
 
   const handleRestore = async (snapId) => {
     if (!confirm(`Restore workspace to snapshot ${snapId}? Any unsaved changes will be reverted.`)) return;
@@ -154,20 +199,38 @@ export default function SandboxPreferences() {
 
       <AgentRuns />
 
-      {/* Sandbox Policy Overview */}
+      {/* Sandbox Policy Controls */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-          <span className="text-[11px] font-semibold text-zinc-500">Sandbox Mode</span>
-          <p className="text-sm font-bold uppercase mt-1 text-indigo-500">
-            {sandboxInfo?.mode || (loading ? 'Loading…' : 'Unavailable')}
-          </p>
-          {sandboxInfo?.mode && <p className="mt-1 text-[10px] leading-snug text-zinc-500">{MODE_TEXT[sandboxInfo.mode]}</p>}
+        <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-1.5">
+          <label htmlFor="sm-sandbox-mode" className="text-[11px] font-semibold text-zinc-500 block">Sandbox Mode</label>
+          <select
+            id="sm-sandbox-mode"
+            value={sandboxInfo?.mode || 'permissive'}
+            disabled={!sandboxInfo || configBusy}
+            onChange={(e) => updateSandboxConfig({ mode: e.target.value })}
+            className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-bold uppercase text-indigo-500 outline-none"
+          >
+            <option value="strict">STRICT</option>
+            <option value="permissive">PERMISSIVE</option>
+            <option value="off">OFF</option>
+          </select>
+          {sandboxInfo?.mode && <p className="text-[10px] leading-snug text-zinc-500">{MODE_TEXT[sandboxInfo.mode]}</p>}
         </div>
-        <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-          <span className="text-[11px] font-semibold text-zinc-500">Execution Timeout</span>
-          <p className="text-sm font-bold mt-1">
-            {sandboxInfo ? `${sandboxInfo.timeout_seconds}s limit` : 'Unavailable'}
-          </p>
+        <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-1.5">
+          <label htmlFor="sm-sandbox-timeout" className="text-[11px] font-semibold text-zinc-500 block">Execution Timeout</label>
+          <select
+            id="sm-sandbox-timeout"
+            value={sandboxInfo?.timeout_seconds || 120}
+            disabled={!sandboxInfo || configBusy}
+            onChange={(e) => updateSandboxConfig({ timeout_seconds: Number(e.target.value) })}
+            className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-bold outline-none"
+          >
+            <option value={30}>30s limit</option>
+            <option value={60}>60s limit</option>
+            <option value={120}>120s limit</option>
+            <option value={300}>300s limit</option>
+          </select>
+          <p className="text-[10px] leading-snug text-zinc-500">Kills runaway commands and child process trees after timeout.</p>
         </div>
         <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
           <span className="text-[11px] font-semibold text-zinc-500">Extra snapshots</span>
@@ -176,6 +239,25 @@ export default function SandboxPreferences() {
           </p>
           <p className="mt-1 text-[10px] leading-snug text-zinc-500">Separate from the runs above, which are always undoable.</p>
         </div>
+      </div>
+
+      {/* Create Checkpoint Row */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 p-3 text-xs">
+        <input
+          type="text"
+          value={workspaceRoot}
+          onChange={(e) => setWorkspaceRoot(e.target.value)}
+          placeholder="Folder to snapshot (e.g. D:\gh\my-project)"
+          className="min-w-0 flex-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-xs outline-none"
+        />
+        <button
+          type="button"
+          disabled={snapBusy || !workspaceRoot.trim()}
+          onClick={createSnapshotNow}
+          className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+        >
+          {snapBusy ? 'Saving…' : 'Save Checkpoint'}
+        </button>
       </div>
 
       {/* Snapshots list */}

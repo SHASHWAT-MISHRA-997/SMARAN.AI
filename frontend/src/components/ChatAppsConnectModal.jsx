@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, MessageSquare, X } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Loader2, MessageSquare, Power, QrCode, Send, Unlink, X } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { agentSettingsRequest } from '../utils/agentSettingsRequest';
 
@@ -7,7 +7,7 @@ const PLATFORMS = [
   {
     id: 'whatsapp',
     name: 'WhatsApp',
-    desc: 'Link WhatsApp Web via Linked Devices QR or hand off pre-filled messages directly.',
+    desc: 'Scan the official Linked Devices QR inside SMARAN.AI for live 2-way AI replies and /task runs.',
     badge: 'WA',
     accent: 'bg-emerald-600 text-white',
   },
@@ -30,12 +30,13 @@ const PLATFORMS = [
 export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform = 'whatsapp' }) {
   const [expanded, setExpanded] = useState(initialPlatform);
 
-  // WhatsApp direct draft launch
+  // WhatsApp direct send / draft
   const [waNumber, setWaNumber] = useState(() => localStorage.getItem('sm_whatsapp_number') || '');
   const [waDraft, setWaDraft] = useState('');
   const [waNotice, setWaNotice] = useState('');
+  const [waTriggerMode, setWaTriggerMode] = useState('self_and_mention');
 
-  // Telegram & Slack gateway status/credentials
+  // Gateway status & credentials
   const [gwStatus, setGwStatus] = useState({});
   const [tgToken, setTgToken] = useState('');
   const [slBot, setSlBot] = useState('');
@@ -49,45 +50,34 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
 
   const loadGateway = useCallback(async () => {
     try {
-      setGwStatus(await agentSettingsRequest('/gateway/status'));
+      const data = await agentSettingsRequest('/gateway/status');
+      setGwStatus(data || {});
+      if (data?.whatsapp?.trigger_mode) {
+        setWaTriggerMode(data.whatsapp.trigger_mode);
+      }
     } catch {
       setGwStatus({});
     }
   }, []);
 
+  const waState = gwStatus.whatsapp?.state || 'stopped';
+  const waFastPoll = isOpen && (waState === 'starting' || waState === 'qr_ready');
+
   useEffect(() => {
     if (!isOpen) return undefined;
     loadGateway();
-    return undefined;
-  }, [isOpen, loadGateway]);
+    const timer = window.setInterval(loadGateway, waFastPoll ? 2000 : 5000);
+    return () => window.clearInterval(timer);
+  }, [isOpen, waFastPoll, loadGateway]);
 
   if (!isOpen) return null;
 
-  const openWhatsAppDraft = async () => {
-    setWaNotice('');
-    const clean = waNumber.trim();
-    if (!clean) {
-      setWaNotice('Enter your WhatsApp phone number with country code (e.g. 919876543210).');
-      return;
-    }
-    localStorage.setItem('sm_whatsapp_number', clean);
-    try {
-      const res = await fetchWithAuth(`${API_BASE}/api/office/message`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ service: 'whatsapp', to: clean, text: waDraft.trim() || 'Hi from SMARAN.AI' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || 'Could not open WhatsApp');
-      setWaNotice(data.note || 'Opened WhatsApp chat with your draft message ready.');
-    } catch (err) {
-      setWaNotice(err.message);
-    }
-  };
+  const wa = gwStatus.whatsapp || {};
 
   const toggleGateway = async (platform, body) => {
     setGwBusy(true);
     setGwNotice('');
+    setWaNotice('');
     try {
       if (gwStatus[platform]?.running) {
         await agentSettingsRequest(`/gateway/${platform}/stop`, { method: 'POST' });
@@ -102,6 +92,70 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
       await loadGateway();
     } catch (err) {
       setGwNotice(err.message);
+    } finally {
+      setGwBusy(false);
+    }
+  };
+
+  const unlinkWhatsApp = async () => {
+    if (!window.confirm('Unlink this WhatsApp account and clear its saved session?')) return;
+    setGwBusy(true);
+    setGwNotice('');
+    try {
+      await agentSettingsRequest('/gateway/whatsapp/unlink', { method: 'POST' });
+      setWaNotice('WhatsApp device unlinked.');
+      await loadGateway();
+    } catch (err) {
+      setGwNotice(err.message);
+    } finally {
+      setGwBusy(false);
+    }
+  };
+
+  const updateWhatsAppMode = async (mode) => {
+    setWaTriggerMode(mode);
+    try {
+      const updated = await agentSettingsRequest('/gateway/whatsapp/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trigger_mode: mode }),
+      });
+      setGwStatus((prev) => ({ ...prev, whatsapp: updated }));
+    } catch (err) {
+      setGwNotice(err.message);
+    }
+  };
+
+  const sendOrOpenWhatsApp = async () => {
+    setWaNotice('');
+    const clean = waNumber.trim();
+    if (!clean) {
+      setWaNotice('Enter a WhatsApp phone number with country code (e.g. 919876543210).');
+      return;
+    }
+    localStorage.setItem('sm_whatsapp_number', clean);
+    setGwBusy(true);
+    try {
+      if (wa.connected) {
+        const data = await agentSettingsRequest('/gateway/whatsapp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to: clean, text: waDraft.trim() || 'Hi from SMARAN.AI' }),
+        });
+        setWaNotice(data.reason || 'Message sent directly on WhatsApp.');
+        setWaDraft('');
+      } else {
+        const res = await fetchWithAuth(`${API_BASE}/api/office/message`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ service: 'whatsapp', to: clean, text: waDraft.trim() || 'Hi from SMARAN.AI' }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || 'Could not open WhatsApp');
+        setWaNotice(data.note || 'Opened WhatsApp chat with your draft message ready.');
+      }
+    } catch (err) {
+      setWaNotice(err.message);
     } finally {
       setGwBusy(false);
     }
@@ -148,8 +202,15 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
           {PLATFORMS.map((p) => {
             const open = expanded === p.id;
             const live = p.id === 'whatsapp'
-              ? Boolean(waNumber.trim())
+              ? Boolean(wa.connected)
               : Boolean(gwStatus[p.id]?.running);
+            const waBadgeText = wa.connected
+              ? 'Connected'
+              : wa.state === 'qr_ready'
+                ? 'Scan QR'
+                : wa.state === 'starting'
+                  ? 'Starting…'
+                  : '';
             return (
               <div
                 key={p.id}
@@ -163,9 +224,18 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                     <div className="min-w-0">
                       <p className="text-xs sm:text-sm font-black flex items-center gap-2">
                         {p.name}
-                        {live && (
+                        {p.id === 'whatsapp' && waBadgeText && (
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            wa.connected
+                              ? 'bg-emerald-500/15 text-emerald-500'
+                              : 'bg-amber-500/15 text-amber-500'
+                          }`}>
+                            {waBadgeText}
+                          </span>
+                        )}
+                        {p.id !== 'whatsapp' && live && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500">
-                            {p.id === 'whatsapp' ? 'Ready' : 'Connected'}
+                            Connected
                           </span>
                         )}
                       </p>
@@ -182,27 +252,106 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                 </div>
 
                 {open && p.id === 'whatsapp' && (
-                  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 space-y-3 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-zinc-200 dark:border-zinc-800">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="font-bold text-zinc-900 dark:text-white">Step 1: Link WhatsApp Web (Linked Devices QR)</p>
-                        <p className="text-zinc-500 dark:text-zinc-400">
-                          WhatsApp&apos;s Linked Devices camera only scans the official QR on web.whatsapp.com.
+                  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 space-y-3.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200 dark:border-zinc-800">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-zinc-900 dark:text-white">2-Way WhatsApp Linked Device</p>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Scan the official WhatsApp Web QR code right here — no external tabs required.
                         </p>
                       </div>
-                      <a
-                        href="https://web.whatsapp.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 font-bold text-white transition"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Open WhatsApp Web
-                      </a>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {(wa.connected || wa.has_saved_session) && (
+                          <button
+                            type="button"
+                            disabled={gwBusy}
+                            onClick={unlinkWhatsApp}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 px-2.5 py-1.5 font-bold text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                          >
+                            <Unlink className="w-3 h-3" />
+                            Unlink
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={gwBusy}
+                          onClick={() => toggleGateway('whatsapp', { trigger_mode: waTriggerMode })}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-bold transition cursor-pointer ${
+                            wa.running
+                              ? 'border border-rose-500/30 bg-rose-500/10 text-rose-500'
+                              : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                          }`}
+                        >
+                          {gwBusy || wa.state === 'starting' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : wa.running ? (
+                            <Power className="w-3.5 h-3.5" />
+                          ) : (
+                            <QrCode className="w-3.5 h-3.5" />
+                          )}
+                          {wa.running ? 'Disconnect' : wa.has_saved_session ? 'Reconnect' : 'Connect WhatsApp'}
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <p className="font-bold text-zinc-900 dark:text-white">Step 2: Direct Chat &amp; Task Handoff (wa.me)</p>
+                    {wa.problem && (
+                      <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-rose-400 font-semibold">
+                        {wa.problem}
+                      </p>
+                    )}
+
+                    {wa.running && wa.state === 'starting' && (
+                      <div className="flex items-center gap-2.5 rounded-xl bg-indigo-500/5 border border-indigo-500/20 p-3">
+                        <Loader2 className="w-4 h-4 text-indigo-400 animate-spin shrink-0" />
+                        <span>Starting WhatsApp Web and fetching your Linked Devices QR…</span>
+                      </div>
+                    )}
+
+                    {wa.running && wa.state === 'qr_ready' && wa.qr_data_url && (
+                      <div className="flex flex-col sm:flex-row items-center gap-4 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5">
+                        <div className="bg-white p-2.5 rounded-xl shadow border border-zinc-200 shrink-0">
+                          <img
+                            src={wa.qr_data_url}
+                            alt="WhatsApp Linked Devices QR code"
+                            className="w-44 h-44 block object-contain"
+                          />
+                        </div>
+                        <ol className="list-decimal pl-4 space-y-1 text-[11px] text-zinc-600 dark:text-zinc-300">
+                          <li>Open <strong>WhatsApp</strong> on your phone.</li>
+                          <li>Go to <strong>Linked devices → Link a device</strong>.</li>
+                          <li>Scan this QR code — SMARAN.AI links automatically and stays connected across restarts.</li>
+                        </ol>
+                      </div>
+                    )}
+
+                    {wa.connected && (
+                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-1.5">
+                        <p className="font-bold text-emerald-500 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4" />
+                          Connected{wa.account_name ? ` (${wa.account_name})` : ''} · {wa.messages_handled || 0} replies sent
+                        </p>
+                        <p className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                          Message <strong>Yourself (You)</strong> or use <code>@smaran</code> / <code>/task …</code> / <code>/dots</code> in WhatsApp for instant AI responses.
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-zinc-500">Reply scope</span>
+                      <select
+                        value={waTriggerMode}
+                        onChange={(e) => updateWhatsAppMode(e.target.value)}
+                        className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-transparent px-2.5 py-1 text-[11px] font-semibold outline-none"
+                      >
+                        <option value="self_and_mention">Message Yourself + @smaran / /task</option>
+                        <option value="all_unread">Message Yourself + All Unread 1:1 DMs</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                      <p className="font-bold text-zinc-900 dark:text-white">
+                        {wa.connected ? 'Send Direct WhatsApp Message' : 'Quick Draft Handoff (wa.me)'}
+                      </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input
                           value={waNumber}
@@ -216,18 +365,18 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                         <input
                           value={waDraft}
                           onChange={(e) => setWaDraft(e.target.value)}
-                          placeholder="Message draft text"
+                          placeholder={wa.connected ? 'Message to send directly…' : 'Message draft text'}
                           className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
                         />
                       </div>
                       <button
                         type="button"
-                        disabled={!waNumber.trim()}
-                        onClick={openWhatsAppDraft}
+                        disabled={gwBusy || !waNumber.trim()}
+                        onClick={sendOrOpenWhatsApp}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-bold text-emerald-500 hover:bg-emerald-600/25 disabled:opacity-40 cursor-pointer"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Open Chat in WhatsApp
+                        {wa.connected ? <Send className="w-3.5 h-3.5" /> : <ExternalLink className="w-3.5 h-3.5" />}
+                        {wa.connected ? 'Send Directly on WhatsApp' : 'Open Chat Draft in WhatsApp'}
                       </button>
                     </div>
                   </div>

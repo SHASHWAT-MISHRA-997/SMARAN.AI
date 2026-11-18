@@ -505,10 +505,32 @@ class SnapshotRestoreRequest(BaseModel):
     root: str
 
 
+class SandboxConfigUpdate(BaseModel):
+    mode: Optional[str] = None
+    timeout_seconds: Optional[int] = None
+
+
 @router.get("/sandbox/status")
 async def get_sandbox_status():
     """Get current sandbox isolation mode and security configuration."""
     from app.agent.sandbox import get_sandbox
+    sb = get_sandbox()
+    return {
+        "mode": sb.config.mode.value,
+        "timeout_seconds": sb.config.timeout_seconds,
+        "allowed_hosts": sb.config.allowed_hosts,
+        "snapshots_count": len(sb.list_snapshots()),
+    }
+
+
+@router.put("/sandbox/config")
+async def update_sandbox_config(req: SandboxConfigUpdate, _user=Depends(get_current_user_dep)):
+    """Update and persist sandbox mode and execution timeout."""
+    from app.agent.sandbox import configure_sandbox, get_sandbox
+    try:
+        configure_sandbox(mode=req.mode, timeout_seconds=req.timeout_seconds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     sb = get_sandbox()
     return {
         "mode": sb.config.mode.value,
@@ -568,6 +590,17 @@ class GatewayStartRequest(BaseModel):
     default_channel_id: Optional[str] = None
     secret_token: Optional[str] = None
     callback_url: Optional[str] = None
+    trigger_mode: Optional[str] = None       # WhatsApp: self_and_mention | all_unread
+
+
+class WhatsAppSendRequest(BaseModel):
+    to: str
+    text: str
+
+
+class WhatsAppConfigRequest(BaseModel):
+    trigger_mode: Optional[str] = None
+    default_chat_id: Optional[str] = None
 
 
 def _gateway(platform: str):
@@ -578,6 +611,9 @@ def _gateway(platform: str):
     if platform == "slack":
         from app.gateway.slack_bot import SlackGateway
         return SlackGateway.get_instance()
+    if platform == "whatsapp":
+        from app.gateway.whatsapp_bot import WhatsAppGateway
+        return WhatsAppGateway.get_instance()
     raise HTTPException(status_code=400, detail=f"Unknown platform: {platform}")
 
 
@@ -590,8 +626,8 @@ async def slack_manifest(_user=Depends(get_current_user_dep)):
 
 @router.get("/gateway/status")
 async def get_gateway_status(_user=Depends(get_current_user_dep)):
-    """Running state, the pairing code and owners of each bot, and the webhook
-    secret - signed-in only, since the code and secret are what grant control."""
+    """Running state, the pairing code and owners of each bot, and WhatsApp
+    Linked Device status / QR - signed-in only, since these grant control."""
     from app.gateway.telegram_bot import TelegramGateway
 
     def bot(gw):
@@ -601,32 +637,72 @@ async def get_gateway_status(_user=Depends(get_current_user_dep)):
 
     # The Discord bot and the webhook gateway were removed (owner's decision,
     # 2026-10-09) - neither had ever been used for real. Slack came in 1.1.28.
-    return {"telegram": bot(TelegramGateway.get_instance()), "slack": bot(_gateway("slack"))}
+    # Real 2-way WhatsApp Linked Device gateway added in 1.1.81.
+    return {
+        "whatsapp": _gateway("whatsapp").status_dict(),
+        "telegram": bot(TelegramGateway.get_instance()),
+        "slack": bot(_gateway("slack")),
+    }
+
+
+@router.post("/gateway/whatsapp/unlink")
+async def unlink_whatsapp_gateway(_user=Depends(get_current_user_dep)):
+    """Disconnect WhatsApp and wipe its Linked Device session profile."""
+    from app.gateway import saved
+    gw = _gateway("whatsapp")
+    saved.forget("whatsapp")
+    await gw.unlink()
+    return {"platform": "whatsapp", "unlinked": True, "status": gw.status_dict()}
+
+
+@router.post("/gateway/whatsapp/send")
+async def send_whatsapp_message(req: WhatsAppSendRequest, _user=Depends(get_current_user_dep)):
+    """Send a message directly through the linked WhatsApp Web session."""
+    gw = _gateway("whatsapp")
+    res = await gw.send_to_phone(req.to, req.text)
+    if not res.get("sent"):
+        raise HTTPException(status_code=400, detail=res.get("reason") or "Failed to send WhatsApp message.")
+    return res
+
+
+@router.put("/gateway/whatsapp/config")
+async def update_whatsapp_config(req: WhatsAppConfigRequest, _user=Depends(get_current_user_dep)):
+    """Update WhatsApp reply trigger mode or default self/target phone number."""
+    gw = _gateway("whatsapp")
+    return gw.set_config(trigger_mode=req.trigger_mode, default_chat_id=req.default_chat_id)
 
 
 @router.post("/gateway/{platform}/unpair")
 async def unpair_gateway(platform: str, _user=Depends(get_current_user_dep)):
     """Remove every owner of a bot; they must pair again."""
-    _gateway(platform).pairing.forget()
+    gw = _gateway(platform)
+    if platform == "whatsapp":
+        from app.gateway import saved
+        saved.forget("whatsapp")
+        await gw.unlink()
+        return {"platform": platform, "owners": 0, "unlinked": True}
+    gw.pairing.forget()
     return {"platform": platform, "owners": 0}
 
 
 @router.post("/gateway/{platform}/start")
 async def start_gateway(platform: str, req: GatewayStartRequest, _user=Depends(get_current_user_dep)):
-    """Start a chat bot (Telegram or Slack)."""
+    """Start a chat gateway (WhatsApp, Telegram, or Slack)."""
     config = req.model_dump(exclude_none=True)
     gateway = _gateway(platform)
     ok = await gateway.start(config)
-    if ok:
+    if ok and platform != "whatsapp":
         from app.gateway import saved
         saved.save(platform, config)      # back by itself after a restart
-    return {"platform": platform, "started": ok, "reason": "" if ok else gateway.last_error}
+    resp = {"platform": platform, "started": ok, "reason": "" if ok else gateway.last_error}
+    if platform == "whatsapp":
+        resp["status"] = gateway.status_dict()
+    return resp
 
 
 @router.post("/gateway/{platform}/stop")
 async def stop_gateway(platform: str, _user=Depends(get_current_user_dep)):
-    """Stop the Telegram bot. Disconnecting it also forgets it, so it does not
-    come back at the next start."""
+    """Stop a chat gateway and disable auto-reconnect on next start."""
     from app.gateway import saved
     gateway = _gateway(platform)
     saved.forget(platform)
