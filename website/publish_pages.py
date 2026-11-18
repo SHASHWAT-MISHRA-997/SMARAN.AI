@@ -24,14 +24,15 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parent
 OLD = "https://smaran-ai.netlify.app"
-NEW = "https://shashwat-mishra-997.github.io"
+NEW = "https://smaran-ai-os.github.io"
 APK = "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN-AI.apk"
 LEFT_OUT = {".netlify", ".vercel", "node_modules", "downloads", "netlify.toml", "_headers",
             "README.md", "SEO-STATUS.md", ".gitignore", "__pycache__"}
 TEXT = {".html", ".txt", ".xml"}
 
 
-def main(out: Path) -> None:
+def main(out: Path, base_url: str = NEW) -> None:
+    base_url = base_url.rstrip("/")
     out.mkdir(parents=True, exist_ok=True)
     # Everything but the repository's own .git goes: a page removed here must
     # not stay live there.
@@ -48,7 +49,7 @@ def main(out: Path) -> None:
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.suffix in TEXT:
             text = src.read_text(encoding="utf-8")
-            text = text.replace(OLD, NEW).replace('href="/downloads/SMARAN-AI.apk"', 'href="%s"' % APK)
+            text = text.replace(OLD, base_url).replace('href="/downloads/SMARAN-AI.apk"', 'href="%s"' % APK)
             dst.write_text(text, encoding="utf-8", newline="")
         else:
             shutil.copy2(src, dst)
@@ -58,10 +59,10 @@ def main(out: Path) -> None:
             and OLD in p.read_text(encoding="utf-8")]
     if left:
         raise SystemExit("The old address is still in: %s" % ", ".join(left))
-    print("%d files written to %s" % (count, out))
+    print("%d files written to %s (%s)" % (count, out, base_url))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         raise SystemExit(__doc__)
-    main(Path(sys.argv[1]).resolve())
+    main(Path(sys.argv[1]).resolve(), sys.argv[2] if len(sys.argv) == 3 else NEW)
