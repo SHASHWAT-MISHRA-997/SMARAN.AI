@@ -686,6 +686,9 @@ const App = () => {
       setSettingsTab('account');
       setIsSettingsOpen(true);
     } else if (RENDERABLE_VIEWS.has(view)) {
+      if (view === 'agents' && activeView === 'agents' && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('smaran:all-agents-directory'));
+      }
       setActiveView(view);
       if (typeof window !== 'undefined') {
         window.setTimeout(() => {

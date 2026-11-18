@@ -89,6 +89,11 @@ def main(new: str) -> None:
     g = re.sub(r'versionName "[^"]+"', 'versionName "%s"' % new, g, count=1)
     _write(gradle, g.encode("utf-8"))
     print("%-32s versionCode %d, versionName %s" % ("frontend/android/app/build.gradle", version_code(new), new))
+    appx = ROOT / "packaging/store/AppxManifest.xml"
+    ax = appx.read_bytes().decode("utf-8")
+    ax, ax_n = re.subn(r'(Version=")\d+\.\d+\.\d+(\.0")', rf'\g<1>{new}\g<2>', ax, count=1)
+    _write(appx, ax.encode("utf-8"))
+    print("%-32s %d (%s.0)" % ("packaging/store/AppxManifest.xml", ax_n, new))
     subprocess.run([sys.executable, str(ROOT / "website/stamp.py")], check=True)
     print("%s -> %s" % (old, new))
     print("Note: after publishing Linux tar.gz to SMARAN.AI-downloads, update sha256 in snap/snapcraft.yaml.")
