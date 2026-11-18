@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ["README.md", "backend/app/updates.py", "cli/smaran_cli/__init__.py", "frontend/package.json",
-         "installer/SMARAN.AI.iss", "website/llms.txt"] + sorted(
+         "installer/SMARAN.AI.iss", "snap/snapcraft.yaml", "website/llms.txt"] + sorted(
     str(p.relative_to(ROOT)).replace("\\", "/") for p in (ROOT / "website").glob("*.html"))
 #: Lines that record history (the release a feature arrived in) are never bumped.
 HISTORY = re.compile(r"^- .*\(\d+\.\d+\.\d+\):")
@@ -88,7 +89,9 @@ def main(new: str) -> None:
     g = re.sub(r'versionName "[^"]+"', 'versionName "%s"' % new, g, count=1)
     _write(gradle, g.encode("utf-8"))
     print("%-32s versionCode %d, versionName %s" % ("frontend/android/app/build.gradle", version_code(new), new))
+    subprocess.run([sys.executable, str(ROOT / "website/stamp.py")], check=True)
     print("%s -> %s" % (old, new))
+    print("Note: after publishing Linux tar.gz to SMARAN.AI-downloads, update sha256 in snap/snapcraft.yaml.")
 
 
 if __name__ == "__main__":
