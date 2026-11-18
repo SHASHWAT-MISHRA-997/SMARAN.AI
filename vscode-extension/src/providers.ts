@@ -49,7 +49,7 @@ export const PROVIDERS: Provider[] = [
            running on this computer. A 7B model on a laptop cannot do what
            this can - it wrote three empty write_file calls for a snake game. */
         id: 'smaran', free_models: 'all', label: 'SMARAN.AI app - best free cloud model', local: true,
-        setupUrl: 'https://smaran-ai-os.github.io', setupLabel: 'Get SMARAN.AI',
+        setupUrl: 'https://smaran-ai-os.vercel.app', setupLabel: 'Get SMARAN.AI',
         hint: 'Uses the free keys saved in the SMARAN.AI app (Groq, Gemini, NVIDIA, OpenRouter...) and moves to another model when one fails. The app must be open on this computer.',
     },
     {

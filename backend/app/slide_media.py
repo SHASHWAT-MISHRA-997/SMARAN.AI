@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 MEDIA_LINE = re.compile(r"^!\[(photo|image|picture|gif|video)\s*:\s*([^\]]+)\]\(\s*([^)]*)\)\s*$", re.I)
 _COMMONS = "https://commons.wikimedia.org/w/api.php"
-_AGENT = {"User-Agent": "SMARAN.AI slides (https://smaran-ai-os.github.io)"}
+_AGENT = {"User-Agent": "SMARAN.AI slides (https://smaran-ai-os.vercel.app)"}
 
 
 def commons(query: str, kind: str, used: Optional[set] = None) -> Optional[Dict]:

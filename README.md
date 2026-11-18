@@ -12,7 +12,7 @@
 [![Privacy](https://img.shields.io/badge/telemetry-zero_tracking-f59e0b?style=for-the-badge)](#data-and-privacy)
 [![License](https://img.shields.io/badge/license-MIT-64748b?style=for-the-badge)](LICENSE)
 
-[**Download Website**](https://smaran-ai-os.github.io) · [**VS Code Marketplace**](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex) · [**Microsoft Store & Google Play**](#install--download) · [**Docker Quickstart**](#docker-quickstart)
+[**Download Website**](https://smaran-ai-os.vercel.app) · [**VS Code Marketplace**](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex) · [**Microsoft Store & Google Play**](#install--download) · [**Docker Quickstart**](#docker-quickstart)
 
 </div>
 
@@ -159,6 +159,6 @@ node node_modules/@playwright/test/cli.js test tests/visual/responsive.spec.js -
 Released under the [MIT License](LICENSE). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for bundled dependency licenses.
 
 Created and maintained by **Shashwat Mishra**:
-- **Website**: <https://smaran-ai-os.github.io>
+- **Website**: <https://smaran-ai-os.vercel.app>
 - **LinkedIn**: <https://www.linkedin.com/in/sm980/>
 - **Portfolio**: <https://shashwatmishra-portfolio.netlify.app/>

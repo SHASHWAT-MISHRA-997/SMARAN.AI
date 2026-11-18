@@ -24,7 +24,7 @@ from pathlib import Path
 
 SITE = Path(__file__).resolve().parent
 OLD = "https://smaran-ai-os.vercel.app"
-NEW = "https://smaran-ai-os.github.io"
+NEW = "https://smaran-ai-os.vercel.app"
 APK = "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN-AI.apk"
 LEFT_OUT = {".netlify", ".vercel", "node_modules", "downloads", "netlify.toml", "_headers",
             "README.md", "SEO-STATUS.md", ".gitignore", "__pycache__"}

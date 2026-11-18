@@ -367,7 +367,7 @@ def _as_png(path: str) -> str:
 
 
 def _hf_headers() -> Dict[str, str]:
-    headers = {"User-Agent": "SMARAN.AI (+https://smaran-ai-os.github.io)"}
+    headers = {"User-Agent": "SMARAN.AI (+https://smaran-ai-os.vercel.app)"}
     if huggingface_key():
         headers["Authorization"] = f"Bearer {huggingface_key()}"
     return headers
@@ -460,7 +460,7 @@ def _download(url: str, out_path: str, label: str) -> None:
     from urllib.parse import urlparse
     host = (urlparse(url).hostname or "").lower()
     is_hf = host == "huggingface.co" or host.endswith((".huggingface.co", ".hf.space"))
-    headers = _hf_headers() if is_hf else {"User-Agent": "SMARAN.AI (+https://smaran-ai-os.github.io)"}
+    headers = _hf_headers() if is_hf else {"User-Agent": "SMARAN.AI (+https://smaran-ai-os.vercel.app)"}
     try:
         response = httpx.get(url, headers=headers, timeout=120, follow_redirects=True)
     except (httpx.TransportError, OSError) as exc:

@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-HOST = "smaran-ai-os.github.io"
+HOST = "smaran-ai-os.vercel.app"
 
 
 def main() -> None:
