@@ -18,7 +18,7 @@ keywords = ["ai", "assistant", "cli", "local", "smaran"]
 dependencies = []
 
 [project.urls]
-Homepage = "https://shashwat-mishra-997.github.io"
+Homepage = "https://smaran-ai-os.github.io"
 Source = "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI"
 
 [project.scripts]

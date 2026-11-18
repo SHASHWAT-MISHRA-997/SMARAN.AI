@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[2]
 site = root / 'website'
-base = 'https://smaran-ai.netlify.app/'
+base = 'https://smaran-ai-os.vercel.app/'
 pages = ['index.html', 'about.html', 'join.html', 'docs.html', 'showcase.html', 'terms.html', 'privacy.html']
 for name in pages:
     path = site / name

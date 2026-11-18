@@ -16,9 +16,9 @@ This guide provides the complete, step-by-step production instructions for publi
 | **Supported OS** | Android 7.0 (Nougat) to Android 15 / Fire OS 7+ |
 | **Default Language** | English |
 | **Price** | Free ($0.00) — No in-app purchases, no subscriptions |
-| **Privacy Policy URL** | `https://shashwat-mishra-997.github.io/privacy.html` |
-| **Terms of Service URL** | `https://shashwat-mishra-997.github.io/terms.html` |
-| **Support Website** | `https://shashwat-mishra-997.github.io/` |
+| **Privacy Policy URL** | `https://smaran-ai-os.github.io/privacy.html` |
+| **Terms of Service URL** | `https://smaran-ai-os.github.io/terms.html` |
+| **Support Website** | `https://smaran-ai-os.github.io/` |
 
 ---
 
@@ -54,9 +54,9 @@ Fill in the general information:
 - **Application Category**: `Productivity` (or `Utilities`).
 - **Support Contact Details**:
   - Email: Your developer email.
-  - Website: `https://shashwat-mishra-997.github.io/`
-- **Privacy Policy URL**: `https://shashwat-mishra-997.github.io/privacy.html`
-- **Terms of Service URL**: `https://shashwat-mishra-997.github.io/terms.html`
+  - Website: `https://smaran-ai-os.github.io/`
+- **Privacy Policy URL**: `https://smaran-ai-os.github.io/privacy.html`
+- **Terms of Service URL**: `https://smaran-ai-os.github.io/terms.html`
 
 ---
 

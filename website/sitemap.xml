@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://smaran-ai.netlify.app/</loc></url>
-  <url><loc>https://smaran-ai.netlify.app/about.html</loc></url>
-  <url><loc>https://smaran-ai.netlify.app/join.html</loc></url>
-  <url><loc>https://smaran-ai.netlify.app/docs.html</loc></url>
-  <url><loc>https://smaran-ai.netlify.app/showcase.html</loc></url>
-  <url><loc>https://smaran-ai.netlify.app/terms.html</loc></url>
-  <url><loc>https://smaran-ai.netlify.app/privacy.html</loc></url>
-  <url><loc>https://smaran-ai.netlify.app/delete-account.html</loc></url>
-  <url><loc>https://smaran-ai.netlify.app/llms.txt</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/about.html</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/join.html</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/docs.html</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/showcase.html</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/terms.html</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/privacy.html</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/delete-account.html</loc></url>
+  <url><loc>https://smaran-ai-os.vercel.app/llms.txt</loc></url>
 </urlset>

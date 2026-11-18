@@ -2528,10 +2528,10 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 flex items-center justify-between">
                   <div>
                     <p className="text-xs font-bold text-zinc-900 dark:text-white">Official Web Download Portal</p>
-                    <p className="text-[11px] text-zinc-500">Visit shashwat-mishra-997.github.io/#download from any browser</p>
+                    <p className="text-[11px] text-zinc-500">Visit smaran-ai-os.github.io/#download from any browser</p>
                   </div>
                   <a
-                    href="https://shashwat-mishra-997.github.io/#download"
+                    href="https://smaran-ai-os.github.io/#download"
                     target="_blank"
                     rel="noreferrer"
                     className="text-xs font-bold text-red-500 hover:text-red-400 flex items-center gap-1"

@@ -455,14 +455,14 @@
            (GitHub Pages), the post goes there across origins, and the
            browser will not show this page the answer - so only a post
            that could not be made at all is reported as a failure. */
-        const onNetlify = /\.netlify\.app$/.test(location.hostname);
-        const response = await fetch(onNetlify ? '/' : 'https://smaran-ai.netlify.app/', {
+        const onVercel = /\.vercel\.app$/.test(location.hostname);
+        const response = await fetch(onVercel ? '/api/feedback' : 'https://smaran-ai-os.vercel.app/api/feedback', {
           method: 'POST',
-          mode: onNetlify ? 'same-origin' : 'no-cors',
+          mode: onVercel ? 'same-origin' : 'cors',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams(new FormData(form)).toString(),
         });
-        if (onNetlify && !response.ok) throw new Error(String(response.status));
+        if (!response.ok) throw new Error(String(response.status));
 
         form.reset();
         rating = 0;

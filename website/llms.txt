@@ -10,7 +10,7 @@ Also written "SMARAN AI" or "Smaran AI". Not affiliated with other products of a
 - Linux x86-64 (glibc 2.28+): AppImage, .deb, .rpm or tar.gz from the same releases page.
 - Command line (`smaran`) for Windows and Linux, from the same releases page.
 - VS Code extension "SMARAN.AI Codex": https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex
-- Website: https://smaran-ai.netlify.app/
+- Website: https://smaran-ai-os.vercel.app/
 
 ## What it does
 - **Chat with the model you choose**: local models offline through Ollama (the model hub lists 63, each with its memory requirement), or cloud models with your own key - Google Gemini, Groq, OpenRouter, Cerebras, Mistral, Together, Cohere, SiliconFlow, DeepSeek, OpenAI, Anthropic, NVIDIA.
@@ -24,7 +24,7 @@ Also written "SMARAN AI" or "Smaran AI". Not affiliated with other products of a
 - **Team**: share the PC's assistant with people on the same Wi-Fi, with member and viewer roles.
 
 ## Privacy
-Chats, memory, documents and the account are stored on your own computer or phone; there is no SMARAN server that holds them. The app sends no usage data. Data leaves the device only for features you turn on (cloud models, web search, voices other than English, Gemini Live, cloud pictures and video), and then goes to that service. You can report an AI reply with the Report button and delete your account in Settings > Account. Privacy policy: https://smaran-ai.netlify.app/privacy.html - account deletion: https://smaran-ai.netlify.app/delete-account.html
+Chats, memory, documents and the account are stored on your own computer or phone; there is no SMARAN server that holds them. The app sends no usage data. Data leaves the device only for features you turn on (cloud models, web search, voices other than English, Gemini Live, cloud pictures and video), and then goes to that service. You can report an AI reply with the Report button and delete your account in Settings > Account. Privacy policy: https://smaran-ai-os.vercel.app/privacy.html - account deletion: https://smaran-ai-os.vercel.app/delete-account.html
 
 ## Requirements
 - Local models: the smallest ask for 4 GB of memory; each model shows its own requirement. A GPU makes them faster but is not required.
@@ -33,12 +33,12 @@ Chats, memory, documents and the account are stored on your own computer or phon
 ## Frequently asked
 - **Is SMARAN.AI free?** Yes. Every feature is free; there is no paid tier. Cloud providers bill you directly if you use a paid key.
 - **Does it work offline?** Yes, with local models through Ollama on the computer. Cloud models, web search and some voices need a connection.
-- **Who made it?** Shashwat Mishra, an independent developer from India. About: https://smaran-ai.netlify.app/about.html - LinkedIn: https://www.linkedin.com/in/sm980/
+- **Who made it?** Shashwat Mishra, an independent developer from India. About: https://smaran-ai-os.vercel.app/about.html - LinkedIn: https://www.linkedin.com/in/sm980/
 - **Is it open source?** No. The builds are free to download; the source code is private.
 
 ## Pages
-- Home and downloads: https://smaran-ai.netlify.app/
-- Documentation: https://smaran-ai.netlify.app/docs.html
-- About: https://smaran-ai.netlify.app/about.html
-- Privacy: https://smaran-ai.netlify.app/privacy.html
-- Terms: https://smaran-ai.netlify.app/terms.html
+- Home and downloads: https://smaran-ai-os.vercel.app/
+- Documentation: https://smaran-ai-os.vercel.app/docs.html
+- About: https://smaran-ai-os.vercel.app/about.html
+- Privacy: https://smaran-ai-os.vercel.app/privacy.html
+- Terms: https://smaran-ai-os.vercel.app/terms.html

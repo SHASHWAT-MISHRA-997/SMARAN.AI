@@ -3,13 +3,13 @@
  *
  * Google Play's policy for generative AI apps asks for a way to flag
  * offensive or harmful output without leaving the app. The report goes to
- * the website's existing "feedback" form (Netlify Forms, website/index.html)
+ * the website's existing "feedback" form (Vercel API, smaran-ai-os.vercel.app/api/feedback)
  * - the same place reviews and bug reports already arrive - so there is no
  * second inbox to watch. Only what the person sees in the report dialog is
  * sent: the reason, their note and the reply itself; never the chat around it.
  */
 
-export const REPORT_ENDPOINT = 'https://smaran-ai.netlify.app/';
+export const REPORT_ENDPOINT = 'https://smaran-ai-os.vercel.app/api/feedback';
 
 export const REPORT_REASONS = [
   ['offensive', 'Offensive or hateful'],

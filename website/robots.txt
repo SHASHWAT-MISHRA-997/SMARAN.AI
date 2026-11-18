@@ -33,7 +33,7 @@ Allow: /
 User-agent: Bingbot
 Allow: /
 
-Sitemap: https://smaran-ai.netlify.app/sitemap.xml
+Sitemap: https://smaran-ai-os.vercel.app/sitemap.xml
 
 # A plain-text summary for language models:
-# https://smaran-ai.netlify.app/llms.txt
+# https://smaran-ai-os.vercel.app/llms.txt

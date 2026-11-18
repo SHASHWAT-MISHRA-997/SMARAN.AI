@@ -36,8 +36,8 @@ const forged = Buffer.from(JSON.stringify({ v: 1, s: 'sub_FORGED1234', i: 1 })).
 ok(lib.readLicense(`${prefix}.${forged}.${mac}`) === null, 'edited licence key rejected');
 ok(lib.readLicense('garbage') === null, 'garbage licence key rejected');
 
-const call = (route, method = 'GET', body, origin = 'https://smaran-ai.netlify.app') =>
-  handler(new Request('https://smaran-ai.netlify.app/api/billing/' + route, {
+const call = (route, method = 'GET', body, origin = 'https://smaran-ai-os.vercel.app') =>
+  handler(new Request('https://smaran-ai-os.vercel.app/api/billing/' + route, {
     method,
     headers: origin ? { origin, 'content-type': 'application/json' } : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -65,8 +65,8 @@ ok(r.status === 400, 'malformed ids refused');
 r = await call('license', 'POST', { key: 'SMARAN-PRO.x.y' }, null);
 j = await r.json();
 ok(r.status === 200 && j.active === false, 'invalid licence reported inactive (app calls without Origin)');
-r = await handler(new Request('https://smaran-ai.netlify.app/api/billing/license', {
-  method: 'POST', headers: { origin: 'https://smaran-ai.netlify.app' }, body: 'x'.repeat(10000),
+r = await handler(new Request('https://smaran-ai-os.vercel.app/api/billing/license', {
+  method: 'POST', headers: { origin: 'https://smaran-ai-os.vercel.app' }, body: 'x'.repeat(10000),
 }));
 ok(r.status === 400, 'oversized body refused');
 r = await call('config');

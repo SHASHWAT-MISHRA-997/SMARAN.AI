@@ -68,7 +68,7 @@ sections were Complete, and submission 1152921505702098502 was submitted for
 certification. Partner Center shows In certification / Pre-processing. Automatic
 publication after certification is selected. The app is not live yet.
 
-The current public privacy policy is https://shashwat-mishra-997.github.io/privacy.html.
+The current public privacy policy is https://smaran-ai-os.github.io/privacy.html.
 The Netlify site remains separately live; its current billing state must not be
 used to claim a deployment occurred.
 
