@@ -22,8 +22,8 @@ tested on a real device, it says so.
 | GitHub main repo release | v1.1.79 | Setup.exe + store .msix + smaran.exe uploaded (includes All Agents Hub, Custom Agents Store + Launch/Publish, Second Brain + Drive upload, AI Audio / Clip Genius / Translation / Word / Excel / PowerPoint studios, Workflows routine templates, Personalization + Auto Research + Custom Dictionary, 5-channel Chat Apps Connect + Gateway Integrations, Display Language + Profile Name, pure-Python Office export via Pages Studio, plus all `1.1.77`/`1.1.78` fixes). Post-release commit also adds `5/21` `luna` `.webm` clips (`idle, talking, thinking, happy, sad`) on `main` for the next build. **No APK yet** (needs Chrome download of Play's signed universal APK). |
 | Website (pages-site) | 1.1.79 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
 | Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Download Play's Signed, universal APK in Chrome from Play Console to update `SMARAN.AI-downloads`!** |
-| Google Play (closed testing "Alpha") | 1.1.75 live / 1.1.79 draft prepped | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. Sign-in details (`App access`) updated & sent for review; Alpha draft **`21239 (1.1.79)`** created with release notes at the `.aab` dropzone — owner must drag-and-drop `D:\gh\release\SMARAN-1.1.79.aab` (`90,117,693` bytes) in desktop Chrome (embedded browser sandbox caps `setInputFiles` at 50 MiB and disables `page.evaluate()`). |
-| Microsoft Store | 1.1.75.0 live / Submission 31 draft prepped | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** Update draft (**Submission 31**) created and opened to **SMARAN.AI \| Packages** (`Drag your packages here` dropzone verified); owner must drag-and-drop `D:\gh\release\SMARAN.AI_1.1.79.0_x64_store.msix` (`412,908,261` bytes) in desktop browser and submit (embedded browser sandbox caps uploads at 50 MiB). |
+| Google Play (closed testing "Alpha") | 1.1.75 live / 1.1.79 in review | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. Sign-in details (`App access`) updated & **`21239 (1.1.79)` (`SMARAN-1.1.79.aab`, Enhanced, API 24+, Target SDK 36, `100.0%` rollout) sent for review** on 18 Nov (`Changes in review`, `1 change sent for review` / quick checks running). Once approved, download Play's `"Signed, universal APK"` in Chrome (`e8c6d124...`) to update `SMARAN.AI-downloads` (`v1.1.72`). |
+| Microsoft Store | 1.1.75.0 live / 1.1.79.0 in certification | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** **`SMARAN.AI_1.1.79.0_x64_store.msix` (`1.1.79.0`, 393.8 MB, Submission 31) validated, What's new saved, and submitted for certification** (`Update in certification`, active `Certification` stage per subagent on `partner.microsoft.com`; `Submission 30` remains live until `Submission 31` publishes). |
 
 ## 2. How to ship (the full routine)
 
@@ -80,10 +80,10 @@ tested on a real device, it says so.
   move, cut-out edges clean), then ship (section 2) so all `.webm` clips bundle into new installers/APK/MSIX.
 
 ### 3.2 Website Android download is still 1.1.72
-Do step 2.6 once `21239 (1.1.79)` is uploaded in Chrome and approved by Play.
+Do step 2.6 once `21239 (1.1.79)` (currently **in review** in Play Console) is approved by Play, then download `"Signed, universal APK"` in Chrome (`e8c6d124...`).
 
 ### 3.3 Google Play "App access" test login — SUBMITTED FOR REVIEW
-`All or some functionality is restricted` -> **Yes** with a **Google Play Reviewer** test account (email, password, and access confirmation) was added and saved in Play Console (`App content -> Sign-in details`), and submitted in **Publishing overview** (`Changes in review`, pending alongside `21239 (1.1.79)` `.aab` upload).
+`All or some functionality is restricted` -> **Yes** with a **Google Play Reviewer** test account (email, password, and access confirmation) was added and saved in Play Console (`App content -> Sign-in details`), and **`Changes in review`** is active alongside `Closed testing - Alpha / 21239 (1.1.79)` (`1 change sent for review`).
 
 ### 3.4 Changes verified on PC & OPPO CPH2573 (`8f807260`, real phone `1.1.79` + `1.1.75`)
 Verified live on connected `OPPO CPH2573` (`8f807260`) via side-by-side `ai.smaran.app.review` (`1.1.79` release build, cleanly uninstalled afterwards leaving Play-signed `ai.smaran.app` `versionCode=21235` / `1.1.75` `[9460c7ed]` intact), Play `1.1.75`, and PC Chromium/pytest:
