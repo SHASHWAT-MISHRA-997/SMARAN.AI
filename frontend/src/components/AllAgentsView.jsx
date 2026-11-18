@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ArrowLeft, Blocks, Bot, Brain, ChartNoAxesCombined, CheckCircle2, CircleDot, Clock, Code2, Compass, Download,
-  FileSpreadsheet, FileText, Film, Globe, Headphones, Image as ImageIcon, Languages, LayoutGrid,
-  Loader2, Mail, MessageSquare, Mic, Music, NotebookPen, Palette, PhoneCall, Play, Plus,
-  Presentation, RefreshCw, Scissors, Search, Share2, ShieldCheck, Sparkles, Terminal, Trash2, Users,
+  ArrowLeft, Blocks, Bot, ChartNoAxesCombined, CheckCircle2, Compass, Download,
+  FileSpreadsheet, FileText, Film, Headphones, Image as ImageIcon, Languages, LayoutGrid,
+  Loader2, MessageSquare, Music, NotebookPen, Palette, PhoneCall, Play, Plus,
+  Presentation, RefreshCw, Scissors, Search, Share2, ShieldCheck, Trash2,
   Volume2, X,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -437,65 +437,42 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
 
   const sections = [
     {
-      title: 'AI TEAM',
+      title: 'SPECIALISTS & AUTOMATION',
       cards: [
-        { name: 'SMARAN Team', desc: 'A workspace where your team and their AI agents work side by side.', icon: Users, color: 'text-orange-400', onClick: () => onNavigate?.('team') },
-        { name: 'Claw', desc: 'Your private 24/7 AI employee, secure by design from day one.', icon: CircleDot, color: 'text-rose-400', onClick: () => onNavigate?.('dots') },
-        { name: 'Custom Agent', desc: 'Create and use custom AI agents tailored to your specific needs and workflows.', icon: LayoutGrid, color: 'text-zinc-200', onClick: () => setTab('store') },
-        { name: 'Super Agent', desc: 'SMARAN Super Agent — powered by multiple models for complex research and creation.', icon: MessageSquare, color: 'text-indigo-400', onClick: () => onNavigate?.('chat') },
+        { name: 'Specialist Library', desc: 'Create, customize, and launch purpose-built agents tailored to your workflows.', icon: LayoutGrid, color: 'text-indigo-400', onClick: () => setTab('store') },
+        { name: 'Dashboards & CRM', desc: 'Build custom analytics boards and local sales pipelines from your own data.', icon: Blocks, color: 'text-cyan-400', onClick: launchDashboardBuilder },
+        { name: 'Meeting Transcriber', desc: 'Record meetings cleanly offline and convert conversations into structured action notes.', icon: NotebookPen, color: 'text-teal-400', onClick: () => launchPageStudio('meeting') },
+        { name: 'Phone Dispatch', desc: 'Look up contacts and dispatch calls or follow-up messages through your paired phone.', icon: PhoneCall, color: 'text-amber-400', onClick: () => { loadCallContext(); openStudio('call', 'Phone Dispatch'); } },
+        { name: 'Fetch & Save', desc: 'Locate PDFs, releases, and web files and save them straight into your Drive.', icon: Download, color: 'text-sky-400', onClick: () => openStudio('download', 'Fetch & Save') },
       ],
     },
     {
-      title: 'SECOND BRAIN',
+      title: 'DOCUMENT & OFFICE GENERATORS',
       cards: [
-        { name: 'Second Brain', desc: 'Your memory system that connects everything you use.', icon: Brain, color: 'text-indigo-400', onClick: () => onNavigate?.('brain') },
-        { name: 'SecondBrain Note', desc: 'Record audio meetings cleanly and turn every conversation into structured AI notes.', icon: NotebookPen, color: 'text-sky-400', onClick: () => launchPageStudio('meeting') },
+        { name: 'Deck Builder', desc: 'Create polished, multi-slide presentations in minutes.', icon: Presentation, color: 'text-amber-400', onClick: () => launchPageStudio('deck') },
+        { name: 'Smart Workbook', desc: 'Compile, clean, and analyze spreadsheet tables with instant dashboards.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => launchPageStudio('sheet') },
+        { name: 'Longform Writer', desc: 'Draft structured reports and briefs with inline AI editing built in.', icon: FileText, color: 'text-sky-400', onClick: () => launchPageStudio('doc') },
+        { name: 'PPTX Exporter', desc: 'Generate and export structured PowerPoint (.pptx) decks locally.', icon: Presentation, color: 'text-orange-400', onClick: () => { setOfficeKind('powerpoint'); setOfficeOut(''); openStudio('office', 'PPTX Deck Exporter (.pptx)'); } },
+        { name: 'XLSX Exporter', desc: 'Generate clean Excel (.xlsx) workbooks from tabular data.', icon: FileSpreadsheet, color: 'text-emerald-500', onClick: () => { setOfficeKind('excel'); setOfficeOut(''); openStudio('office', 'XLSX Workbook Exporter (.xlsx)'); } },
+        { name: 'DOCX Exporter', desc: 'Generate formatted Word (.docx) documents and briefs locally.', icon: FileText, color: 'text-sky-500', onClick: () => { setOfficeKind('word'); setOfficeOut(''); openStudio('office', 'DOCX Document Exporter (.docx)'); } },
       ],
     },
     {
-      title: 'OFFICE SUITE',
+      title: 'MEDIA & AUDIO LAB',
       cards: [
-        { name: 'AI Slides', desc: 'Create polished, multi-slide presentations in minutes.', icon: Presentation, color: 'text-amber-400', onClick: () => launchPageStudio('deck') },
-        { name: 'AI Sheets', desc: 'Compile, clean and analyze your spreadsheet data instantly.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => launchPageStudio('sheet') },
-        { name: 'AI Docs', desc: 'Write faster drafts with inline AI editing built in.', icon: FileText, color: 'text-sky-400', onClick: () => launchPageStudio('doc') },
-        { name: 'SMARAN Mail', desc: 'Email agent with an email brain that knows you, and handles your inbox 10x faster.', icon: Mail, color: 'text-violet-400', onClick: () => onNavigate?.('mail') },
-        { name: 'Google Workspace Plugin', desc: 'Bring SMARAN.AI into docs, sheets, and slides workflows via MCP.', icon: Globe, color: 'text-blue-400', onClick: () => onNavigate?.('plugins') },
-        { name: 'PowerPoint Plugin', desc: 'Generate and export structured PowerPoint (.pptx) decks locally.', icon: Presentation, color: 'text-orange-400', onClick: () => { setOfficeKind('powerpoint'); setOfficeOut(''); openStudio('office', 'PowerPoint Generator (.pptx)'); } },
-        { name: 'Excel Plugin', desc: 'Generate clean Excel (.xlsx) workbooks from tabular data.', icon: FileSpreadsheet, color: 'text-emerald-500', onClick: () => { setOfficeKind('excel'); setOfficeOut(''); openStudio('office', 'Excel Generator (.xlsx)'); } },
-        { name: 'Word Plugin', desc: 'Generate formatted Word (.docx) documents and briefs.', icon: FileText, color: 'text-sky-500', onClick: () => { setOfficeKind('word'); setOfficeOut(''); openStudio('office', 'Word Document Generator (.docx)'); } },
+        { name: 'Audio & Media Lab', badge: 'New', desc: 'All-in-one studio for music, voiceovers, highlight cuts, and dual-host casts.', icon: Film, color: 'text-violet-400', onClick: () => openStudio('mediastudio', 'Audio & Media Lab') },
+        { name: 'Music Composer', desc: 'Compose original full-length tracks from a single line of text.', icon: Music, color: 'text-fuchsia-400', onClick: () => openStudio('music', 'Music Composer') },
+        { name: 'Voiceover Studio', desc: 'Generate natural-sounding voiceovers and narration from any script.', icon: Volume2, color: 'text-violet-400', onClick: () => openStudio('audio', 'Voiceover & Narration Studio') },
+        { name: 'Highlight Cutter', desc: 'Cut highlight reels and short clips from raw local video footage.', icon: Scissors, color: 'text-sky-400', onClick: () => openStudio('clip', 'Highlight Cutter') },
+        { name: 'Dual-Host Podcast', desc: 'Produce two-host podcast episodes from any topic or article URL.', icon: Headphones, color: 'text-pink-400', onClick: () => openStudio('podcast', 'Dual-Host Podcast Studio') },
       ],
     },
     {
-      title: 'BUILD SUITE',
+      title: 'RESEARCH & VERIFICATION',
       cards: [
-        { name: 'Design / Prototype', desc: 'Build UI prototypes, videos, animations, and posters at pro quality.', icon: Palette, color: 'text-indigo-400', onClick: () => onNavigate?.('design') },
-        { name: 'Code', desc: 'Build full apps and websites end-to-end, from idea to ship.', icon: Code2, color: 'text-sky-400', onClick: () => { onSectionChange?.('code'); onNavigate?.('chat'); } },
-        { name: 'Dashboards & CRM', desc: 'Build custom systems and dashboards from your own data.', icon: Blocks, color: 'text-cyan-400', onClick: launchDashboardBuilder },
-      ],
-    },
-    {
-      title: 'CONTENT CREATION',
-      cards: [
-        { name: 'AI Media Studio', badge: 'New', desc: 'Your all-in-one AI Media Studio. Pro-quality results from a simple prompt.', icon: Film, color: 'text-violet-400', onClick: () => openStudio('mediastudio', 'AI Media Studio') },
-        { name: 'AI Chat', desc: 'Powered by Mixture-of-Agents routing across local & cloud models.', icon: MessageSquare, color: 'text-indigo-400', onClick: () => onNavigate?.('chat') },
-        { name: 'AI Image', desc: 'Generate brand-new images and edit any image with one prompt.', icon: ImageIcon, color: 'text-pink-400', onClick: () => onNavigate?.('images') },
-        { name: 'AI Video', desc: 'Cinematic, ready-to-share video clips generated from a prompt.', icon: Film, color: 'text-amber-400', onClick: () => onNavigate?.('videos') },
-        { name: 'AI Music', desc: 'Compose original full-length tracks from a single line of text.', icon: Music, color: 'text-fuchsia-400', onClick: () => openStudio('music', 'AI Music Composer') },
-        { name: 'AI Audio', desc: 'Generate natural-sounding voiceovers and narration from any script.', icon: Volume2, color: 'text-violet-400', onClick: () => openStudio('audio', 'AI Audio & Voiceover Studio') },
-        { name: 'Clip Genius', desc: 'Cut highlight reels and short clips from raw local video footage.', icon: Scissors, color: 'text-sky-400', onClick: () => openStudio('clip', 'Clip Genius Video Cutter') },
-        { name: 'AI Pods', desc: 'Produce dual-host podcast episodes from any topic or article URL.', icon: Headphones, color: 'text-pink-400', onClick: () => openStudio('podcast', 'AI Pods Studio') },
-      ],
-    },
-    {
-      title: 'TOOLS',
-      cards: [
-        { name: 'AI Meeting Notes', desc: 'Capture, transcribe and summarize every meeting with clear action items.', icon: NotebookPen, color: 'text-teal-400', onClick: () => launchPageStudio('meeting') },
-        { name: 'Deep Research', desc: 'Hours of deep multi-source research, condensed into cited reports.', icon: Compass, color: 'text-indigo-400', onClick: () => openStudio('deepresearch', 'Deep Research Studio') },
-        { name: 'Fact Check', desc: 'Check facts and verify claims with citations from trusted web sources.', icon: ShieldCheck, color: 'text-sky-400', onClick: () => openStudio('factcheck', 'Fact Check Studio') },
-        { name: 'Call For Me', desc: 'Follow up with contacts or dispatch calls/messages via your paired phone.', icon: PhoneCall, color: 'text-amber-400', onClick: () => { loadCallContext(); openStudio('call', 'Call & Follow-Up Assistant'); } },
-        { name: 'Translation', desc: 'Translate text across 25+ global and Indian languages with nuance preserved.', icon: Languages, color: 'text-violet-400', onClick: () => openStudio('translate', 'Translation Studio') },
-        { name: 'Workflows', desc: 'Automate recurring tasks and monitoring routines on a schedule.', icon: Clock, color: 'text-zinc-200', onClick: () => onNavigate?.('scheduled') },
-        { name: 'Download For Me', desc: 'Find & safely download PDFs, releases, and files straight into your Drive.', icon: Download, color: 'text-cyan-400', onClick: () => openStudio('download', 'Download For Me') },
+        { name: 'Multi-Source Dossier', desc: 'Run multi-source web investigations condensed into cited reports.', icon: Compass, color: 'text-indigo-400', onClick: () => openStudio('deepresearch', 'Multi-Source Dossier') },
+        { name: 'Claim Verifier', desc: 'Cross-check facts and verify claims with citations from trusted web sources.', icon: ShieldCheck, color: 'text-sky-400', onClick: () => openStudio('factcheck', 'Claim Verifier') },
+        { name: 'Polyglot Translator', desc: 'Translate text across 25+ global and Indian languages with nuance preserved.', icon: Languages, color: 'text-violet-400', onClick: () => openStudio('translate', 'Polyglot Translator') },
       ],
     },
   ];
@@ -507,7 +484,7 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-              {tab === 'store' ? 'Custom Agents' : tab === 'studio' ? studioTitle : 'All Agents'}
+              {tab === 'store' ? 'Specialist Library' : tab === 'studio' ? studioTitle : 'All Agents'}
             </h1>
             <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
               {tab === 'store'
@@ -728,12 +705,12 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
             {studioKind === 'mediastudio' && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {[
-                  ['AI Image', 'Generate or edit visuals', () => onNavigate?.('images'), ImageIcon],
-                  ['AI Video', 'Prompt-to-video clips', () => onNavigate?.('videos'), Film],
-                  ['AI Audio', 'Voiceovers & narration', () => openStudio('audio', 'AI Audio & Voiceover Studio'), Volume2],
-                  ['AI Music', 'Compose music tracks', () => openStudio('music', 'AI Music Composer'), Music],
-                  ['AI Pods', 'Two-host audio podcasts', () => openStudio('podcast', 'AI Pods Studio'), Headphones],
-                  ['Clip Genius', 'Cut highlights from video', () => openStudio('clip', 'Clip Genius Video Cutter'), Scissors],
+                  ['Image Forge', 'Generate or edit visuals', () => onNavigate?.('images'), ImageIcon],
+                  ['Video Forge', 'Prompt-to-video clips', () => onNavigate?.('videos'), Film],
+                  ['Voiceover Studio', 'Voiceovers & narration', () => openStudio('audio', 'Voiceover & Narration Studio'), Volume2],
+                  ['Music Composer', 'Compose music tracks', () => openStudio('music', 'Music Composer'), Music],
+                  ['Dual-Host Podcast', 'Two-host audio podcasts', () => openStudio('podcast', 'Dual-Host Podcast Studio'), Headphones],
+                  ['Highlight Cutter', 'Cut highlights from video', () => openStudio('clip', 'Highlight Cutter'), Scissors],
                 ].map(([label, desc, handler, Icon]) => (
                   <button
                     key={label}
