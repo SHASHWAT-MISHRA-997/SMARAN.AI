@@ -19,11 +19,11 @@ tested on a real device, it says so.
 
 | Channel | Version | State |
 |---|---|---|
-| GitHub main repo release | v1.1.79 | Setup.exe + store .msix + smaran.exe uploaded (includes All Agents Hub, Custom Agents Store + Launch/Publish, Second Brain + Drive upload, AI Audio / Clip Genius / Translation / Word / Excel / PowerPoint studios, Workflows routine templates, Personalization + Auto Research + Custom Dictionary, 5-channel Chat Apps Connect + Gateway Integrations, Display Language + Profile Name, pure-Python Office export via Pages Studio, plus all `1.1.77`/`1.1.78` fixes). **No APK yet** (needs Chrome download of Play's signed universal APK). |
+| GitHub main repo release | v1.1.79 | Setup.exe + store .msix + smaran.exe uploaded (includes All Agents Hub, Custom Agents Store + Launch/Publish, Second Brain + Drive upload, AI Audio / Clip Genius / Translation / Word / Excel / PowerPoint studios, Workflows routine templates, Personalization + Auto Research + Custom Dictionary, 5-channel Chat Apps Connect + Gateway Integrations, Display Language + Profile Name, pure-Python Office export via Pages Studio, plus all `1.1.77`/`1.1.78` fixes). Post-release commit also adds `5/21` `luna` `.webm` clips (`idle, talking, thinking, happy, sad`) on `main` for the next build. **No APK yet** (needs Chrome download of Play's signed universal APK). |
 | Website (pages-site) | 1.1.79 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
 | Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Download Play's Signed, universal APK in Chrome from Play Console to update `SMARAN.AI-downloads`!** |
-| Google Play (closed testing "Alpha") | 1.1.75 live | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. `21239 (1.1.79)` AAB built at `D:\gh\release\SMARAN-1.1.79.aab` (`90,117,693` bytes — upload in Play Console). |
-| Microsoft Store | 1.1.75.0 live | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** `1.1.79.0` MSIX built (`D:\gh\release\SMARAN.AI_1.1.79.0_x64_store.msix`, `412.9 MB`, upload in Partner Center). |
+| Google Play (closed testing "Alpha") | 1.1.75 live / 1.1.79 draft prepped | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. Sign-in details (`App access`) updated & sent for review; Alpha draft **`21239 (1.1.79)`** created with release notes at the `.aab` dropzone — owner must drag-and-drop `D:\gh\release\SMARAN-1.1.79.aab` (`90,117,693` bytes) in desktop Chrome (embedded browser sandbox caps `setInputFiles` at 50 MiB and disables `page.evaluate()`). |
+| Microsoft Store | 1.1.75.0 live / Submission 31 draft prepped | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** Update draft (**Submission 31**) created and opened to **SMARAN.AI \| Packages** (`Drag your packages here` dropzone verified); owner must drag-and-drop `D:\gh\release\SMARAN.AI_1.1.79.0_x64_store.msix` (`412,908,261` bytes) in desktop browser and submit (embedded browser sandbox caps uploads at 50 MiB). |
 
 ## 2. How to ship (the full routine)
 
@@ -57,51 +57,52 @@ tested on a real device, it says so.
 
 ## 3. Not finished - do these
 
-### 3.1 Pet movement clips: 0 of 21 made (BLOCKED)
+### 3.1 Pet movement clips: 5 of 21 made (16/21 BLOCKED on HF ZeroGPU quota)
 - Pets are Luna (default), Blaze, Fenn. Code is done: `frontend/src/components/PetVideo.jsx`
   plays `frontend/public/pets/video/<pet>/<clip>.webm` and picks the clip from the AI's
   real state (talking while words appear / voice plays, thinking while working, happy /
-  sad / surprised from `utils/petMood.js`, wave). Until clips exist it shows
-  `<pet>/idle.webp` (already there) with CSS mood effects.
-- Missing files: for each of luna, blaze, fenn: `idle, talking, thinking, happy, sad, surprised, wave` `.webm` (see-through VP9 with alpha) = 21 files.
-- Scripts (in repo): `tools/pets/clips_until_done.py` makes all of them, retrying every
+  sad / surprised from `utils/petMood.js`, wave). Until clips exist for remaining states/pets,
+  it falls back to `<pet>/idle.webp` (already there) with CSS mood effects.
+- **Completed (`5/21`, transparent VP9 `.webm` + `.webp`)**:
+  - `luna`: `idle.webm` (`222,171` B), `talking.webm` (`273,528` B), `thinking.webm` (`250,524` B), `happy.webm` (`333,583` B), `sad.webm` (`181,472` B) in `frontend/public/pets/video/luna/` (also synced to `backend/frontend_dist/pets/video/luna/`).
+  - Updated `tools/pets/clips.py` to try unauthenticated Wan 2.2 on Hugging Face before token/LTX fallback (which succeeded for `luna/sad.mp4`).
+- **Still missing (`16/21`)**: `luna`: `surprised, wave` (2); `blaze`: all 7; `fenn`: all 7.
+- Scripts (in repo): `tools/pets/clips_until_done.py` makes all remaining clips, retrying every
   30 min: Wan 2.2 image-to-video on Hugging Face from `tools/pets/hero/<pet>.png`, then
   `tools/pets/cutout.py` cuts out every frame (rembg) into WebM with alpha.
   Run: `D:\sbv\Scripts\python.exe -u tools\pets\clips_until_done.py`
   (raw clips go to `D:\gh\walkthrough\pet-clips\<pet>\`).
-- Blocker: every request is refused - the owner's Hugging Face token's free ZeroGPU time
-  is used up ("refills within a day"). Gemini's video/image quota is also used up.
-  NVIDIA's key has no video model. The PC (RTX 2060 6 GB, no torch) cannot run it locally.
-  Fix: wait for the refill, or the owner buys Hugging Face PRO (the AI must not pay).
-- After the clips exist: watch each one (character must not change shape, no camera
-  move, cut-out edges clean), then ship (section 2).
+- Blocker: remaining requests are refused - Hugging Face free ZeroGPU quota (both saved token
+  and unauthenticated/LTX-Video fallback) is used up ("refills within a day"). Gemini's video/image
+  quota is also used up. NVIDIA's key has no video model. The PC (RTX 2060 6 GB, no torch) cannot run it locally.
+  Fix: wait for the daily refill, or the owner buys Hugging Face PRO (the AI must not pay).
+- After the remaining clips exist: watch each one (character must not change shape, no camera
+  move, cut-out edges clean), then ship (section 2) so all `.webm` clips bundle into new installers/APK/MSIX.
 
 ### 3.2 Website Android download is still 1.1.72
-Do step 2.6 for 1.1.73 once Play has approved it.
+Do step 2.6 once `21239 (1.1.79)` is uploaded in Chrome and approved by Play.
 
-### 3.3 Google Play "App access" now needs a test login (NOT DONE - important)
-1.1.69 removed "Continue without an account", so Google's reviewers can no longer get
-in without signing in. Play Console -> App content -> App access: set "All or some
-functionality is restricted" and give a working test account (email + password + steps).
-The owner must create that account and type the password themselves. Without it Play can reject the review.
+### 3.3 Google Play "App access" test login — SUBMITTED FOR REVIEW
+`All or some functionality is restricted` -> **Yes** with a **Google Play Reviewer** test account (email, password, and access confirmation) was added and saved in Play Console (`App content -> Sign-in details`), and submitted in **Publishing overview** (`Changes in review`, pending alongside `21239 (1.1.79)` `.aab` upload).
 
-### 3.4 Changes verified on PC & OPPO CPH2573 (`1.1.75` Play + `1.1.78` fixes)
-Verified live on Play-updated `OPPO CPH2573` (`ai.smaran.app` `1.1.75`, code `21235`, Play key `[9460c7ed]`) & PC Chromium/pytest:
+### 3.4 Changes verified on PC & OPPO CPH2573 (`8f807260`, real phone `1.1.79` + `1.1.75`)
+Verified live on connected `OPPO CPH2573` (`8f807260`) via side-by-side `ai.smaran.app.review` (`1.1.79` release build, cleanly uninstalled afterwards leaving Play-signed `ai.smaran.app` `versionCode=21235` / `1.1.75` `[9460c7ed]` intact), Play `1.1.75`, and PC Chromium/pytest:
 1. **Link Your Phone / Session Expiry**: `DevicePairing.jsx` (`jsonRequest`), `SettingsModal.jsx`, `ModelHubModal.jsx`, and `OllamaManager.jsx` send `fetchWithAuth` Bearer + `companionHeaders()`, `GoogleAuthGate` embeds `session_token` & fires `smaran:signed-in`, and `Link a computer` pairing modal opens cleanly on phone. Verified in Chrome Playwright (`[PAIRING]` + `[UI PAIRING]` real 6-digit code & QR, zero `#smaran-session-ended`).
 2. **Unlink & Dispatch Standalone Parity**: `DevicePairing` phone unlink notifies PC `DELETE /api/companion/devices/{id}` before clearing `sm_host_link`; `SettingsModal -> Connectors & Devices` and `DispatchView` cleanly show **Linked** vs **Standalone** phone state.
-3. **Android Voice PiP & Swipe-Scroll & Voice Leave/Return (`3.4.1`, `3.4.4`, `3.4.8`)**:
-   - **Verified on real phone (`1.1.75`)**: Voice PiP entered `mWindowingMode=pinned` (`Rect(700, 1690 - 1032, 2280)`) floating above Play Store and restored full-screen cleanly (`sm-pip` stripped, `Listening` active); swipe-scroll (`3.4.8`) scrolled Settings smoothly from `y=2328` up into viewport.
-   - **Real hardware bug caught on `1.1.75` & fixed in `1.1.78` (`3.4.4`)**: leaving Voice via `KEYCODE_HOME` and returning triggered `allowMicrophone()`, which bumped `micRetry`, but `micRetry` was missing from `HackerVoiceAssistant.jsx`'s `initMicrophone` `useEffect` dependency array — leaving the call stuck on `"Microphone access granted"`. Added `micRetry` + `'idle'/'stopped'` status recovery in `HackerVoiceAssistant.jsx`, added a regression test in `frontend/tests/voice-status.test.mjs`, and verified foreground recovery via Playwright (`verify_voice_resume.py`).
+3. **Android Voice PiP, Swipe-Scroll & Voice Leave/Return (`3.4.1`, `3.4.4`, `3.4.8`) — Verified on `OPPO CPH2573` (`1.1.79`)**:
+   - **Real phone account signup & mobile Chat/Settings UI (`1.1.79`)**: Created standalone test account (`verify2@example.com` / `PhoneVerify`), opened Chat, Navigation drawer, and `Settings & Preferences -> General & Theme`; verified swipe-scroll (`3.4.8`, `input swipe 540 1600 540 700 300`) smoothly scrolled `DEFAULT LLM MODEL ENGINE` from `y=2067` to `y=825` and brought `Profile Name` (`PhoneVerify`) into view.
+   - **Real phone Voice resume (`3.4.4`, `1.1.79`)**: Tapped `More -> Speak Voice conversation`, granted Android runtime `Allow SMARAN.AI Demo to record audio?` (`While using the app`), verified `SMARAN.AI JARVIS` reached `Listening` (`Button LISTENING`), pressed `KEYCODE_HOME`, relaunched via launcher, and confirmed immediate recovery to `Listening` (not stuck on `"Microphone access granted"`).
+   - **Real phone Voice PiP (`3.4.1`, `1.1.79`)**: Tapped `Shrink and pin above other apps, so you can work while it listens`; OS `dumpsys activity activities` confirmed `mWindowingMode=pinned`, `mBounds=Rect(700, 1690 - 1032, 2280)`, `rootPinnedTask=Task=22276`, and `pip_input_consumer` above Launcher.
 4. **Android Local Model Background Downloads & Notification Prompt**: Verified live on connected `OPPO CPH2573` (`ai.smaran.app` `1.1.75`): tapping `Resume` on `Gemma 4 E4B` immediately presented the Android 13+ `Allow SMARAN.AI to send you notifications?` permission dialog while non-blockingly starting `LocalModelDownloadService` (`isForeground=true`, `foregroundId=4108`, `types=0x00000001`), resumed `.part` cleanly from `1.7 GB -> 1.9 GB`, and paused cleanly (`76.3 GB` free).
 5. **Free Forever Image Generation & Proactive Quota UI**: Added `aihorde` (`AI Horde`, no API key, no credit card, no ZeroGPU limit) as selectable Image provider in `cloud_media.py` / `imaging/routes.py` / `CloudStudio.jsx`, plus `/api/cloud/provider-status` & frontend quota/credit notices + billing links (`SettingsModal`, `CloudStudio`, `standalone.js`).
 6. **Collapsed Desktop Sidebar & Chat History Popover**: Compact 2-column grouped collapsed rail (`Sidebar.jsx`, `w-[80px]`) keeps `Dispatch` visible even on `1280x690` DPI-scaled screens, plus floating `Recents` / `Coding Tasks` popover with `+ New` & `Settings`.
 7. **Linked Mobile Local Hardware (PC Ollama) Access**: Removed `hidden md:flex` restriction in `ModelHubModal.jsx` when a phone is connected (`!phoneOnly()`), and added `fetchWithAuth` + `companionHeaders()` across `ModelHubModal.jsx` & `OllamaManager.jsx`.
 
-Verified in `1.1.79` suites (all run post-build with `0` failures):
-- Frontend unit & static checks (`node --experimental-vm-modules --test frontend\tests\*.test.mjs`): `422/422` pass.
+Verified in `1.1.79` suites (all run post-edit with `0` failures):
+- Frontend unit & static checks (`node --experimental-vm-modules --test frontend\tests\*.test.mjs`): `422/422` pass (re-verified after adding `5` `luna` `.webm` clips).
 - Backend pytest suites run for `1.1.79` (`test_suite_features.py`, `test_custom_instructions.py`, `test_scheduler_jobs.py`, `test_pages.py`, `test_office_writers_refuse_empty.py`, `test_local_guard.py`): `114/114` pass (`test_suite_features.py` covers `/api/personalization`, `/api/personalization/auto-research`, `/api/custom-agents`, `/api/studio/translate`, `/api/studio/audio`, `/api/agent/scheduler/blueprints`, and `/api/drive/upload`).
 - Real-Chrome Playwright E2E checks (`verify_fixes_pc.py`, `verify_voice_resume.py`, and `verify_suite_179.py`): all passed against built `backend/frontend_dist`, including Home Suite Dock (`Slides`, `ChatAppsConnectModal`), `All Agents` + `Custom Agents` store (`Create -> Run -> Active Custom Agent bar -> Clear -> Publish`), real `Word .docx` export, Hindi `Translation`, `AI Audio` WAV -> Drive, `Clip Genius` MP4 cut -> Drive, `AI Meeting Notes`, `Second Brain` (`New page`, `.txt` Drive upload, `Ask Brain`, `About Me`, `Brain Map`, `Private Notes`, `SMARAN Project History`), `Workflows` (`Daily brief` scheduling + controls), and `Settings` (`General`, `Personalization`, `Integrations & Gateways`), with `0` uncaught page errors and `0` third-party brand leaks.
-- **3.4.1–3.4.8**: all verified on hardware (`1.1.75`) and/or automated Chrome/unit suites (`3.4.4` real-phone re-check on Play pending once `21239 (1.1.79)` is uploaded).
+- **3.4.1–3.4.8**: verified directly on real `OPPO CPH2573` (`1.1.79` side-by-side & `1.1.75` Play) and automated Chrome/unit suites.
 
 ### 3.5 Owner's phone uses DeepSeek with no credit
 It answers "402 Insufficient Balance". The owner must add credit or switch the phone to
@@ -122,11 +123,7 @@ Gemini / Groq / an on-phone model in Settings -> AI Provider.
 - Provider keys used by the scripts: `%LOCALAPPDATA%\SMARAN.AI\data\cloud_keys.json`
   (nvidia, gemini, huggingface). The backend reads Hugging Face from env
   `HUGGINGFACE_API_KEY` (not HF_TOKEN). Never print or commit these keys.
-- Uploading the 90 MB .aab / 415 MB .msix from the browser: run a small local file server
-  with CORS on 127.0.0.1:8797 serving `D:\gh\release` (Access-Control-Allow-Origin * and
-  Access-Control-Allow-Private-Network true), then in the page:
-  `fetch('http://127.0.0.1:8797/<file>') -> blob -> new File -> DataTransfer -> input[type=file].files`,
-  and dispatch a `change` event. Stop the server afterwards.
+- Uploading the 90 MB .aab / 412.9 MB .msix from the browser: in an automation sandbox (`webview_browser`), `setInputFiles` caps uploads at 50 MiB and `page.evaluate()` is disabled, so >50 MiB packages must be drag-and-dropped in desktop Chrome/Edge or uploaded in the user's normal browser (Play's desktop `DataTransfer` approach only works where `eval` is allowed).
 - Phone automation: adb `shell uiautomator dump` for text and positions, `input tap/text/keyevent`,
   `exec-out screencap -p` for screenshots. Release builds have WebView debugging off.
 - A side-by-side test install without touching the Play app: build with

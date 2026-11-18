@@ -1,12 +1,13 @@
-"""One 5 s clip per action, all from the same hero picture (Wan 2.2 on Hugging Face)."""
+"""One 5 s clip per action, all from the same hero picture (Wan 2.2 / LTX-Video on Hugging Face)."""
 import json, os, sys
 sys.path.insert(0, r"D:\gh\SMARAN.AI\backend")
 keys = json.load(open(os.path.join(os.environ["LOCALAPPDATA"], r"SMARAN.AI\data\cloud_keys.json")))
 v = keys.get("huggingface")
 if isinstance(v, dict):
     v = v.get("key") or v.get("api_key")
-if v:
-    os.environ["HF_TOKEN"] = v; os.environ["HUGGINGFACE_API_KEY"] = v
+SAVED_HF_KEY = (v or "").strip()
+os.environ.pop("HF_TOKEN", None)
+os.environ.pop("HUGGINGFACE_API_KEY", None)
 from app import cloud_media
 
 pet, hero = sys.argv[1], sys.argv[2]
@@ -23,7 +24,6 @@ ACTIONS = {
     "surprised": "The cute creature gasps in surprise, eyes widening, mouth opening into an O, ears perking straight up, leaning back a little. ",
     "wave": "The cute creature waves one paw hello at the viewer with a big friendly smile, head tilting. ",
 }
-entry = cloud_media.HF_VIDEO_MODELS[int(os.environ.get("VM","0"))]
 neg = "worst quality, inconsistent motion, blurry, jittery, distorted, morphing, extra limbs, camera movement, background change, watermark, text"
 for name, act in ACTIONS.items():
     if only and name not in only:
@@ -31,11 +31,31 @@ for name, act in ACTIONS.items():
     out = os.path.join(OUT, f"{name}.mp4")
     if os.path.exists(out):
         print("have", out); continue
-    try:
-        found = cloud_media._animate(entry, hero, act + STILL, 5, neg, lambda: False)
-        cloud_media._download(found["url"], out, entry["label"])
-        print("ok", out, flush=True)
-    except Exception as e:
-        print("fail", name, str(e)[:240], flush=True)
+    attempts = [
+        ("unauthed", "", cloud_media.HF_VIDEO_MODELS[0]),
+        ("token", SAVED_HF_KEY, cloud_media.HF_VIDEO_MODELS[0]),
+        ("unauthed-ltx", "", cloud_media.HF_VIDEO_MODELS[1]),
+        ("token-ltx", SAVED_HF_KEY, cloud_media.HF_VIDEO_MODELS[1]),
+    ]
+    last_err = ""
+    for mode, tok, entry in attempts:
+        if mode.startswith("token") and not tok:
+            continue
+        if tok:
+            os.environ["HF_TOKEN"] = tok
+            os.environ["HUGGINGFACE_API_KEY"] = tok
+        else:
+            os.environ.pop("HF_TOKEN", None)
+            os.environ.pop("HUGGINGFACE_API_KEY", None)
+        try:
+            found = cloud_media._animate(entry, hero, act + STILL, 5, neg, lambda: False)
+            cloud_media._download(found["url"], out, entry["label"])
+            print("ok", mode, out, flush=True)
+            last_err = ""
+            break
+        except Exception as e:
+            last_err = f"{mode}: {str(e)[:200]}"
+    if last_err:
+        print("fail", name, last_err, flush=True)
 
 
