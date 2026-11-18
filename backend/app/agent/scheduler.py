@@ -286,30 +286,59 @@ async def research_answer(prompt: str, model: str = "", provider: str = "") -> s
 #: Ready-made jobs. The prompt is what the agent is asked each time; it has
 #: web search, so briefings and watches work without a project folder.
 BLUEPRINTS = [
+    {"id": "daily-brief", "name": "Daily brief", "schedule": "daily at 08:00", "channel": "ui",
+     "tags": ["News", "Daily", "Research"], "window": "Daily, 08:00-09:00",
+     "description": "Every morning, the stories that matter on your topic, with source links.",
+     "prompt": "Search the web for today's top developments on {topic} with source links and key numbers in concise bullets."},
+    {"id": "market-recap", "name": "Market recap", "schedule": "daily at 16:30", "channel": "ui",
+     "tags": ["Stocks", "Daily", "Finance"], "window": "Daily, 16:30-17:30",
+     "description": "After the close: your watchlist's moves and the news behind the movers.",
+     "prompt": "Search the web for today's market close summary and catalysts for {watchlist}. Highlight biggest movers with sources."},
+    {"id": "page-watcher", "name": "Page watcher", "schedule": "daily at 09:00", "channel": "phone",
+     "tags": ["Monitoring", "Pricing", "Alerts"], "window": "Daily, 09:00-10:00",
+     "description": "Watches pricing or plan pages and alerts you when something changes.",
+     "prompt": "Check {target} via web search and summarize any recent updates, pricing changes, or announcements cleanly."},
+    {"id": "research-watch", "name": "Research watch", "schedule": "daily at 10:00", "channel": "ui",
+     "tags": ["Research", "Papers", "AI"], "window": "Daily, 10:00-11:00",
+     "description": "Tracks new papers, breakthroughs, and technical releases on your topic.",
+     "prompt": "Search the web and arXiv for noteworthy new papers or engineering releases on {subject}. Give 5 crisp takeaways with links."},
+    {"id": "content-planner", "name": "Content planner", "schedule": "every monday at 09:00", "channel": "ui",
+     "tags": ["Content", "Weekly", "Strategy"], "window": "Mondays, 09:00",
+     "description": "Plans high-impact content topics, hooks, and outlines for the week.",
+     "prompt": "Create a 5-post weekly content calendar for {niche} with titles, hooks, key angles, and formats."},
+    {"id": "company-watch", "name": "Company watch", "schedule": "daily at 09:30", "channel": "ui",
+     "tags": ["Companies", "News", "Monitoring"], "window": "Daily, 09:30",
+     "description": "Monitors companies or competitors for launches, hiring, and announcements.",
+     "prompt": "Search the web for news from the last 24 hours about {company}. Summarize launches, partnerships, or changes with sources."},
     {"id": "morning-briefing", "name": "Morning briefing", "schedule": "daily at 08:00", "channel": "phone",
+     "tags": ["Daily", "Local"], "window": "Daily, 08:00",
+     "description": "Today's date, local weather, and top headlines sent straight to your phone.",
      "prompt": "Give me a short morning briefing for today: the date, the weather where I live ({city}), "
                "and the three most important news headlines in India with one line each. Use web_search. "
                "Keep it under 120 words."},
     {"id": "topic-news", "name": "Topic news digest", "schedule": "daily at 19:00", "channel": "phone",
+     "tags": ["News", "Evening"], "window": "Daily, 19:00",
+     "description": "Five cited bullets covering today's biggest stories on your chosen topic.",
      "prompt": "Search the web for today's most important news about {topic}. Give five bullet points, each "
                "with the source name. Skip anything older than two days."},
     {"id": "weekly-review", "name": "Weekly review", "schedule": "every friday at 18:00", "channel": "ui",
+     "tags": ["Reflection", "Weekly"], "window": "Fridays, 18:00",
+     "description": "Guided Friday reflection on wins, blockers, and next week's priorities.",
      "prompt": "Give me a short weekly review to fill in: three prompts for wins, three for what did not go "
                "well, three for next week's priorities, and one reflective question."},
     {"id": "workday-start", "name": "Workday start reminder", "schedule": "weekdays at 09:00", "channel": "phone",
+     "tags": ["Productivity", "Weekdays"], "window": "Weekdays, 09:00",
+     "description": "Weekday kickoff nudge to lock in your top three priorities.",
      "prompt": "Remind me to start the workday: suggest planning the top three tasks, and give one short "
                "productivity tip. Under 60 words."},
     {"id": "price-watch", "name": "Price & availability watch", "schedule": "every 6 hours", "channel": "phone",
+     "tags": ["Shopping", "Alerts"], "window": "Every 6 hours",
+     "description": "Monitors product price and stock availability across stores.",
      "prompt": "Search the web for the current price and availability of {product}. Report the lowest price "
                "you find with the shop name. Say clearly if you could not find a reliable price."},
-    {"id": "competitor-watch", "name": "Competitor news watch", "schedule": "daily at 10:00", "channel": "ui",
-     "prompt": "Search the web for news from the last day about {company}. Summarise anything new in up to "
-               "five bullets with sources, or say there was nothing new."},
-    {"id": "learning-drip", "name": "Daily learning drip", "schedule": "daily at 20:00", "channel": "phone",
-     "prompt": "Teach me one small, practical thing about {subject} in under 100 words, with a tiny example."},
-    {"id": "hydration", "name": "Hydration & movement nudge", "schedule": "every 2 hours", "channel": "phone",
-     "prompt": "Give a one-line friendly reminder to drink water and stretch for a minute."},
     {"id": "repo-health", "name": "Project health check", "schedule": "daily at 09:30", "channel": "ui",
+     "tags": ["Engineering", "Tests"], "window": "Daily, 09:30",
+     "description": "Runs tests and checks uncommitted files in your active project folder.",
      "prompt": "In this project folder, run the test suite and git status. Report failing tests and uncommitted "
                "changes in a few lines. Do not change any files."},
 ]

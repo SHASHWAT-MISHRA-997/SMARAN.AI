@@ -303,7 +303,23 @@ const MAKERS = [['podcast', 'Podcast', Mic, PodcastMaker], ['music', 'Music', Mu
   ['page', 'Research page', FileText, PageMaker], ['download', 'Find & download', Download, DownloadMaker]];
 
 export default function DriveView() {
-  const [tab, setTab] = useState('podcast');
+  const [tab, setTab] = useState(() => {
+    try { return sessionStorage.getItem('sm_drive_initial_tab') || 'podcast'; } catch { return 'podcast'; }
+  });
+  useEffect(() => {
+    const syncTab = () => {
+      try {
+        const next = sessionStorage.getItem('sm_drive_initial_tab');
+        if (next && ['podcast', 'music', 'page', 'download'].includes(next)) {
+          setTab(next);
+          sessionStorage.removeItem('sm_drive_initial_tab');
+        }
+      } catch {}
+    };
+    syncTab();
+    window.addEventListener('smaran:navigate', syncTab);
+    return () => window.removeEventListener('smaran:navigate', syncTab);
+  }, []);
   const [items, setItems] = useState([]);
   const [kind, setKind] = useState('');
   const [query, setQuery] = useState('');

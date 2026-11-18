@@ -78,6 +78,27 @@ class FetchBody(BaseModel):
     name: str = Field("", max_length=120)
 
 
+class AudioBody(BaseModel):
+    script: str = Field(..., min_length=2, max_length=5000)
+    voice: str = Field("female", pattern=r"^(female|male)$")
+    language: str = Field("en", max_length=20)
+    title: str = Field("", max_length=80)
+
+
+class ClipBody(BaseModel):
+    path: str = Field(..., min_length=1, max_length=1000)
+    start_sec: float = Field(0.0, ge=0.0, le=86400.0)
+    duration_sec: float = Field(15.0, ge=1.0, le=600.0)
+    title: str = Field("", max_length=80)
+
+
+class TranslateBody(BaseModel):
+    text: str = Field(..., min_length=1, max_length=12000)
+    source_lang: str = Field("auto", max_length=24)
+    target_lang: str = Field("hi", max_length=24)
+    tone: str = Field("standard", pattern=r"^(standard|formal|casual|technical|poetic)$")
+
+
 @router.post("/podcast")
 async def make_podcast(body: PodcastBody, _u=Depends(_user)):
     from app import podcast
@@ -123,3 +144,119 @@ async def fetch_download(body: FetchBody, _u=Depends(_user)):
     from app import download_agent
     return _run("download", lambda emit: asyncio.to_thread(download_agent.fetch, body.url, body.name, emit),
                 {"title": body.name or body.url[-80:]})
+
+
+def _make_audio_sync(script: str, voice: str, language: str, title: str, emit: Callable[[str], None]) -> Dict:
+    from app import drive
+    from app.tts import gemini_tts, kokoro
+
+    text = " ".join(script.split())
+    label = (title or text[:48]).strip() or "Voiceover"
+    wav_bytes: Optional[bytes] = None
+    engine = ""
+    emit("Generating voiceover audio")
+    try:
+        wav_bytes = gemini_tts.synthesize(text, voice)
+        engine = "Gemini Voice"
+    except Exception as exc:
+        emit(f"Gemini TTS unavailable ({str(exc)[:80]}); switching to offline Kokoro voice")
+    if wav_bytes is None:
+        lang = "hi" if str(language).lower().startswith("hi") else "en"
+        wav_bytes = kokoro.synthesize(text, lang, voice)
+        engine = f"Kokoro offline ({lang}/{voice})"
+    return drive.add(
+        wav_bytes,
+        name=f"Audio - {label[:60]}.wav",
+        kind="music",
+        source=text[:200],
+        meta={"prompt": text[:500], "engine": engine, "transcript": text, "voice": voice},
+    )
+
+
+@router.post("/audio")
+async def make_audio(body: AudioBody, _u=Depends(_user)):
+    return _run(
+        "audio",
+        lambda emit: asyncio.to_thread(_make_audio_sync, body.script, body.voice, body.language, body.title, emit),
+        {"title": body.title or body.script[:60]},
+    )
+
+
+def _make_clip_sync(path: str, start_sec: float, duration_sec: float, title: str, emit: Callable[[str], None]) -> Dict:
+    import os
+    import subprocess
+    import tempfile
+    from app import drive
+    from app.media.extract import MediaError, _ffmpeg
+
+    src = os.path.abspath(path)
+    if not os.path.isfile(src):
+        raise MediaError(f"Video file not found: {path}")
+    ffmpeg = _ffmpeg()
+    emit(f"Cutting {duration_sec:.1f}s highlight clip from {start_sec:.1f}s")
+    out_dir = tempfile.mkdtemp(prefix="smaran-clip-")
+    out_path = os.path.join(out_dir, "clip.mp4")
+    cmd = [
+        ffmpeg, "-y", "-ss", f"{start_sec:.3f}", "-i", src, "-t", f"{duration_sec:.3f}",
+        "-c:v", "libx264", "-preset", "fast", "-c:a", "aac", "-movflags", "+faststart", out_path,
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    if res.returncode != 0:
+        fallback = [ffmpeg, "-y", "-ss", f"{start_sec:.3f}", "-i", src, "-t", f"{duration_sec:.3f}", "-c", "copy", out_path]
+        res2 = subprocess.run(fallback, capture_output=True, text=True, timeout=180)
+        if res2.returncode != 0:
+            raise MediaError(f"Could not cut clip: {(res2.stderr or res.stderr).strip()[:220]}")
+    label = (title or os.path.splitext(os.path.basename(src))[0])[:60]
+    return drive.add(
+        name=f"Clip - {label}.mp4",
+        kind="file",
+        source=src,
+        from_path=out_path,
+        meta={"clip": True, "start_sec": start_sec, "duration_sec": duration_sec},
+    )
+
+
+@router.post("/clip")
+async def make_clip(body: ClipBody, _u=Depends(_user)):
+    return _run(
+        "clip",
+        lambda emit: asyncio.to_thread(_make_clip_sync, body.path, body.start_sec, body.duration_sec, body.title, emit),
+        {"title": body.title or body.path[-60:]},
+    )
+
+
+@router.post("/translate")
+async def translate_studio(body: TranslateBody, _u=Depends(_user)):
+    from app import llm_text, translator as _tr
+
+    detected = body.source_lang
+    if detected == "auto":
+        detected = _tr.detect_language(body.text) or "auto"
+    lang_name = _tr.SUPPORTED_LANGUAGES.get(body.target_lang) or _tr.INDIAN_LANGUAGES.get(body.target_lang) or body.target_lang
+    translated = ""
+    engine = "translator"
+    try:
+        sys_p = (
+            f"You are an expert translator inside SMARAN.AI. Translate the user's text into {lang_name} "
+            f"(code: {body.target_lang}) with a {body.tone} tone. Preserve all formatting, code blocks, "
+            f"meaning, idioms, and nuance accurately. Output ONLY the translated text."
+        )
+        candidate = await llm_text.ask(sys_p, body.text)
+        if candidate and candidate.strip():
+            translated = candidate.strip()
+            engine = "ai"
+    except Exception:
+        translated = ""
+
+    if not translated:
+        src = None if body.source_lang == "auto" else body.source_lang
+        translated = await asyncio.to_thread(_tr.translate_text, body.text, body.target_lang, src)
+        engine = "fallback"
+
+    return {
+        "translated": translated,
+        "source_lang": detected,
+        "target_lang": body.target_lang,
+        "tone": body.tone,
+        "engine": engine,
+    }

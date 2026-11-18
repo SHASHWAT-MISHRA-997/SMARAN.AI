@@ -232,10 +232,10 @@ export default function ScheduledTasksView() {
               <span>CHRONOS AUTONOMOUS SCHEDULER</span>
             </div>
             <h1 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white">
-              <CalendarClock className="h-6 w-6 text-indigo-500" /> Scheduled Jobs
+              <CalendarClock className="h-6 w-6 text-indigo-500" /> Automate your work with Workflows
             </h1>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-xl leading-relaxed">
-              SMARAN runs these recurring missions on schedule while open on this computer, and delivers results to your app history, paired phone, or Telegram bot.
+              Create workflows &amp; recurring missions on schedule while SMARAN.AI is open on this computer, and deliver results to your app history, paired phone, or Telegram bot.
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -247,30 +247,48 @@ export default function ScheduledTasksView() {
               </div>
             )}
             <button type="button" onClick={() => start(null)} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-[0_0_20px_rgba(99,102,241,0.35)] cursor-pointer">
-              <Plus className="h-4 w-4" /> New job
+              <Plus className="h-4 w-4" /> New Workflow
             </button>
           </div>
         </div>
 
         {draft && <Editor key={draft.name + draft.schedule} draft={draft} onClose={() => setDraft(null)} onSaved={() => { setDraft(null); load(); }} />}
 
-        {error && <p className="text-sm text-rose-500">{error}</p>}
-        {jobs === null && !error && <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading jobs…</p>}
-        {jobs?.length === 0 && <p className={`${card} p-6 text-center text-sm text-zinc-500`}>No scheduled jobs yet. Start from a blueprint below, or create your own.</p>}
-        <div className="space-y-3">{jobs?.map((job) => <JobRow key={job.id} job={job} onChanged={load} />)}</div>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400">My Workflows</h2>
+          </div>
+          {error && <p className="text-sm text-rose-500">{error}</p>}
+          {jobs === null && !error && <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading workflows…</p>}
+          {jobs?.length === 0 && <p className={`${card} p-6 text-center text-sm text-zinc-500`}>No workflows yet. Create your first workflow to automate your tasks from a routine template below.</p>}
+          <div className="space-y-3">{jobs?.map((job) => <JobRow key={job.id} job={job} onChanged={load} />)}</div>
+        </div>
 
         {blueprints.length > 0 && (
           <div>
-            <h2 className="mb-2.5 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.18em] text-indigo-500 dark:text-indigo-400"><Sparkles className="h-3.5 w-3.5" /> Instant Automation Blueprints</h2>
+            <h2 className="flex items-center gap-1.5 text-sm font-black text-zinc-900 dark:text-white"><Sparkles className="h-3.5 w-3.5 text-indigo-400" /> Routine templates</h2>
+            <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Set it up once, get the result on a schedule. Test it before you turn it on.</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {blueprints.map((bp) => (
                 <button key={bp.id} type="button" onClick={() => start(bp)}
-                        className="sm-portal-card rounded-2xl p-4 text-left cursor-pointer group">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <p className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white group-hover:text-indigo-400 transition">{bp.name}</p>
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 border border-indigo-500/25">CRON</span>
+                        className="sm-portal-card rounded-2xl p-4 text-left cursor-pointer group flex flex-col justify-between gap-2.5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <p className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white group-hover:text-indigo-400 transition">{bp.name}</p>
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 border border-indigo-500/25">ROUTINE</span>
+                    </div>
+                    {bp.description && <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-snug mb-1.5">{bp.description}</p>}
+                    <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">{bp.window || bp.schedule}</p>
                   </div>
-                  <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">{bp.schedule}</p>
+                  {Array.isArray(bp.tags) && bp.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {bp.tags.map((tag) => (
+                        <span key={tag} className="px-2 py-0.5 rounded-md bg-zinc-200/70 dark:bg-zinc-800/80 text-[10px] font-bold text-zinc-600 dark:text-zinc-300">
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </button>
               ))}
             </div>

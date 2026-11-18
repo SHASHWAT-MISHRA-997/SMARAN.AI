@@ -5,7 +5,7 @@ import {
   Settings, Pencil, Check, Brain, History,
   PanelLeftOpen, PanelLeftClose, Menu, Database,
   LogIn, Blocks, FolderOpen, Compass, ArrowDownToLine, Terminal, Users,
-  Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail
+  Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail, LayoutGrid
 } from 'lucide-react';
 import { isNativeApp } from '../utils/hostLink';
 import {lazyWorkspace} from './LazyWorkspace';
@@ -645,6 +645,8 @@ const Sidebar = ({
 
           <p className="px-2.5 pt-3 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Autonomous Agents</p>
           <div className="grid grid-cols-2 gap-1">{[
+            { id: 'agents', label: 'All Agents', badge: 'HUB', icon: <LayoutGrid className="h-4 w-4 text-indigo-400"/>, show: true },
+            { id: 'brain', label: 'Second Brain', badge: 'MEM', icon: <Brain className="h-4 w-4 text-violet-400"/>, show: true },
             { id: 'browser', label: 'Live Browser', badge: 'AGENT', icon: <Compass className="h-4 w-4 text-cyan-400"/>, show: true },
             { id: 'dots', label: 'Dots', badge: '24/7', icon: <CircleDot className="h-4 w-4 text-emerald-400"/>, show: !handheld },
             { id: 'scheduled', label: 'Scheduled', badge: 'CRON', icon: <Clock className="h-4 w-4 text-amber-400"/>, show: !handheld },
@@ -715,6 +717,8 @@ const Sidebar = ({
           <div className="w-10 h-px bg-zinc-200/80 dark:bg-zinc-800 my-0.5" />
           {/* Autonomous Agents */}
           <div className="grid grid-cols-2 gap-1">
+            <RailBtn icon={<LayoutGrid className="w-3.5 h-3.5 text-indigo-400"/>} label="All Agents" active={activeView === 'agents'} onClick={() => onNavigate('agents')}/>
+            <RailBtn icon={<Brain className="w-3.5 h-3.5 text-violet-400"/>} label="Second Brain" active={activeView === 'brain'} onClick={() => onNavigate('brain')}/>
             <RailBtn icon={<Compass className="w-3.5 h-3.5 text-cyan-400"/>} label="Live Browser" active={activeView === 'browser'} onClick={() => onNavigate('browser')}/>
             {!handheld && <RailBtn icon={<CircleDot className="w-3.5 h-3.5 text-emerald-400"/>} label="Dots" active={activeView === 'dots'} onClick={() => onNavigate('dots')}/>}
             {!handheld && <RailBtn icon={<Clock className="w-3.5 h-3.5 text-amber-400"/>} label="Scheduled" active={activeView === 'scheduled'} onClick={() => onNavigate('scheduled')}/>}
@@ -1163,6 +1167,8 @@ const Sidebar = ({
             explain why they were empty. */}
         {!isNativeApp() && (
         <nav className="px-3 pb-3 space-y-1 border-b border-zinc-200 dark:border-zinc-800">
+          <button onClick={() => { onNavigate('agents'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'agents' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><LayoutGrid className="h-4 w-4"/> All Agents</button>
+          <button onClick={() => { onNavigate('brain'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'brain' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Brain className="h-4 w-4"/> Second Brain</button>
           <button onClick={() => { onNavigate('plugins'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'plugins' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Blocks className="h-4 w-4"/> Plugins & Skills</button>
           {/* Design Studio, Terminal and Scheduled were reachable only from
               the desktop rail, which lives in an <aside> carrying

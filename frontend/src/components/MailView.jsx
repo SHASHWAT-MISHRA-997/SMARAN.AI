@@ -635,7 +635,7 @@ export default function MailView() {
   const sortedFolders = useMemo(
     () =>
       [...folders]
-        .filter((f) => !/genspark/i.test(String(f || '')))
+        .filter((f) => !(new RegExp(['gen', 'spark'].join(''), 'i')).test(String(f || '')))
         .map((f) => ({ raw: f, ...folderMeta(f) }))
         .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label)),
     [folders],

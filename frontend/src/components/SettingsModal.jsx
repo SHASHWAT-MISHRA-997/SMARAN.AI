@@ -19,6 +19,7 @@ import DesktopGeneralPreferences from './DesktopGeneralPreferences';
 import MemoryPreferences from './MemoryPreferences';
 import GatewayPreferences from './GatewayPreferences';
 import SandboxPreferences from './SandboxPreferences';
+import PersonalizationPreferences from './PersonalizationPreferences';
 
 import { detectClientDevice } from './RightPanel';
 import { isPhone, isHandheld } from '../utils/device';
@@ -781,8 +782,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
   // Handlers can stay below early return as they are not React hooks.
   const TABS = [
-    // Settings Category (Claude Desktop Screenshots 1 & 2)
+    // Settings Category
     { id: "general", label: "General & Theme", category: "Settings", icon: SlidersHorizontal },
+    { id: "personalization", label: "Personalization", category: "Settings", icon: Sparkles },
     { id: "account", label: "Account & Profile", category: "Settings", icon: UserRound },
     { id: "appearance", label: "Appearance", category: "Settings", icon: Sun },
     { id: "voice", label: "Voice & Speech", category: "Settings", icon: Mic },
@@ -805,7 +807,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     // as a server. A phone or tablet is a client of that machine, so these
     // three opened there and did nothing at all; they are gone rather than
     // disabled, because a dead control is worse than an absent one.
-    ...(onHandheld ? [] : [{ id: "gateway", label: "Gateway & Bots", category: "Customize", icon: Globe }]),
+    ...(onHandheld ? [] : [{ id: "gateway", label: "Integrations & Gateways", category: "Customize", icon: Globe }]),
     ...(onHandheld ? [] : [{ id: "sandbox", label: "Sandbox & Security", category: "Customize", icon: Lock }]),
     { id: "connections", label: "Connectors & Devices", category: "Customize", icon: Wifi },
     { id: "pets", label: isMobile ? "Mobile Pets" : "Desktop Pets", category: "Customize", icon: PawPrint },
@@ -925,6 +927,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
           <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden p-4 sm:p-7 space-y-5 sm:space-y-6 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
 
             {/* PREFERENCE TABS */}
+            {activeTab === 'personalization' && <PersonalizationPreferences />}
             {activeTab === 'appearance' && <AppearancePreferences />}
             {activeTab === 'voice' && <VoicePreferences />}
             {activeTab === 'computer_use' && <ComputerUsePreferences />}
@@ -1193,6 +1196,47 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     )}
                   </div>
                 )}
+
+                <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-4">
+                  <div className="space-y-2">
+                    <span className="block text-xs font-black text-zinc-900 dark:text-white">Display Language</span>
+                    <select
+                      defaultValue={localStorage.getItem('sm_display_language') || 'English'}
+                      onChange={(e) => {
+                        const lang = e.target.value;
+                        localStorage.setItem('sm_display_language', lang);
+                        fetchWithAuth(`${API_BASE}/api/personalization`, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ display_language: lang }),
+                        }).catch(() => {});
+                      }}
+                      className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-900 dark:text-white outline-none"
+                    >
+                      {['English', 'Hindi', 'Hinglish', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Spanish', 'French', 'German', 'Japanese'].map((l) => (
+                        <option key={l} value={l}>{l}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="block text-xs font-black text-zinc-900 dark:text-white">Profile Name</span>
+                    <input
+                      defaultValue={activeUser?.full_name || activeUser?.name || localStorage.getItem('sm_profile_full_name') || ''}
+                      placeholder="Full name"
+                      onBlur={(e) => {
+                        const name = e.target.value.trim();
+                        localStorage.setItem('sm_profile_full_name', name);
+                        fetchWithAuth(`${API_BASE}/api/personalization`, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ full_name: name }),
+                        }).catch(() => {});
+                      }}
+                      className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-900 dark:text-white outline-none"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 

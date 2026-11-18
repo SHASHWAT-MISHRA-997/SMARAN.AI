@@ -28,6 +28,8 @@ import {lazyWorkspace} from './components/LazyWorkspace';
 const SmaranDesignView=lazyWorkspace(()=>import('./components/SmaranDesignView'));
 const TeamView=lazyWorkspace(()=>import('./components/TeamView'));
 const PagesView=lazyWorkspace(()=>import('./components/PagesView'));
+const AllAgentsView=lazyWorkspace(()=>import('./components/AllAgentsView'));
+const SecondBrainView=lazyWorkspace(()=>import('./components/SecondBrainView'));
 const ImageStudio=lazyWorkspace(()=>import('./components/ImageStudio'));
 const LiveBrowser=lazyWorkspace(()=>import('./components/LiveBrowser'));
 const VideoStudio=lazyWorkspace(()=>import('./components/VideoStudio'));
@@ -659,7 +661,7 @@ const App = () => {
     // Images and video are offered on a phone too: one paired to a computer
     // reaches that computer's engine perfectly well, and a standalone one
     // says so on the screen rather than being refused the destination.
-    'images', 'videos', 'browser',
+    'images', 'videos', 'browser', 'agents', 'brain',
     ...(isHandheld() ? [] : ['scheduled', 'dots', 'drive', 'mail', 'team'])]);
 
   const handleNavigate = (view) => {
@@ -685,6 +687,11 @@ const App = () => {
       setIsSettingsOpen(true);
     } else if (RENDERABLE_VIEWS.has(view)) {
       setActiveView(view);
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('smaran:navigate', { detail: { view } }));
+        }, 0);
+      }
     }
     // Anything else is ignored on purpose. 'login' is inert - this build has
     // no accounts - and setting activeView to a name nothing renders empties
@@ -778,6 +785,8 @@ const App = () => {
                 : activeView === 'images' ? 'Images'
                 : activeView === 'videos' ? 'Video'
                 : activeView === 'browser' ? 'Live Browser'
+                : activeView === 'agents' ? 'All Agents'
+                : activeView === 'brain' ? 'Second Brain'
                 : activeView === 'dispatch' ? 'Dispatch' : ''}
             </span>
           </div>
@@ -835,6 +844,8 @@ const App = () => {
         {activeView === 'mail' && !isHandheld() && <MailView />}
         {activeView === 'team' && !isHandheld() && <TeamView />}
         <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}><PagesView /></KeepAlive>
+        <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView onNavigate={handleNavigate} onSectionChange={handleSectionChange} /></KeepAlive>
+        <KeepAlive active={activeView === 'brain'} seen={visitedViews.has('brain')}><SecondBrainView onNavigate={handleNavigate} onSelectSession={(id, sec) => { if (sec) { setActiveSection(sec); localStorage.setItem('sm_active_section', sec); fetchSessions(sec); } setActiveSessionId(id); setActiveView('chat'); }} onOpenSettings={(tab) => { setSettingsTab(tab || 'personalization'); setIsSettingsOpen(true); }} /></KeepAlive>
         {activeView === 'dispatch' && (
           <DispatchView
             onNavigate={handleNavigate}

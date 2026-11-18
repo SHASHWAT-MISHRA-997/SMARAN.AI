@@ -597,15 +597,43 @@ export default function PagesView() {
     }
   }, [load]);
 
-  const add = async (parentId) => { const page = await create(parentId); if (page) setCurrent(page); };
-  const addDeck = async () => {
+  const add = useCallback(async (parentId) => { const page = await create(parentId); if (page) setCurrent(page); }, [create]);
+  const addDeck = useCallback(async () => {
     const page = await create(null, { title: 'New deck' });
     if (page) setCurrent({ ...page, startWithAi: true });
-  };
-  const addSheet = async () => {
+  }, [create]);
+  const addSheet = useCallback(async () => {
     const page = await create(null, { title: 'New sheet', kind: 'sheet' });
     if (page) setCurrent(page);
-  };
+  }, [create]);
+  const addMeeting = useCallback(async () => {
+    const page = await create(null, { title: 'Meeting Notes', content: '# Meeting Notes\n\n## Attendees\n\n## Summary & Decisions\n\n## Action Items\n- [ ] ' });
+    if (page) setCurrent(page);
+  }, [create]);
+
+  useEffect(() => {
+    const checkAction = () => {
+      try {
+        const openId = sessionStorage.getItem('sm_pages_open_id');
+        if (openId) {
+          sessionStorage.removeItem('sm_pages_open_id');
+          load();
+          openPage(openId);
+          return;
+        }
+        const action = sessionStorage.getItem('sm_pages_initial_action');
+        if (!action) return;
+        sessionStorage.removeItem('sm_pages_initial_action');
+        if (action === 'deck') addDeck();
+        else if (action === 'sheet') addSheet();
+        else if (action === 'meeting') addMeeting();
+        else if (action === 'doc') add(null);
+      } catch {}
+    };
+    checkAction();
+    window.addEventListener('smaran:navigate', checkAction);
+    return () => window.removeEventListener('smaran:navigate', checkAction);
+  }, [add, addDeck, addSheet, addMeeting, load, openPage]);
   const importInput = useRef(null);
   const importFile = async (file) => {
     if (!file) return;

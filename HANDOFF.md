@@ -1,4 +1,4 @@
-# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.78)
+# SMARAN.AI handoff - everything that is NOT finished (2026-11-18, after 1.1.79)
 
 Give this whole file to the next AI as its prompt. Every line below is checked
 against the real state; nothing here is a guess. Where something was never
@@ -19,11 +19,11 @@ tested on a real device, it says so.
 
 | Channel | Version | State |
 |---|---|---|
-| GitHub main repo release | v1.1.78 | Setup.exe + store .msix + smaran.exe uploaded (includes 1.1.77 local-chat `manual_model_selection` & 2-col collapsed `Dispatch` fixes plus 1.1.78 `HackerVoiceAssistant` `micRetry` foreground-resume fix). **No APK yet** (needs Chrome download of Play's `21235.apk` / `21238.apk`). |
-| Website (pages-site) | 1.1.78 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
-| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Download Play's Signed, universal APK in Chrome from Play Console (`.../releases/19/details`) to update `SMARAN.AI-downloads`!** |
-| Google Play (closed testing "Alpha") | 1.1.75 live | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. `21238 (1.1.78)` AAB built at `D:\gh\release\SMARAN-1.1.78.aab` (upload in Play Console when ready). |
-| Microsoft Store | 1.1.75.0 live | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** `1.1.78.0` MSIX built (`D:\gh\release\SMARAN.AI_1.1.78.0_x64_store.msix`, `413 MB`, upload in Partner Center). |
+| GitHub main repo release | v1.1.79 | Setup.exe + store .msix + smaran.exe uploaded (includes All Agents Hub, Custom Agents Store + Launch/Publish, Second Brain + Drive upload, AI Audio / Clip Genius / Translation / Word / Excel / PowerPoint studios, Workflows routine templates, Personalization + Auto Research + Custom Dictionary, 5-channel Chat Apps Connect + Gateway Integrations, Display Language + Profile Name, pure-Python Office export via Pages Studio, plus all `1.1.77`/`1.1.78` fixes). **No APK yet** (needs Chrome download of Play's signed universal APK). |
+| Website (pages-site) | 1.1.79 text | Live. **Android download button still serves 1.1.72** (Play-signed). |
+| Downloads repo `SMARAN.AI-downloads` (what the website links to) | v1.1.72 | Latest = 1.1.72 with Play-signed APK, Setup.exe, msix, smaran.exe, vsix. **Download Play's Signed, universal APK in Chrome from Play Console to update `SMARAN.AI-downloads`!** |
+| Google Play (closed testing "Alpha") | 1.1.75 live | **`21235 (1.1.75)` is LIVE (`Available to selected testers`, 18 Nov 01:43)**. Share/test link: `https://play.google.com/apps/test/ai.smaran.app/21235`. `21239 (1.1.79)` AAB built at `D:\gh\release\SMARAN-1.1.79.aab` (`90,117,693` bytes — upload in Play Console). |
+| Microsoft Store | 1.1.75.0 live | **`1.1.75.0` (Submission 30) is LIVE in Microsoft Store.** `1.1.79.0` MSIX built (`D:\gh\release\SMARAN.AI_1.1.79.0_x64_store.msix`, `412.9 MB`, upload in Partner Center). |
 
 ## 2. How to ship (the full routine)
 
@@ -97,10 +97,11 @@ Verified live on Play-updated `OPPO CPH2573` (`ai.smaran.app` `1.1.75`, code `21
 6. **Collapsed Desktop Sidebar & Chat History Popover**: Compact 2-column grouped collapsed rail (`Sidebar.jsx`, `w-[80px]`) keeps `Dispatch` visible even on `1280x690` DPI-scaled screens, plus floating `Recents` / `Coding Tasks` popover with `+ New` & `Settings`.
 7. **Linked Mobile Local Hardware (PC Ollama) Access**: Removed `hidden md:flex` restriction in `ModelHubModal.jsx` when a phone is connected (`!phoneOnly()`), and added `fetchWithAuth` + `companionHeaders()` across `ModelHubModal.jsx` & `OllamaManager.jsx`.
 
-Verified in `1.1.78` suites:
-- Frontend unit tests: `422/422` pass (`0` fail).
-- `1.1.78` PC Chromium E2E (`verify_fixes_pc.py` + `verify_voice_resume.py`) and backend `manual_model_selection`, `cloud_media`, `cloud_images`, `companion` pytest checks pass. (Full suite `test_computer_agent.py::test_the_real_window_list_works_here` only fails in unattended/headless Windows sessions returning `[]` visible desktop windows.)
-- **3.4.1–3.4.8**: all verified on hardware and/or automated Chrome/unit suites (`3.4.4` real-phone re-check on Play once `21238 (1.1.78)` is uploaded).
+Verified in `1.1.79` suites (all run post-build with `0` failures):
+- Frontend unit & static checks (`node --experimental-vm-modules --test frontend\tests\*.test.mjs`): `422/422` pass.
+- Backend pytest suites run for `1.1.79` (`test_suite_features.py`, `test_custom_instructions.py`, `test_scheduler_jobs.py`, `test_pages.py`, `test_office_writers_refuse_empty.py`, `test_local_guard.py`): `114/114` pass (`test_suite_features.py` covers `/api/personalization`, `/api/personalization/auto-research`, `/api/custom-agents`, `/api/studio/translate`, `/api/studio/audio`, `/api/agent/scheduler/blueprints`, and `/api/drive/upload`).
+- Real-Chrome Playwright E2E checks (`verify_fixes_pc.py`, `verify_voice_resume.py`, and `verify_suite_179.py`): all passed against built `backend/frontend_dist`, including Home Suite Dock (`Slides`, `ChatAppsConnectModal`), `All Agents` + `Custom Agents` store (`Create -> Run -> Active Custom Agent bar -> Clear -> Publish`), real `Word .docx` export, Hindi `Translation`, `AI Audio` WAV -> Drive, `Clip Genius` MP4 cut -> Drive, `AI Meeting Notes`, `Second Brain` (`New page`, `.txt` Drive upload, `Ask Brain`, `About Me`, `Brain Map`, `Private Notes`, `SMARAN Project History`), `Workflows` (`Daily brief` scheduling + controls), and `Settings` (`General`, `Personalization`, `Integrations & Gateways`), with `0` uncaught page errors and `0` third-party brand leaks.
+- **3.4.1–3.4.8**: all verified on hardware (`1.1.75`) and/or automated Chrome/unit suites (`3.4.4` real-phone re-check on Play pending once `21239 (1.1.79)` is uploaded).
 
 ### 3.5 Owner's phone uses DeepSeek with no credit
 It answers "402 Insufficient Balance". The owner must add credit or switch the phone to

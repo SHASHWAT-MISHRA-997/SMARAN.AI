@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
-import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal } from 'lucide-react';
+import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal, Film, Music, Presentation, FileSpreadsheet, Users, CircleDot, LayoutGrid, MessageSquare, Headphones } from 'lucide-react';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -20,6 +20,7 @@ import { speechSegments, dominantLanguage } from '../utils/speechSegments';
 import { voicePersonaRule } from '../utils/voicePersona';
 import { languageRule, CODE_OUTPUT_RULE, SILENT_RULES, NO_HANDS_RULE } from '../utils/replyRules';
 import ShareConversation from './ShareConversation';
+import ChatAppsConnectModal from './ChatAppsConnectModal';
 import { isPhone, micIsBlockedByOrigin, MIC_BLOCKED_REASON } from '../utils/device';
 import { useBackClose } from '../utils/backStack';
 import { parseCodeFence } from '../utils/codeFence';
@@ -1418,6 +1419,23 @@ const ChatArea = ({
   const [appsMenuOpen, setAppsMenuOpen] = useState(false);
   const [appsMenuAt, setAppsMenuAt] = useState(null);   // where the Apps button is on screen
   const [isCodeBrowserOpen, setIsCodeBrowserOpen] = useState(false);
+  const [chatAppsOpen, setChatAppsOpen] = useState(false);
+  const [activeCustomAgent, setActiveCustomAgent] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('sm_active_custom_agent') || 'null'); } catch { return null; }
+  });
+  useEffect(() => {
+    const syncCustomAgent = () => {
+      try { setActiveCustomAgent(JSON.parse(localStorage.getItem('sm_active_custom_agent') || 'null')); } catch { setActiveCustomAgent(null); }
+    };
+    window.addEventListener('smaran:send-prompt', syncCustomAgent);
+    window.addEventListener('smaran:compose', syncCustomAgent);
+    window.addEventListener('smaran:custom-agent-changed', syncCustomAgent);
+    return () => {
+      window.removeEventListener('smaran:send-prompt', syncCustomAgent);
+      window.removeEventListener('smaran:compose', syncCustomAgent);
+      window.removeEventListener('smaran:custom-agent-changed', syncCustomAgent);
+    };
+  }, []);
   useEffect(() => {
     const onCompose = (e) => { setInput(String(e.detail || '')); };
     window.addEventListener('smaran:compose', onCompose);
@@ -1629,7 +1647,7 @@ const ChatArea = ({
     localStorage.setItem('sm_response_language', selectedLanguage);
   }, [selectedLanguage]);
 
-  // Genspark-style Real-Time Voice & Speak Mode
+  // Real-Time Voice & Speak Mode
   const [isVoiceModeOpen, setIsVoiceModeOpen] = useState(false);
 
   // Always-listening wake phrase. Off by default: it holds the microphone, so
@@ -4891,6 +4909,7 @@ const ChatArea = ({
           section: activeSection,
           workspace_root: workspaceStatus?.root || undefined,
           ask_for_approval: askForApproval,
+          custom_instructions: activeCustomAgent?.system_prompt || undefined,
           ...getCloudRoutingPayload(),
         }),
       });
@@ -6087,6 +6106,106 @@ const ChatArea = ({
                   ))}
                 </div>
 
+                {/* 5-Column Quick Suite Dock */}
+                <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80 grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
+                  <div className="space-y-1.5">
+                    <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">AI TEAMMATES</span>
+                    <div className="flex items-center justify-center gap-3">
+                      <button type="button" onClick={() => onNavigate?.('team')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <Users className="w-4 h-4 text-orange-400" />
+                        <span>SMARAN Team</span>
+                      </button>
+                      <button type="button" onClick={() => onNavigate?.('dots')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <CircleDot className="w-4 h-4 text-rose-400" />
+                        <span>Claw</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">
+                      AI MEDIA STUDIO <span className="px-1.5 py-0.2 rounded bg-rose-500 text-white text-[8px]">New</span>
+                    </span>
+                    <div className="flex flex-col items-center gap-1">
+                      <div className="flex items-center justify-center gap-2 rounded-xl border border-indigo-500/20 bg-zinc-100/80 dark:bg-zinc-900/80 px-2.5 py-1.5">
+                        <button type="button" title="Video Studio" onClick={() => onNavigate?.('videos')} className="text-amber-400 hover:scale-110 transition cursor-pointer"><Film className="w-3.5 h-3.5" /></button>
+                        <button type="button" title="Image Studio" onClick={() => onNavigate?.('images')} className="text-pink-400 hover:scale-110 transition cursor-pointer"><Sparkles className="w-3.5 h-3.5" /></button>
+                        <button type="button" title="Music & Audio" onClick={() => { try { sessionStorage.setItem('sm_drive_initial_tab', 'music'); } catch {} onNavigate?.('drive'); }} className="text-violet-400 hover:scale-110 transition cursor-pointer"><Music className="w-3.5 h-3.5" /></button>
+                        <button type="button" title="Podcast Studio" onClick={() => { try { sessionStorage.setItem('sm_drive_initial_tab', 'podcast'); } catch {} onNavigate?.('drive'); }} className="text-sky-400 hover:scale-110 transition cursor-pointer"><Headphones className="w-3.5 h-3.5" /></button>
+                      </div>
+                      <span className="text-[10px] text-zinc-500 font-semibold">Video · Image · Music · Pods</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">AI OFFICE SUITE</span>
+                    <div className="flex items-center justify-center gap-2.5">
+                      <button type="button" onClick={() => { try { sessionStorage.setItem('sm_pages_initial_action', 'deck'); } catch {} onNavigate?.('pages'); }} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <Presentation className="w-4 h-4 text-amber-400" />
+                        <span>Slides</span>
+                      </button>
+                      <button type="button" onClick={() => { try { sessionStorage.setItem('sm_pages_initial_action', 'sheet'); } catch {} onNavigate?.('pages'); }} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                        <span>Sheets</span>
+                      </button>
+                      <button type="button" onClick={() => { try { sessionStorage.setItem('sm_pages_initial_action', 'doc'); } catch {} onNavigate?.('pages'); }} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <FileText className="w-4 h-4 text-sky-400" />
+                        <span>Docs</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">AI BUILD SUITE</span>
+                    <div className="flex items-center justify-center gap-3">
+                      <button type="button" onClick={() => onNavigate?.('design')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <Boxes className="w-4 h-4 text-indigo-400" />
+                        <span>Design</span>
+                      </button>
+                      <button type="button" onClick={() => onSectionChange?.('code')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <Code2 className="w-4 h-4 text-cyan-400" />
+                        <span>Code</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 col-span-2 sm:col-span-1">
+                    <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">MORE</span>
+                    <div className="flex items-center justify-center gap-2.5">
+                      <button type="button" onClick={() => onNavigate?.('brain')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <Brain className="w-4 h-4 text-violet-400" />
+                        <span>Second Brain</span>
+                      </button>
+                      <button type="button" onClick={() => onNavigate?.('agents')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
+                        <LayoutGrid className="w-4 h-4 text-indigo-400" />
+                        <span>All Agents</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Use SMARAN.AI in your chat apps banner */}
+                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-left">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center -space-x-1.5 shrink-0">
+                      <span className="w-6 h-6 rounded-lg bg-emerald-500 text-white text-[9px] font-black flex items-center justify-center">WA</span>
+                      <span className="w-6 h-6 rounded-lg bg-fuchsia-600 text-white text-[9px] font-black flex items-center justify-center">SL</span>
+                      <span className="w-6 h-6 rounded-lg bg-sky-500 text-white text-[9px] font-black flex items-center justify-center">TG</span>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-zinc-900 dark:text-white truncate">Use SMARAN.AI in your chat apps</p>
+                      <p className="text-[10px] text-zinc-500 truncate">Available on SMS/iMessage, Slack, WhatsApp, LINE, and Telegram</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChatAppsOpen(true)}
+                    className="rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-3.5 py-1.5 text-xs font-black hover:opacity-90 transition cursor-pointer shrink-0"
+                  >
+                    Connect
+                  </button>
+                </div>
+
                 {/* High-Curiosity Interactive Prompt Pills */}
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   {[
@@ -6319,6 +6438,23 @@ const ChatArea = ({
               className="shrink-0 font-bold underline"
             >
               Dismiss
+            </button>
+          </div>
+        )}
+        {activeCustomAgent?.name && (
+          <div className="max-w-4xl mx-auto mb-1.5 flex items-center justify-between gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-1.5 text-xs text-indigo-700 dark:text-indigo-200">
+            <span className="truncate font-bold">
+              Active Custom Agent: <strong>{activeCustomAgent.name}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                try { localStorage.removeItem('sm_active_custom_agent'); } catch {}
+                setActiveCustomAgent(null);
+              }}
+              className="shrink-0 rounded-lg border border-indigo-500/30 px-2 py-0.5 text-[11px] font-black hover:bg-indigo-500/20 cursor-pointer"
+            >
+              Clear ×
             </button>
           </div>
         )}
@@ -6769,6 +6905,11 @@ const ChatArea = ({
       <CodeBrowserDrawer
         open={isCodeBrowserOpen && activeSection === 'code'}
         onClose={() => setIsCodeBrowserOpen(false)}
+      />
+
+      <ChatAppsConnectModal
+        isOpen={chatAppsOpen}
+        onClose={() => setChatAppsOpen(false)}
       />
 
       {/* J.A.R.V.I.S. / Iron Man / Matrix Cyberpunk Holographic 3D Hands-Free Voice Assistant */}

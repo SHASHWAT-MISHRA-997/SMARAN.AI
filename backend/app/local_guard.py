@@ -76,6 +76,8 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("PUT", r"^/api/agent/(safety|git-preferences)$"),
     ("POST", r"^/api/cloud/save-key$"),
     ("POST", r"^/api/auth/(set-password|security-questions|google/config)$"),
+    ("POST PUT", r"^/api/personalization(/auto-research)?$"),
+    ("POST", r"^/api/custom-agents(/[^/]+/launch)?$"),
     ("POST", r"^/api/lock/(set|disable|reset)$"),
     ("POST PUT", r"^/api/memory(/import|/[^/]+)?$"),
     # dots: making, steering and approving - not "Stop all"

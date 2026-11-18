@@ -27,7 +27,7 @@ import threading
 import time
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -209,6 +209,27 @@ def _found(item_id: str) -> Dict:
 async def list_files(kind: str = "", q: str = "", _u=Depends(_user)):
     total = sum(i["size"] for i in _load().values())
     return {"items": listing(kind, q), "folder": root(), "total_bytes": total}
+
+
+MAX_UPLOAD = 25 * 1024 * 1024
+
+
+@router.post("/upload")
+async def upload_file(file: UploadFile = File(...), _u=Depends(_user)):
+    """Save an uploaded document, note, image, or media file into the user's Drive vault."""
+    data = await file.read(MAX_UPLOAD + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(status_code=413, detail="Uploaded file exceeds the 25 MB limit.")
+    item = add(
+        data,
+        name=file.filename or "Uploaded File",
+        kind="file",
+        source="Uploaded to Second Brain",
+        owner=getattr(_u, "id", None),
+    )
+    return {"item": item}
 
 
 @router.get("/{item_id}/file")

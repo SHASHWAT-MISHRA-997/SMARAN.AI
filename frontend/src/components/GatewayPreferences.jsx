@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Globe, Power } from 'lucide-react';
+import { Globe, MessageSquare, Power } from 'lucide-react';
 import { agentSettingsRequest } from '../utils/agentSettingsRequest';
+import ChatAppsConnectModal from './ChatAppsConnectModal';
 
 export default function GatewayPreferences() {
   const [status, setStatus] = useState({});
   const [loading, setLoading] = useState(true);
+  const [connectModal, setConnectModal] = useState({ open: false, platform: 'whatsapp' });
 
   // Telegram inputs
   const [tgToken, setTgToken] = useState('');
@@ -129,14 +131,96 @@ export default function GatewayPreferences() {
 
   return (
     <div className="space-y-6 text-zinc-900 dark:text-zinc-100">
-      <div>
-        <h3 className="text-sm font-bold flex items-center gap-2">
-          <Globe className="w-4 h-4 text-indigo-500" />
-          Gateway & Bots
-        </h3>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Talk to SMARAN.AI on this computer from Telegram or Slack, through a bot you create.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold flex items-center gap-2">
+            <Globe className="w-4 h-4 text-indigo-500" />
+            Integrations & Gateways
+          </h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Connect chat apps to hand off tasks from anywhere and get results directly in your messenger.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setConnectModal({ open: true, platform: 'whatsapp' })}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition cursor-pointer"
+        >
+          <MessageSquare className="w-3.5 h-3.5" />
+          Connect Chat Apps
+        </button>
+      </div>
+
+      {/* Multi-channel Integrations overview */}
+      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 divide-y divide-zinc-200 dark:divide-zinc-800">
+        {[
+          {
+            id: 'imessage',
+            name: 'iMessage / SMS',
+            desc: 'Use SMARAN.AI like sending a text.',
+            badge: 'SMS',
+            tone: 'bg-emerald-500 text-white',
+            connected: false,
+          },
+          {
+            id: 'slack',
+            name: 'Slack',
+            desc: '@mention SMARAN.AI in a team channel and the work is on its way.',
+            badge: 'SL',
+            tone: 'bg-fuchsia-600 text-white',
+            connected: Boolean(status.slack?.running),
+          },
+          {
+            id: 'whatsapp',
+            name: 'WhatsApp',
+            desc: 'Hand off tasks and pick up results in WhatsApp, wherever you are.',
+            badge: 'WA',
+            tone: 'bg-emerald-600 text-white',
+            connected: Boolean(status.whatsapp?.running),
+          },
+          {
+            id: 'line',
+            name: 'LINE',
+            desc: 'Tasks run in the background and the results land in LINE. Reply to keep going.',
+            badge: 'LN',
+            tone: 'bg-green-500 text-white',
+            connected: false,
+          },
+          {
+            id: 'telegram',
+            name: 'Telegram',
+            desc: 'Tasks run in the background and the results land in Telegram. Reply to keep going.',
+            badge: 'TG',
+            tone: 'bg-sky-500 text-white',
+            connected: Boolean(status.telegram?.running),
+          },
+        ].map((app) => (
+          <div key={app.id} className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-xl ${app.tone} flex items-center justify-center text-xs font-black shrink-0`}>
+                {app.badge}
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-zinc-900 dark:text-white">{app.name}</span>
+                  {app.connected && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/20">
+                      Connected
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{app.desc}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConnectModal({ open: true, platform: app.id })}
+              className="shrink-0 px-3 py-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+            >
+              {app.connected ? 'Manage' : 'Connect'}
+            </button>
+          </div>
+        ))}
       </div>
 
       {messageNotice && (
@@ -268,6 +352,11 @@ export default function GatewayPreferences() {
         )}
       </div>
 
+      <ChatAppsConnectModal
+        isOpen={connectModal.open}
+        initialPlatform={connectModal.platform}
+        onClose={() => setConnectModal((m) => ({ ...m, open: false }))}
+      />
     </div>
   );
 }

@@ -4131,6 +4131,35 @@ async def put_custom_instructions(request: Request, current_user: User = Depends
     return {"instructions": saved, "max_chars": _custom.MAX_CHARS}
 
 
+@app.get("/api/personalization")
+def get_personalization(current_user: User = Depends(get_current_user)):
+    """Structured personalization profile, traits, language, and custom dictionary."""
+    from app import custom_instructions as _custom
+    return {
+        "personalization": _custom.load_personalization(current_user.id),
+        "trait_presets": _custom.TRAIT_PRESETS,
+    }
+
+
+@app.put("/api/personalization")
+async def put_personalization(request: Request, current_user: User = Depends(get_current_user)):
+    from app import custom_instructions as _custom
+    body = await request.json()
+    try:
+        saved = _custom.save_personalization(current_user.id, body if isinstance(body, dict) else {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"personalization": saved, "trait_presets": _custom.TRAIT_PRESETS}
+
+
+@app.post("/api/personalization/auto-research")
+async def auto_research_personalization(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    from app import custom_instructions as _custom
+    name = getattr(current_user, "full_name", None) or getattr(current_user, "username", None) or ""
+    saved = await _custom.auto_research_profile(current_user.id, db, user_name=name)
+    return {"personalization": saved, "trait_presets": _custom.TRAIT_PRESETS}
+
+
 @app.get("/api/cloud/ranked-models")
 async def cloud_ranked_models(task: str = "chat", current_user: User = Depends(get_current_user)):
     """The models worth offering for a kind of work, best first: only ones that
@@ -4660,14 +4689,13 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     else:
         system_prompt += "\n\nDIRECT AI MODE IS ON. No uploaded-document RAG evidence is active. Answer from general knowledge, and never claim that an uploaded document was consulted."
 
-    # Inject User Custom Instructions if configured
-    # Sent with the request, or else the ones saved in Settings (app/custom_instructions.py).
+    # Inject User Custom Instructions & Personalization if configured
     custom_inst = getattr(chat_req, "custom_instructions", None)
     if not (isinstance(custom_inst, str) and custom_inst.strip()):
         from app import custom_instructions as _custom
-        custom_inst = _custom.load(current_user.id)
+        custom_inst = _custom.load_for_prompt(current_user.id)
     if custom_inst and isinstance(custom_inst, str) and custom_inst.strip():
-        system_prompt += f"\n\nUSER CUSTOM INSTRUCTIONS:\n{custom_inst.strip()[:2000]}\n"
+        system_prompt += f"\n\nUSER CUSTOM INSTRUCTIONS:\n{custom_inst.strip()[:2500]}\n"
 
     # Plugins and connectors are used by SMARAN Code, scheduled jobs and
     # Telegram /task (app/agent/integrations.py) - this chat cannot call them.
@@ -9994,6 +10022,8 @@ from app.design_photos import router as _design_photos_router  # noqa: E402
 app.include_router(_design_photos_router)
 from app.design_projects import router as _design_projects_router  # noqa: E402
 app.include_router(_design_projects_router)
+from app.custom_agents import router as _custom_agents_router  # noqa: E402
+app.include_router(_custom_agents_router)
 
 
 # Register the SPA fallback last so it cannot swallow model-storage, engine

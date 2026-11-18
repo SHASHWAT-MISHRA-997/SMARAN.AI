@@ -590,7 +590,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   }, [audioEnabled, autoSpeakEnabled, isOpen, voiceAiResponse]);
 
   // =========================================================================
-  // CONTINUOUS HANDS-FREE VOICE RECOGNITION LOOP (Genspark / Speakly Style)
+  // CONTINUOUS HANDS-FREE VOICE RECOGNITION LOOP
   // =========================================================================
   /** The phone's own recogniser, when one is listening. */
   const nativeStopRef = useRef(null);
