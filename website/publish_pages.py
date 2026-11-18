@@ -26,7 +26,7 @@ SITE = Path(__file__).resolve().parent
 OLD = "https://smaran-ai.netlify.app"
 NEW = "https://shashwat-mishra-997.github.io"
 APK = "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN-AI.apk"
-LEFT_OUT = {".netlify", ".vercel", "node_modules", "downloads", "netlify.toml", "_headers", "vercel.json",
+LEFT_OUT = {".netlify", ".vercel", "node_modules", "downloads", "netlify.toml", "_headers",
             "README.md", "SEO-STATUS.md", ".gitignore", "__pycache__"}
 TEXT = {".html", ".txt", ".xml"}
 
