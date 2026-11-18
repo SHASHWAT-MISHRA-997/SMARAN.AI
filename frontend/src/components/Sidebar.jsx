@@ -4,7 +4,7 @@ import {
   MessageSquare, Plus, Trash2, X,
   Settings, Pencil, Check, Brain, History,
   PanelLeftOpen, PanelLeftClose, Menu, Database,
-  LogIn, Blocks, FolderOpen, Compass, ArrowDownToLine, Terminal, Users,
+  LogIn, Blocks, FolderOpen, Compass, Terminal, Users,
   Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail, LayoutGrid
 } from 'lucide-react';
 import { isNativeApp } from '../utils/hostLink';
@@ -71,8 +71,8 @@ const Tip = ({ label, children }) => {
   );
 };
 
-/* Collapsed icon button with high contrast in light & dark modes */
-const RailBtn = ({ icon, label, onClick, active = false, danger = false, violet = false, badge = null }) => (
+/* Collapsed icon button with clean single-column rail styling */
+const RailBtn = ({ icon, label, onClick, active = false, danger = false, violet = false, badge = null, compact = false }) => (
   <Tip label={label}>
     <button
       type="button"
@@ -80,21 +80,22 @@ const RailBtn = ({ icon, label, onClick, active = false, danger = false, violet 
       aria-label={label}
       title={label}
       className={`
-        flex flex-col items-center justify-center w-8 h-8 rounded-xl
-        transition-all duration-200 cursor-pointer group relative border
+        flex items-center justify-center rounded-xl
+        transition-all duration-150 cursor-pointer group relative border
+        ${compact ? 'w-9 h-7' : 'w-9 h-8'}
         ${active
-          ? 'bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 text-white border-indigo-400/60 shadow-[0_0_16px_rgba(99,102,241,0.4)] scale-[1.04]'
+          ? 'bg-gradient-to-br from-indigo-600 to-violet-600 text-white border-indigo-400/50 shadow-[0_2px_12px_rgba(99,102,241,0.35)]'
           : danger
             ? 'text-rose-500 hover:bg-rose-500/15 border-transparent'
             : violet
-              ? 'text-violet-600 dark:text-violet-400 hover:bg-violet-500/15 border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-500/10'
-              : 'text-zinc-700 dark:text-zinc-300 bg-white/90 dark:bg-zinc-900/90 border-zinc-200/80 dark:border-zinc-800/90 hover:border-indigo-500/40 hover:bg-indigo-50/60 dark:hover:bg-zinc-800/90 hover:text-indigo-600 dark:hover:text-white shadow-xs'
+              ? 'text-indigo-500 dark:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 border-indigo-500/30'
+              : 'text-zinc-600 dark:text-zinc-400 bg-transparent border-transparent hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-950 dark:hover:text-white'
         }
       `}
     >
-      <span className="w-4 h-4 flex items-center justify-center group-hover:scale-110 transition-transform">{icon}</span>
+      <span className="w-4 h-4 flex items-center justify-center group-hover:scale-105 transition-transform">{icon}</span>
       {badge !== null && badge !== undefined && badge !== 0 && (
-        <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-indigo-600 text-white text-[9px] font-black leading-none flex items-center justify-center shadow ring-2 ring-white dark:ring-[#0d0e14]">
+        <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-indigo-600 text-white text-[9px] font-black leading-none flex items-center justify-center shadow ring-2 ring-white dark:ring-[#0b0c11]">
           {badge > 99 ? '99+' : badge}
         </span>
       )}
@@ -478,25 +479,25 @@ const Sidebar = ({
    * them. */
   useEffect(() => {
     const width = position === 'right'
-      ? (expanded ? '304px' : '80px')
+      ? (expanded ? '304px' : '64px')
       : '0px';
     document.documentElement.style.setProperty('--sm-rail-right', width);
     return () => document.documentElement.style.setProperty('--sm-rail-right', '0px');
   }, [position, expanded]);
 
-  /* Desktop sidebar: collapsed icon rail or expanded panel */
+  /* Desktop sidebar: collapsed single-column icon rail or expanded panel */
   const sidebarDesktop = (
     <aside className={`sidebar-desktop
       hidden md:flex flex-col shrink-0 z-40
-      bg-white/90 dark:bg-[#0d0e14]/95 backdrop-blur-2xl text-zinc-900 dark:text-zinc-100 sidebar-cyber-border
-      ${position === 'right' ? 'md:order-3 h-screen sticky top-0 border-l border-indigo-500/15 dark:border-indigo-500/20' : 'md:order-1 h-screen sticky top-0 border-r border-indigo-500/15 dark:border-indigo-500/20'}
+      bg-white/95 dark:bg-[#0b0c11]/98 backdrop-blur-2xl text-zinc-900 dark:text-zinc-100 sidebar-cyber-border
+      ${position === 'right' ? 'md:order-3 h-screen sticky top-0 border-l border-zinc-200/80 dark:border-zinc-800/80' : 'md:order-1 h-screen sticky top-0 border-r border-zinc-200/80 dark:border-zinc-800/80'}
       transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
-      ${expanded ? 'w-[280px]' : 'w-[80px]'}
+      ${expanded ? 'w-[272px]' : 'w-[64px]'}
     `}>
 
-      {/* TOP: 3D Motion Logo + Toggle */}
+      {/* TOP: Logo + Toggle */}
       <div className={`
-        flex items-center shrink-0 h-[50px] border-b border-zinc-200/60 dark:border-zinc-800/60
+        flex items-center shrink-0 h-[48px] border-b border-zinc-200/70 dark:border-zinc-800/70
         ${expanded ? 'px-4 justify-between' : 'justify-center px-1.5'}
       `}>
         {expanded ? (
@@ -509,7 +510,7 @@ const Sidebar = ({
                   <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-[10px] font-black text-indigo-500 dark:text-indigo-300">.AI</span>
                 </div>
                 <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 truncate">
-                  Neural OS v4
+                  Neural OS
                 </div>
               </div>
             </div>
@@ -521,7 +522,7 @@ const Sidebar = ({
                 onClick={() => setExpanded(false)}
                 className="ml-2 p-1.5 rounded-xl text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 transition cursor-pointer"
               >
-                <PanelLeftClose className="w-4.5 h-4.5" />
+                <PanelLeftClose className="w-4 h-4" />
               </button>
             </Tip>
           </>
@@ -532,154 +533,151 @@ const Sidebar = ({
               aria-label="Expand sidebar"
               title="Expand sidebar"
               onClick={() => setExpanded(true)}
-              className="w-9 h-9 rounded-xl text-indigo-600 dark:text-indigo-400 hover:text-white bg-zinc-100/90 dark:bg-zinc-900/90 hover:bg-indigo-600 border border-zinc-200/80 dark:border-indigo-500/30 hover:border-indigo-500 shadow-xs hover:scale-105 transition-all cursor-pointer flex items-center justify-center btn-lightning-hover"
+              className="w-9 h-9 rounded-xl text-zinc-600 dark:text-zinc-300 hover:text-white bg-zinc-100 dark:bg-zinc-900 hover:bg-indigo-600 border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-500 transition-all cursor-pointer flex items-center justify-center"
             >
-              <PanelLeftOpen className="w-4.5 h-4.5" />
+              <PanelLeftOpen className="w-4 h-4" />
             </button>
           </Tip>
         )}
       </div>
 
       {/* SECTION SWITCHER + QUICK ACTIONS */}
-      <div className={`shrink-0 ${expanded ? 'px-2 pb-2 pt-1' : 'flex flex-col items-center gap-1 px-1.5 pt-1.5 pb-1'}`}>
+      <div className={`shrink-0 ${expanded ? 'px-3 pt-2.5 pb-2 space-y-2' : 'flex flex-col items-center gap-1.5 px-1.5 pt-2 pb-1.5'}`}>
         {expanded ? (
-          <div className="flex items-center p-1 rounded-xl bg-zinc-900/90 dark:bg-zinc-900/90 border border-zinc-700/80 dark:border-zinc-700/80 shadow-inner">
+          <>
+            <div className="flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900/90 border border-zinc-200/80 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => onSectionChange?.('chat')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeSection === 'chat'
+                    ? 'bg-indigo-600 text-white shadow-sm font-extrabold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                <MessageSquare className={`w-3.5 h-3.5 ${activeSection === 'chat' ? 'text-white' : 'text-indigo-400'}`} />
+                <span>Chat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSectionChange?.('code')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeSection === 'code'
+                    ? 'bg-indigo-600 text-white shadow-sm font-extrabold'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                }`}
+              >
+                <Terminal className={`w-3.5 h-3.5 ${activeSection === 'code' ? 'text-white' : 'text-emerald-400'}`} />
+                <span>Code</span>
+              </button>
+            </div>
             <button
-              type="button"
-              onClick={() => onSectionChange?.('chat')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeSection === 'chat'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/40 border border-indigo-400/50 font-extrabold'
-                  : 'text-zinc-300 hover:text-white hover:bg-zinc-800/60 border border-transparent'
-              }`}
+              onClick={() => { onCreateSession(); onNavigate('chat'); }}
+              className="w-full flex items-center justify-between gap-2 bg-indigo-600/10 hover:bg-indigo-600/20 border border-indigo-500/30 text-indigo-950 dark:text-white font-bold text-xs rounded-xl px-3 py-2 transition-all cursor-pointer group"
             >
-              <MessageSquare className={`w-3.5 h-3.5 ${activeSection === 'chat' ? 'text-white' : 'text-indigo-400'}`} />
-              <span className={activeSection === 'chat' ? 'text-white' : 'text-zinc-300'}>Chat</span>
+              <span className="flex items-center gap-2">
+                <Plus className="w-4 h-4 text-indigo-500 group-hover:rotate-90 transition-transform" />
+                <span>{activeSection === 'code' ? 'New Coding Mission' : 'New Chat'}</span>
+              </span>
+              <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-500 dark:text-indigo-300">Ctrl+N</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onSectionChange?.('code')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeSection === 'code'
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/40 border border-indigo-400/50 font-extrabold'
-                  : 'text-zinc-300 hover:text-white hover:bg-zinc-800/60 border border-transparent'
-              }`}
-            >
-              <Terminal className={`w-3.5 h-3.5 ${activeSection === 'code' ? 'text-white' : 'text-emerald-400'}`} />
-              <span className={activeSection === 'code' ? 'text-white' : 'text-zinc-300'}>Code</span>
-            </button>
-          </div>
+          </>
         ) : (
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 border border-zinc-200/80 dark:border-zinc-800/80">
-            <RailBtn
-              icon={<MessageSquare className={`w-3.5 h-3.5 ${activeSection === 'chat' ? 'text-white' : 'text-indigo-500'}`} />}
-              label="Chat Mode"
-              active={activeSection === 'chat'}
-              onClick={() => onSectionChange?.('chat')}
-            />
-            <RailBtn
-              icon={<Terminal className={`w-3.5 h-3.5 ${activeSection === 'code' ? 'text-white' : 'text-emerald-500'}`} />}
-              label="Code Mode"
-              active={activeSection === 'code'}
-              onClick={() => onSectionChange?.('code')}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* New conversation + Collapsed History button */}
-      <div className={`shrink-0 ${expanded ? 'px-2.5 pb-1.5' : 'flex justify-center py-1 px-1.5'}`}>
-        {expanded ? (
-          <button
-            onClick={() => { onCreateSession(); onNavigate('chat'); }}
-            className="w-full flex items-center justify-between gap-2 bg-gradient-to-r from-indigo-600/15 via-violet-600/15 to-fuchsia-600/10 hover:from-indigo-600/25 hover:to-fuchsia-600/20 border border-indigo-500/30 text-indigo-950 dark:text-white font-bold text-xs rounded-xl px-3.5 py-2.5 shadow-[0_0_20px_rgba(99,102,241,0.12)] transition-all cursor-pointer group"
-          >
-            <span className="flex items-center gap-2.5">
-              <Plus className="w-4 h-4 text-indigo-500 group-hover:rotate-90 transition-transform" />
-              <span>{activeSection === 'code' ? 'New Coding Mission' : 'New Neural Chat'}</span>
-            </span>
-            <span className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-500 dark:text-indigo-300">Ctrl+N</span>
-          </button>
-        ) : (
-          <div className="grid grid-cols-2 gap-1">
+          <>
+            <div className="flex flex-col items-center gap-0.5 p-0.5 rounded-xl bg-zinc-100/90 dark:bg-zinc-900/90 border border-zinc-200/80 dark:border-zinc-800">
+              <RailBtn
+                compact
+                icon={<MessageSquare className={`w-3.5 h-3.5 ${activeSection === 'chat' ? 'text-white' : 'text-indigo-400'}`} />}
+                label="Chat Mode"
+                active={activeSection === 'chat'}
+                onClick={() => onSectionChange?.('chat')}
+              />
+              <RailBtn
+                compact
+                icon={<Terminal className={`w-3.5 h-3.5 ${activeSection === 'code' ? 'text-white' : 'text-emerald-400'}`} />}
+                label="Code Mode"
+                active={activeSection === 'code'}
+                onClick={() => onSectionChange?.('code')}
+              />
+            </div>
             <RailBtn
               icon={<Plus className="w-4 h-4" />}
-              label={activeSection === 'code' ? 'New Coding Mission (Ctrl+N)' : 'New Neural Chat (Ctrl+N)'}
+              label={activeSection === 'code' ? 'New Coding Mission (Ctrl+N)' : 'New Chat (Ctrl+N)'}
               onClick={() => { onCreateSession(); onNavigate('chat'); }}
               violet
             />
             <RailBtn
-              icon={<History className="w-3.5 h-3.5 text-sky-400" />}
+              icon={<History className="w-4 h-4 text-sky-400" />}
               label={`${activeSection === 'code' ? 'Coding Tasks' : 'Chat History'} (${sessions.length})`}
               active={showRailHistory}
               badge={sessions.length || null}
               onClick={() => setShowRailHistory((v) => !v)}
             />
-          </div>
+          </>
         )}
       </div>
 
-      {/* Destinations stay pinned when expanded; 2-col compact rail fits every tool including Dispatch without clipping on 720p screens. */}
+      {/* Navigation: clean single-column icon rail when collapsed; grouped destinations when expanded */}
       <div className={`flex-1 min-h-0 flex flex-col ${expanded ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'}`}>
-      <div className={`shrink-0 ${expanded ? 'px-2.5 pb-2 space-y-0.5 max-h-[56vh] overflow-y-auto overscroll-contain sm-inset-scroll border-b border-zinc-200/60 dark:border-zinc-800/70' : 'px-1.5 py-1 flex flex-col items-center gap-1'}`}>
+      <div className={`shrink-0 ${expanded ? 'px-3 pb-2 space-y-0.5 max-h-[54vh] overflow-y-auto overscroll-contain sm-inset-scroll border-b border-zinc-200/60 dark:border-zinc-800/70' : 'px-1.5 py-1 flex flex-col items-center gap-1 border-t border-zinc-200/60 dark:border-zinc-800/70 pt-2'}`}>
         {expanded ? <>
-          <p className="px-2.5 pt-2 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Studio & Creation</p>
+          <p className="px-2 pt-2 pb-1 text-[9px] font-black uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">Studio</p>
           <div className="grid grid-cols-2 gap-1">{[
-            { id: 'design', label: 'Design Studio', badge: 'UI', icon: <Palette className="h-4 w-4 text-amber-400"/> },
-            { id: 'pages', label: 'Pages', badge: 'DOCS', icon: <FileText className="h-4 w-4 text-violet-400"/> },
-            { id: 'images', label: 'Images', badge: '4K', icon: <ImageIcon className="h-4 w-4 text-pink-400"/> },
-            { id: 'videos', label: 'Video', badge: 'GEN', icon: <Film className="h-4 w-4 text-rose-400"/> },
+            { id: 'design', label: 'Design Studio', icon: <Palette className="h-3.5 w-3.5 text-amber-400"/> },
+            { id: 'pages', label: 'Pages', icon: <FileText className="h-3.5 w-3.5 text-violet-400"/> },
+            { id: 'images', label: 'Images', icon: <ImageIcon className="h-3.5 w-3.5 text-pink-400"/> },
+            { id: 'videos', label: 'Video', icon: <Film className="h-3.5 w-3.5 text-rose-400"/> },
           ].map((item) => (
             <button
               key={item.id}
               onClick={() => onNavigate(item.id)}
-              className={`nav-neon sheen w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+              className={`w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
                 activeView === item.id
-                  ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
-                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+                  ? 'bg-indigo-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white'
+                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">{item.icon}<span className="truncate">{item.label}</span></span>
             </button>
           ))}</div>
 
-          <p className="px-2.5 pt-3 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Autonomous Agents</p>
+          <p className="px-2 pt-2.5 pb-1 text-[9px] font-black uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">Agents &amp; Tools</p>
           <div className="grid grid-cols-2 gap-1">{[
-            { id: 'agents', label: 'All Agents', badge: 'HUB', icon: <LayoutGrid className="h-4 w-4 text-indigo-400"/>, show: true },
-            { id: 'brain', label: 'Second Brain', badge: 'MEM', icon: <Brain className="h-4 w-4 text-violet-400"/>, show: true },
-            { id: 'browser', label: 'Live Browser', badge: 'AGENT', icon: <Compass className="h-4 w-4 text-cyan-400"/>, show: true },
-            { id: 'dots', label: 'Dots', badge: '24/7', icon: <CircleDot className="h-4 w-4 text-emerald-400"/>, show: !handheld },
-            { id: 'scheduled', label: 'Scheduled', badge: 'CRON', icon: <Clock className="h-4 w-4 text-amber-400"/>, show: !handheld },
-            { id: 'terminal', label: 'Terminal', badge: 'SHELL', icon: <Terminal className="h-4 w-4 text-emerald-400"/>, show: true },
-            { id: 'plugins', label: 'Plugins', badge: 'MCP', icon: <Blocks className="h-4 w-4 text-indigo-400"/>, show: true },
+            { id: 'agents', label: 'All Agents', icon: <LayoutGrid className="h-3.5 w-3.5 text-indigo-400"/>, show: true },
+            { id: 'brain', label: 'Second Brain', icon: <Brain className="h-3.5 w-3.5 text-violet-400"/>, show: true },
+            { id: 'browser', label: 'Live Browser', icon: <Compass className="h-3.5 w-3.5 text-cyan-400"/>, show: true },
+            { id: 'dots', label: 'Dots', icon: <CircleDot className="h-3.5 w-3.5 text-emerald-400"/>, show: !handheld },
+            { id: 'scheduled', label: 'Scheduled', icon: <Clock className="h-3.5 w-3.5 text-amber-400"/>, show: !handheld },
+            { id: 'terminal', label: 'Terminal', icon: <Terminal className="h-3.5 w-3.5 text-emerald-400"/>, show: true },
+            { id: 'plugins', label: 'Plugins', icon: <Blocks className="h-3.5 w-3.5 text-indigo-400"/>, show: true },
           ].filter(x => x.show).map((item) => (
             <button
               key={item.id}
               onClick={() => onNavigate(item.id)}
-              className={`nav-neon sheen w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+              className={`w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
                 activeView === item.id
-                  ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
-                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+                  ? 'bg-indigo-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white'
+                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">{item.icon}<span className="truncate">{item.label}</span></span>
             </button>
           ))}</div>
 
-          <p className="px-2.5 pt-3 pb-1 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Workspace & Mesh</p>
+          <p className="px-2 pt-2.5 pb-1 text-[9px] font-black uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">Workspace</p>
           <div className="grid grid-cols-2 gap-1">{[
-            { id: 'drive', label: 'Drive', badge: 'VAULT', icon: <HardDrive className="h-4 w-4 text-sky-400"/>, show: !handheld },
-            { id: 'mail', label: 'Mail', badge: 'INBOX', icon: <Mail className="h-4 w-4 text-rose-400"/>, show: !handheld },
-            { id: 'team', label: 'Team', badge: 'MESH', icon: <Users className="h-4 w-4 text-violet-400"/>, show: !handheld },
-            { id: 'dispatch', label: 'Dispatch', badge: 'LINK', icon: <Smartphone className="h-4 w-4 text-indigo-400"/>, show: true },
+            { id: 'drive', label: 'Drive', icon: <HardDrive className="h-3.5 w-3.5 text-sky-400"/>, show: !handheld },
+            { id: 'mail', label: 'Mail', icon: <Mail className="h-3.5 w-3.5 text-rose-400"/>, show: !handheld },
+            { id: 'team', label: 'Team', icon: <Users className="h-3.5 w-3.5 text-violet-400"/>, show: !handheld },
+            { id: 'dispatch', label: 'Dispatch', icon: <Smartphone className="h-3.5 w-3.5 text-indigo-400"/>, show: true },
           ].filter(x => x.show).map((item) => (
             <button
               key={item.id}
               onClick={() => onNavigate(item.id)}
-              className={`nav-neon sheen w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
+              className={`w-full min-w-0 flex items-center rounded-xl px-2.5 py-2 text-xs font-bold transition cursor-pointer ${
                 activeView === item.id
-                  ? 'bg-gradient-to-r from-indigo-600/25 to-violet-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white shadow-[0_0_18px_rgba(99,102,241,0.2)]'
-                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
+                  ? 'bg-indigo-600/15 border border-indigo-500/40 text-indigo-950 dark:text-white'
+                  : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white border border-transparent'
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">{item.icon}<span className="truncate">{item.label}</span></span>
@@ -687,58 +685,40 @@ const Sidebar = ({
           ))}</div>
           {openProject && (
             <>
-              <p className="px-2.5 pb-1 pt-3 text-[9px] font-black uppercase tracking-[0.2em] text-zinc-400 dark:text-zinc-500">Active Project</p>
+              <p className="px-2 pb-1 pt-2.5 text-[9px] font-black uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">Active Project</p>
               <button
                 onClick={() => onOpenWorkspace?.()}
                 title={openProject.root}
-                className={`nav-neon sheen w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-bold transition ${activeView === 'chat' ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white'}`}
+                className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-bold transition ${activeView === 'chat' ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'}`}
               >
-                <FolderOpen className="h-4 w-4 text-amber-400"/><span className="truncate">{openProject.name}</span>
+                <FolderOpen className="h-3.5 w-3.5 text-amber-400"/><span className="truncate">{openProject.name}</span>
               </button>
               <button
                 onClick={() => onOpenDirector?.()}
                 title="Split a project prompt across several models"
-                className="nav-neon sheen w-full flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-bold transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 hover:text-zinc-950 dark:hover:text-white"
+                className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-bold transition text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
               >
-                <Users className="h-4 w-4 text-indigo-400"/><span className="truncate">Director</span>
+                <Users className="h-3.5 w-3.5 text-indigo-400"/><span className="truncate">Director</span>
               </button>
             </>
           )}
         </> : <>
-          {/* 2-col compact sections mirror Expanded view so ALL tools including Dispatch always stay visible */}
-          <div className="w-10 h-px bg-zinc-200/80 dark:bg-zinc-800 my-0.5" />
-          {/* Studio & Creation */}
-          <div className="grid grid-cols-2 gap-1">
-            <RailBtn icon={<Palette className="w-3.5 h-3.5 text-amber-400"/>} label="Design Studio" active={activeView === 'design'} onClick={() => onNavigate('design')}/>
-            <RailBtn icon={<FileText className="w-3.5 h-3.5 text-violet-400"/>} label="Pages" active={activeView === 'pages'} onClick={() => onNavigate('pages')}/>
-            <RailBtn icon={<ImageIcon className="w-3.5 h-3.5 text-pink-400"/>} label="Images" active={activeView === 'images'} onClick={() => onNavigate('images')}/>
-            <RailBtn icon={<Film className="w-3.5 h-3.5 text-rose-400"/>} label="Video" active={activeView === 'videos'} onClick={() => onNavigate('videos')}/>
-          </div>
-          <div className="w-10 h-px bg-zinc-200/80 dark:bg-zinc-800 my-0.5" />
-          {/* Autonomous Agents */}
-          <div className="grid grid-cols-2 gap-1">
-            <RailBtn icon={<LayoutGrid className="w-3.5 h-3.5 text-indigo-400"/>} label="All Agents" active={activeView === 'agents'} onClick={() => onNavigate('agents')}/>
-            <RailBtn icon={<Brain className="w-3.5 h-3.5 text-violet-400"/>} label="Second Brain" active={activeView === 'brain'} onClick={() => onNavigate('brain')}/>
-            <RailBtn icon={<Compass className="w-3.5 h-3.5 text-cyan-400"/>} label="Live Browser" active={activeView === 'browser'} onClick={() => onNavigate('browser')}/>
-            {!handheld && <RailBtn icon={<CircleDot className="w-3.5 h-3.5 text-emerald-400"/>} label="Dots" active={activeView === 'dots'} onClick={() => onNavigate('dots')}/>}
-            {!handheld && <RailBtn icon={<Clock className="w-3.5 h-3.5 text-amber-400"/>} label="Scheduled" active={activeView === 'scheduled'} onClick={() => onNavigate('scheduled')}/>}
-            <RailBtn icon={<Terminal className="w-3.5 h-3.5 text-emerald-400"/>} label="Terminal" active={activeView === 'terminal'} onClick={() => onNavigate('terminal')}/>
-            <RailBtn icon={<Blocks className="w-3.5 h-3.5 text-indigo-400"/>} label="Plugins & Skills" active={activeView === 'plugins'} onClick={() => onNavigate('plugins')}/>
-          </div>
-          <div className="w-10 h-px bg-zinc-200/80 dark:bg-zinc-800 my-0.5" />
-          {/* Workspace & Mesh */}
-          <div className="grid grid-cols-2 gap-1">
-            {!handheld && <RailBtn icon={<HardDrive className="w-3.5 h-3.5 text-sky-400"/>} label="Drive" active={activeView === 'drive'} onClick={() => onNavigate('drive')}/>}
-            {!handheld && <RailBtn icon={<Mail className="w-3.5 h-3.5 text-rose-400"/>} label="Mail" active={activeView === 'mail'} onClick={() => onNavigate('mail')}/>}
-            {!handheld && <RailBtn icon={<Users className="w-3.5 h-3.5 text-violet-400"/>} label="Team" active={activeView === 'team'} onClick={() => onNavigate('team')}/>}
-            <RailBtn icon={<Smartphone className="w-3.5 h-3.5 text-indigo-400"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
-          </div>
+          {/* Sleek single-column vertical icon rail — core destinations fit cleanly without clipping on 720p */}
+          <RailBtn icon={<LayoutGrid className="w-4 h-4 text-indigo-400"/>} label="All Agents" active={activeView === 'agents'} onClick={() => onNavigate('agents')}/>
+          <RailBtn icon={<Brain className="w-4 h-4 text-violet-400"/>} label="Second Brain" active={activeView === 'brain'} onClick={() => onNavigate('brain')}/>
+          <RailBtn icon={<Palette className="w-4 h-4 text-amber-400"/>} label="Design Studio" active={activeView === 'design'} onClick={() => onNavigate('design')}/>
+          <RailBtn icon={<FileText className="w-4 h-4 text-violet-400"/>} label="Pages & Office" active={activeView === 'pages'} onClick={() => onNavigate('pages')}/>
+          <RailBtn icon={<ImageIcon className="w-4 h-4 text-pink-400"/>} label="Images" active={activeView === 'images'} onClick={() => onNavigate('images')}/>
+          <RailBtn icon={<Film className="w-4 h-4 text-rose-400"/>} label="Video" active={activeView === 'videos'} onClick={() => onNavigate('videos')}/>
+          <RailBtn icon={<Compass className="w-4 h-4 text-cyan-400"/>} label="Live Browser" active={activeView === 'browser'} onClick={() => onNavigate('browser')}/>
+          {!handheld && <RailBtn icon={<HardDrive className="w-4 h-4 text-sky-400"/>} label="Drive" active={activeView === 'drive'} onClick={() => onNavigate('drive')}/>}
+          <RailBtn icon={<Smartphone className="w-4 h-4 text-indigo-400"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
         </>}
       </div>
 
-      {/* Chat history. In collapsed mode, 2-col quick pills sit cleanly below Workspace with no icon clipping. */}
-      <div className={`${expanded ? 'flex-1 min-h-0 flex flex-col px-3 pt-2 pb-1' : 'px-1.5 py-1.5 flex flex-col items-center gap-1 border-t border-zinc-200/70 dark:border-zinc-800/80 mt-0.5'}`}>
-        {expanded ? (
+      {/* Chat history (shown inside expanded sidebar; collapsed rail opens clean History popover) */}
+      {expanded && (
+      <div className="flex-1 min-h-0 flex flex-col px-3 pt-2 pb-1">
           <div className="shrink-0 flex items-center justify-between px-2.5 mb-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               {activeSection === 'code' ? 'Coding Tasks' : 'Recents'}
@@ -747,35 +727,6 @@ const Sidebar = ({
               <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500">{sessions.length}</span>
             )}
           </div>
-        ) : (
-          sessions.length > 0 && (
-            <div className="grid grid-cols-2 gap-1">
-              {sessions.slice(0, 4).map((s) => {
-                const isActive = activeSessionId === s.id && activeView === 'chat';
-                const title = (s.title || 'New Chat').trim();
-                const abbr = title.replace(/^New\s+/i, '').slice(0, 2).toUpperCase() || 'CH';
-                return (
-                  <Tip key={s.id} label={title}>
-                    <button
-                      type="button"
-                      onClick={() => handleSessionClick(s.id)}
-                      aria-label={`Open ${title}`}
-                      className={`w-8 h-6 rounded-lg text-[9px] font-black tracking-tight flex items-center justify-center transition-all cursor-pointer border ${
-                        isActive
-                          ? 'bg-indigo-600/20 border-indigo-500/60 text-indigo-700 dark:text-indigo-200 shadow-xs'
-                          : 'bg-zinc-100/70 dark:bg-zinc-900/70 border-zinc-200/70 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:border-indigo-500/40 hover:text-zinc-950 dark:hover:text-white'
-                      }`}
-                    >
-                      {abbr}
-                    </button>
-                  </Tip>
-                );
-              })}
-            </div>
-          )
-        )}
-
-        {expanded && (
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain sm-inset-scroll pr-0.5">
             {sessions.length === 0 && (
               <p className="text-xs text-zinc-600 italic px-2 py-1 font-bold">No conversations yet.</p>
@@ -833,12 +784,12 @@ const Sidebar = ({
               );
             })}
           </div>
-        )}
       </div>
+      )}
       </div>
 
       {/* BOTTOM: Actions */}
-      <div className={`relative shrink-0 border-t border-zinc-200 dark:border-zinc-800/80 p-2.5 ${expanded ? 'space-y-2' : 'flex flex-col items-center gap-1.5'}`}>
+      <div className={`relative shrink-0 border-t border-zinc-200 dark:border-zinc-800/80 p-2 ${expanded ? 'space-y-2' : 'flex flex-col items-center gap-1.5'}`}>
         {expanded ? (
           <>
             {showUtilityMenu && (
@@ -937,57 +888,41 @@ const Sidebar = ({
           </>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-1">
-              {/* Settings button in collapsed rail */}
+            <RailBtn
+              icon={<Settings className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />}
+              label="Settings"
+              active={activeView === 'settings'}
+              onClick={() => onNavigate('settings')}
+            />
+            {!isLoggedIn && (
               <RailBtn
-                icon={<Settings className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />}
-                label="Settings"
-                active={activeView === 'settings'}
-                onClick={() => onNavigate('settings')}
+                icon={<LogIn className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />}
+                label="Sign in / Register"
+                onClick={() => onOpenAuth ? onOpenAuth() : onNavigate('account')}
               />
-
-              {/* Software Updates & Downloads button in collapsed rail */}
-              <RailBtn
-                icon={<ArrowDownToLine className="w-3.5 h-3.5 text-indigo-500" />}
-                label="Software Updates & Downloads"
-                active={activeView === 'updates'}
-                onClick={() => onNavigate('updates')}
-              />
-            </div>
-
-            <div className="flex items-center justify-center gap-1">
-              {!isLoggedIn && (
-                <RailBtn
-                  icon={<LogIn className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />}
-                  label="Sign in / Register"
-                  onClick={() => onOpenAuth ? onOpenAuth() : onNavigate('account')}
-                />
-              )}
-
-              {/* Profile Avatar button in collapsed rail */}
-              <Tip label={`${profileName}${isLoggedIn ? ' · Signed in' : ''}`}>
-                <button
-                  type="button"
-                  aria-label={`${profileName} profile`}
-                  onClick={() => { setExpanded(true); setShowUtilityMenu(true); }}
-                  className="relative w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-pink-500 flex items-center justify-center text-[11px] font-black text-white shadow-md hover:scale-105 transition cursor-pointer border border-indigo-400/30 overflow-hidden"
-                >
-                  {profilePicture ? (
-                    <img
-                      src={profilePicture}
-                      alt=""
-                      onError={() => setProfilePicture(null)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    profileInitials
-                  )}
-                  {isLoggedIn && (
-                    <span className="absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-[#0d0e14]" />
-                  )}
-                </button>
-              </Tip>
-            </div>
+            )}
+            <Tip label={`${profileName}${isLoggedIn ? ' · Signed in' : ''}`}>
+              <button
+                type="button"
+                aria-label={`${profileName} profile`}
+                onClick={() => { setExpanded(true); setShowUtilityMenu(true); }}
+                className="relative w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-pink-500 flex items-center justify-center text-[11px] font-black text-white shadow-md hover:scale-105 transition cursor-pointer border border-indigo-400/30 overflow-hidden"
+              >
+                {profilePicture ? (
+                  <img
+                    src={profilePicture}
+                    alt=""
+                    onError={() => setProfilePicture(null)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  profileInitials
+                )}
+                {isLoggedIn && (
+                  <span className="absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-[#0b0c11]" />
+                )}
+              </button>
+            </Tip>
           </>
         )}
       </div>
@@ -997,7 +932,7 @@ const Sidebar = ({
         <div
           ref={railHistoryRef}
           className={`fixed top-16 z-50 w-72 max-h-[72vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-[#11131c]/95 backdrop-blur-2xl shadow-2xl overflow-hidden animate-in fade-in duration-150 ${
-            position === 'right' ? 'right-[88px]' : 'left-[88px]'
+            position === 'right' ? 'right-[72px]' : 'left-[72px]'
           }`}
           role="dialog"
           aria-label="Recent conversations"

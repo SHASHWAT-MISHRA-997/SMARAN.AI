@@ -112,12 +112,18 @@ def status() -> dict:
     """
     installed = shutil.which("ollama") is not None
 
+    try:
+        from app.models_catalog import removed_models
+        removed = {str(r).lower() for r in removed_models()}
+    except Exception:
+        removed = set()
+
     reachable, models = None, []
     for base in ollama_bases():
         data = _tags(base)
         if data is not None:
             reachable = base
-            models = data.get("models") or []
+            models = [m for m in (data.get("models") or []) if str(m.get("name", "")).lower() not in removed]
             break
 
     # Ollama is not the only thing that runs models on this machine. LM Studio
@@ -127,6 +133,7 @@ def status() -> dict:
     # Ollama has nothing to offer, so nothing about the Ollama path changes.
     if not models:
         served, where = _openai_served()
+        served = [s for s in served if str(s).lower() not in removed]
         if served:
             return {
                 "state": "ready",

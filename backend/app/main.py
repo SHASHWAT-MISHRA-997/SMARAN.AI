@@ -2972,12 +2972,18 @@ def _openai_compatible_bases(api_url: str = "") -> list[str]:
 
 def _installed_ollama_models() -> list[str]:
     from app.local_engine import reachable
+    from app.models_catalog import removed_models
     if not reachable(settings.OLLAMA_URL):
         return []
     try:
+        removed = {str(r).lower() for r in removed_models()}
         response = requests.get(f"{settings.OLLAMA_URL.rstrip('/')}/api/tags", timeout=3)
         response.raise_for_status()
-        return [item.get("name", "") for item in response.json().get("models", [])]
+        return [
+            item.get("name", "")
+            for item in response.json().get("models", [])
+            if item.get("name", "") and str(item.get("name", "")).lower() not in removed
+        ]
     except requests.RequestException:
         return []
 
@@ -4241,7 +4247,12 @@ async def save_cloud_key_endpoint(request: Request, current_user: User = Depends
         raise HTTPException(status_code=400, detail="Unsupported provider.")
     if not api_key:
         os.environ.pop(env_name, None)
+        if provider == "huggingface":
+            os.environ.pop("HF_TOKEN", None)
         _persist_cloud_key(provider, None)
+        from app import cloud_media, model_router
+        model_router.forget_provider(provider)
+        cloud_media.clear_media_quota(provider)
         return {
             "status": "removed",
             "provider": provider,
@@ -9108,6 +9119,8 @@ async def pull_any_model_endpoint(
     except Exception:
         raise HTTPException(status_code=503, detail="The local model server could not be reached. Start Ollama and try again.")
 
+    from app.models_catalog import unmark_removed
+    unmark_removed(name)
     _download_progress[name] = {"status": "starting", "percent": 0}
     _model_download_in_progress.add(name)
 
@@ -10022,8 +10035,9 @@ from app.design_photos import router as _design_photos_router  # noqa: E402
 app.include_router(_design_photos_router)
 from app.design_projects import router as _design_projects_router  # noqa: E402
 app.include_router(_design_projects_router)
-from app.custom_agents import router as _custom_agents_router  # noqa: E402
+from app.custom_agents import router as _custom_agents_router, crm_router as _crm_router  # noqa: E402
 app.include_router(_custom_agents_router)
+app.include_router(_crm_router)
 
 
 # Register the SPA fallback last so it cannot swallow model-storage, engine

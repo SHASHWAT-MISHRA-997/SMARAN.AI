@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ArrowLeft, Blocks, Bot, Brain, CheckCircle2, CircleDot, Clock, Code2, Compass, Download,
+  ArrowLeft, Blocks, Bot, Brain, ChartNoAxesCombined, CheckCircle2, CircleDot, Clock, Code2, Compass, Download,
   FileSpreadsheet, FileText, Film, Globe, Headphones, Image as ImageIcon, Languages, LayoutGrid,
   Loader2, Mail, MessageSquare, Mic, Music, NotebookPen, Palette, PhoneCall, Play, Plus,
-  Presentation, Scissors, Search, Share2, ShieldCheck, Sparkles, Terminal, Trash2, Users,
+  Presentation, RefreshCw, Scissors, Search, Share2, ShieldCheck, Sparkles, Terminal, Trash2, Users,
   Volume2, X,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -19,9 +19,8 @@ const LANG_OPTIONS = [
 ];
 
 const PUBLISH_PLATFORMS = [
-  { id: 'line', name: 'LINE', color: 'bg-green-500 text-white', label: 'LN' },
+  { id: 'whatsapp', name: 'WhatsApp', color: 'bg-emerald-600 text-white', label: 'WA' },
   { id: 'telegram', name: 'Telegram', color: 'bg-sky-500 text-white', label: 'TG' },
-  { id: 'discord', name: 'Discord', color: 'bg-indigo-600 text-white', label: 'DC' },
   { id: 'slack', name: 'Slack', color: 'bg-fuchsia-600 text-white', label: 'SL' },
 ];
 
@@ -79,6 +78,249 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
   const [callMsg, setCallMsg] = useState('');
   const [callStatus, setCallStatus] = useState('');
 
+  // Executive Dashboards & CRM
+  const [crmData, setCrmData] = useState({ stages: [], deals: [], tasks: [], kpis: null });
+  const [crmBusy, setCrmBusy] = useState(false);
+  const [crmNotice, setCrmNotice] = useState('');
+  const [crmError, setCrmError] = useState('');
+  const [crmSearch, setCrmSearch] = useState('');
+  const [crmStageFilter, setCrmStageFilter] = useState('all');
+  const [crmViewMode, setCrmViewMode] = useState('board'); // board | table
+  const [crmAddOpen, setCrmAddOpen] = useState(false);
+  const [newDeal, setNewDeal] = useState({
+    company: '', title: '', value: '', currency: 'INR', stage: 'lead', priority: 'High',
+    contact_name: '', contact_phone: '', contact_email: '', next_action: '', notes: '',
+  });
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskDealId, setNewTaskDealId] = useState('');
+  const [newTaskDue, setNewTaskDue] = useState('');
+
+  const loadCrm = useCallback(async () => {
+    setCrmBusy(true);
+    setCrmError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/crm`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `Could not load CRM (${res.status})`);
+      setCrmData({
+        stages: Array.isArray(data.stages) ? data.stages : [],
+        deals: Array.isArray(data.deals) ? data.deals : [],
+        tasks: Array.isArray(data.tasks) ? data.tasks : [],
+        kpis: data.kpis || null,
+      });
+    } catch (err) {
+      setCrmError(err.message || 'Could not load CRM data.');
+    } finally {
+      setCrmBusy(false);
+    }
+  }, []);
+
+  const formatMoney = (amount, currency = 'INR') => {
+    const num = Number(amount || 0);
+    try {
+      return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
+        style: 'currency',
+        currency: currency || 'INR',
+        maximumFractionDigits: 0,
+      }).format(num);
+    } catch {
+      return `${currency || 'INR'} ${num.toLocaleString()}`;
+    }
+  };
+
+  const createDeal = async (e) => {
+    e.preventDefault();
+    if (!newDeal.title.trim()) return;
+    setCrmBusy(true);
+    setCrmError('');
+    setCrmNotice('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/crm/deals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...newDeal, value: Number(newDeal.value || 0) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `Could not create deal (${res.status})`);
+      setNewDeal({
+        company: '', title: '', value: '', currency: 'INR', stage: 'lead', priority: 'High',
+        contact_name: '', contact_phone: '', contact_email: '', next_action: '', notes: '',
+      });
+      setCrmAddOpen(false);
+      setCrmNotice(`Added deal "${data.deal?.title || newDeal.title}".`);
+      await loadCrm();
+    } catch (err) {
+      setCrmError(err.message);
+    } finally {
+      setCrmBusy(false);
+    }
+  };
+
+  const updateDealStage = async (dealId, stage) => {
+    setCrmError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/crm/deals/${encodeURIComponent(dealId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stage }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Could not update stage');
+      setCrmData((prev) => ({
+        ...prev,
+        deals: prev.deals.map((d) => (d.id === dealId ? (data.deal || { ...d, stage }) : d)),
+        kpis: data.kpis || prev.kpis,
+      }));
+    } catch (err) {
+      setCrmError(err.message);
+    }
+  };
+
+  const removeDeal = async (dealId) => {
+    if (!window.confirm('Delete this CRM deal?')) return;
+    setCrmError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/crm/deals/${encodeURIComponent(dealId)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Could not delete deal');
+      setCrmData((prev) => ({
+        ...prev,
+        deals: prev.deals.filter((d) => d.id !== dealId),
+        kpis: data.kpis || prev.kpis,
+      }));
+    } catch (err) {
+      setCrmError(err.message);
+    }
+  };
+
+  const createCrmTask = async (e) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+    setCrmError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/crm/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newTaskTitle.trim(), deal_id: newTaskDealId, due_date: newTaskDue }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Could not create task');
+      setNewTaskTitle('');
+      setNewTaskDue('');
+      await loadCrm();
+    } catch (err) {
+      setCrmError(err.message);
+    }
+  };
+
+  const toggleCrmTask = async (task) => {
+    setCrmError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/crm/tasks/${encodeURIComponent(task.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ done: !task.done }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Could not update task');
+      setCrmData((prev) => ({
+        ...prev,
+        tasks: prev.tasks.map((t) => (t.id === task.id ? (data.task || { ...t, done: !t.done }) : t)),
+        kpis: data.kpis || prev.kpis,
+      }));
+    } catch (err) {
+      setCrmError(err.message);
+    }
+  };
+
+  const removeCrmTask = async (taskId) => {
+    setCrmError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/crm/tasks/${encodeURIComponent(taskId)}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Could not remove task');
+      setCrmData((prev) => ({
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== taskId),
+        kpis: data.kpis || prev.kpis,
+      }));
+    } catch (err) {
+      setCrmError(err.message);
+    }
+  };
+
+  const followUpDealWhatsApp = async (deal) => {
+    setCrmError('');
+    setCrmNotice('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/office/message`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service: 'whatsapp',
+          to: deal.contact_phone,
+          text: `Hi ${deal.contact_name || deal.company}, following up regarding ${deal.title}.`,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Could not open WhatsApp');
+      setCrmNotice(data.note || `Opened WhatsApp draft for ${deal.contact_name || deal.contact_phone}.`);
+    } catch (err) {
+      setCrmError(err.message);
+    }
+  };
+
+  const syncCrmToSheet = async (downloadXlsx = false) => {
+    setCrmBusy(true);
+    setCrmError('');
+    setCrmNotice('');
+    try {
+      const headers = ['Company', 'Deal Title', 'Stage', 'Value', 'Priority', 'Contact', 'Phone', 'Email', 'Next Action'];
+      const stageMap = Object.fromEntries((crmData.stages || []).map((s) => [s.id, s.label]));
+      const matrix = [
+        headers,
+        ...crmData.deals.map((d) => [
+          d.company || '',
+          d.title || '',
+          stageMap[d.stage] || d.stage || '',
+          String(d.value ?? 0),
+          d.priority || 'Medium',
+          d.contact_name || '',
+          d.contact_phone || '',
+          d.contact_email || '',
+          d.next_action || '',
+        ]),
+      ];
+      const cells = {};
+      matrix.forEach((row, rIdx) => {
+        row.forEach((val, cIdx) => {
+          const col = String.fromCharCode(65 + cIdx);
+          cells[`${col}${rIdx + 1}`] = val;
+        });
+      });
+      const title = 'SMARAN CRM Pipeline & Revenue Dashboard';
+      const created = await pagesApi('', {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          kind: 'sheet',
+          content: JSON.stringify({ cells, values: cells, cols: 9, rows: Math.max(25, matrix.length + 5), charts: [] }),
+        }),
+      });
+      if (downloadXlsx) {
+        const msg = await exportPage(created.id, 'xlsx');
+        setCrmNotice(`Exported CRM workbook (.xlsx): ${msg}`);
+      } else {
+        try { sessionStorage.setItem('sm_pages_open_id', created.id); } catch {}
+        onNavigate?.('pages');
+      }
+    } catch (err) {
+      setCrmError(err.message);
+    } finally {
+      setCrmBusy(false);
+    }
+  };
+
   const loadAgents = useCallback(async (q = '') => {
     setAgentsBusy(true);
     try {
@@ -95,14 +337,25 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
     if (tab === 'store') loadAgents(agentQuery);
   }, [tab, agentQuery, loadAgents]);
 
-  const openStudio = (kind, title) => {
+  const openStudio = useCallback((kind, title) => {
     setStudioKind(kind);
     setStudioTitle(title);
     setJobSteps([]);
     setJobError('');
     setJobResult(null);
     setTab('studio');
-  };
+    if (kind === 'crm') loadCrm();
+  }, [loadCrm]);
+
+  useEffect(() => {
+    try {
+      const requested = sessionStorage.getItem('sm_agents_initial_studio');
+      if (requested === 'crm') {
+        sessionStorage.removeItem('sm_agents_initial_studio');
+        openStudio('crm', 'Executive Dashboards & CRM');
+      }
+    } catch {}
+  }, [openStudio]);
 
   const launchPageStudio = (action) => {
     try { sessionStorage.setItem('sm_pages_initial_action', action); } catch {}
@@ -110,11 +363,7 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
   };
 
   const launchDashboardBuilder = () => {
-    handOffToStudio(
-      'design',
-      'Build an executive analytics dashboard & CRM portal with KPI cards, pipeline stages, revenue charts, filters, and live responsive dark/light contrast.',
-    );
-    onNavigate?.('design');
+    openStudio('crm', 'Executive Dashboards & CRM');
   };
 
   const runStreamJob = async (endpoint, body) => {
@@ -871,6 +1120,413 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
                 {callStatus && <p className="text-indigo-400 font-bold">{callStatus}</p>}
               </div>
             )}
+
+            {studioKind === 'crm' && (() => {
+              const kpis = crmData.kpis || {
+                total_pipeline_value: 0, won_revenue: 0, lost_value: 0,
+                active_deals_count: 0, won_deals_count: 0, total_deals_count: 0,
+                win_rate_pct: 0, avg_deal_size: 0, open_tasks_count: 0, completed_tasks_count: 0,
+                by_stage: [],
+              };
+              const q = crmSearch.trim().toLowerCase();
+              const filteredDeals = (crmData.deals || []).filter((d) => {
+                if (crmStageFilter !== 'all' && d.stage !== crmStageFilter) return false;
+                if (!q) return true;
+                return [d.title, d.company, d.contact_name, d.contact_email, d.next_action]
+                  .some((v) => String(v || '').toLowerCase().includes(q));
+              });
+              const maxStageVal = Math.max(1, ...((kpis.by_stage || []).map((s) => Number(s.value || 0))));
+              const stageLabels = Object.fromEntries((crmData.stages || []).map((s) => [s.id, s.label]));
+              return (
+                <div className="space-y-5 text-xs">
+                  {/* Top Notice / Error */}
+                  {crmNotice && (
+                    <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-500">
+                      {crmNotice}
+                    </p>
+                  )}
+                  {crmError && (
+                    <p role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-500">
+                      {crmError}
+                    </p>
+                  )}
+
+                  {/* 4 Live Executive KPI Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400">Active Pipeline</span>
+                      <div className="text-xl font-black text-zinc-900 dark:text-white mt-1">{formatMoney(kpis.total_pipeline_value)}</div>
+                      <span className="text-[11px] text-zinc-500">{kpis.active_deals_count} active deal{kpis.active_deals_count === 1 ? '' : 's'}</span>
+                    </div>
+                    <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400">Closed Won Revenue</span>
+                      <div className="text-xl font-black text-zinc-900 dark:text-white mt-1">{formatMoney(kpis.won_revenue)}</div>
+                      <span className="text-[11px] text-zinc-500">{kpis.won_deals_count} won deal{kpis.won_deals_count === 1 ? '' : 's'}</span>
+                    </div>
+                    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">Win Rate &amp; Avg Deal</span>
+                      <div className="text-xl font-black text-zinc-900 dark:text-white mt-1">{kpis.win_rate_pct}%</div>
+                      <span className="text-[11px] text-zinc-500">Avg size: {formatMoney(kpis.avg_deal_size)}</span>
+                    </div>
+                    <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/10 p-4">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-cyan-400">Follow-Up Tasks</span>
+                      <div className="text-xl font-black text-zinc-900 dark:text-white mt-1">{kpis.open_tasks_count} Open</div>
+                      <span className="text-[11px] text-zinc-500">{kpis.completed_tasks_count} completed</span>
+                    </div>
+                  </div>
+
+                  {/* Interactive Stage Funnel / Revenue Chart */}
+                  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-black flex items-center gap-1.5">
+                        <ChartNoAxesCombined className="w-4 h-4 text-indigo-400" /> Pipeline Value by Stage
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCrmStageFilter('all')}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                            crmStageFilter === 'all' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700'
+                          }`}
+                        >
+                          All ({crmData.deals.length})
+                        </button>
+                        {(kpis.by_stage || []).map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => setCrmStageFilter(crmStageFilter === st.id ? 'all' : st.id)}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                              crmStageFilter === st.id ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700'
+                            }`}
+                          >
+                            {st.label} ({st.count})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      {(kpis.by_stage || []).map((st) => {
+                        const pct = Math.max(st.value > 0 ? 6 : 0, Math.round((Number(st.value || 0) / maxStageVal) * 100));
+                        return (
+                          <div key={st.id} className="grid grid-cols-[96px_1fr_92px] items-center gap-3 text-[11px]">
+                            <span className="font-bold text-zinc-600 dark:text-zinc-300 truncate">{st.label}</span>
+                            <div className="h-2.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                  st.id === 'won' ? 'bg-emerald-500' : st.id === 'lost' ? 'bg-rose-500' : 'bg-indigo-500'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="text-right font-mono font-bold text-zinc-700 dark:text-zinc-300">
+                              {formatMoney(st.value)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Action Toolbar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-1.5">
+                        <Search className="w-3.5 h-3.5 text-zinc-400" />
+                        <input
+                          value={crmSearch}
+                          onChange={(e) => setCrmSearch(e.target.value)}
+                          placeholder="Search deals, company, contact..."
+                          className="bg-transparent outline-none w-48"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setCrmViewMode(crmViewMode === 'board' ? 'table' : 'board')}
+                        className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold cursor-pointer"
+                      >
+                        {crmViewMode === 'board' ? 'Switch to Table View' : 'Switch to Pipeline Board'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={loadCrm}
+                        disabled={crmBusy}
+                        className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${crmBusy ? 'animate-spin' : ''}`} /> Refresh
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCrmAddOpen((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 font-black text-white cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> {crmAddOpen ? 'Cancel' : 'New Deal / Lead'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={crmBusy}
+                        onClick={() => syncCrmToSheet(true)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-500 px-3 py-1.5 font-bold cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Export Excel (.xlsx)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={crmBusy}
+                        onClick={() => syncCrmToSheet(false)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold cursor-pointer"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" /> Open in AI Sheets
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handOffToStudio('design', 'Build a custom dark/light executive analytics dashboard UI with KPI cards and pipeline charts.');
+                          onNavigate?.('design');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold cursor-pointer"
+                      >
+                        <Palette className="w-3.5 h-3.5 text-amber-400" /> Custom UI in Design Studio
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* New Deal Form */}
+                  {crmAddOpen && (
+                    <form onSubmit={createDeal} className="rounded-2xl border border-indigo-500/35 bg-indigo-500/5 p-4 space-y-3">
+                      <p className="font-black text-xs text-indigo-400 uppercase tracking-wider">Create CRM Deal / Lead</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input
+                          required
+                          value={newDeal.company}
+                          onChange={(e) => setNewDeal({ ...newDeal, company: e.target.value })}
+                          placeholder="Company / Client name"
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 outline-none"
+                        />
+                        <input
+                          required
+                          value={newDeal.title}
+                          onChange={(e) => setNewDeal({ ...newDeal, title: e.target.value })}
+                          placeholder="Deal title (e.g. 50-Seat Rollout)"
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 outline-none"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          value={newDeal.value}
+                          onChange={(e) => setNewDeal({ ...newDeal, value: e.target.value })}
+                          placeholder="Deal value (e.g. 250000)"
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <select
+                          value={newDeal.stage}
+                          onChange={(e) => setNewDeal({ ...newDeal, stage: e.target.value })}
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 outline-none"
+                        >
+                          {(crmData.stages || []).map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
+                        </select>
+                        <select
+                          value={newDeal.priority}
+                          onChange={(e) => setNewDeal({ ...newDeal, priority: e.target.value })}
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 outline-none"
+                        >
+                          <option value="High">High Priority</option>
+                          <option value="Medium">Medium Priority</option>
+                          <option value="Low">Low Priority</option>
+                        </select>
+                        <input
+                          value={newDeal.contact_name}
+                          onChange={(e) => setNewDeal({ ...newDeal, contact_name: e.target.value })}
+                          placeholder="Contact person"
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 outline-none"
+                        />
+                        <input
+                          value={newDeal.contact_phone}
+                          onChange={(e) => setNewDeal({ ...newDeal, contact_phone: e.target.value })}
+                          placeholder="WhatsApp / Phone (+country code)"
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 outline-none font-mono"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          value={newDeal.contact_email}
+                          onChange={(e) => setNewDeal({ ...newDeal, contact_email: e.target.value })}
+                          placeholder="Contact email"
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 outline-none"
+                        />
+                        <input
+                          value={newDeal.next_action}
+                          onChange={(e) => setNewDeal({ ...newDeal, next_action: e.target.value })}
+                          placeholder="Next action step"
+                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 outline-none"
+                        />
+                      </div>
+                      <button type="submit" disabled={crmBusy} className="rounded-xl bg-indigo-600 px-4 py-2 font-black text-white cursor-pointer">
+                        Save Deal
+                      </button>
+                    </form>
+                  )}
+
+                  {/* Deals Pipeline Board or Table View */}
+                  {crmViewMode === 'board' ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {filteredDeals.map((deal) => (
+                        <div key={deal.id} className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 p-4 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400">{deal.company}</span>
+                              <h4 className="text-sm font-black text-zinc-900 dark:text-white truncate">{deal.title}</h4>
+                            </div>
+                            <span className="shrink-0 font-mono text-sm font-black text-emerald-500">
+                              {formatMoney(deal.value, deal.currency)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                            {deal.contact_name && <span>Contact: <strong className="text-zinc-800 dark:text-zinc-200">{deal.contact_name}</strong></span>}
+                            {deal.contact_phone && <span className="font-mono">· {deal.contact_phone}</span>}
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              deal.priority === 'High' ? 'bg-rose-500/15 text-rose-400' : 'bg-zinc-500/15 text-zinc-400'
+                            }`}>{deal.priority}</span>
+                          </div>
+                          {deal.next_action && (
+                            <p className="text-[11px] text-zinc-500">Next: <span className="text-zinc-700 dark:text-zinc-300 font-semibold">{deal.next_action}</span></p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+                            <select
+                              aria-label={`Stage for ${deal.title}`}
+                              value={deal.stage}
+                              onChange={(e) => updateDealStage(deal.id, e.target.value)}
+                              className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1 text-[11px] font-bold outline-none"
+                            >
+                              {(crmData.stages || []).map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
+                            </select>
+                            {deal.contact_phone && (
+                              <button
+                                type="button"
+                                onClick={() => followUpDealWhatsApp(deal)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600/15 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-bold text-emerald-500 hover:bg-emerald-600/25 cursor-pointer"
+                              >
+                                <MessageSquare className="w-3 h-3" /> WhatsApp
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeDeal(deal.id)}
+                              title="Delete deal"
+                              className="ml-auto rounded-lg border border-rose-500/30 p-1.5 text-rose-500 hover:bg-rose-500/15 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      {!filteredDeals.length && (
+                        <p className="col-span-full text-center text-zinc-500 py-6">No deals match the current filter.</p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-zinc-800">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-zinc-100 dark:bg-zinc-900 text-[10px] font-black uppercase text-zinc-500">
+                          <tr>
+                            <th className="p-3">Company</th>
+                            <th className="p-3">Deal</th>
+                            <th className="p-3">Stage</th>
+                            <th className="p-3">Value</th>
+                            <th className="p-3">Contact</th>
+                            <th className="p-3 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 text-xs">
+                          {filteredDeals.map((deal) => (
+                            <tr key={deal.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-900/40">
+                              <td className="p-3 font-bold">{deal.company}</td>
+                              <td className="p-3">{deal.title}</td>
+                              <td className="p-3">
+                                <select
+                                  value={deal.stage}
+                                  onChange={(e) => updateDealStage(deal.id, e.target.value)}
+                                  className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-1 text-[11px] font-bold"
+                                >
+                                  {(crmData.stages || []).map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
+                                </select>
+                              </td>
+                              <td className="p-3 font-mono font-bold text-emerald-500">{formatMoney(deal.value, deal.currency)}</td>
+                              <td className="p-3 text-zinc-500">{deal.contact_name || stageLabels[deal.stage] || '—'}</td>
+                              <td className="p-3 text-right">
+                                <button type="button" onClick={() => removeDeal(deal.id)} className="text-rose-500 hover:underline font-bold cursor-pointer">Delete</button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {/* CRM Follow-Up Tasks */}
+                  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-4 space-y-3">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-zinc-500">Follow-Up Tasks</h4>
+                    <form onSubmit={createCrmTask} className="flex flex-wrap gap-2">
+                      <input
+                        value={newTaskTitle}
+                        onChange={(e) => setNewTaskTitle(e.target.value)}
+                        placeholder="Add follow-up action item..."
+                        className="flex-1 min-w-48 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 outline-none"
+                      />
+                      <select
+                        value={newTaskDealId}
+                        onChange={(e) => setNewTaskDealId(e.target.value)}
+                        className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 outline-none"
+                      >
+                        <option value="">General task</option>
+                        {(crmData.deals || []).map((d) => <option key={d.id} value={d.id}>{d.company}</option>)}
+                      </select>
+                      <input
+                        type="date"
+                        value={newTaskDue}
+                        onChange={(e) => setNewTaskDue(e.target.value)}
+                        className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2.5 py-1.5 outline-none"
+                      />
+                      <button type="submit" disabled={!newTaskTitle.trim()} className="rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-3.5 py-1.5 font-black disabled:opacity-40 cursor-pointer">
+                        Add Task
+                      </button>
+                    </form>
+                    <div className="space-y-1.5">
+                      {(crmData.tasks || []).map((task) => (
+                        <div key={task.id} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2">
+                          <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(task.done)}
+                              onChange={() => toggleCrmTask(task)}
+                              className="h-4 w-4 accent-indigo-600"
+                            />
+                            <span className={`truncate font-semibold ${task.done ? 'line-through text-zinc-400' : 'text-zinc-800 dark:text-zinc-200'}`}>
+                              {task.title}
+                            </span>
+                            {task.due_date && (
+                              <span className="shrink-0 text-[10px] font-mono text-zinc-400">{task.due_date}</span>
+                            )}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => removeCrmTask(task.id)}
+                            aria-label={`Delete task ${task.title}`}
+                            className="text-zinc-400 hover:text-rose-500 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Shared Stream Progress / Result */}
             {jobSteps.length > 0 && (

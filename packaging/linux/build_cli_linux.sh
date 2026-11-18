@@ -14,7 +14,7 @@
 #   wsl -d Ubuntu-24.04 -- bash /mnt/c/.../packaging/linux/build_cli_linux.sh
 set -euo pipefail
 
-REPO="/mnt/c/Users/shash/Desktop/SMARAN.AI"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VENV="/home/shash/smaran-build/venv"
 
 VERSION="$(python3 - "$REPO" <<'PY'

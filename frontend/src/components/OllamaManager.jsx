@@ -86,6 +86,7 @@ function OnThisPc({ onPull, pullNote, setModel, onClose, downloads, refreshKey }
     try {
       const r = await call(`/api/ollama/installed?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
       setNote(`${r.deleted} deleted - ${gb(r.freed_bytes)} freed.`);
+      window.dispatchEvent(new CustomEvent('smaran:models-changed'));
       await load();
     } catch (e) {
       setNote(`Could not delete ${name}: ${e.message}`);

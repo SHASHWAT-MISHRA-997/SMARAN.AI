@@ -11,7 +11,7 @@
 #   wsl -d Ubuntu-24.04 -- bash /mnt/c/.../packaging/linux/run_build_wsl.sh
 set -euo pipefail
 
-REPO="/mnt/c/Users/shash/Desktop/SMARAN.AI"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VENV="/home/shash/smaran-build/venv"
 
 # `build_linux.sh` shells out to plain `python3`, so the venv has to win on

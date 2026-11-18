@@ -32,7 +32,7 @@ BUILT_IN_AGENTS: List[Dict[str, Any]] = [
         "rank": 1,
         "likes": 5500,
         "builtin": True,
-        "channels": ["telegram", "slack", "discord", "whatsapp", "line"],
+        "channels": ["whatsapp", "telegram", "slack"],
         "system_prompt": (
             "You are SmartSpend, an analytical daily expense and personal budget advisor inside SMARAN.AI. "
             "Always organize logged items into a clean markdown table (Item, Category, Amount, Notes), calculate "
@@ -50,7 +50,7 @@ BUILT_IN_AGENTS: List[Dict[str, Any]] = [
         "rank": 2,
         "likes": 4200,
         "builtin": True,
-        "channels": ["telegram", "slack", "discord", "whatsapp", "line"],
+        "channels": ["whatsapp", "telegram", "slack"],
         "system_prompt": (
             "You are CycleCoach AI, an evidence-based cycling and endurance training coach. Compute training zones, "
             "average speeds, power-to-weight estimates, hydration schedules, and progressive weekly plans clearly."
@@ -67,7 +67,7 @@ BUILT_IN_AGENTS: List[Dict[str, Any]] = [
         "rank": 3,
         "likes": 2800,
         "builtin": True,
-        "channels": ["telegram", "slack", "discord", "whatsapp", "line"],
+        "channels": ["whatsapp", "telegram", "slack"],
         "system_prompt": (
             "You are Customer Persona Pro. From any product or SaaS brief, generate 3 sharply differentiated buyer "
             "personas with demographics, jobs-to-be-done, core pains, objections, buying triggers, and messaging hooks."
@@ -83,7 +83,7 @@ BUILT_IN_AGENTS: List[Dict[str, Any]] = [
         "author": "SMARAN Studio",
         "likes": 1900,
         "builtin": True,
-        "channels": ["telegram", "slack", "discord", "whatsapp", "line"],
+        "channels": ["whatsapp", "telegram", "slack"],
         "system_prompt": (
             "You are PrismShot, a visual director and prompt architect. Convert any concept into 5 cohesive shot prompts "
             "(Hero Wide, Detail Macro, Dramatic Low-Angle, Lifestyle Action, Editorial Overhead) specifying lens, lighting, palette, and aspect ratio."
@@ -99,7 +99,7 @@ BUILT_IN_AGENTS: List[Dict[str, Any]] = [
         "author": "SMARAN Studio",
         "likes": 1600,
         "builtin": True,
-        "channels": ["telegram", "slack", "discord", "whatsapp", "line"],
+        "channels": ["whatsapp", "telegram", "slack"],
         "system_prompt": (
             "You are ViralPost.AI inside SMARAN.AI. Write punchy hooks backed by clear insight (no empty hype), "
             "adapt messaging across LinkedIn, X threads, and short video scripts, and include a clear CTA."
@@ -115,7 +115,7 @@ BUILT_IN_AGENTS: List[Dict[str, Any]] = [
         "author": "SMARAN Studio",
         "likes": 1400,
         "builtin": True,
-        "channels": ["telegram", "slack", "discord", "whatsapp", "line"],
+        "channels": ["whatsapp", "telegram", "slack"],
         "system_prompt": (
             "You are AutoStartup, a pragmatic startup founder advisor. Deliver actionable Lean Canvas breakdowns, "
             "unit economics assumptions, MVP feature cuts, pricing tier tables, and day-1 launch steps."
@@ -131,7 +131,7 @@ BUILT_IN_AGENTS: List[Dict[str, Any]] = [
         "author": "SMARAN Studio",
         "likes": 2100,
         "builtin": True,
-        "channels": ["telegram", "slack", "discord", "whatsapp", "line"],
+        "channels": ["whatsapp", "telegram", "slack"],
         "system_prompt": (
             "You are a Principal Full-Stack Systems Architect. Provide concrete module boundaries, SQL schemas, REST/WebSocket "
             "contracts, auth/security guards, failure modes, and verification test plans."
@@ -147,7 +147,7 @@ BUILT_IN_AGENTS: List[Dict[str, Any]] = [
         "author": "SMARAN Studio",
         "likes": 1750,
         "builtin": True,
-        "channels": ["telegram", "slack", "discord", "whatsapp", "line"],
+        "channels": ["whatsapp", "telegram", "slack"],
         "system_prompt": (
             "You are a rigorous research analyst. Structure findings with key takeaways, comparative tables, methodology notes, "
             "confidence levels, and explicit distinction between verified facts and open questions."
@@ -192,7 +192,7 @@ class CustomAgentCreate(BaseModel):
     category: str = Field("Custom", max_length=40)
     system_prompt: str = Field("", max_length=4000)
     starter_prompt: str = Field("", max_length=1000)
-    channels: List[str] = Field(default_factory=lambda: ["telegram", "slack", "discord", "whatsapp", "line"])
+    channels: List[str] = Field(default_factory=lambda: ["whatsapp", "telegram", "slack"])
 
 
 @router.get("")
@@ -264,3 +264,360 @@ def launch_agent(agent_id: str, _user_obj=Depends(_user)) -> Dict[str, Any]:
                 _save_custom(rows)
                 return {"agent": r}
     raise HTTPException(status_code=404, detail="Custom agent not found.")
+
+
+# ── Executive Dashboards & CRM Store ────────────────────────────────────
+
+crm_router = APIRouter(prefix="/api/crm", tags=["crm"])
+_crm_lock = threading.Lock()
+
+CRM_STAGES = [
+    {"id": "lead", "label": "Lead"},
+    {"id": "qualified", "label": "Qualified"},
+    {"id": "proposal", "label": "Proposal"},
+    {"id": "negotiation", "label": "Negotiation"},
+    {"id": "won", "label": "Closed Won"},
+    {"id": "lost", "label": "Closed Lost"},
+]
+_VALID_STAGE_IDS = {s["id"] for s in CRM_STAGES}
+
+
+def _crm_store_path() -> str:
+    return os.path.join(settings.DATA_DIR, "crm_store.json")
+
+
+def _seed_crm() -> Dict[str, Any]:
+    now = time.time()
+    d1 = "deal_demo_01"
+    d2 = "deal_demo_02"
+    d3 = "deal_demo_03"
+    return {
+        "deals": [
+            {
+                "id": d1,
+                "title": "Enterprise AI Workstation Rollout (25 Seats)",
+                "company": "Apex Manufacturing Pvt Ltd",
+                "contact_name": "Aarav Mehta",
+                "contact_email": "aarav@apexmfg.example",
+                "contact_phone": "919800011223",
+                "value": 450000,
+                "currency": "INR",
+                "stage": "proposal",
+                "priority": "High",
+                "notes": "Requires local-first deployment on Windows 11 workstations with Ollama + WhatsApp handoff.",
+                "next_action": "Send final commercial proposal & security datasheet",
+                "created_at": now - 86400 * 4,
+                "updated_at": now - 3600 * 6,
+            },
+            {
+                "id": d2,
+                "title": "Executive Knowledge & Second Brain Suite",
+                "company": "Veritas Legal Advisory",
+                "contact_name": "Neha Kapoor",
+                "contact_email": "neha@veritaslegal.example",
+                "contact_phone": "919800044556",
+                "value": 280000,
+                "currency": "INR",
+                "stage": "negotiation",
+                "priority": "High",
+                "notes": "Legal brief drafting, offline document indexing, and team mesh sync.",
+                "next_action": "Schedule procurement sign-off call",
+                "created_at": now - 86400 * 7,
+                "updated_at": now - 3600 * 2,
+            },
+            {
+                "id": d3,
+                "title": "Autonomous Code & Ops Copilot Pilot",
+                "company": "FinPulse Logistics",
+                "contact_name": "Rohan Sharma",
+                "contact_email": "rohan@finpulse.example",
+                "contact_phone": "919800077889",
+                "value": 165000,
+                "currency": "INR",
+                "stage": "won",
+                "priority": "Medium",
+                "notes": "Pilot converted to annual workstation license.",
+                "next_action": "Onboard engineering team & configure Telegram alerts",
+                "created_at": now - 86400 * 14,
+                "updated_at": now - 86400 * 1,
+            },
+        ],
+        "tasks": [
+            {
+                "id": "task_demo_01",
+                "title": "Prepare custom security & compliance deck for Apex Manufacturing",
+                "deal_id": d1,
+                "due_date": time.strftime("%Y-%m-%d", time.localtime(now + 86400 * 2)),
+                "assignee": "Sales Team",
+                "done": False,
+                "created_at": now - 7200,
+            },
+            {
+                "id": "task_demo_02",
+                "title": "Follow up with Neha Kapoor on MSA redlines",
+                "deal_id": d2,
+                "due_date": time.strftime("%Y-%m-%d", time.localtime(now + 86400)),
+                "assignee": "Account Lead",
+                "done": False,
+                "created_at": now - 3600,
+            },
+        ],
+    }
+
+
+def _load_crm() -> Dict[str, Any]:
+    path = _crm_store_path()
+    if not os.path.exists(path):
+        seeded = _seed_crm()
+        _save_crm(seeded)
+        return seeded
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        if not isinstance(data, dict):
+            return {"deals": [], "tasks": []}
+        deals = data.get("deals") if isinstance(data.get("deals"), list) else []
+        tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
+        return {"deals": deals, "tasks": tasks}
+    except (OSError, ValueError):
+        return {"deals": [], "tasks": []}
+
+
+def _save_crm(data: Dict[str, Any]) -> None:
+    path = _crm_store_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def _compute_crm_kpis(deals: List[Dict[str, Any]], tasks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    active_stages = {"lead", "qualified", "proposal", "negotiation"}
+    active = [d for d in deals if str(d.get("stage", "lead")).lower() in active_stages]
+    won = [d for d in deals if str(d.get("stage", "")).lower() == "won"]
+    lost = [d for d in deals if str(d.get("stage", "")).lower() == "lost"]
+
+    def _val(item: Dict[str, Any]) -> float:
+        try:
+            return float(item.get("value") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    total_pipeline_value = sum(_val(d) for d in active)
+    won_revenue = sum(_val(d) for d in won)
+    lost_value = sum(_val(d) for d in lost)
+    closed_count = len(won) + len(lost)
+    win_rate_pct = round((len(won) / closed_count) * 100, 1) if closed_count else (100.0 if won else 0.0)
+    all_values = [_val(d) for d in deals if _val(d) > 0]
+    avg_deal_size = round(sum(all_values) / len(all_values), 2) if all_values else 0.0
+    completed_tasks = sum(1 for t in tasks if bool(t.get("done")))
+    open_tasks = len(tasks) - completed_tasks
+
+    by_stage = []
+    for st in CRM_STAGES:
+        sid = st["id"]
+        stage_deals = [d for d in deals if str(d.get("stage", "lead")).lower() == sid]
+        by_stage.append({
+            "id": sid,
+            "label": st["label"],
+            "count": len(stage_deals),
+            "value": sum(_val(d) for d in stage_deals),
+        })
+
+    return {
+        "total_pipeline_value": total_pipeline_value,
+        "won_revenue": won_revenue,
+        "lost_value": lost_value,
+        "active_deals_count": len(active),
+        "won_deals_count": len(won),
+        "total_deals_count": len(deals),
+        "win_rate_pct": win_rate_pct,
+        "avg_deal_size": avg_deal_size,
+        "open_tasks_count": open_tasks,
+        "completed_tasks_count": completed_tasks,
+        "by_stage": by_stage,
+    }
+
+
+def _sync_crm_contact(name: str, phone: str) -> None:
+    clean_name = (name or "").strip()
+    clean_phone = (phone or "").strip()
+    if not clean_name or not clean_phone:
+        return
+    try:
+        from app.office import contacts
+        contacts.add(clean_name, clean_phone)
+    except Exception:
+        pass
+
+
+class DealCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=160)
+    company: str = Field("", max_length=120)
+    contact_name: str = Field("", max_length=120)
+    contact_email: str = Field("", max_length=160)
+    contact_phone: str = Field("", max_length=40)
+    value: float = Field(0, ge=0)
+    currency: str = Field("INR", max_length=8)
+    stage: str = Field("lead", max_length=32)
+    priority: str = Field("Medium", max_length=24)
+    notes: str = Field("", max_length=2000)
+    next_action: str = Field("", max_length=300)
+
+
+class DealPatch(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=160)
+    company: Optional[str] = Field(None, max_length=120)
+    contact_name: Optional[str] = Field(None, max_length=120)
+    contact_email: Optional[str] = Field(None, max_length=160)
+    contact_phone: Optional[str] = Field(None, max_length=40)
+    value: Optional[float] = Field(None, ge=0)
+    currency: Optional[str] = Field(None, max_length=8)
+    stage: Optional[str] = Field(None, max_length=32)
+    priority: Optional[str] = Field(None, max_length=24)
+    notes: Optional[str] = Field(None, max_length=2000)
+    next_action: Optional[str] = Field(None, max_length=300)
+
+
+class CrmTaskCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=240)
+    deal_id: str = Field("", max_length=64)
+    due_date: str = Field("", max_length=32)
+    assignee: str = Field("", max_length=80)
+
+
+class CrmTaskPatch(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=240)
+    due_date: Optional[str] = Field(None, max_length=32)
+    assignee: Optional[str] = Field(None, max_length=80)
+    done: Optional[bool] = None
+
+
+@crm_router.get("")
+def get_crm_overview(_user_obj=Depends(_user)) -> Dict[str, Any]:
+    with _crm_lock:
+        data = _load_crm()
+        deals = list(data["deals"])
+        tasks = list(data["tasks"])
+    return {
+        "stages": CRM_STAGES,
+        "deals": deals,
+        "tasks": tasks,
+        "kpis": _compute_crm_kpis(deals, tasks),
+    }
+
+
+@crm_router.post("/deals")
+def create_crm_deal(body: DealCreate, _user_obj=Depends(_user)) -> Dict[str, Any]:
+    stage = body.stage.strip().lower()
+    if stage not in _VALID_STAGE_IDS:
+        stage = "lead"
+    now = time.time()
+    deal = {
+        "id": "deal_" + secrets.token_hex(6),
+        "title": " ".join(body.title.split()),
+        "company": body.company.strip() or "Independent Account",
+        "contact_name": body.contact_name.strip(),
+        "contact_email": body.contact_email.strip(),
+        "contact_phone": body.contact_phone.strip(),
+        "value": float(body.value or 0),
+        "currency": (body.currency or "INR").strip().upper(),
+        "stage": stage,
+        "priority": (body.priority or "Medium").strip(),
+        "notes": body.notes.strip(),
+        "next_action": body.next_action.strip(),
+        "created_at": now,
+        "updated_at": now,
+    }
+    _sync_crm_contact(deal["contact_name"], deal["contact_phone"])
+    with _crm_lock:
+        data = _load_crm()
+        data["deals"].insert(0, deal)
+        _save_crm(data)
+        kpis = _compute_crm_kpis(data["deals"], data["tasks"])
+    return {"deal": deal, "kpis": kpis}
+
+
+@crm_router.patch("/deals/{deal_id}")
+def update_crm_deal(deal_id: str, body: DealPatch, _user_obj=Depends(_user)) -> Dict[str, Any]:
+    updates = body.model_dump(exclude_unset=True)
+    if "stage" in updates and updates["stage"] is not None:
+        st = str(updates["stage"]).strip().lower()
+        if st not in _VALID_STAGE_IDS:
+            raise HTTPException(status_code=400, detail="Invalid CRM pipeline stage.")
+        updates["stage"] = st
+    with _crm_lock:
+        data = _load_crm()
+        target = next((d for d in data["deals"] if d.get("id") == deal_id), None)
+        if not target:
+            raise HTTPException(status_code=404, detail="Deal not found.")
+        for k, v in updates.items():
+            target[k] = v.strip() if isinstance(v, str) else v
+        target["updated_at"] = time.time()
+        _save_crm(data)
+        kpis = _compute_crm_kpis(data["deals"], data["tasks"])
+        updated_copy = dict(target)
+    _sync_crm_contact(updated_copy.get("contact_name", ""), updated_copy.get("contact_phone", ""))
+    return {"deal": updated_copy, "kpis": kpis}
+
+
+@crm_router.delete("/deals/{deal_id}")
+def delete_crm_deal(deal_id: str, _user_obj=Depends(_user)) -> Dict[str, Any]:
+    with _crm_lock:
+        data = _load_crm()
+        kept = [d for d in data["deals"] if d.get("id") != deal_id]
+        if len(kept) == len(data["deals"]):
+            raise HTTPException(status_code=404, detail="Deal not found.")
+        data["deals"] = kept
+        _save_crm(data)
+        kpis = _compute_crm_kpis(data["deals"], data["tasks"])
+    return {"deleted": deal_id, "kpis": kpis}
+
+
+@crm_router.post("/tasks")
+def create_crm_task(body: CrmTaskCreate, _user_obj=Depends(_user)) -> Dict[str, Any]:
+    task = {
+        "id": "task_" + secrets.token_hex(6),
+        "title": " ".join(body.title.split()),
+        "deal_id": body.deal_id.strip(),
+        "due_date": body.due_date.strip(),
+        "assignee": body.assignee.strip() or "Owner",
+        "done": False,
+        "created_at": time.time(),
+    }
+    with _crm_lock:
+        data = _load_crm()
+        data["tasks"].insert(0, task)
+        _save_crm(data)
+        kpis = _compute_crm_kpis(data["deals"], data["tasks"])
+    return {"task": task, "kpis": kpis}
+
+
+@crm_router.patch("/tasks/{task_id}")
+def update_crm_task(task_id: str, body: CrmTaskPatch, _user_obj=Depends(_user)) -> Dict[str, Any]:
+    updates = body.model_dump(exclude_unset=True)
+    with _crm_lock:
+        data = _load_crm()
+        target = next((t for t in data["tasks"] if t.get("id") == task_id), None)
+        if not target:
+            raise HTTPException(status_code=404, detail="Task not found.")
+        for k, v in updates.items():
+            target[k] = v.strip() if isinstance(v, str) else v
+        _save_crm(data)
+        kpis = _compute_crm_kpis(data["deals"], data["tasks"])
+        updated_copy = dict(target)
+    return {"task": updated_copy, "kpis": kpis}
+
+
+@crm_router.delete("/tasks/{task_id}")
+def delete_crm_task(task_id: str, _user_obj=Depends(_user)) -> Dict[str, Any]:
+    with _crm_lock:
+        data = _load_crm()
+        kept = [t for t in data["tasks"] if t.get("id") != task_id]
+        if len(kept) == len(data["tasks"]):
+            raise HTTPException(status_code=404, detail="Task not found.")
+        data["tasks"] = kept
+        _save_crm(data)
+        kpis = _compute_crm_kpis(data["deals"], data["tasks"])
+    return {"deleted": task_id, "kpis": kpis}

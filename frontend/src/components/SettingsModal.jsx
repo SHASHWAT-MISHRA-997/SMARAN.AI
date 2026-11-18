@@ -2,7 +2,7 @@ import { MAKER_TITLE } from '../utils/selfFacts.js';
 import ReportReply from './ReportReply';
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import PhoneModelsPanel from "./PhoneModelsPanel";
-import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, Terminal, Download, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut, ChevronDown } from "lucide-react";
+import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, Terminal, Download, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut, ChevronDown, Trash2 } from "lucide-react";
 import { API_BASE, fetchWithAuth } from "../context/AuthContext";
 import { companionHeaders } from "../utils/companionAuth";
 import { PET_FORMS, PetAvatar } from "./DesktopPet";
@@ -598,35 +598,104 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
    * as the downloads having failed. Booleans only; no key material is sent. */
   const [cloudProviders, setCloudProviders] = useState(null);
   const [providerHealth, setProviderHealth] = useState(null);
+  const [removingCloud, setRemovingCloud] = useState('');
+
+  const removeLocalOllama = async (modelName) => {
+    if (!window.confirm(`Permanently delete ${modelName} from this PC and remove it from SMARAN.AI?`)) return;
+    setRemovingModel(modelName);
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/ollama/installed?name=${encodeURIComponent(modelName)}`, {
+        method: 'DELETE',
+        headers: { ...companionHeaders() },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      setLocalModels((prev) => (prev || []).filter((x) => x !== modelName));
+      setLocalState((s) => (s ? {
+        ...s,
+        models: (s.models || []).filter((x) => x !== modelName),
+        embedding_models: (s.embedding_models || []).filter((x) => x !== modelName),
+      } : s));
+      if (selectedModel === modelName) onModelChange?.('auto');
+      window.dispatchEvent(new CustomEvent('smaran:models-changed'));
+    } catch (err) {
+      window.alert(`${modelName} was not deleted: ${err.message}`);
+    } finally {
+      setRemovingModel('');
+    }
+  };
+
+  const removeCloudProvider = async (providerId) => {
+    const cleanId = String(providerId || '').toLowerCase();
+    if (!window.confirm(`Remove ${providerId} API key and hide it from Model Matrix?`)) return;
+    setRemovingCloud(cleanId);
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/cloud/save-key`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...companionHeaders() },
+        body: JSON.stringify({ provider: cleanId, api_key: '' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      for (const storeKey of ['sm_cloud_api_keys', 'sm_cloud_keys', 'sm_cloud_provider_models', 'sm_cloud_model_choice']) {
+        try {
+          const obj = JSON.parse(localStorage.getItem(storeKey) || '{}');
+          if (obj && typeof obj === 'object' && cleanId in obj) {
+            delete obj[cleanId];
+            localStorage.setItem(storeKey, JSON.stringify(obj));
+          }
+        } catch {}
+      }
+      try {
+        const picked = JSON.parse(localStorage.getItem('sm_cloud_selected_models') || '{}');
+        if (picked?.provider === cleanId) localStorage.removeItem('sm_cloud_selected_models');
+      } catch {}
+      setCloudProviders((prev) => (prev || []).filter((x) => String(x).toLowerCase() !== cleanId));
+      setProviderHealth((prev) => (prev || []).filter((x) => String(x.provider).toLowerCase() !== cleanId));
+      window.dispatchEvent(new CustomEvent('smaran:models-changed'));
+    } catch (err) {
+      window.alert(`Could not remove ${providerId}: ${err.message}`);
+    } finally {
+      setRemovingCloud('');
+    }
+  };
+
+  const refreshModelMatrix = useCallback(async (signalObj = { cancelled: false }) => {
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/cloud/provider-status`);
+      const d = res.ok ? await res.json() : null;
+      if (!signalObj.cancelled && d) setProviderHealth(d.providers || []);
+    } catch {}
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/models/local-status`);
+      const data = res.ok ? await res.json() : null;
+      if (signalObj.cancelled) return;
+      setLocalState(data);
+      setLocalModels(Array.isArray(data?.models) ? data.models : []);
+    } catch {
+      if (!signalObj.cancelled) { setLocalModels([]); setLocalState({ detail: 'The local model server could not be reached.' }); }
+    }
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/cloud/keys-status`);
+      const data = res.ok ? await res.json() : null;
+      if (!signalObj.cancelled) setCloudProviders(data?.configured_providers || []);
+    } catch {
+      // A cloud list that cannot be fetched must not blank the local one.
+      if (!signalObj.cancelled) setCloudProviders([]);
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return undefined;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetchWithAuth(`${API_BASE}/api/cloud/provider-status`);
-        const d = res.ok ? await res.json() : null;
-        if (!cancelled && d) setProviderHealth(d.providers || []);
-      } catch {}
-      try {
-        const res = await fetchWithAuth(`${API_BASE}/api/models/local-status`);
-        const data = res.ok ? await res.json() : null;
-        if (cancelled) return;
-        setLocalState(data);
-        setLocalModels(Array.isArray(data?.models) ? data.models : []);
-      } catch  {
-        if (!cancelled) { setLocalModels([]); setLocalState({ detail: 'The local model server could not be reached.' }); }
-      }
-      try {
-        const res = await fetchWithAuth(`${API_BASE}/api/cloud/keys-status`);
-        const data = res.ok ? await res.json() : null;
-        if (!cancelled) setCloudProviders(data?.configured_providers || []);
-      } catch {
-        // A cloud list that cannot be fetched must not blank the local one.
-        if (!cancelled) setCloudProviders([]);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [isOpen]);
+    const state = { cancelled: false };
+    refreshModelMatrix(state);
+    const onModelsChanged = () => refreshModelMatrix(state);
+    window.addEventListener('smaran:models-changed', onModelsChanged);
+    return () => {
+      state.cancelled = true;
+      window.removeEventListener('smaran:models-changed', onModelsChanged);
+    };
+  }, [isOpen, refreshModelMatrix]);
 
   /* The avatar spells the person's initials, and it was reading only the
      workspace nickname - a field almost nobody filled in, and now not a
@@ -1197,45 +1266,25 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   </div>
                 )}
 
-                <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-4">
-                  <div className="space-y-2">
-                    <span className="block text-xs font-black text-zinc-900 dark:text-white">Display Language</span>
-                    <select
-                      defaultValue={localStorage.getItem('sm_display_language') || 'English'}
-                      onChange={(e) => {
-                        const lang = e.target.value;
-                        localStorage.setItem('sm_display_language', lang);
-                        fetchWithAuth(`${API_BASE}/api/personalization`, {
-                          method: 'PUT',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ display_language: lang }),
-                        }).catch(() => {});
-                      }}
-                      className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-900 dark:text-white outline-none"
-                    >
-                      {['English', 'Hindi', 'Hinglish', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Spanish', 'French', 'German', 'Japanese'].map((l) => (
-                        <option key={l} value={l}>{l}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <span className="block text-xs font-black text-zinc-900 dark:text-white">Profile Name</span>
-                    <input
-                      defaultValue={activeUser?.full_name || activeUser?.name || localStorage.getItem('sm_profile_full_name') || ''}
-                      placeholder="Full name"
-                      onBlur={(e) => {
-                        const name = e.target.value.trim();
-                        localStorage.setItem('sm_profile_full_name', name);
-                        fetchWithAuth(`${API_BASE}/api/personalization`, {
-                          method: 'PUT',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ full_name: name }),
-                        }).catch(() => {});
-                      }}
-                      className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-900 dark:text-white outline-none"
-                    />
-                  </div>
+                <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                  <span className="block text-xs font-black text-zinc-900 dark:text-white">Display Language</span>
+                  <select
+                    defaultValue={localStorage.getItem('sm_display_language') || 'English'}
+                    onChange={(e) => {
+                      const lang = e.target.value;
+                      localStorage.setItem('sm_display_language', lang);
+                      fetchWithAuth(`${API_BASE}/api/personalization`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ display_language: lang }),
+                      }).catch(() => {});
+                    }}
+                    className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-900 dark:text-white outline-none"
+                  >
+                    {['English', 'Hindi', 'Hinglish', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Spanish', 'French', 'German', 'Japanese'].map((l) => (
+                      <option key={l} value={l}>{l}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
             )}
@@ -1724,6 +1773,16 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               ✓ In use
                             </span>
                           )}
+                          <button
+                            type="button"
+                            disabled={removingModel === m}
+                            onClick={() => removeLocalOllama(m)}
+                            title={`Delete ${m} permanently`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border border-rose-500/35 text-rose-500 hover:bg-rose-500/15 disabled:opacity-50 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>{removingModel === m ? 'Deleting…' : 'Delete'}</span>
+                          </button>
                         </div>
                       </div>
                     );
@@ -1741,9 +1800,21 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                           Local vector model · used for memory search & documents
                         </span>
                       </div>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-zinc-500/15 text-zinc-600 dark:text-zinc-400 shrink-0">
-                        Embedding only
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-zinc-500/15 text-zinc-600 dark:text-zinc-400">
+                          Embedding only
+                        </span>
+                        <button
+                          type="button"
+                          disabled={removingModel === m}
+                          onClick={() => removeLocalOllama(m)}
+                          title={`Delete ${m} permanently`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border border-rose-500/35 text-rose-500 hover:bg-rose-500/15 disabled:opacity-50 transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{removingModel === m ? 'Deleting…' : 'Delete'}</span>
+                        </button>
+                      </div>
                     </div>
                   ))}
 
@@ -1844,7 +1915,19 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               </a>
                             )}
                           </div>
-                          <span className={`text-xs font-bold px-2 py-0.5 rounded-md shrink-0 ${tone}`}>{label}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className={`text-xs font-bold px-2 py-0.5 rounded-md ${tone}`}>{label}</span>
+                            <button
+                              type="button"
+                              disabled={removingCloud === String(p).toLowerCase()}
+                              onClick={() => removeCloudProvider(p)}
+                              title={`Remove ${p} API key`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border border-rose-500/35 text-rose-500 hover:bg-rose-500/15 disabled:opacity-50 transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{removingCloud === String(p).toLowerCase() ? 'Removing…' : 'Remove'}</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );

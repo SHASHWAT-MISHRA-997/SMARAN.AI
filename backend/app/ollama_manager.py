@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.companion import get_current_user_dep
 from app.config import settings
 from app.model_info import _memory_gb, fit
+from app.models_catalog import mark_removed, removed_models
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ollama", tags=["ollama"])
@@ -66,10 +67,13 @@ async def installed(_user=Depends(get_current_user_dep)):
             running = {m.get("name"): m for m in ps.json().get("models") or []}
     except HTTPException:
         pass
+    removed = {str(r).lower() for r in removed_models()}
     models = []
     for m in tags.json().get("models") or []:
         details = m.get("details") or {}
         name = m.get("name") or m.get("model")
+        if str(name or "").lower() in removed:
+            continue
         live = running.get(name)
         models.append({
             "name": name,
@@ -100,14 +104,19 @@ async def remove(name: str = Query(...), _user=Depends(get_current_user_dep)):
     listed = (before.json().get("models") or []) if before.status_code == 200 else []
     entry = next((m for m in listed if m.get("name") == name or m.get("model") == name), None)
     if not entry:
-        raise HTTPException(status_code=404, detail=f"{name} is not installed.")
+        mark_removed(name)
+        return {"deleted": name, "freed_bytes": 0}
     # Unload it first; Windows will not delete a file a running model holds.
     try:
         await _ollama("POST", "/api/generate", json={"model": name, "keep_alive": 0})
     except HTTPException:
         pass
     res = await _ollama("DELETE", "/api/delete", json={"model": name})
+    mark_removed(name)
     if res.status_code not in (200, 204):
+        is_cloud = bool(entry.get("remote_host")) or str(name).endswith(":cloud") or "-cloud" in str(name)
+        if is_cloud:
+            return {"deleted": name, "freed_bytes": 0}
         detail = ""
         try:
             detail = res.json().get("error", "")

@@ -1,12 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Globe, MessageSquare, Power } from 'lucide-react';
+import { ExternalLink, Globe, Power } from 'lucide-react';
 import { agentSettingsRequest } from '../utils/agentSettingsRequest';
-import ChatAppsConnectModal from './ChatAppsConnectModal';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 
 export default function GatewayPreferences() {
   const [status, setStatus] = useState({});
   const [loading, setLoading] = useState(true);
-  const [connectModal, setConnectModal] = useState({ open: false, platform: 'whatsapp' });
+
+  // WhatsApp direct launch & Linked Devices flow
+  const [waNumber, setWaNumber] = useState(() => localStorage.getItem('sm_whatsapp_number') || '');
+  const [waDraft, setWaDraft] = useState('');
+  const [waBusy, setWaBusy] = useState(false);
 
   // Telegram inputs
   const [tgToken, setTgToken] = useState('');
@@ -79,8 +83,6 @@ export default function GatewayPreferences() {
     localStorage.removeItem('sm_tg_token');
     localStorage.removeItem('sm_dc_token');
     fetchStatus();
-    // Pairing happens on the phone; the count and any connection problem
-    // show here without reopening Settings.
     const timer = window.setInterval(() => {
       agentSettingsRequest('/gateway/status').then(setStatus).catch(() => {});
     }, 5000);
@@ -118,6 +120,35 @@ export default function GatewayPreferences() {
   const toggleSlack = () => toggle('slack', { token: slBot.trim(), app_token: slApp.trim() }, setSlBusy,
     'Slack did not start. Check both tokens.');
 
+  const openWhatsAppChat = async () => {
+    const clean = waNumber.trim();
+    if (!clean) {
+      setMessageNotice('Enter your WhatsApp phone number with country code first (e.g. 919876543210).');
+      return;
+    }
+    localStorage.setItem('sm_whatsapp_number', clean);
+    setWaBusy(true);
+    setMessageNotice('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/office/message`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          service: 'whatsapp',
+          to: clean,
+          text: waDraft.trim() || 'Hi from SMARAN.AI',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `WhatsApp open failed (${res.status})`);
+      setMessageNotice(data.note || 'Opened WhatsApp chat draft on this computer.');
+    } catch (err) {
+      setMessageNotice(err.message || String(err));
+    } finally {
+      setWaBusy(false);
+    }
+  };
+
   const copyManifest = async () => {
     try {
       const manifest = await agentSettingsRequest('/gateway/slack/manifest');
@@ -129,123 +160,127 @@ export default function GatewayPreferences() {
     }
   };
 
-  return (
-    <div className="space-y-6 text-zinc-900 dark:text-zinc-100">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-bold flex items-center gap-2">
-            <Globe className="w-4 h-4 text-indigo-500" />
-            Integrations & Gateways
-          </h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Connect chat apps to hand off tasks from anywhere and get results directly in your messenger.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setConnectModal({ open: true, platform: 'whatsapp' })}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition cursor-pointer"
-        >
-          <MessageSquare className="w-3.5 h-3.5" />
-          Connect Chat Apps
-        </button>
-      </div>
+  const waSaved = Boolean(waNumber.trim());
 
-      {/* Multi-channel Integrations overview */}
-      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 divide-y divide-zinc-200 dark:divide-zinc-800">
-        {[
-          {
-            id: 'imessage',
-            name: 'iMessage / SMS',
-            desc: 'Use SMARAN.AI like sending a text.',
-            badge: 'SMS',
-            tone: 'bg-emerald-500 text-white',
-            connected: false,
-          },
-          {
-            id: 'slack',
-            name: 'Slack',
-            desc: '@mention SMARAN.AI in a team channel and the work is on its way.',
-            badge: 'SL',
-            tone: 'bg-fuchsia-600 text-white',
-            connected: Boolean(status.slack?.running),
-          },
-          {
-            id: 'whatsapp',
-            name: 'WhatsApp',
-            desc: 'Hand off tasks and pick up results in WhatsApp, wherever you are.',
-            badge: 'WA',
-            tone: 'bg-emerald-600 text-white',
-            connected: Boolean(status.whatsapp?.running),
-          },
-          {
-            id: 'line',
-            name: 'LINE',
-            desc: 'Tasks run in the background and the results land in LINE. Reply to keep going.',
-            badge: 'LN',
-            tone: 'bg-green-500 text-white',
-            connected: false,
-          },
-          {
-            id: 'telegram',
-            name: 'Telegram',
-            desc: 'Tasks run in the background and the results land in Telegram. Reply to keep going.',
-            badge: 'TG',
-            tone: 'bg-sky-500 text-white',
-            connected: Boolean(status.telegram?.running),
-          },
-        ].map((app) => (
-          <div key={app.id} className="flex items-center justify-between gap-3 px-4 py-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className={`w-9 h-9 rounded-xl ${app.tone} flex items-center justify-center text-xs font-black shrink-0`}>
-                {app.badge}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-zinc-900 dark:text-white">{app.name}</span>
-                  {app.connected && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/20">
-                      Connected
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">{app.desc}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setConnectModal({ open: true, platform: app.id })}
-              className="shrink-0 px-3 py-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-bold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
-            >
-              {app.connected ? 'Manage' : 'Connect'}
-            </button>
-          </div>
-        ))}
+  return (
+    <div className="space-y-5 text-zinc-900 dark:text-zinc-100">
+      <div>
+        <h3 className="text-lg font-black flex items-center gap-2">
+          <Globe className="w-5 h-5 text-indigo-500" />
+          Integrations &amp; Gateways
+        </h3>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          Connect WhatsApp, Telegram, and Slack to launch tasks and receive updates from anywhere.
+        </p>
       </div>
 
       {messageNotice && (
-        <div role="alert" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-500">
+        <div role="alert" className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-500 font-semibold">
           {messageNotice}
         </div>
       )}
 
-      {/* Telegram Section */}
+      {/* 1. WhatsApp Card */}
       <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold">Telegram Gateway</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              status.telegram?.running
-                ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
-            }`}>
-              {loading ? 'Checking…' : !status.telegram ? 'Unavailable' : status.telegram.running ? 'Connected' : 'Stopped'}
-            </span>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-emerald-600 text-white text-xs font-black flex items-center justify-center shrink-0">WA</span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-black">WhatsApp</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  waSaved
+                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                    : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
+                }`}>
+                  {waSaved ? 'Number Saved' : 'Web / Direct Handoff'}
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Link WhatsApp Web via Linked Devices QR or open direct pre-filled chats.
+              </p>
+            </div>
+          </div>
+          <a
+            href="https://web.whatsapp.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white transition"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            Open WhatsApp Web
+          </a>
+        </div>
+
+        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 rounded-xl bg-white/60 dark:bg-zinc-950/60 border border-zinc-200/70 dark:border-zinc-800/80 px-3 py-2 leading-relaxed">
+          WhatsApp&apos;s <strong>Linked Devices</strong> QR scanner only accepts official QR codes shown inside{' '}
+          <strong>web.whatsapp.com</strong> or WhatsApp Desktop (the SMARAN phone app pairing QR lives in{' '}
+          <em>Connectors &amp; Devices</em>). Use <strong>Open WhatsApp Web</strong> above to scan with Linked Devices, or send drafts below:
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div>
+            <label className="text-[11px] font-semibold text-zinc-500">WhatsApp Number (with country code)</label>
+            <input
+              type="text"
+              placeholder="e.g. 919876543210"
+              value={waNumber}
+              onChange={(e) => {
+                setWaNumber(e.target.value);
+                localStorage.setItem('sm_whatsapp_number', e.target.value);
+              }}
+              className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-zinc-500">Message / Task Draft</label>
+            <input
+              type="text"
+              placeholder="Message to pre-fill in WhatsApp"
+              value={waDraft}
+              onChange={(e) => setWaDraft(e.target.value)}
+              className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none"
+            />
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={waBusy || !waNumber.trim()}
+            onClick={openWhatsAppChat}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-3.5 py-1.5 text-xs font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            {waBusy ? 'Opening…' : 'Open Chat in WhatsApp'}
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Telegram Section */}
+      <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-sky-500 text-white text-xs font-black flex items-center justify-center shrink-0">TG</span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-black">Telegram Gateway</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  status.telegram?.running
+                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                    : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
+                }`}>
+                  {loading ? 'Checking…' : !status.telegram ? 'Unavailable' : status.telegram.running ? 'Connected' : 'Stopped'}
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Run tasks in the background and receive answers straight in Telegram.
+              </p>
+            </div>
           </div>
           <button
             onClick={toggleTelegram}
             disabled={loading || !status.telegram || tgBusy || (!status.telegram?.running && !tgToken.trim())}
-            className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shrink-0 ${
               status.telegram?.running
                 ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20'
                 : 'bg-indigo-600 text-white hover:bg-indigo-700'
@@ -284,28 +319,36 @@ export default function GatewayPreferences() {
         {!status.telegram?.running && (
           <p className="text-[11px] text-zinc-500">
             Get the token from <b>@BotFather</b> in Telegram: send <code>/newbot</code>, choose a name, and copy the token it gives
-            (it looks like <code>123456789:AAE…</code>). The API token on gateway.telegram.org is a different, paid service and will not work here.
+            (it looks like <code>123456789:AAE…</code>).
           </p>
         )}
       </div>
 
-      {/* Slack Section */}
+      {/* 3. Slack Section */}
       <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold">Slack</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              status.slack?.running
-                ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
-            }`}>
-              {loading ? 'Checking…' : !status.slack ? 'Unavailable' : status.slack.running ? 'Connected' : 'Stopped'}
-            </span>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-fuchsia-600 text-white text-xs font-black flex items-center justify-center shrink-0">SL</span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-black">Slack</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  status.slack?.running
+                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                    : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
+                }`}>
+                  {loading ? 'Checking…' : !status.slack ? 'Unavailable' : status.slack.running ? 'Connected' : 'Stopped'}
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                @mention SMARAN.AI in a team channel and the work runs on this workstation.
+              </p>
+            </div>
           </div>
           <button
             onClick={toggleSlack}
             disabled={loading || !status.slack || slBusy || (!status.slack?.running && (!slBot.trim() || !slApp.trim()))}
-            className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shrink-0 ${
               status.slack?.running
                 ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20'
                 : 'bg-indigo-600 text-white hover:bg-indigo-700'
@@ -347,16 +390,10 @@ export default function GatewayPreferences() {
         {status.slack?.running && (
           <p className="text-[11px] text-zinc-500">
             In Slack, message the app directly or @mention it in a channel (it answers in the thread). Commands are plain
-            words - <code>dots</code>, <code>dot News: what changed?</code>, <code>approve &lt;id&gt;</code>, <code>task …</code> - because Slack keeps a leading / for its own commands.
+            words - <code>dots</code>, <code>dot News: what changed?</code>, <code>approve &lt;id&gt;</code>, <code>task …</code>.
           </p>
         )}
       </div>
-
-      <ChatAppsConnectModal
-        isOpen={connectModal.open}
-        initialPlatform={connectModal.platform}
-        onClose={() => setConnectModal((m) => ({ ...m, open: false }))}
-      />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
-import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal, Film, Music, Presentation, FileSpreadsheet, Users, CircleDot, LayoutGrid, MessageSquare, Headphones } from 'lucide-react';
+import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal, Film, Users, LayoutGrid } from 'lucide-react';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -6009,27 +6009,19 @@ const ChatArea = ({
               </div>
             </div>
           ) : (
-            <div className="min-h-full flex flex-col items-center justify-start sm:justify-center text-center max-w-4xl mx-auto w-full space-y-5 sm:space-y-6 px-2 py-4 sm:py-6 select-none animate-in fade-in slide-in-from-bottom-4 duration-500">
-              {/* Animated 3D hero: tumbling glass logo, orbiting rings,
-                  energy arcs, and a wordmark that assembles itself. */}
-              <HeroLogo3D />
+            <div className="min-h-full flex flex-col items-center justify-center text-center max-w-4xl mx-auto w-full space-y-3.5 sm:space-y-4 px-2 py-2 sm:py-3 select-none animate-in fade-in slide-in-from-bottom-4 duration-500">
+              {/* Animated 3D hero */}
+              <div className="scale-90 sm:scale-95 origin-center -my-2">
+                <HeroLogo3D />
+              </div>
 
-              {/* Interactive Neural Command Deck — Real-Working Studio & Agent Portals */}
-              <div className="w-full max-w-3xl space-y-3 pt-1">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-[10px] font-black uppercase tracking-[0.22em] text-indigo-500 dark:text-indigo-400 flex items-center gap-1.5">
-                    <Sparkles className="w-3 h-3" /> Neural Command Deck · Instant Launch
-                  </span>
-                  <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400">
-                    Click any module or starter mission
-                  </span>
-                </div>
-
+              {/* Unified Neural Command Grid (no duplicate secondary docks) */}
+              <div className="w-full max-w-3xl space-y-2.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-left">
                   {[
                     {
                       title: 'Deep Web Research',
-                      subtitle: 'Multi-source grounded citations & live verification',
+                      subtitle: 'Multi-source citations & live web verification',
                       badge: 'LIVE WEB',
                       accent: 'from-blue-500/20 to-indigo-500/10 border-blue-500/30 text-blue-400',
                       icon: <Globe className="w-4 h-4 text-blue-400" />,
@@ -6040,36 +6032,36 @@ const ChatArea = ({
                       },
                     },
                     {
-                      title: 'Pages, Decks & Sheets',
-                      subtitle: 'Create executive docs, slide decks & live spreadsheets',
-                      badge: 'STUDIO',
+                      title: 'Slides, Sheets & Docs',
+                      subtitle: 'Create executive docs, slide decks & spreadsheets',
+                      badge: 'OFFICE',
                       accent: 'from-violet-500/20 to-fuchsia-500/10 border-violet-500/30 text-violet-400',
                       icon: <FileText className="w-4 h-4 text-violet-400" />,
-                      onClick: () => onNavigate ? onNavigate('pages') : null,
+                      onClick: () => onNavigate?.('pages'),
                     },
                     {
-                      title: 'Autonomous Live Browser',
-                      subtitle: 'Watch AI navigate, click, extract & operate real sites',
-                      badge: 'AGENT',
-                      accent: 'from-cyan-500/20 to-teal-500/10 border-cyan-500/30 text-cyan-400',
-                      icon: <Eye className="w-4 h-4 text-cyan-400" />,
-                      onClick: () => onNavigate ? onNavigate('browser') : null,
-                    },
-                    {
-                      title: 'Always-On Dots Agents',
-                      subtitle: 'Deploy 24/7 autonomous monitors & computer workers',
-                      badge: 'SWARM',
-                      accent: 'from-emerald-500/20 to-teal-500/10 border-emerald-500/30 text-emerald-400',
-                      icon: <Bot className="w-4 h-4 text-emerald-400" />,
-                      onClick: () => onNavigate ? onNavigate('dots') : null,
-                    },
-                    {
-                      title: 'AI Design & Web Builder',
-                      subtitle: 'Generate interactive 3D/Web UIs & full-page apps',
+                      title: 'AI Design & Web Studio',
+                      subtitle: 'Generate interactive UIs, 3D scenes & web apps',
                       badge: 'CANVAS',
                       accent: 'from-amber-500/20 to-orange-500/10 border-amber-500/30 text-amber-400',
                       icon: <Code2 className="w-4 h-4 text-amber-400" />,
-                      onClick: () => onNavigate ? onNavigate('design') : null,
+                      onClick: () => onNavigate?.('design'),
+                    },
+                    {
+                      title: 'Media Studio (Image & Video)',
+                      subtitle: 'Create 4K images, posters, videos & audio',
+                      badge: 'STUDIO',
+                      accent: 'from-pink-500/20 to-rose-500/10 border-pink-500/30 text-pink-400',
+                      icon: <Film className="w-4 h-4 text-pink-400" />,
+                      onClick: () => onNavigate?.('images'),
+                    },
+                    {
+                      title: 'Autonomous Browser & Dots',
+                      subtitle: 'Run live web tasks, monitors & computer agents',
+                      badge: 'AGENTS',
+                      accent: 'from-cyan-500/20 to-emerald-500/10 border-cyan-500/30 text-cyan-400',
+                      icon: <Eye className="w-4 h-4 text-cyan-400" />,
+                      onClick: () => onNavigate?.('browser'),
                     },
                     {
                       title: 'Real-Time J.A.R.V.I.S. Voice',
@@ -6084,10 +6076,10 @@ const ChatArea = ({
                       key={card.title}
                       type="button"
                       onClick={card.onClick}
-                      className="sm-portal-card group rounded-2xl p-3.5 text-left cursor-pointer flex flex-col justify-between gap-2"
+                      className="sm-portal-card group rounded-2xl p-3 text-left cursor-pointer flex flex-col justify-between gap-1.5"
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
-                        <div className={`w-8 h-8 rounded-xl bg-gradient-to-br ${card.accent} border flex items-center justify-center shrink-0 shadow-inner group-hover:scale-110 transition-transform`}>
+                        <div className={`w-7 h-7 rounded-xl bg-gradient-to-br ${card.accent} border flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform`}>
                           {card.icon}
                         </div>
                         <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-indigo-500/10 dark:bg-white/5 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
@@ -6095,10 +6087,10 @@ const ChatArea = ({
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs sm:text-[13px] font-black text-zinc-900 dark:text-white group-hover:text-indigo-500 dark:group-hover:text-indigo-300 transition-colors">
+                        <div className="text-xs font-black text-zinc-900 dark:text-white group-hover:text-indigo-500 dark:group-hover:text-indigo-300 transition-colors">
                           {card.title}
                         </div>
-                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-snug mt-0.5 font-medium">
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 leading-snug mt-0.5 font-medium">
                           {card.subtitle}
                         </div>
                       </div>
@@ -6106,95 +6098,39 @@ const ChatArea = ({
                   ))}
                 </div>
 
-                {/* 5-Column Quick Suite Dock */}
-                <div className="pt-2 border-t border-zinc-200/70 dark:border-zinc-800/80 grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
-                  <div className="space-y-1.5">
-                    <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">AI TEAMMATES</span>
-                    <div className="flex items-center justify-center gap-3">
-                      <button type="button" onClick={() => onNavigate?.('team')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <Users className="w-4 h-4 text-orange-400" />
-                        <span>SMARAN Team</span>
-                      </button>
-                      <button type="button" onClick={() => onNavigate?.('dots')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <CircleDot className="w-4 h-4 text-rose-400" />
-                        <span>Claw</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">
-                      AI MEDIA STUDIO <span className="px-1.5 py-0.2 rounded bg-rose-500 text-white text-[8px]">New</span>
-                    </span>
-                    <div className="flex flex-col items-center gap-1">
-                      <div className="flex items-center justify-center gap-2 rounded-xl border border-indigo-500/20 bg-zinc-100/80 dark:bg-zinc-900/80 px-2.5 py-1.5">
-                        <button type="button" title="Video Studio" onClick={() => onNavigate?.('videos')} className="text-amber-400 hover:scale-110 transition cursor-pointer"><Film className="w-3.5 h-3.5" /></button>
-                        <button type="button" title="Image Studio" onClick={() => onNavigate?.('images')} className="text-pink-400 hover:scale-110 transition cursor-pointer"><Sparkles className="w-3.5 h-3.5" /></button>
-                        <button type="button" title="Music & Audio" onClick={() => { try { sessionStorage.setItem('sm_drive_initial_tab', 'music'); } catch {} onNavigate?.('drive'); }} className="text-violet-400 hover:scale-110 transition cursor-pointer"><Music className="w-3.5 h-3.5" /></button>
-                        <button type="button" title="Podcast Studio" onClick={() => { try { sessionStorage.setItem('sm_drive_initial_tab', 'podcast'); } catch {} onNavigate?.('drive'); }} className="text-sky-400 hover:scale-110 transition cursor-pointer"><Headphones className="w-3.5 h-3.5" /></button>
-                      </div>
-                      <span className="text-[10px] text-zinc-500 font-semibold">Video · Image · Music · Pods</span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">AI OFFICE SUITE</span>
-                    <div className="flex items-center justify-center gap-2.5">
-                      <button type="button" onClick={() => { try { sessionStorage.setItem('sm_pages_initial_action', 'deck'); } catch {} onNavigate?.('pages'); }} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <Presentation className="w-4 h-4 text-amber-400" />
-                        <span>Slides</span>
-                      </button>
-                      <button type="button" onClick={() => { try { sessionStorage.setItem('sm_pages_initial_action', 'sheet'); } catch {} onNavigate?.('pages'); }} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-                        <span>Sheets</span>
-                      </button>
-                      <button type="button" onClick={() => { try { sessionStorage.setItem('sm_pages_initial_action', 'doc'); } catch {} onNavigate?.('pages'); }} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <FileText className="w-4 h-4 text-sky-400" />
-                        <span>Docs</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">AI BUILD SUITE</span>
-                    <div className="flex items-center justify-center gap-3">
-                      <button type="button" onClick={() => onNavigate?.('design')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <Boxes className="w-4 h-4 text-indigo-400" />
-                        <span>Design</span>
-                      </button>
-                      <button type="button" onClick={() => onSectionChange?.('code')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <Code2 className="w-4 h-4 text-cyan-400" />
-                        <span>Code</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5 col-span-2 sm:col-span-1">
-                    <span className="block text-[9px] font-black uppercase tracking-[0.16em] text-zinc-400">MORE</span>
-                    <div className="flex items-center justify-center gap-2.5">
-                      <button type="button" onClick={() => onNavigate?.('brain')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <Brain className="w-4 h-4 text-violet-400" />
-                        <span>Second Brain</span>
-                      </button>
-                      <button type="button" onClick={() => onNavigate?.('agents')} className="flex flex-col items-center gap-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 hover:text-indigo-400 cursor-pointer">
-                        <LayoutGrid className="w-4 h-4 text-indigo-400" />
-                        <span>All Agents</span>
-                      </button>
-                    </div>
-                  </div>
+                {/* Compact secondary launch bar — no duplicated labels */}
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                  {[
+                    { label: 'Dashboards & CRM', icon: <Boxes className="w-3.5 h-3.5 text-cyan-400" />, onClick: () => { try { sessionStorage.setItem('sm_agents_initial_studio', 'crm'); } catch {} onNavigate?.('agents'); } },
+                    { label: 'All Agents', icon: <LayoutGrid className="w-3.5 h-3.5 text-indigo-400" />, onClick: () => onNavigate?.('agents') },
+                    { label: 'Second Brain', icon: <Brain className="w-3.5 h-3.5 text-violet-400" />, onClick: () => onNavigate?.('brain') },
+                    { label: 'SMARAN Team', icon: <Users className="w-3.5 h-3.5 text-orange-400" />, onClick: () => onNavigate?.('team') },
+                    { label: 'Dots (24/7)', icon: <Bot className="w-3.5 h-3.5 text-emerald-400" />, onClick: () => onNavigate?.('dots') },
+                    { label: 'Code Mode', icon: <Terminal className="w-3.5 h-3.5 text-cyan-400" />, onClick: () => onSectionChange?.('code') },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={item.onClick}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/70 px-3 py-1.5 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:border-indigo-500/40 hover:text-indigo-600 dark:hover:text-white transition cursor-pointer"
+                    >
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
                 </div>
 
-                {/* Use SMARAN.AI in your chat apps banner */}
-                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-left">
+                {/* Chat Apps Connect Banner (WhatsApp, Telegram, Slack only) */}
+                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/60 px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-left">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex items-center -space-x-1.5 shrink-0">
-                      <span className="w-6 h-6 rounded-lg bg-emerald-500 text-white text-[9px] font-black flex items-center justify-center">WA</span>
-                      <span className="w-6 h-6 rounded-lg bg-fuchsia-600 text-white text-[9px] font-black flex items-center justify-center">SL</span>
+                      <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white text-[9px] font-black flex items-center justify-center">WA</span>
                       <span className="w-6 h-6 rounded-lg bg-sky-500 text-white text-[9px] font-black flex items-center justify-center">TG</span>
+                      <span className="w-6 h-6 rounded-lg bg-fuchsia-600 text-white text-[9px] font-black flex items-center justify-center">SL</span>
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-black text-zinc-900 dark:text-white truncate">Use SMARAN.AI in your chat apps</p>
-                      <p className="text-[10px] text-zinc-500 truncate">Available on SMS/iMessage, Slack, WhatsApp, LINE, and Telegram</p>
+                      <p className="text-[10px] text-zinc-500 truncate">Available on WhatsApp, Telegram, and Slack</p>
                     </div>
                   </div>
                   <button
@@ -6206,8 +6142,8 @@ const ChatArea = ({
                   </button>
                 </div>
 
-                {/* High-Curiosity Interactive Prompt Pills */}
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {/* Interactive Prompt Starters */}
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   {[
                     {
                       label: '🌐 Deep-Research AI Market 2026',
@@ -6215,7 +6151,7 @@ const ChatArea = ({
                       web: true,
                     },
                     {
-                      label: '🎨 Build Interactive 3D Solar System HTML',
+                      label: '🎨 Interactive 3D Solar System HTML',
                       prompt: 'Write a complete, single-file interactive 3D Solar System simulation in HTML/Three.js with orbit controls, planet telemetry cards, and neon HUD.',
                       web: false,
                     },
@@ -6224,19 +6160,11 @@ const ChatArea = ({
                       prompt: 'Create a comprehensive SaaS go-to-market strategy, pricing tier matrix, and 12-month unit economics breakdown.',
                       web: false,
                     },
-                    {
-                      label: '⚡ Switch to Autonomous Code Mode',
-                      action: () => onSectionChange?.('code'),
-                    },
                   ].map((pill) => (
                     <button
                       key={pill.label}
                       type="button"
                       onClick={() => {
-                        if (pill.action) {
-                          pill.action();
-                          return;
-                        }
                         if (pill.web) enableWebSearch(true);
                         setInput(pill.prompt);
                         composerRef.current?.focus();

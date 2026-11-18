@@ -121,16 +121,15 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
   }, [pages, driveItems, sessions, memories, filterKind, searchTerm]);
 
   const navItems = [
-    { id: 'home', label: 'Home', icon: Home },
+    { id: 'home', label: 'Overview', icon: Home },
     { id: 'about', label: 'About Me', icon: UserRound },
-    { id: 'map', label: 'Brain Map', icon: Network },
-    { id: 'drive', label: 'My Drive', icon: HardDrive },
+    { id: 'map', label: 'Knowledge Graph', icon: Network },
     { id: 'notes', label: 'Private Notes', icon: FileText },
-    { id: 'history', label: 'SMARAN Project History', icon: FolderOpen },
+    { id: 'history', label: 'Project History', icon: FolderOpen },
   ];
 
   return (
-    <div className="flex h-full min-h-0 bg-zinc-50 dark:bg-[#0e0f14] text-zinc-900 dark:text-zinc-100">
+    <div className="flex flex-col h-full min-h-0 bg-zinc-50 dark:bg-[#0e0f14] text-zinc-900 dark:text-zinc-100">
       <input
         ref={uploadRef}
         type="file"
@@ -142,83 +141,67 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
         }}
       />
 
-      {/* Second Brain Left Sub-Nav */}
-      <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800/80 bg-white/80 dark:bg-[#12131a] p-3 space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2 font-black text-sm">
-            <Brain className="w-4 h-4 text-indigo-400" />
-            <span>Second Brain</span>
-          </div>
-          <span className="text-[10px] font-bold text-zinc-500">{memories.length + pages.length}</span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => uploadRef.current?.click()}
-          className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-bold hover:border-indigo-500 transition cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" /> Create or upload
-        </button>
-
-        <nav className="flex-1 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (item.id === 'drive') { onNavigate?.('drive'); return; }
-                  setSection(item.id);
-                  if (item.id === 'notes') setFilterKind('notes');
-                  else if (item.id === 'history') setFilterKind('project');
-                  else if (item.id === 'home') setFilterKind('all');
-                }}
-                className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold transition text-left cursor-pointer ${
-                  active
-                    ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/25'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <button
-          type="button"
-          onClick={() => onOpenSettings?.('gateway')}
-          className="w-full flex items-center gap-2 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 px-3 py-2 text-xs font-bold text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" /> Connect more
-        </button>
-      </aside>
-
-      {/* Main Content */}
-      <div className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
-        <div className="mx-auto max-w-4xl space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-                Second Brain remembers everything. And thinks with you.
-              </h1>
-              {uploadNotice && <p className="mt-1 text-xs text-indigo-400">{uploadNotice}</p>}
-            </div>
-            <div className="flex md:hidden flex-wrap gap-1.5">
-              {navItems.slice(0, 4).map((item) => (
+      {/* Unified Top Second Brain Bar (eliminates duplicate side-by-side sidebar) */}
+      <header className="shrink-0 border-b border-zinc-200 dark:border-zinc-800/80 bg-white/80 dark:bg-[#12131a]/90 backdrop-blur px-4 sm:px-8 py-3">
+        <div className="mx-auto max-w-4xl flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 font-black text-sm mr-2">
+              <Brain className="w-4 h-4 text-indigo-400" />
+              <span>Second Brain</span>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-500/15 text-indigo-400">{memories.length + pages.length}</span>
+            </span>
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => (item.id === 'drive' ? onNavigate?.('drive') : setSection(item.id))}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-bold ${section === item.id ? 'bg-indigo-600 text-white' : 'bg-zinc-200 dark:bg-zinc-800'}`}
+                  onClick={() => {
+                    setSection(item.id);
+                    if (item.id === 'notes') setFilterKind('notes');
+                    else if (item.id === 'history') setFilterKind('project');
+                    else if (item.id === 'home') setFilterKind('all');
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'
+                  }`}
                 >
-                  {item.label}
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{item.label}</span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={createNewPage}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-bold hover:border-indigo-500 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 text-indigo-400" /> New Note
+            </button>
+            <button
+              type="button"
+              onClick={() => uploadRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-bold text-white transition cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" /> Upload
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-6">
+        <div className="mx-auto max-w-4xl space-y-5">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight">
+              Second Brain remembers everything. And thinks with you.
+            </h1>
+            {uploadNotice && <p className="mt-1 text-xs text-indigo-400">{uploadNotice}</p>}
           </div>
 
           {/* Unified Search / Ask Box */}
@@ -363,48 +346,6 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
               </div>
             </div>
           )}
-
-          {/* Start here 3-card row */}
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2.5">Start here</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                type="button"
-                onClick={createNewPage}
-                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#171820] p-4 text-left hover:border-indigo-500/50 transition cursor-pointer space-y-3"
-              >
-                <p className="text-[11px] font-bold text-zinc-500">Notes → Private Notes</p>
-                <div className="flex items-center gap-2.5">
-                  <FileText className="w-5 h-5 text-indigo-400" />
-                  <span className="text-sm font-black">New page</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate?.('pages')}
-                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#171820] p-4 text-left hover:border-indigo-500/50 transition cursor-pointer space-y-3"
-              >
-                <p className="text-[11px] font-bold text-zinc-500">Docs · Office Suite</p>
-                <div className="flex items-center gap-2.5">
-                  <Sparkles className="w-5 h-5 text-violet-400" />
-                  <span className="text-sm font-black">AI Docs · Sheets · Slides</span>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => uploadRef.current?.click()}
-                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#171820] p-4 text-left hover:border-indigo-500/50 transition cursor-pointer space-y-3"
-              >
-                <p className="text-[11px] font-bold text-zinc-500">Local Vault → Drive</p>
-                <div className="flex items-center gap-2.5">
-                  <Upload className="w-5 h-5 text-sky-400" />
-                  <span className="text-sm font-black">Upload</span>
-                </div>
-              </button>
-            </div>
-          </div>
 
           {/* Recent filter bar & items */}
           <div className="space-y-3">

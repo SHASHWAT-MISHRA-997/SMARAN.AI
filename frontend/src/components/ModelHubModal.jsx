@@ -263,6 +263,7 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
         setApiKeys(updated);
         localStorage.setItem('sm_cloud_api_keys', JSON.stringify(updated));
         setProviderModels((prev) => { const next = { ...prev }; delete next[providerId]; return next; });
+        window.dispatchEvent(new CustomEvent('smaran:models-changed'));
         setKeySaveNotice(`${providerId.toUpperCase()} key removed.`);
         return;
       }
@@ -278,6 +279,7 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
         const updated = { ...apiKeys, [providerId]: cleanKey };
         setApiKeys(updated);
         localStorage.setItem('sm_cloud_api_keys', JSON.stringify(updated));
+        window.dispatchEvent(new CustomEvent('smaran:models-changed'));
         setKeySaveNotice(`${providerId.toUpperCase()} provider probe passed; the key is configured for this runtime.`);
       } else {
         setKeySaveNotice(`${providerId.toUpperCase()} key was not saved: the check failed - the reason is under the key.`);
