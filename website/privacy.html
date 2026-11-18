@@ -208,7 +208,7 @@
         <li><strong>Google sign-in</strong>, if you use it, is between you and Google. Google tells the app your email address and name; they are stored on this computer. No SMARAN server is involved.</li>
         <li><strong>Your chats, memory, documents and files</strong>, and anything you give the app to read.</li>
         <li><strong>API keys</strong> you save for cloud providers. Each key is sent only to the provider it belongs to.</li>
-        <li><strong>Dots, scheduled jobs and settings.</strong></li>
+        <li><strong>Executive Dashboards &amp; CRM deals, tasks, Dots, scheduled jobs and settings.</strong></li>
         <li><strong>Microphone audio.</strong> Speech is turned into text on this computer. Audio is processed as it arrives and is not recorded or kept.</li>
       </ul>
     </section>
@@ -232,12 +232,12 @@
     <section class="terms-section" id="not-collected">
       <h2>04. What we do not collect <span>Nothing about you</span></h2>
       <p>We do not run analytics, advertising or tracking in the app. We do not sell or rent personal information. The app does not send your chats, files, voice, keys or local account details to the developer. The one exception is a reply you choose to report (see section 05).</p>
-      <p><strong>Website counters:</strong> the website sends a visit event or a download-click event, together with the file category, to our counter hosted at smaran-analytics.netlify.app. The event body contains no account identifier, chat, document or API key. Session storage prevents repeat visit counts in the same browser tab; no tracking cookie is used by this counter. Netlify and other services used to deliver the website receive normal connection information, such as an IP address and browser request headers.</p>
+      <p><strong>Website counters:</strong> the website sends a visit event or a download-click event, together with the file category, to our counter hosted at smaran-analytics.netlify.app. The event body contains no account identifier, chat, document or API key. Session storage prevents repeat visit counts in the same browser tab; no tracking cookie is used by this counter. Vercel (which hosts smaran-ai-os.vercel.app) and GitHub (which hosts release downloads) receive normal connection information, such as an IP address and browser request headers.</p>
     </section>
 
     <section class="terms-section" id="ai-content">
       <h2>05. AI-generated content <span>Live generative AI</span></h2>
-      <p>Replies, pages, pictures and videos are written by AI models in response to what you ask. They can be wrong. Every AI reply in the app has a <em>Report</em> button: choose a reason, add a note if you like, and send. The report - the reply, the reason and your note, nothing else from the chat - goes to the developer through this website's feedback form (hosted by Netlify) and is used only to look into the problem.</p>
+      <p>Replies, pages, pictures and videos are written by AI models in response to what you ask. They can be wrong. Every AI reply in the app has a <em>Report</em> button: choose a reason, add a note if you like, and send. The report - the reply, the reason and your note, nothing else from the chat - goes to the developer through this website's feedback endpoint (<code>smaran-ai-os.vercel.app/api/feedback</code>, hosted on Vercel) and is used only to look into the problem.</p>
     </section>
 
     <section class="terms-section" id="delete">

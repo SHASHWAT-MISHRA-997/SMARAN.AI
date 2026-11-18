@@ -21,6 +21,9 @@ Also written "SMARAN AI" or "Smaran AI". Not affiliated with other products of a
 - **SMARAN Code & VS Code extension (`v2.31.0`)**: an AI coding agent (`repo_map`, `multi_edit`, `run_python`) with approvals, one-click undo, and a built-in Browser tab that tests local web apps; computer use in a real browser with every step shown. It never types passwords and asks before paying, buying, restarting or shutting down.
 - **Pictures, video and music**: made in the free cloud (zero-key FLUX on Hugging Face with free AI Horde as backup, or a free NVIDIA FLUX key, for pictures; Hugging Face Wan 2.2 & LTX-Video with 5/10/15s last-frame continuation for video; Hugging Face Lyria/MusicGen + local PC synth for music).
 - **Phone app**: works on its own — even without an account or API key ("Continue without an account"), or with your own AI key — or paired with your PC over Wi-Fi; carries out phone commands such as "open WhatsApp" or "YouTube pe lo-fi chalao".
+- **Executive Dashboards & CRM**: local-first sales pipeline (Lead, Qualified, Proposal, Negotiation, Closed Won/Lost), live KPI cards, 6-stage funnel chart, follow-up tasks, WhatsApp handoff, and Excel (.xlsx) export.
+- **WhatsApp, Telegram & Slack**: WhatsApp Web (Linked Devices QR + pre-filled wa.me handoff), Telegram bot, and Slack integration.
+- **Model Matrix**: delete local Ollama models permanently and remove cloud provider keys directly inside Settings -> Model Matrix.
 - **Team**: share the PC's assistant with people on the same Wi-Fi, with member and viewer roles.
 
 ## Privacy

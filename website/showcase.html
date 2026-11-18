@@ -804,7 +804,7 @@
       </div>
 
       <div class="filter-tabs">
-        <button class="tab-btn active" onclick="setCategory('all', this)">✨ All (12)</button>
+        <button class="tab-btn active" onclick="setCategory('all', this)">✨ All (13)</button>
         <button class="tab-btn" onclick="setCategory('code', this)">💻 SMARAN Code</button>
         <button class="tab-btn" onclick="setCategory('chat', this)">💬 Chat &amp; Web</button>
         <button class="tab-btn" onclick="setCategory('agent', this)">🦾 Live Browser &amp; PC</button>
@@ -812,7 +812,8 @@
         <button class="tab-btn" onclick="setCategory('scheduled', this)">⏱️ Scheduled</button>
         <button class="tab-btn" onclick="setCategory('security', this)">🛡️ Safety &amp; Lock</button>
         <button class="tab-btn" onclick="setCategory('voice', this)">🎙️ Voice</button>
-        <button class="tab-btn" onclick="setCategory('gateway', this)">🤖 Telegram</button>
+        <button class="tab-btn" onclick="setCategory('gateway', this)">💬 WhatsApp, Telegram &amp; Slack</button>
+        <button class="tab-btn" onclick="setCategory('crm', this)">📊 Dashboards &amp; CRM</button>
         <button class="tab-btn" onclick="setCategory('design', this)">🎨 Design Studio</button>
         <button class="tab-btn" onclick="setCategory('media', this)">🖼️ Images &amp; Video</button>
         <button class="tab-btn" onclick="setCategory('tools', this)">🧩 Plugins &amp; Terminal</button>
@@ -1191,10 +1192,10 @@
       <article class="module-card" data-category="gateway">
         <div class="mod-header">
           <div class="mod-title-area">
-            <div class="mod-icon">🤖</div>
+            <div class="mod-icon">💬</div>
             <div>
-              <h3>8. Telegram bot</h3>
-              <div class="mod-location">Where: Settings → Gateway &amp; Bots</div>
+              <h3>8. WhatsApp, Telegram &amp; Slack Gateways</h3>
+              <div class="mod-location">Where: Settings → Integrations &amp; Gateways</div>
             </div>
           </div>
           <span class="badge-status">Remote</span>
@@ -1204,22 +1205,59 @@
           <div class="pillar-box kya">
             <h5>📌 What it does</h5>
             <ul>
-              <li>Talk to SMARAN on your computer from Telegram, through a bot you create with your own token.</li>
-              <li>Only owners can command it: SMARAN shows a six-digit code, and whoever sends <code>/pair &lt;code&gt;</code> to the bot becomes an owner. Wrong codes are limited.</li>
+              <li><b>WhatsApp:</b> Links via official <code>web.whatsapp.com</code> (Linked Devices QR) and launches pre-filled <code>wa.me</code> follow-ups — never auto-sends without your click.</li>
+              <li><b>Telegram &amp; Slack:</b> Connect your own @BotFather Telegram bot (protected by 6-digit <code>/pair</code> code) or Slack app token to run tasks remotely.</li>
             </ul>
           </div>
           <div class="pillar-box kaise">
             <h5>⚙️ How to use it</h5>
             <ol>
-              <li>Create a bot with @BotFather in Telegram and copy its token.</li>
-              <li>Paste it in Settings → Gateway &amp; Bots and start the gateway.</li>
-              <li>Send <code>/pair</code> with the code shown there.</li>
+              <li>Open <b>Settings → Integrations &amp; Gateways</b> (or click Connect on the Home banner).</li>
+              <li>For WhatsApp, open WhatsApp Web and scan the QR from WhatsApp → Linked devices; save your number for quick handoffs.</li>
+              <li>For Telegram or Slack, paste your own bot token and start the gateway.</li>
             </ol>
           </div>
           <div class="pillar-box outcome">
             <h5>🎯 What you will see</h5>
             <ul>
-              <li>Messages from you are answered by SMARAN on your computer; strangers can only try to pair.</li>
+              <li>Only WhatsApp, Telegram, and Slack — clean, zero bloat, and every message stays under your control.</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+      <article class="module-card" data-category="crm">
+        <div class="mod-header">
+          <div class="mod-title-area">
+            <div class="mod-icon">📊</div>
+            <div>
+              <h3>13. Executive Dashboards &amp; CRM</h3>
+              <div class="mod-location">Where: Home → Dashboards &amp; CRM (or All Agents)</div>
+            </div>
+          </div>
+          <span class="badge-status">Enterprise</span>
+        </div>
+
+        <div class="pillar-grid">
+          <div class="pillar-box kya">
+            <h5>📌 What it does</h5>
+            <ul>
+              <li>Full persistent sales pipeline stored locally on your machine (<code>crm_store.json</code>) across <b>Lead → Qualified → Proposal → Negotiation → Closed Won / Lost</b>.</li>
+              <li>Real-time KPI cards (Active Pipeline, Closed Won Revenue, Win Rate, Average Deal, Open Tasks) plus a visual 6-stage funnel bar chart.</li>
+            </ul>
+          </div>
+          <div class="pillar-box kaise">
+            <h5>⚙️ How to use it</h5>
+            <ol>
+              <li>Click <b>Dashboards &amp; CRM</b> from the Home quick-launch bar or <b>All Agents</b>.</li>
+              <li>Click <b>+ New Deal / Lead</b> to add accounts, values, contacts, and priorities, or switch between Pipeline Board and Table View.</li>
+              <li>Add follow-up tasks, click <b>WhatsApp</b> on any deal to draft a follow-up, or export to <b>Excel (.xlsx)</b> / <b>AI Sheets</b>.</li>
+            </ol>
+          </div>
+          <div class="pillar-box outcome">
+            <h5>🎯 What you will see</h5>
+            <ul>
+              <li>Live-updating executive revenue metrics and deal cards with zero cloud subscription required.</li>
             </ul>
           </div>
         </div>

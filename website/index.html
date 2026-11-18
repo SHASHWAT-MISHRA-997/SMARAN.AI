@@ -139,7 +139,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=86d952e3d8" />
+<link rel="stylesheet" href="styles.css?v=0980c31f75" />
 </head>
 
 <body>
@@ -440,7 +440,7 @@
         <div class="card-glow"></div>
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg></div>
         <h3>Sixty-three models, one hub + HuggingFace GGUF</h3>
-        <p>Download local models and keep them forever, search and pull quantized models straight from the built-in <strong>HuggingFace GGUF Hub</strong>, or plug in a key for a cloud provider (Gemini, Groq, OpenRouter, Cerebras, Mistral, DeepSeek, OpenAI, Anthropic, NVIDIA and more). The hub is honest about the difference between catalogued, downloaded and actually running &mdash; and when no model answers, it says so plainly instead of inventing a reply or sending your chat to an unchosen service.</p>
+        <p>Download local models and keep them forever, search and pull quantized models straight from the built-in <strong>HuggingFace GGUF Hub</strong>, or plug in a key for a cloud provider (Gemini, Groq, OpenRouter, Cerebras, Mistral, DeepSeek, OpenAI, Anthropic and more). Delete local Ollama models permanently or remove cloud providers directly from Settings &rarr; Model Matrix. The hub is honest about the difference between catalogued, downloaded and actually running &mdash; and when no model answers, it says so plainly instead of inventing a reply or sending your chat to an unchosen service.</p>
         <div class="chips">
           <span>Reasoning</span><span>Vision</span><span>Code</span><span>Text</span><span>Audio</span><span>Video</span><span>GGUF Hub</span>
         </div>
@@ -669,16 +669,18 @@
             </div>
           </div>
         </div>
+      </article>
+
       <article class="show reveal">
         <div class="show-copy">
-          <span class="show-kicker">06 &mdash; Autonomous Agent</span>
+          <span class="show-kicker">06 &mdash; Autonomous Agents &amp; CRM</span>
           <h3>Learns, and works while you are away</h3>
-          <p>Memory that carries across sessions, skills it writes down from what worked, a Telegram bot on your own bot token, and scheduled background jobs. Commands run with filters and time limits, and files are checkpointed first so a run can be rolled back. This is not an operating-system sandbox, and the page does not pretend it is.</p>
+          <p>Second Brain memory across sessions, an interactive <strong>Executive Dashboards &amp; CRM</strong> pipeline saved locally, dedicated <strong>WhatsApp Web</strong>, <strong>Telegram</strong> &amp; <strong>Slack</strong> integrations, and scheduled background Dots. Commands run with filters and time limits, and files are checkpointed first for one-click undo.</p>
           <ul class="show-list">
-            <li>Autonomous skill extraction from experience</li>
-            <li>A Telegram bot you create, answered by this computer</li>
-            <li>Scheduled jobs - daily, weekly or every few hours - while SMARAN is running</li>
-            <li>File checkpoints before it runs, with one-click restore</li>
+            <li>Executive CRM with live KPIs, 6-stage funnel, tasks &amp; Excel (<code>.xlsx</code>) export</li>
+            <li>WhatsApp Web handoff, Telegram BotFather bot, and Slack team integration</li>
+            <li>Scheduled 24/7 Dots &amp; autonomous skill extraction from experience</li>
+            <li>File checkpoints before every code run, with one-click restore</li>
           </ul>
         </div>
         <div class="show-art" aria-hidden="true">
@@ -1133,11 +1135,10 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
       <p>Rate it, tell us what is missing, or report something that went wrong.</p>
     </header>
 
-    <form class="fb reveal" id="feedbackForm" name="feedback" method="POST"
-          data-netlify="true" netlify-honeypot="company" novalidate>
+    <form class="fb reveal" id="feedbackForm" name="feedback" method="POST" action="/api/feedback" novalidate>
       <div class="fb-halo" aria-hidden="true"></div>
 
-      <!-- Netlify needs the form's name in the body it receives. -->
+      <!-- Form metadata sent to /api/feedback on Vercel. -->
       <input type="hidden" name="form-name" value="feedback" />
       <input type="hidden" name="rating" id="fbRatingField" value="" />
       <!-- Bots fill every field they find; people never see this one. -->
