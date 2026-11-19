@@ -966,54 +966,21 @@
 
       const codeEl = pre.querySelector('code') || pre;
 
-      // Split on newlines while keeping the markup - the comments are spans,
-      // so the lines cannot simply be read as text and rebuilt.
-      const lines = [];
-      let current = document.createElement('span');
-      Array.from(codeEl.childNodes).forEach((node) => {
-        if (node.nodeType === Node.TEXT_NODE && node.nodeValue.includes('\n')) {
-          const parts = node.nodeValue.split('\n');
-          parts.forEach((part, index) => {
-            if (index > 0) {
-              lines.push(current);
-              current = document.createElement('span');
-            }
-            if (part) current.appendChild(document.createTextNode(part));
-          });
-        } else {
-          current.appendChild(node.cloneNode(true));
-        }
+      // One clean corner Copy button per code block (instead of spamming
+      // a Copy button on every line including comments).
+      wrap.classList.add('has-corner-btn');
+      const btn = makeButton('Copy command to clipboard');
+      attach(btn, () => {
+        const clone = codeEl.cloneNode(true);
+        clone.querySelectorAll('.c').forEach((comment) => comment.remove());
+        return clone.textContent
+          .split('\n')
+          .map((l) => l.replace(/\s+$/, ''))
+          .filter((l) => l.trim() && !l.trim().startsWith('#'))
+          .join('\n')
+          .trim();
       });
-      lines.push(current);
-
-      const filled = lines.filter((line) => line.textContent.trim());
-
-      if (filled.length < 2) {
-        // A single command keeps the button in the corner, out of the way.
-        wrap.classList.add('has-corner-btn');
-        const btn = makeButton('Copy command to clipboard');
-        attach(btn, () => commandOf(codeEl));
-        wrap.appendChild(btn);
-        return;
-      }
-
-      codeEl.textContent = '';
-      filled.forEach((line) => {
-        const row = document.createElement('span');
-        row.className = 'code-line';
-
-        const text = document.createElement('span');
-        text.className = 'code-line-text';
-        while (line.firstChild) text.appendChild(line.firstChild);
-
-        const btn = makeButton('Copy this command to clipboard');
-        btn.classList.add('code-copy-inline');
-        attach(btn, () => commandOf(text));
-
-        row.appendChild(text);
-        row.appendChild(btn);
-        codeEl.appendChild(row);
-      });
+      wrap.appendChild(btn);
     });
   })();
 

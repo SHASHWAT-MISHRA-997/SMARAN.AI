@@ -989,7 +989,7 @@ sudo dnf install ./smaran-ai.x86_64.rpm    <span class="c"># Fedora, RHEL, Rocky
         </li>
         <li>
           <h3>How old a distribution can be</h3>
-          <p>This release needs glibc 2.28 or newer &mdash; Ubuntu 20.04, Debian 10, RHEL, Rocky and
+          <p>This release needs glibc 2.28 or newer &mdash; Ubuntu 20.04, Kali Linux, Debian 10, RHEL, Rocky and
              Alma 8, Fedora 29, openSUSE 15.1 and everything released since. Run <code>ldd --version</code> to see yours.</p>
         </li>
       </ol>
@@ -997,36 +997,35 @@ sudo dnf install ./smaran-ai.x86_64.rpm    <span class="c"># Fedora, RHEL, Rocky
 
     <div class="tabpanel" role="tabpanel" id="tp-cli" aria-labelledby="tb-cli" hidden>
       <p class="cli-intro">
-        A terminal client for the app already running on your machine. It is not a second copy: the model routing, the
-        provider keys and the history stay in the desktop app, so the two can never disagree about which model answered.
+        A single-file terminal client for the SMARAN.AI desktop app already running on your machine. Model routing,
+        provider keys, and chat history stay in the desktop app, so terminal and UI always stay in sync.
       </p>
       <ol class="install-steps">
         <li>
           <h3>Install the desktop app first</h3>
-          <p>The command line talks to it over <code>127.0.0.1</code>. Without the app running there is nothing to talk to.</p>
+          <p>The CLI talks to SMARAN.AI over <code>127.0.0.1</code>. On Linux, installing via the <a href="https://snapcraft.io/smaran-ai" target="_blank" rel="noopener">Ubuntu Snap Store</a> already bundles the CLI (<code>smaran-ai.smaran</code>).</p>
         </li>
         <li>
-          <h3>Get <code>smaran</code> CLI (Windows or Linux)</h3>
-          <p>Single-file standalone binary (no Python needed):</p>
-          <pre class="code"><code># Windows (PowerShell):
-curl.exe -L -o smaran.exe https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-windows-x86_64.exe
-
-# Linux (x86-64, glibc 2.14+):
-curl -fL -o smaran https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-linux-x86_64 && chmod +x smaran && sudo mv smaran /usr/local/bin/</code></pre>
-          <p>Put it on your <code>PATH</code> and run <code>smaran</code> from any terminal.</p>
-          <a class="btn btn-ghost" href="#download">Go to downloads</a>
+          <h3>Windows CLI (PowerShell)</h3>
+          <p>Single-file standalone executable (no Python needed) &mdash; put it on your <code>PATH</code>:</p>
+          <pre class="code"><code>curl.exe -L -o smaran.exe https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe</code></pre>
         </li>
         <li>
-          <h3>Use it</h3>
-          <pre class="code"><code>smaran status            <span class="c"># is the app running, and as whom</span>
-smaran models            <span class="c"># what the hub holds, what is downloaded</span>
-smaran ask "..."         <span class="c"># one question, answer streamed back</span>
-smaran chat              <span class="c"># keep asking, in one conversation</span></code></pre>
+          <h3>Linux CLI (Ubuntu, Kali, Debian, Fedora, Arch, RHEL)</h3>
+          <p>Standalone binary (<code>glibc 2.28+</code>) or alias the bundled Snap CLI (<code>sudo snap alias smaran-ai.smaran smaran</code>):</p>
+          <pre class="code"><code>curl -fL -o smaran https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-linux-x86_64 &amp;&amp; chmod +x smaran &amp;&amp; sudo mv smaran /usr/local/bin/</code></pre>
         </li>
         <li>
-          <h3>No login</h3>
-          <p>By default, requests use loopback and the app treats them as your local device.
-             An explicit <code>SMARAN_URL</code> can select another backend, whose authentication still applies.</p>
+          <h3>Common commands</h3>
+          <pre class="code"><code>smaran status            <span class="c"># check running app and active account</span>
+smaran models            <span class="c"># list local Ollama and cloud models</span>
+smaran ask "..."         <span class="c"># ask one question and stream the answer</span>
+smaran chat              <span class="c"># start an interactive terminal session</span></code></pre>
+        </li>
+        <li>
+          <h3>No separate login</h3>
+          <p>Requests use loopback by default and authenticate automatically with your local desktop session.
+             Set <code>SMARAN_URL</code> to point at another SMARAN.AI instance when needed.</p>
         </li>
       </ol>
     </div>
@@ -1394,7 +1393,7 @@ smaran chat              <span class="c"># keep asking, in one conversation</spa
   </div>
 </footer>
 
-<script src="main.js?v=999ac1c31b"></script>
+<script src="main.js?v=cfca52ae3b"></script>
 <script src="neon-grid.js?v=1" defer></script>
 <script src="site-status.js?v=1" defer></script>
 </body>
