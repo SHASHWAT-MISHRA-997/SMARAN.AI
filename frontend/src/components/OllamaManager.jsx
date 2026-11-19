@@ -27,7 +27,7 @@ const CAP = {
 async function call(path, options = {}) {
   const res = await fetchWithAuth(`${API_BASE}${path}`, {
     ...options,
-    headers: { ...companionHeaders(), ...(options.headers || {}) },
+    headers: { ...companionHeaders(), ...options.headers },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);

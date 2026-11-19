@@ -71,6 +71,13 @@ def main(source: Path = SOURCE, output: Path = OUT):
     forbidden = [p for p in files if p.is_file() and (p.name in EXCLUDED or p.name.startswith(".env") or p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".jks", ".pfx", ".log"} or (p.suffix.lower() == ".pem" and p.relative_to(stage).as_posix() not in public_ca_files))]
     if forbidden:
         raise RuntimeError(f"Forbidden package files: {forbidden}")
+    internal_dir = stage / "_internal"
+    has_tkinter_bin = any((internal_dir / name).exists() for name in ("_tkinter.pyd", "tcl90.dll", "tcl86t.dll"))
+    if has_tkinter_bin and not (internal_dir / "_tcl_data").is_dir():
+        raise RuntimeError(
+            "Broken tkinter runtime detected: _tkinter/tcl DLLs are bundled without _tcl_data "
+            "(causes pyi_rth__tkinter FileNotFoundError on startup). Exclude tkinter in build_exe.py."
+        )
     sdk = _makeappx()
     identity = ET.parse(stage / "AppxManifest.xml").getroot().find("{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity")
     version = identity.attrib["Version"]

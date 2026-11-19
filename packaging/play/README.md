@@ -1,7 +1,7 @@
-# Google Play — SMARAN.AI
+# Google Play — SMARAN.AI (`v1.1.83`)
 
 Everything Play Console asks for, ready to paste. Package `ai.smaran.app`.
-Upload `SMARAN.AI-<version>-play.aab` after validating it. The Store edition
+Upload `SMARAN-<version>.aab` (e.g., `SMARAN-1.1.83.aab`, `versionCode 21243`) after validating it. The Store edition
 includes Energy Core, Myra and Amarya under the owner's confirmed redistribution
 permission; it excludes the non-commercial wake-word models.
 
@@ -19,46 +19,49 @@ SMARAN.AI: Private AI Chat
 **Short description** (80 max)
 
 ```
-Your own AI assistant: chat, voice and Hindi, with free AI models you choose.
+Private AI assistant: chat, voice, Hindi, agents & PC pairing with your own keys
 ```
 
 **Full description** (4000 max)
 
 ```
-SMARAN.AI is a personal AI assistant that answers from your phone and, if you like, from your own computer. It is free, it has no ads and no paid tier, and it never sends your chats to us.
+SMARAN.AI is a personal, local-first AI assistant that runs directly on your phone and optionally pairs with your Windows or Linux PC. It is completely free, has zero ads, no tracking, and no paid tier — your chats stay on your own device.
 
 CHAT WITH THE AI YOU CHOOSE
-Bring a key from Google Gemini, Groq, OpenRouter or Cohere and talk to the models they offer. Your messages go straight from the phone to the provider you picked; nothing passes through a server of ours. Provider availability, quotas and terms are set by that provider.
+Connect your own free or paid API keys from Google Gemini, Groq, OpenRouter, Cerebras, Mistral, DeepSeek, Cohere, OpenAI, Anthropic, or NVIDIA — or run offline models on your paired PC through Ollama and HuggingFace GGUF. Your messages go straight to the provider you select; nothing passes through any third-party ad server.
 
-SPEAK, HANDS-FREE
-Tap Speak and just talk. The Energy Core listens, thinks and answers out loud, and a call remembers what you talked about last time. It understands English, Hindi and Hinglish - and Tamil, Telugu, Marathi, Gujarati, Bengali, Kannada, Malayalam and more - and answers in the language you use.
+SPEAK, HANDS-FREE IN ENGLISH, HINDI & HINGLISH
+Tap Speak for natural, interruptible voice conversations with Energy Core, Myra, and Amarya. Understands English, Hindi, Hinglish, Tamil, Telugu, Marathi, Gujarati, Bengali, Kannada, Malayalam, and more — and replies in your language.
 
-MAKE PICTURES AND VIDEOS
-Describe an image or short video and create it with a configured provider or a compatible local PC. Ask in chat ("ek photo banao…") or open Images and Video. Output quality, availability and any quota depend on the selected provider or local hardware.
+ALL AGENTS, WORKBENCHES & MEDIA STUDIO
+- Live Office Document Exporter Workbenches: preview and export native PowerPoint (.pptx), Excel (.xlsx), and Word (.docx) documents locally.
+- Dashboards & CRM: track deals in Pipeline Kanban, All Deals Table, and Follow-Up Tasks.
+- Media & Audio Studio: Voiceover Studio, Clip Highlight Studio, Podcast Producer, Polyglot Translator (25+ languages), and Verification Studio fact-checking.
+- Generate images, short videos, and music using configured providers or your paired PC.
 
 IT DOES THINGS ON YOUR PHONE
-"Open WhatsApp", "YouTube pe lo-fi music chalao", "play Arijit Singh on Spotify" - spoken or typed, commands are carried out on the phone instead of being answered with instructions.
+"Open WhatsApp", "YouTube pe lo-fi music chalao", "play Arijit Singh on Spotify" — spoken or typed, commands run directly on your phone.
 
-PAIR IT WITH YOUR PC (OPTIONAL)
-Install SMARAN.AI on your Windows computer (Microsoft Store) and pair the phone over your Wi-Fi. Then the phone uses your PC: local models that run offline through Ollama, your documents, web search with sources, pictures and video, meeting notes and more. Your data stays on your own computer.
+PAIR WITH YOUR WINDOWS OR LINUX PC (OPTIONAL)
+Install SMARAN.AI on Windows (Microsoft Store) or Linux and pair over Wi-Fi to access offline Ollama models, private document RAG, Deep Research with citations, 2-Way WhatsApp/Telegram/Slack gateways, SMARAN Code, meeting notes, and PC-to-phone Dispatch.
 
-PRIVATE BY DESIGN
-- Your account, chats and memory are kept on this phone (or on your own PC when paired).
-- No analytics, no tracking, no ads.
-- You can delete your account and everything in it from Settings > Account at any time.
-- See something wrong in a reply? Tap Report on it.
+PRIVATE & SECURE BY DESIGN
+- Accounts, chats, and memory stay on your phone (or your own PC when paired).
+- Zero telemetry, zero analytics, zero ads.
+- Delete your account and all local data anytime in Settings > Account.
+- Report any inappropriate AI reply directly from the chat screen.
 
-Made by Shashwat Mishra in India.
-Website: https://smaran-ai-os.vercel.app
+Built by Shashwat Mishra in India.
+Website: https://smaran-ai-os.vercel.app/
 ```
 
 **Category**: Productivity. **Tags**: AI assistant, Chatbot, Productivity, Voice assistant.
-**Contact email**: the developer's address. **Website**: https://smaran-ai-os.vercel.app
-**Privacy policy**: https://smaran-ai-os.vercel.app/privacy.html
+**Contact email**: the developer's address. **Website**: https://smaran-ai-os.vercel.app/
+**Privacy policy**: https://smaran-ai-os.vercel.app/privacy
 
 ## App content (Policy > App content)
 
-**Privacy policy**: https://smaran-ai-os.vercel.app/privacy.html
+**Privacy policy**: https://smaran-ai-os.vercel.app/privacy
 
 **Ads**: No, the app does not contain ads.
 

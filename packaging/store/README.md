@@ -1,7 +1,9 @@
-# Microsoft Store edition
+# Microsoft Store edition (`v1.1.83.0`)
 
 Product: SMARAN.AI (`9P5GW587VP6G`). Partner Center submission:
-`1152921505702098502`.
+`1.1.83.0` (hotfix fixing Python 3.14 / Tcl 9 `pyi_rth__tkinter` startup crash + security hardening).
+Official Website: `https://smaran-ai-os.vercel.app/`
+Privacy Policy: `https://smaran-ai-os.vercel.app/privacy`
 
 This packages the existing native Windows build as an x64 desktop MSIX for
 Windows 10 build 19041 or later. The manifest uses the identity and publisher
@@ -61,27 +63,13 @@ https://learn.microsoft.com/en-us/windows/apps/publish/store-policies
 Do not describe this app as fully tested, certified or published until those
 states have actually been verified in Partner Center.
 
-## Submission status — 12 October 2026
+## Submission status — 19 November 2026 (`v1.1.82.0`)
 
-The Claude-built 1.1.16.0 x64 package was accepted and validated. All submission
-sections were Complete, and submission 1152921505702098502 was submitted for
-certification. Partner Center shows In certification / Pre-processing. Automatic
-publication after certification is selected. The app is not live yet.
-
-The current public privacy policy is https://smaran-ai-os.vercel.app/privacy.html.
-The Netlify site remains separately live; its current billing state must not be
-used to claim a deployment occurred.
-
-Six current screenshots replaced the older three. The prepared Images
-screenshot was excluded because it shows a package-loading error. A fresh
-process using the app's own data/video-packages loaded torch 2.14.0+cu126 and
-torchvision 0.29.0+cu126, detected CUDA, and reported installed=True, error=None,
-restart_required=False. The global Python installation instead has a mismatched
-CPU torch/torchvision pair; it was left unchanged. This verifies package loading,
-not a generated image or an installed Store-signed MSIX.
-
-No Microsoft support case was sent: the upload blocker resolved before a case
-was created. Evidence: build/microsoft-store/evidence/submitted-certification.jpg.
+- `1.1.81.0` (Submission 34) passed certification and published to Microsoft Store (`9P5GW587VP6G`).
+- `1.1.82.0` (Submission 35, `1152921505702442793`) has been submitted for certification with the All Agents & Studio UI/UX overhaul (`OfficeExporterStudio`, `CrmWorkspace`, `MediaToolsStudio`, deduplicated navigation), updated `en-us` Store listing notes, and `runFullTrust` declaration.
+- Official Website: `https://smaran-ai-os.vercel.app/`
+- Privacy Policy: `https://smaran-ai-os.vercel.app/privacy`
+- Support & Downloads: `https://smaran-ai-os.vercel.app/` and `https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest`
 
 ## 1.1.17 — rating and listing
 

@@ -1268,7 +1268,11 @@ class DesktopAgent:
                     process = subprocess.Popen(["powershell.exe"])
                     return DesktopAgent._confirm_launch(process, "PowerShell")
                 elif name in ("vscode", "vs code", "code", "visual studio code"):
-                    subprocess.Popen("code", shell=True)
+                    code_bin = shutil.which("code") or shutil.which("code.cmd")
+                    if code_bin:
+                        subprocess.Popen([code_bin])
+                    else:
+                        os.startfile("code")  # noqa: S606 - fixed app name, no shell
                     return {"success": True, "message": "Launched VS Code.", "app": "VS Code"}
                 elif name in ("chrome", "google chrome"):
                     return DesktopAgent._launch_windows_browser("chrome", "Chrome")
@@ -1285,7 +1289,7 @@ class DesktopAgent:
                     os.startfile("spotify:")  # noqa: S606 - fixed protocol
                     return {"success": True, "message": "Launched Spotify.", "app": "Spotify"}
                 elif name in ("snipping tool", "snip"):
-                    subprocess.Popen("start ms-screenclip:", shell=True)
+                    os.startfile("ms-screenclip:")  # noqa: S606 - fixed protocol, no shell
                     return {"success": True, "message": "Opened Snipping Tool.", "app": "Snipping Tool"}
             except Exception as e:
                 logger.warning(f"Direct app launch exception for {name}: {e}")

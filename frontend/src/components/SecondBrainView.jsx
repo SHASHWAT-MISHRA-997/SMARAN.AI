@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Brain, FileText, FolderOpen, Grid, HardDrive, Home, Link2, List, Loader2, Network,
+  Brain, FileText, FolderOpen, Grid, Home, Link2, List, Loader2, Network,
   Paperclip, Plus, Search, Sparkles, Upload, UserRound,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';

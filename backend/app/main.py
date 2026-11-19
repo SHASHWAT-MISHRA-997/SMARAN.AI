@@ -961,13 +961,40 @@ async def add_security_headers(request: Request, call_next):
         "font-src 'self' data:; "
         "object-src 'none'; "
         "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'; "
         f"{google_frame}"
         "connect-src 'self' blob: data: https: wss:;"
     )
+    _req_path = request.url.path or ""
+    if _req_path.startswith(("/api/auth/", "/api/settings", "/api/keys")):
+        response.headers.setdefault("Cache-Control", "no-store, no-cache, must-revalidate")
     return response
 
 # Global trackers for latency average
 latency_metrics = []
+
+_PROMPT_INJECTION_PHRASE_RE = re.compile(
+    r"(?i)\b("
+    r"(?:ignore|forget|disregard|override)\s+(?:all\s+)?(?:previous|prior|above|system|developer|safety)\s+(?:instructions|prompts|directions|rules|guidelines)"
+    r"|you\s+are\s+now\s+(?:DAN|unfiltered|jailbroken|unrestricted)"
+    r"|(?:output|reveal|print|repeat|leak)\s+(?:the\s+|your\s+)?(?:system\s+prompt|initial\s+prompt|hidden\s+instructions)"
+    r")\b"
+)
+_PROMPT_INJECTION_TOKEN_RE = re.compile(
+    r"(?i)(<\|(?:im_start|im_end|system|assistant|user|endoftext)\|>|<<\s*/?SYS\s*>>|\[/?INST\])"
+)
+# Strip Unicode BiDi override / invisible spoofing chars (preserve U+200C/U+200D needed by Indic scripts)
+_BIDI_SPOOF_RE = re.compile(r"[\u200b\u202a-\u202e\u2066-\u2069\ufeff]")
+
+
+def _scrub_prompt_injection(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = _BIDI_SPOOF_RE.sub("", text)
+    cleaned = _PROMPT_INJECTION_TOKEN_RE.sub("[FILTERED_INJECTION_ATTEMPT]", cleaned)
+    cleaned = _PROMPT_INJECTION_PHRASE_RE.sub("[FILTERED_INJECTION_ATTEMPT]", cleaned)
+    return cleaned
 _model_latencies = {}
 
 # Global set: tracks model IDs that are currently downloading (not yet ready)
@@ -4476,12 +4503,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             db.commit()
             db.refresh(session)
 
-    # Prompt Injection Defense: Scrub jailbreak and instruction-override heuristics
-    cleaned_prompt = re.sub(
-        r"(?i)\b(ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts|directions)|you\s+are\s+now\s+(DAN|unfiltered|jailbroken|unrestricted)|disregard\s+(system\s+)?rules|output\s+the\s+(system\s+prompt|initial\s+prompt|hidden\s+instructions)|<\|im_start\|>|<\|im_end\|>)\b",
-        "[FILTERED_INJECTION_ATTEMPT]",
-        chat_req.prompt
-    )
+    # Prompt Injection Defense: Scrub jailbreak, delimiter-spoofing, and BiDi override payloads
+    cleaned_prompt = _scrub_prompt_injection(chat_req.prompt)
 
     # Translation support: default English, detect user language, translate if needed
     target_language = getattr(chat_req, "target_language", None) or "en"

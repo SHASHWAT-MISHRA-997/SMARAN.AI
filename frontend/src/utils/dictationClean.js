@@ -22,7 +22,7 @@ const STUTTER = /\b(the|a|an|i|to|and|we|it|you|in|of|for|my|this|is|was|are|mai
    dictating. Whole-line matches only. */
 const NOISE_LINES = [
   /^\s*(?:\[|\()?\s*(?:music|applause|laughter|silence|noise|inaudible|background noise|blank_audio)\s*(?:\]|\))?\s*$/i,
-  /^[\s♪♫🎵.…,-]*$/,
+  /^[\s♪♫🎵.…,-]*$/u,
   /^\s*(?:thank you|thanks)( so much)?( for watching| for listening)?[.!]*\s*$/i,
   /^\s*(?:please )?(?:like and )?subscribe( to (?:my|the|our) channel)?[.!]*\s*$/i,
   /^\s*(?:subtitles|captions) (?:by|from) .{0,40}$/i,

@@ -261,6 +261,16 @@ EXCLUDES = [
     "accelerate",
     "scipy",
     "pandas",
+    # SMARAN.AI never uses tkinter (UI runs in WebView2 / browser). Leaving it
+    # unexcluded lets `PIL.ImageTk` pull `_tkinter.pyd` and `pyi_rth__tkinter`
+    # into the bundle, which crashes at startup on Python 3.14 / Tcl 9 with
+    # `FileNotFoundError: Tcl data directory "...\_tcl_data" not found`.
+    "tkinter",
+    "_tkinter",
+    "tcl",
+    "tk",
+    "PIL.ImageTk",
+    "PIL._tkinter_finder",
 ]
 
 
