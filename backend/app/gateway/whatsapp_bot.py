@@ -151,12 +151,13 @@ _STATE_PROBE_JS = r"""
   const reloadBtn = document.querySelector('[data-testid="refresh-large"], button[aria-label*="Reload"], [role="button"][aria-label*="Reload"]');
   if (reloadBtn) {
     try { reloadBtn.click(); } catch (e) {}
+    return { loggedIn: false };
   } else {
     for (const el of document.querySelectorAll('button, [role="button"], span')) {
       const txt = (el.innerText || '').trim().toLowerCase();
       if (txt.includes('reload qr') || txt === 'click to reload qr code') {
         try { el.click(); } catch (e) {}
-        break;
+        return { loggedIn: false };
       }
     }
   }
@@ -577,6 +578,11 @@ class WhatsAppGateway(BaseGateway):
                     probe = self._eval(_STATE_PROBE_JS, timeout=12.0)
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("WhatsApp state probe error: %s", exc)
+                    with self._lock:
+                        if self.state == "qr_ready":
+                            self.state = "starting"
+                            self.qr_data_url = ""
+                            self._last_ref = ""
                     time.sleep(1.5)
                     continue
 
@@ -593,8 +599,8 @@ class WhatsAppGateway(BaseGateway):
 
                     if canvas_url.startswith("data:image/png;base64,") and len(canvas_url) > 500:
                         qr_img = canvas_url
-                    elif ref and ref != self._last_ref:
-                        qr_img = _qr_from_ref(ref)
+                    elif ref:
+                        qr_img = self.qr_data_url if ref == self._last_ref else _qr_from_ref(ref)
                     elif probe.get("rect"):
                         try:
                             rect = probe["rect"]
@@ -623,6 +629,11 @@ class WhatsAppGateway(BaseGateway):
                             self.qr_data_url = qr_img
                             self.state = "qr_ready"
                             self.last_error = ""
+                    else:
+                        with self._lock:
+                            self.qr_data_url = ""
+                            self._last_ref = ""
+                            self.state = "starting"
                     time.sleep(1.5)
                     continue
 

@@ -32,7 +32,7 @@ import tempfile
 import threading
 import time
 import wave
-from typing import Dict, List, Optional
+from typing import Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -373,6 +373,7 @@ class NewTemplate(BaseModel):
 
 class AskAll(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
+    recall: Optional[Literal["standard", "deep"]] = None
 
 
 class UploadedRecording(BaseModel):
@@ -573,15 +574,37 @@ async def ask_all(body: AskAll, user=Depends(pages._user)):
         heard = _read_transcript(user.id, pid)
         docs.append({"id": pid, "title": page.get("title") or "Untitled",
                      "text": text + ("\n\nTranscript:\n" + heard if heard else "")})
-    picked = rank(body.question, docs)
+    picked = rank(body.question, docs, limit=10 if body.recall == "deep" else 6)
     if not picked:
         return {"answer": "None of your pages mention that.", "sources": [], "model": ""}
     tag = lambda s: (s or "").replace("</", "<\\/")  # noqa: E731
     material = "\n\n".join('<page n="%d" title="%s">\n%s\n</page>' % (n, pages._html_escape(d["title"]),
                                                                      tag(d["text"][:12_000]))
                            for n, d in enumerate(picked, 1))
-    answer = await _ask([{"role": "system", "content": ASK_ALL_SYSTEM},
-                         {"role": "user", "content": "%s\n\nQuestion: %s" % (material, body.question.strip())}])
+    messages = [{"role": "system", "content": ASK_ALL_SYSTEM},
+                {"role": "user", "content": "%s\n\nQuestion: %s" % (material, body.question.strip())}]
+    sources = [{"n": n, "id": d["id"], "title": d["title"]} for n, d in enumerate(picked, 1)]
+    if body.recall:
+        # Second Brain contains private notes. Use an installed model or show
+        # local matches when one cannot answer.
+        from app.main import _auto_route_model, _installed_ollama_models
+        from app.agent.loop import _ask_model
+        model = _auto_route_model(body.question, _installed_ollama_models())
+        if model:
+            try:
+                answer = (await _ask_model(messages, model=model)).strip()
+                if answer:
+                    return {"answer": answer, "model": model, "sources": sources}
+            except Exception:  # noqa: BLE001 - matches remain available when inference fails
+                pass
+        terms = set(_WORD.findall(body.question.lower()))
+        for source, doc in zip(sources, picked):
+            lines = [line.strip() for line in doc["text"].splitlines() if line.strip()]
+            best = max(lines, key=lambda line: len(terms.intersection(_WORD.findall(line.lower()))), default="")
+            source["excerpt"] = best[:320]
+        return {"answer": "", "model": "", "sources": sources,
+                "notice": "Local search results. Install or start an Ollama model for a synthesized answer."}
+    answer = await _ask(messages)
     from app.agent.loop import _ANSWERED_BY
     return {"answer": answer, "model": _ANSWERED_BY.get(""),
-            "sources": [{"n": n, "id": d["id"], "title": d["title"]} for n, d in enumerate(picked, 1)]}
+            "sources": sources}

@@ -77,6 +77,7 @@ async def file(job_id: str):
 
 class CloudImageRequest(BaseModel):
     prompt: str = Field(..., min_length=2, max_length=20000)
+    caption: str = Field("", max_length=80, pattern=r"^[ -~]*$")
     # Every provider cloud_media.providers("image") can list. "huggingface"
     # was missing, so the one provider that needs no key answered 422.
     provider: str = Field("nvidia", pattern=r"^(local|nvidia|aihorde|huggingface|gemini)$")
@@ -102,6 +103,23 @@ async def cloud_status():
     from app import cloud_media
     listed = await asyncio.to_thread(cloud_media.providers, "image")
     return {"configured": any(p["ready"] and p["models"] for p in listed), "providers": listed}
+
+
+def _add_caption(path: str, caption: str) -> None:
+    from PIL import Image, ImageDraw, ImageFont
+
+    with Image.open(path) as source:
+        image = source.convert("RGB")
+    draw = ImageDraw.Draw(image)
+    padding = max(8, image.width // 35)
+    font_size = min(48, max(14, image.width // 20))
+    font = ImageFont.load_default(size=font_size)
+    while font_size > 8 and draw.textlength(caption, font=font) > image.width - padding * 2:
+        font_size -= 1
+        font = ImageFont.load_default(size=font_size)
+    draw.rectangle((0, image.height - font_size - padding * 2, image.width, image.height), fill="#101116")
+    draw.text((padding, image.height - padding), caption, fill="white", font=font, anchor="lb")
+    image.save(path)
 
 
 def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_path=None) -> None:
@@ -161,11 +179,15 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_pat
             provider, model = worked or (req.provider, req.model)
             try:
                 made, provider, model = make_one(pending, provider, model)
+                if made.get("used") == ("huggingface", "ai-horde-fallback"):
+                    provider, model = "aihorde", "aihorde-flux-schnell"
                 from app.media_library import remember
                 produced = made.get('path', pending)
                 suffix = os.path.splitext(produced)[1].lower()
                 if suffix not in ('.png', '.jpg') or os.path.abspath(produced) != os.path.abspath(os.path.splitext(pending)[0] + suffix):
                     raise cloud_media.CloudMediaError('The provider returned an unexpected file path.', retryable=False)
+                if req.caption.strip() and not stopping():
+                    _add_caption(produced, req.caption.strip())
                 # Stop and commit share the lock: a late provider response can
                 # never resurrect a stopped job or publish an unfinished file.
                 with _jobs_lock:
@@ -175,7 +197,7 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_pat
                     remember('image', file_id, directory=os.path.dirname(out_path), prompt=req.prompt, provider=provider, model=model)
                     files.append(file_id)
                     _jobs[job_id]['result'] = {'files': list(files), 'where': provider, 'model': model}
-                used = worked = tuple(made.get("used") or (provider, model))
+                used = worked = (provider, model)
             except Exception as exc:  # noqa: BLE001 - the others may still work
                 last_error = exc
                 if stopping():

@@ -248,6 +248,7 @@ const DesktopPet = () => {
                 onClick={() => {
                   setPet(id);
                   localStorage.setItem('sm_pet_type', id);
+                  window.dispatchEvent(new CustomEvent('smaran:pet-change', { detail: { pet: id, visible: true } }));
                   setShowPicker(false);
                   setState('waving');
                   setShowMessage(true);
@@ -286,6 +287,7 @@ const DesktopPet = () => {
             // Remembered, the same way the picker remembers it - otherwise the
             // companion would change and then change back on the next start.
             localStorage.setItem('sm_pet_type', next);
+            window.dispatchEvent(new CustomEvent('smaran:pet-change', { detail: { pet: next, visible: true } }));
             setState('jumping');
             setShowMessage(true);
           }}

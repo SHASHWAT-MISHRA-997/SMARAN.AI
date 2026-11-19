@@ -152,8 +152,12 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
 
     try:
         cloud_media._check_stopped(stopping)
-        cloud_media.generate_video(req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
-                                   req.duration, pending_path, note, should_stop=stopping, **({"resolution": req.resolution or "720p"} if req.provider == "gemini" else {}))
+        generated = cloud_media.generate_video(
+            req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
+            req.duration, pending_path, note, should_stop=stopping,
+            **({"resolution": req.resolution or "720p"} if req.provider == "gemini" else {}),
+        )
+        used_model = (generated or {}).get("model", req.model)
         if stopping():
             return
         if req.provider == "huggingface":
@@ -168,8 +172,8 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
                 return
             os.replace(pending_path, out_path)
             remember('video', job_id, directory=os.path.dirname(out_path), prompt=req.prompt, provider=getattr(req, 'provider', 'huggingface'),
-                     model=getattr(req, 'model', ''))
-            _jobs[job_id].update(status="completed", result={"path": out_path, "model": req.model,
+                     model=used_model)
+            _jobs[job_id].update(status="completed", result={"path": out_path, "model": used_model,
                                                             "where": req.provider, **sound})
     except Exception as exc:  # noqa: BLE001 - the words are the point
         # Asked before taking the lock: stopping() takes it too, and the lock

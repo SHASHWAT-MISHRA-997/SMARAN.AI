@@ -52,6 +52,7 @@ export default function CloudVideo({ kind = 'video' }) {
   // carries the clip on from its last frame to reach the length asked.
   const [duration, setDuration] = useState(10);
   const [narration, setNarration] = useState(() => localStorage.getItem('sm_video_voice') === 'on');
+  const [caption, setCaption] = useState('');
   const [music, setMusic] = useState(() => localStorage.getItem('sm_video_music') === 'on');
   const [aspect, setAspect] = useState('16:9');
   // Grok Imagine's Speed / Quality modes and four pictures per prompt.
@@ -115,7 +116,10 @@ export default function CloudVideo({ kind = 'video' }) {
   const paidUsable = usable.filter(isPaid);
   const chosen = usable.find((p) => p.id === provider);
   useEffect(() => {
-    if (chosen && !chosen.models.some((m) => m.id === model)) setModel(chosen.models[0]?.id || '');
+    if (chosen && !chosen.models.some((m) => m.id === model)) {
+      const preferred = kind === 'video' ? chosen.models.find((m) => m.id === 'ltx-video') : null;
+      setModel(preferred?.id || chosen.models[0]?.id || '');
+    }
   }, [provider, info]);
 
   /* A key pasted here is checked with the provider before it is kept - the
@@ -195,7 +199,7 @@ export default function CloudVideo({ kind = 'video' }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(kind === 'video'
           ? { prompt: prompt.trim(), provider, model, duration: requested.duration || Number(duration), aspect_ratio: requested.aspect || aspect, resolution: nativeOutput && provider !== 'gemini' ? undefined : requested.videoResolution || (provider === 'gemini' ? '720p' : undefined), narration, music }
-          : { prompt: prompt.trim(), model, aspect_ratio: requested.aspect || aspect,
+          : { prompt: prompt.trim(), caption: caption.trim(), model, aspect_ratio: requested.aspect || aspect,
               provider, count: Number(count), quality, image_size: nativeOutput && provider !== 'gemini' ? '1K' : requested.imageSize || '1K',
               ...(reference?{reference_id:reference.id,reference_strength:.3}:{}) }),
       });
@@ -352,6 +356,13 @@ export default function CloudVideo({ kind = 'video' }) {
         <textarea ref={promptRef} data-studio-prompt id={`studio-prompt-${kind}`} value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} disabled={running}
                   placeholder={K.placeholder}
                   className={`${field} resize-y`} />
+        {kind === 'image' && (
+          <label className="block space-y-1 text-xs font-semibold">
+            <span>Exact caption (optional, English characters)</span>
+            <input value={caption} maxLength={80} disabled={running} placeholder="Kawasaki Ninja H2R"
+              onChange={(event) => setCaption(event.target.value.replace(/[^ -~]/g, ''))} className={field} />
+          </label>
+        )}
         {kind==='image'&&(provider==='local'||reference)&&<div className="studio-reference">
           {reference&&<img src={reference.preview} alt="Your local reference photo"/>}
           <div><strong>Reference photo · stays on this PC</strong><p>For an exact product shape, upload a photo you can use. Low-strength generation keeps more of its geometry; logos and specifications still need checking.</p>

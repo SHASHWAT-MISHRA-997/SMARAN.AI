@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { fetchLocalSpeech } from '../utils/localSpeech';
-import { PetAvatar } from './DesktopPet';
+import { PET_FORMS, PetAvatar } from './DesktopPet';
 
 /**
  * The screen buddy (backend app/screen_buddy.py): the small always-on-top
@@ -16,8 +16,25 @@ const FACE = { listening: 'waiting', thinking: 'review', answer: 'typing', error
 
 export default function BuddyOverlay() {
   const [state, setState] = useState({ phase: 'idle' });
+  const [pet, setPet] = useState(() => {
+    const saved = localStorage.getItem('sm_pet_type');
+    return PET_FORMS[saved] ? saved : 'luna';
+  });
   const spoken = useRef(0);
   const audio = useRef(null);
+
+  useEffect(() => {
+    const syncPet = (event) => {
+      const next = event?.detail?.pet || localStorage.getItem('sm_pet_type');
+      if (next && PET_FORMS[next]) setPet(next);
+    };
+    window.addEventListener('smaran:pet-change', syncPet);
+    window.addEventListener('storage', syncPet);
+    return () => {
+      window.removeEventListener('smaran:pet-change', syncPet);
+      window.removeEventListener('storage', syncPet);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
@@ -66,7 +83,7 @@ export default function BuddyOverlay() {
             <path d="M2 2 L22 10 L13 13 L10 22 Z" fill="currentColor" />
           </svg>
         )}
-        <PetAvatar pet="luna" size={92} activity={FACE[state.phase] || 'idle'} />
+        <PetAvatar pet={pet} size={92} activity={FACE[state.phase] || 'idle'} />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between">

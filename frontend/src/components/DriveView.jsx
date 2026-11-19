@@ -49,7 +49,7 @@ const KIND = {
   file: { label: 'File', icon: HardDrive, tint: 'text-zinc-500' },
 };
 
-const fileUrl = (id, download = false) => `${API_BASE}/api/drive/${id}/file${download ? '?download=true' : ''}`;
+export const fileUrl = (id, download = false) => `${API_BASE}/api/drive/${encodeURIComponent(id)}/file${download ? '?download=true' : ''}`;
 const size = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm';
 const primary = 'flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
@@ -208,14 +208,22 @@ function DownloadMaker({ onMade }) {
   );
 }
 
-function Preview({ item, onClose }) {
+export function DrivePreview({ item, onClose }) {
   const [html, setHtml] = useState('');
   useEffect(() => {
     setHtml('');
     if (item?.mime !== 'text/html') return;
     // Shown from its text in a sandbox with nothing allowed - no scripts, no
     // origin of its own. Framed by address it rendered blank in the app.
-    fetchWithAuth(fileUrl(item.id)).then((r) => r.text()).then(setHtml).catch(() => setHtml('<p>Could not open it.</p>'));
+    const controller = new AbortController();
+    fetchWithAuth(fileUrl(item.id), { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.text();
+      })
+      .then((text) => setHtml(text || '<p>This file is empty.</p>'))
+      .catch(() => { if (!controller.signal.aborted) setHtml('<p>Could not open it.</p>'); });
+    return () => controller.abort();
   }, [item]);
   useEffect(() => {
     if (!item) return undefined;
@@ -332,6 +340,13 @@ export default function DriveView() {
     .then((d) => { setItems(d.items || []); setTotal(d.total_bytes || 0); setError(''); })
     .catch((e) => setError(e.message)), [kind, query]);
   useEffect(() => { clearTimeout(timer.current); timer.current = setTimeout(load, 250); return () => clearTimeout(timer.current); }, [load]);
+  useEffect(() => {
+    const refresh = (event) => {
+      if (event.detail?.view === 'drive') load();
+    };
+    window.addEventListener('smaran:navigate', refresh);
+    return () => window.removeEventListener('smaran:navigate', refresh);
+  }, [load]);
 
   const Maker = MAKERS.find((m) => m[0] === tab)[3];
   return (
@@ -376,7 +391,7 @@ export default function DriveView() {
           {!items.length && !error && <p className="py-8 text-center text-sm text-zinc-500"><Play className="mx-auto mb-2 h-6 w-6 opacity-40" />Nothing here yet - make something above.</p>}
         </div>
       </div>
-      <Preview item={open} onClose={() => setOpen(null)} />
+      <DrivePreview item={open} onClose={() => setOpen(null)} />
     </div>
   );
 }

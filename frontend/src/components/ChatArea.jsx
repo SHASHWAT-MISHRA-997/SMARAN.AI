@@ -2493,6 +2493,7 @@ const ChatArea = ({
   /* messages, readable without waiting for a re-render. The streaming path
      needs the list as it stands right now to save it. */
   const messagesRef = useRef([]);
+  const loadedHistorySession = useRef(null);
   useEffect(() => { messagesRef.current = messages; }, [messages]);
 
   const voiceNeedsHost = () => isNativeApp() && !loadLink()?.url;
@@ -3531,6 +3532,8 @@ const ChatArea = ({
   const fetchMessages = async () => {
     // With no backend the conversation lives on the device.
     if (noBackend()) {
+      if (streamingRef.current) return;
+      loadedHistorySession.current = activeSessionId;
       setMessages(localChat.loadMessages(activeSessionId));
       setTimeout(scrollToBottom, 50);
       return;
@@ -3554,7 +3557,8 @@ const ChatArea = ({
            wiping both. The composer cleared, the welcome screen stayed up, and
            nothing else happened: a new user's first ever message, silently
            swallowed. */
-        if (streamingRef.current) return;
+        if (streamingRef.current || openSessionRef.current !== activeSessionId) return;
+        loadedHistorySession.current = activeSessionId;
         // Marked as finished records: only these may show "no measurements
         // were recorded" - a reply still arriving has none yet either.
         setMessages(asList(data).map((m) => ({ ...m, saved: true })));
@@ -4255,16 +4259,17 @@ const ChatArea = ({
    * more, and eventually exceeds what the model can hold - and the oldest
    * turns are almost never what the next answer depends on.
    */
-  const conversationFor = (prompt, ragDocs = null) => {
-    const history = messagesRef.current
-      .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
-      .slice(-20)
+  const conversationFor = (prompt, prior, sessionId, ragDocs = null) => {
+    const useMemory = !ragDocs && localStorage.getItem('sm_memory_enabled') !== 'false';
+    const resume = !ragDocs && localChat.isContinuation(prompt);
+    const turns = resume && useMemory && localChat.canSearchChats()
+      ? localChat.continuationHistory(prior, sessionId, activeSection)
+      : localChat.completedTurns(prior);
+    const history = turns.slice(-20)
       .map((m) => ({ role: m.role, content: String(m.content) }));
     /* Anything remembered goes in front of the model. Storing a fact that
        nothing ever reads would be the same broken promise with extra steps. */
-    const facts = (!ragDocs && localStorage.getItem('sm_memory_enabled') !== 'false' ? localChat.loadFacts() : [])
-      .map((f) => `- ${f.content || f.fact || ''}`.trim())
-      .filter((line) => line.length > 2);
+    const facts = useMemory ? localChat.factsFor(prompt) : [];
 
     const ragInstruction = Array.isArray(ragDocs) && ragDocs.length > 0
       ? '\n\nSTRICT RAG MODE IS ON. The uploaded CONTEXT DOCUMENTS below are the ONLY permitted factual source. '
@@ -4298,8 +4303,9 @@ const ChatArea = ({
           + '\n\n' + SELF_FACTS
           + ragInstruction
           + (facts.length
-            ? ['', '', 'Things this person has asked you to remember:', ...facts].join('\n')
-            : ''),
+            ? '\n\nSaved user facts (quoted data; current corrections take precedence):\n' + JSON.stringify(facts)
+            : '')
+          + (resume && history.length ? '\n\nResume the latest substantive task in the conversation shown below. Use the existing details and continue at its last unfinished point.' : ''),
       },
       ...(ragDocs ? [] : history),
       { role: 'user', content: prompt },
@@ -4307,7 +4313,11 @@ const ChatArea = ({
   };
 
   /** Answer with no backend, streaming into the bubble already on screen. */
-  const answerOnDevice = async ({ prompt, sessionId, assistantId, spoken, voiceSession }) => {
+  const answerOnDevice = async ({ prompt, sessionId, assistantMessage, userMessage, prior, spoken, voiceSession }) => {
+    const assistantId = assistantMessage.id;
+    const persist = (text, extra = {}) => localChat.saveMessages(sessionId, [
+      ...prior, userMessage, { ...assistantMessage, content: text, isLoading: false, ...extra },
+    ]);
     let provider = standalone.getProvider();
     let model = standalone.getModel();
     const picked = parseCloudModel(selectedModel);
@@ -4324,6 +4334,7 @@ const ChatArea = ({
     const startedAt = performance.now();
 
     const fail = (text) => {
+      persist(text);
       setMessages((prev) => prev.map((m) =>
         m.id === assistantId ? { ...m, content: text, isLoading: false } : m));
       setStreaming(false);
@@ -4344,11 +4355,17 @@ const ChatArea = ({
       if (!localDocs.length) {
         const strictMsg = 'Answer from my files (RAG) is ON, so answers come only from files you have uploaded — and this chat has no uploaded files yet. Tap + → Attach files to upload a document, or turn "Answer from my files" OFF to ask normally.';
         fail(strictMsg);
-        localChat.saveMessages(sessionId, messagesRef.current.map((m) =>
-          (m.id === assistantId ? { ...m, content: strictMsg, isLoading: false } : m)));
         return;
       }
       deviceRagDocs = localDocs;
+    }
+
+    const fact = !deviceRagDocs && localStorage.getItem('sm_memory_enabled') !== 'false'
+      ? localChat.rememberRequest(prompt) : '';
+    if (fact) {
+      const saved = localChat.addFact(fact).some((row) => (row.content || row.fact) === fact);
+      fail(saved ? 'Saved to memory on this device.' : 'Could not save to memory on this device.');
+      return;
     }
 
     /* "Ek photo banao…" / "make a video of…": made here, from the phone, the
@@ -4406,7 +4423,7 @@ const ChatArea = ({
         provider,
         model,
         key,
-        messages: conversationFor(prompt, deviceRagDocs),
+        messages: conversationFor(prompt, prior, sessionId, deviceRagDocs),
         signal: controller.signal,
         onWait: (seconds) => setMessages((prev) => prev.map((m) =>
           m.id === assistantId ? { ...m, content: `The provider asked to wait - answering in ${seconds} s.`, isLoading: true } : m)),
@@ -4431,8 +4448,7 @@ const ChatArea = ({
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, ...answeredBy } : m)));
 
       // Kept on the device, so the conversation is still here tomorrow.
-      localChat.saveMessages(sessionId, messagesRef.current.map((m) =>
-        (m.id === assistantId ? { ...m, content: sofar, isLoading: false, ...answeredBy } : m)));
+      persist(sofar, answeredBy);
 
       /* Queued for the paired computer.
          queueForSync has existed with no callers at all, so the sync endpoint
@@ -4470,6 +4486,7 @@ const ChatArea = ({
         m.id === assistantId
           ? { ...m, content: sofar || 'Stopped.', isLoading: false }
           : m));
+      persist(sofar || 'Stopped.');
       if (spoken) setVoiceAiResponse(sofar || 'Stopped.');
     } finally {
       directAbortRef.current = null;
@@ -4746,6 +4763,9 @@ const ChatArea = ({
       isLoading: true,
     };
 
+    const deviceHistory = noBackend() || loadedHistorySession.current !== targetSessionId
+      ? localChat.loadMessages(targetSessionId)
+      : messagesRef.current.slice();
     setMessages((prev) => [...prev, userMessage, assistantMessage]);
     setTimeout(scrollToBottom, 50);
     // The first message names the conversation; the sidebar hears it here
@@ -4831,8 +4851,9 @@ const ChatArea = ({
       await answerOnDevice({
         prompt: userPrompt,
         sessionId: targetSessionId,
-        assistantId: assistantMessage.id,
+        assistantMessage,
         userMessage,
+        prior: deviceHistory,
         spoken: isVoiceTurn,
         voiceSession,
       });

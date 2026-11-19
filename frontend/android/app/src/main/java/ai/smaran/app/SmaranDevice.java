@@ -109,6 +109,22 @@ public class SmaranDevice extends Plugin {
      * swiping was the only way back - so the wake word died after every use.
      */
     @PluginMethod
+    public void updateChannel(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            android.content.Context context = getContext();
+            android.content.pm.PackageManager manager = context.getPackageManager();
+            String installer = Build.VERSION.SDK_INT >= 30
+                ? manager.getInstallSourceInfo(context.getPackageName()).getInstallingPackageName()
+                : manager.getInstallerPackageName(context.getPackageName());
+            result.put("installer", installer == null ? "" : installer);
+        } catch (Exception ignored) {
+            result.put("installer", "");
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void moveToBack(PluginCall call) {
         android.app.Activity activity = getActivity();
         if (activity == null) {

@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Sparkles, X } from 'lucide-react';
-import { API_BASE } from '../context/AuthContext';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { checkAppUpdates } from '../utils/appUpdates';
 
 /**
  * Tells you when a newer build exists.
@@ -21,16 +22,20 @@ const UpdateNotice = () => {
   const [info, setInfo] = useState(null);
   const [leaving, setLeaving] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const lastCheck = useRef(0);
 
   const look = useCallback(async () => {
+    lastCheck.current = Date.now();
     try {
-      const response = await fetch(`${API_BASE}/api/updates/check`, { credentials: 'include' });
-      if (!response.ok) return;
-      const data = await response.json();
-      if (!data?.update_available || !data.latest_version) return;
+      const data = await checkAppUpdates();
+      if (!data?.update_available || !data.latest_version) {
+        if (data?.checked) setInfo(null);
+        return;
+      }
 
       // Only stay quiet about the exact version that was dismissed.
       if (localStorage.getItem(DISMISSED_KEY) === data.latest_version) return;
+      setLeaving(false);
       setInfo(data);
     } catch {
       // Offline is the normal state for a local-first app; say nothing.
@@ -41,19 +46,31 @@ const UpdateNotice = () => {
     // A moment after launch, so it never competes with the app starting up.
     const first = setTimeout(look, 6000);
     const repeat = setInterval(look, CHECK_INTERVAL_MS);
-    return () => { clearTimeout(first); clearInterval(repeat); };
+    const reconnect = () => look();
+    const foreground = () => {
+      if (!document.hidden && Date.now() - lastCheck.current >= CHECK_INTERVAL_MS) look();
+    };
+    window.addEventListener('online', reconnect);
+    document.addEventListener('visibilitychange', foreground);
+    return () => {
+      clearTimeout(first);
+      clearInterval(repeat);
+      window.removeEventListener('online', reconnect);
+      document.removeEventListener('visibilitychange', foreground);
+    };
   }, [look]);
 
   const install = async () => {
     if (!info?.downloaded_path) return;
     setInstalling(true);
     try {
-      await fetch(`${API_BASE}/api/updates/install`, {
+      const response = await fetchWithAuth(`${API_BASE}/api/updates/install`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: info.downloaded_path }),
       });
+      if (!response.ok) setInstalling(false);
       // The app closes a couple of seconds later so the installer can replace
       // the files it is running from; there is nothing further to do here.
     } catch {
@@ -71,8 +88,8 @@ const UpdateNotice = () => {
 
   // With Smart App Control on, Windows refuses the unsigned installer: the
   // signed Store copy is the one that will actually run.
-  const viaStore = Boolean(info.smart_app_control && info.store_url);
-  const target = viaStore ? info.store_url : (info.windows_url || info.release_page);
+  const viaStore = Boolean(info.store_url);
+  const target = info.store_url || (info.platform === 'android' ? info.android_url : info.platform === 'windows' ? info.windows_url : null) || info.release_page;
 
   /* The release notes are not shown here.
    *
@@ -111,7 +128,7 @@ const UpdateNotice = () => {
 
           <div className="min-w-0 flex-1">
             <p className="text-sm font-black text-white">
-              Version {info.latest_version} {info.downloaded_path ? 'is ready to install' : 'is available'}
+              Version {info.latest_version} {info.downloaded_path ? 'is ready to install' : viaStore ? 'has been published' : 'is available'}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500">
               You are on {info.current_version}
@@ -158,7 +175,7 @@ const UpdateNotice = () => {
                          shadow-[0_0_20px_rgba(239,68,68,.3)]"
             >
               <ArrowDownToLine className="h-3.5 w-3.5" />
-              {viaStore ? 'Get it from the Microsoft Store' : 'Download'}
+              {viaStore ? info.store_label || 'Open store' : target === info.release_page ? 'View release' : 'Download'}
             </a>
           )}
           <button

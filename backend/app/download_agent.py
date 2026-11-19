@@ -61,6 +61,8 @@ def _checked(url: str) -> str:
         return check_url(url)
     except Refused as exc:
         raise DownloadError(str(exc)) from exc
+    except ValueError as exc:
+        raise DownloadError("Enter a valid HTTP or HTTPS address.") from exc
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):
@@ -146,18 +148,25 @@ def _score(request: str, candidate: Dict) -> float:
             - (1 if candidate["ext"] in ("png", "jpg", "gif", "svg") else 0))
 
 
-def find(request: str, emit: Emit = lambda _t: None, search=None, get_page=None) -> List[Dict]:
+def find(request: str, emit: Emit = lambda _t: None, search=None, get_page=None, *,
+         include_sources: bool = False) -> List[Dict]:
     """Ranked candidates for what was asked: [{"url", "name", "ext", "page", "page_title", "text"}].
     `search` and `get_page` are replaceable in tests."""
     from app import answer_engine
-    request = " ".join(str(request or "").split())[:300]
+    request = " ".join(str(request or "").split())[:2000]
     if len(request) < 3:
         raise DownloadError("Say what to download.")
     search = search or (lambda q: answer_engine.search(q, "web", 8))
     get_page = get_page or _get_page
     emit("Searching the web")
-    results = search(request + " download")
+    direct = request.lower().startswith(("https://", "http://")) and not any(ch.isspace() for ch in request)
+    if direct:
+        results = [{"url": _checked(request), "title": ""}]
+    else:
+        suffix = "" if re.search(r"\b(release notes|changelog)\b", request, re.I) else " download"
+        results = search(request[:300] + suffix)
     candidates: List[Dict] = []
+    sources: List[Dict] = []
     for row in results[:6]:
         page = row.get("url") or ""
         try:
@@ -168,6 +177,9 @@ def find(request: str, emit: Emit = lambda _t: None, search=None, get_page=None)
             candidates.append({"url": page, "text": row.get("title", ""), "ext": _ext(page), "page": page,
                                "page_title": row.get("title", "")})
             continue
+        if include_sources:
+            sources.append({"url": page, "name": row.get("title") or site(page), "site": site(page),
+                            "web_page": True})
         emit("Looking for files on %s" % urllib.parse.urlparse(page).netloc)
         try:
             for link in links_in(get_page(page), page):
@@ -183,6 +195,8 @@ def find(request: str, emit: Emit = lambda _t: None, search=None, get_page=None)
         c["program"] = c["ext"] in PROGRAMS
         c["site"] = site(c["url"])
     if not ranked:
+        if sources:
+            return list({source["url"]: source for source in sources}.values())
         raise DownloadError("No downloadable file was found for that. Try naming the site or the file type "
                             "(\"... PDF\", \"... installer\").")
     return ranked

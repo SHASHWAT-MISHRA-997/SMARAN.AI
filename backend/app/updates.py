@@ -31,7 +31,7 @@ from typing import Optional
 
 logger = logging.getLogger("updates")
 
-APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.1.83")
+APP_VERSION = os.getenv("SMARAN_APP_VERSION", "1.1.84")
 
 # The repository that holds the released builds. Separate from the source
 # repository - which is public, MIT, and carries no binaries - because a
@@ -129,8 +129,7 @@ def _fetch_latest() -> Optional[dict]:
         # An answer, not a silence. Saying "you may be offline" here is
         # simply false, and sends people to check their connection.
         if exc.code == 404:
-            _last_failure = ("The release list is not public, so the app cannot "
-                             "see it (404).")
+            _last_failure = "GitHub did not return a published release (404)."
         elif exc.code in (403, 429):
             _last_failure = ("GitHub is rate-limiting this network (%d). It allows "
                              "60 checks an hour from one address; try again "
@@ -151,14 +150,14 @@ def _fetch_latest() -> Optional[dict]:
 def check(force: bool = False) -> dict:
     """Return what the interface needs to decide whether to say anything."""
     from app.content_policy import is_store_edition
-    if is_store_edition():
-        # The Microsoft Store copy is updated by the Store. Offering the
-        # GitHub installer here would put a second, separate copy beside it.
-        return {"current_version": APP_VERSION, "latest_version": None, "update_available": False,
-                "checked": True, "store_edition": True,
-                "notes": "This copy came from the Microsoft Store, which installs its updates.",
-                "release_page": RELEASES_PAGE, "windows_url": None, "android_url": None,
-                "downloaded_path": None}
+    store_edition = is_store_edition()
+    snap_edition = bool(os.getenv("SNAP_NAME") == "smaran-ai")
+    platform = "windows" if sys.platform == "win32" else "linux" if sys.platform.startswith("linux") else "other"
+    channel = {"platform": platform, "release_page": RELEASES_PAGE, "store_edition": store_edition}
+    if store_edition:
+        channel.update(store_url=STORE_URL, store_label="Open Microsoft Store")
+    elif snap_edition:
+        channel.update(store_url="https://snapcraft.io/smaran-ai", store_label="Open Snap Store")
     now = time.time()
     if not force and _cache["payload"] and now - _cache["checked_at"] < _CACHE_SECONDS:
         return _cache["payload"]
@@ -166,6 +165,7 @@ def check(force: bool = False) -> dict:
     release = _fetch_latest()
     if release is None:
         payload = {
+            **channel,
             "current_version": APP_VERSION,
             "latest_version": None,
             "update_available": False,
@@ -176,6 +176,9 @@ def check(force: bool = False) -> dict:
         return payload
 
     tag = str(release.get("tag_name") or "").lstrip("vV")
+    if not re.fullmatch(r"\d+(?:\.\d+){1,3}", tag):
+        return {**channel, "current_version": APP_VERSION, "checked": False,
+                "reason": "The release feed did not provide a stable version."}
     assets = {a.get("name"): a for a in (release.get("assets") or [])}
 
     def asset_url(name: str) -> Optional[str]:
@@ -212,6 +215,7 @@ def check(force: bool = False) -> dict:
         return apks[0].get("browser_download_url")
 
     payload = {
+        **channel,
         "current_version": APP_VERSION,
         "latest_version": tag or None,
         "update_available": bool(tag) and _is_newer(tag, APP_VERSION),
@@ -219,7 +223,7 @@ def check(force: bool = False) -> dict:
         "published_at": release.get("published_at"),
         "notes": (release.get("body") or "").strip()[:4000],
         "release_page": release.get("html_url") or RELEASES_PAGE,
-        "windows_url": asset_url("SMARAN.AI-Setup.exe"),
+        "windows_url": asset_url("SMARAN.AI-Setup.exe") if not store_edition and not snap_edition else None,
         # What the release says the installer weighs, so a part-finished file
         # on disk can be told apart from a complete one.
         "windows_size": asset_size("SMARAN.AI-Setup.exe"),
@@ -237,13 +241,14 @@ def check(force: bool = False) -> dict:
     # waiting to be run. Without this the notice went on asking you to
     # download something you had already downloaded, which is how a notice
     # becomes a thing people learn to close without reading.
-    payload["downloaded_path"] = _already_downloaded(payload)
+    payload["downloaded_path"] = _already_downloaded(payload) if platform == "windows" else None
 
     # An unsigned installer on a PC that refuses unsigned programs: point at
     # the signed Store copy rather than fetch 270 MB that Windows will block.
     if smart_app_control_on():
         payload["smart_app_control"] = True
         payload["store_url"] = STORE_URL
+        payload["store_label"] = "Open Microsoft Store"
         payload["store_reason"] = SAC_MESSAGE
 
     _cache["checked_at"] = now

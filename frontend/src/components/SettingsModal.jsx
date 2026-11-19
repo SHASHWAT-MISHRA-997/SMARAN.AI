@@ -24,6 +24,7 @@ import PersonalizationPreferences from './PersonalizationPreferences';
 import { detectClientDevice } from './RightPanel';
 import { isPhone, isHandheld } from '../utils/device';
 import { isNativeApp, loadLink, saveLink } from '../utils/hostLink';
+import { checkAppUpdates } from '../utils/appUpdates';
 import * as standalone from '../utils/standalone';
 import * as localChat from '../utils/localChat';
 import { usagePercent } from '../utils/usageBar';
@@ -130,6 +131,15 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     const saved = localStorage.getItem("sm_pet_type");
     return PET_FORMS[saved] ? saved : "luna";
   });
+
+  useEffect(() => {
+    const onPetChange = (event) => {
+      if (typeof event.detail?.visible === "boolean") setPetVisible(event.detail.visible);
+      if (event.detail?.pet && PET_FORMS[event.detail.pet]) setPetType(event.detail.pet);
+    };
+    window.addEventListener("smaran:pet-change", onPetChange);
+    return () => window.removeEventListener("smaran:pet-change", onPetChange);
+  }, []);
 
 
   // Updates State
@@ -323,46 +333,14 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     setCheckingUpdate(true);
     setUpdateError("");
     try {
-      // On a phone with no computer linked there is no backend, and this app's
-      // own local server answers with the page itself. Checking first means
-      // the message below can say what is actually wrong instead of blaming
-      // the network on a device that is plainly online.
-      if (noBackend()) {
-        setUpdateError(
-          'This phone has no computer linked, so there is nothing to ask about updates. '
-          + 'The app itself updates from the Play Store or wherever you installed it.');
-        return;
-      }
-      const res = await fetch(`${API_BASE}/api/updates/check?force=${force}`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setUpdateInfo(data);
-        setUpdateCheckedAt(new Date().toLocaleTimeString());
-
-        /* The backend answered, and it may be telling us the check did
-           not happen. That case landed here - a 200 carrying
-           checked: false - and nothing read it, so the screen showed a
-           stale card and no reason at all. */
-        setUpdateError(data.checked === false ? (data.reason || "") : "");
-
-        // Windows Update's behaviour, and what was asked for: finding an
-        // update starts fetching it. There is no Download button to press,
-        // because being told an update exists and then having to go and get
-        // it is not an update mechanism.
-        //
-        // An installer already on disk is not fetched again - it is simply
-        // ready to install.
-        // Not with Smart App Control on: Windows would block the unsigned
-        // installer, so the card offers the signed Store copy instead.
-        if (data.update_available && !isMobile && !data.smart_app_control) {
-          if (data.downloaded_path) {
-            setDownloaded({ path: data.downloaded_path });
-          } else {
-            downloadUpdate();
-          }
-        }
-      } else {
-        setUpdateError(`The update server answered ${res.status}.`);
+      const data = await checkAppUpdates(force);
+      setUpdateInfo(data);
+      setUpdateCheckedAt(data.checked ? new Date().toLocaleTimeString() : null);
+      setDownloaded(data.downloaded_path ? { path: data.downloaded_path } : null);
+      setUpdateError(data.checked === false ? (data.reason || "") : "");
+      if (data.update_available && data.platform === 'windows' && data.windows_url
+          && !data.store_url && !data.downloaded_path) {
+        downloadUpdate();
       }
     } catch (error) {
       // This used to claim version 2.8.6 and "no update available" whenever
@@ -373,7 +351,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
       // every failure, including a release list the app was not allowed to
       // see and a rate limit - where being offline was the one thing that
       // was not wrong, and it sent people to check their connection.
-      setUpdateError(`Could not reach this machine's own backend: ${error?.message || "no answer"}.`);
+      setUpdateInfo(null);
+      setUpdateError(error?.message || 'Could not check for updates.');
     } finally {
       setCheckingUpdate(false);
     }
@@ -866,7 +845,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     ...(!isMobile ? [{ id: "shortcuts", label: "Shortcuts", category: "Desktop app", icon: Keyboard }] : []),
     ...(isMobile ? [] : [{ id: "models", label: "Model Matrix", category: "Desktop app", icon: Boxes }]),
     ...(!isMobile ? [{ id: "analytics", label: "System Performance", category: "Desktop app", icon: ChartNoAxesCombined }] : []),
-    ...(isMobile ? [] : [{ id: "updates", label: "Software Updates", category: "Desktop app", icon: ArrowDownToLine }]),
+    { id: "updates", label: "Software Updates", category: isNativeApp() ? "Settings" : "Desktop app", icon: ArrowDownToLine },
     { id: "developer", label: "Developer", category: "Desktop app", icon: UserCheck },
 
     // Customize Category (Screenshot 4)
@@ -2222,7 +2201,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
             )}
 
             {/* 8. SOFTWARE UPDATES TAB */}
-            {activeTab === "updates" && !isMobile && (
+            {activeTab === "updates" && (
               <div className="space-y-6">
                 <div>
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
@@ -2265,13 +2244,13 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         <span className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                           updateInfo?.update_available
                             ? "bg-red-500/20 text-red-500 border border-red-500/30"
-                            : updateInfo
+                            : updateInfo?.checked
                               ? "bg-emerald-500/20 text-emerald-500 border border-emerald-500/30"
                               : "bg-zinc-500/20 text-zinc-500 border border-zinc-500/30"
                         }`}>
                           {updateInfo?.update_available
-                            ? `Update v${updateInfo.latest_version} Available`
-                            : updateInfo ? "Up to Date" : "Not checked"}
+                            ? `Version ${updateInfo.latest_version} ${updateInfo.store_url ? 'Published' : 'Available'}`
+                            : updateInfo?.checked ? "Up to Date" : updateInfo ? "Check unavailable" : "Not checked"}
                         </span>
                       </div>
                       {/* One line that says what is actually happening right
@@ -2314,15 +2293,15 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         downloads for Android to install it, so that stays a
                         link. On the desktop the app fetches the installer
                         itself, which is what an update is. */}
-                    {updateInfo?.update_available && isMobile && (
+                    {updateInfo?.update_available && !updateInfo.store_url && (updateInfo.platform !== 'windows' || !updateInfo.windows_url) && (
                       <a
-                        href={updateInfo.android_url || updateInfo.release_page}
+                        href={(updateInfo.platform === 'android' && updateInfo.android_url) || updateInfo.release_page}
                         target="_blank"
                         rel="noreferrer"
                         className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-2 transition shadow-lg shadow-red-600/25 cursor-pointer"
                       >
                         <ArrowDownToLine className="w-3.5 h-3.5" />
-                        {updateInfo.android_url
+                        {updateInfo.platform === 'android' && updateInfo.android_url
                           ? `Download v${updateInfo.latest_version}`
                           : "Open release page"}
                       </a>
@@ -2334,7 +2313,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         the app is running from, so the app has to close, and
                         that should be a moment somebody agrees to rather than
                         their window vanishing mid-sentence. */}
-                    {updateInfo?.update_available && !isMobile && updateInfo?.smart_app_control && updateInfo?.store_url && (
+                    {updateInfo?.store_url && (
                       <a
                         href={updateInfo.store_url}
                         target="_blank"
@@ -2343,10 +2322,10 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-2 whitespace-nowrap transition shadow-lg shadow-red-600/25 cursor-pointer"
                       >
                         <ArrowDownToLine className="w-3.5 h-3.5" />
-                        Get v{updateInfo.latest_version} from the Microsoft Store
+                        {updateInfo.store_label || 'Open store'}
                       </a>
                     )}
-                    {downloaded && !isMobile && !updateInfo?.smart_app_control && (
+                    {downloaded && updateInfo?.platform === 'windows' && !updateInfo?.store_url && (
                       <button
                         type="button"
                         onClick={installUpdate}

@@ -70,13 +70,13 @@ const DOWNLOAD_STARTERS = [
 /** Ultrarealistic specialized studios for Media, Audio, Research, Fact Check, Translation, Dispatch, and Downloads. */
 export default function MediaToolsStudio({
   studioKind,
-  setStudioKind,
-  setStudioTitle,
+  onSelectStudio,
   jobBusy,
   setJobBusy,
   setJobError,
   runStreamJob,
-  onNavigate,
+  onOpenPairing,
+  onRefreshDevices,
   callDevices,
   callContacts,
 }) {
@@ -119,11 +119,8 @@ export default function MediaToolsStudio({
                 <button
                   key={id}
                   type="button"
-                  onClick={() => {
-                    setStudioKind(id);
-                    setStudioTitle(label);
-                    setJobError('');
-                  }}
+                  disabled={jobBusy || active}
+                  onClick={() => onSelectStudio(id, label)}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer ${
                     active
                       ? 'bg-white dark:bg-[#22242e] text-zinc-900 dark:text-white shadow-sm'
@@ -302,12 +299,14 @@ export default function MediaToolsStudio({
         {/* Highlight Cutter */}
         {studioKind === 'clip' && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-sky-500/25 bg-sky-500/5 px-4 py-3 text-xs text-zinc-600 dark:text-zinc-300">
-              Non-destructive trim: your original video file stays untouched, and the cut highlight clip is saved directly inside <strong>Drive</strong>.
+            <div className="rounded-2xl border border-sky-500/25 bg-gradient-to-br from-sky-500/10 to-indigo-500/5 p-4">
+              <p className="flex items-center gap-2 text-sm font-bold"><Scissors className="h-4 w-4 text-sky-500" /> Trim a highlight</p>
+              <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">Choose the start and duration. Preview or download the resulting MP4 here.</p>
             </div>
             <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold text-zinc-500">Local Video File Path</label>
+              <label htmlFor="highlight-source" className="block text-[11px] font-bold text-zinc-500">Local video file path</label>
               <input
+                id="highlight-source"
                 value={clipPath}
                 onChange={(e) => setClipPath(e.target.value)}
                 placeholder="e.g. C:\Videos\product_demo.mp4 or /home/user/Videos/demo.mp4"
@@ -316,8 +315,10 @@ export default function MediaToolsStudio({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="block text-[11px] font-bold text-zinc-500">Start Timestamp (seconds)</label>
+                <label htmlFor="highlight-start" className="block text-[11px] font-bold text-zinc-500">Start time (seconds)</label>
                 <input
+                  id="highlight-start"
+                  type="number" min="0" max="86400" step="0.1"
                   value={clipStart}
                   onChange={(e) => setClipStart(e.target.value)}
                   placeholder="0"
@@ -326,7 +327,7 @@ export default function MediaToolsStudio({
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-zinc-500">Clip Duration (seconds)</label>
+                  <label htmlFor="highlight-duration" className="text-[11px] font-bold text-zinc-500">Clip duration (seconds)</label>
                   <div className="flex gap-1">
                     {['15', '30', '60'].map((sec) => (
                       <button
@@ -343,6 +344,8 @@ export default function MediaToolsStudio({
                   </div>
                 </div>
                 <input
+                  id="highlight-duration"
+                  type="number" min="1" max="600" step="0.1"
                   value={clipDuration}
                   onChange={(e) => setClipDuration(e.target.value)}
                   placeholder="15"
@@ -352,11 +355,11 @@ export default function MediaToolsStudio({
             </div>
             <button
               type="button"
-              disabled={jobBusy || !clipPath.trim()}
+              disabled={jobBusy || !clipPath.trim() || !clipStart.trim() || Number(clipStart) < 0 || Number(clipStart) > 86400 || Number(clipDuration) < 1 || Number(clipDuration) > 600}
               onClick={() => runStreamJob('/api/studio/clip', {
                 path: clipPath.trim(),
-                start_sec: Number(clipStart) || 0,
-                duration_sec: Number(clipDuration) || 15,
+                start_sec: Number(clipStart),
+                duration_sec: Number(clipDuration),
               })}
               className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
             >
@@ -620,10 +623,26 @@ export default function MediaToolsStudio({
             </button>
           ))}
         </div>
-        <div className="flex gap-2">
+        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={async (event) => {
+          event.preventDefault();
+          if (jobBusy || dlQuery.trim().length < 3) return;
+          setJobBusy(true); setJobError(''); setDlCandidates([]);
+          try {
+            const res = await fetchWithAuth(`${API_BASE}/api/studio/download/find`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ request: dlQuery.trim(), include_sources: true }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || 'Search failed');
+            setDlCandidates(data.candidates || []);
+          } catch (err) { setJobError(err.message); }
+          finally { setJobBusy(false); }
+        }}>
           <div className="flex-1 flex items-center gap-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 px-3.5 py-2.5">
             <Search className="w-4 h-4 text-zinc-400 shrink-0" />
             <input
+              aria-label="File URL or search terms"
               value={dlQuery}
               onChange={(e) => setDlQuery(e.target.value)}
               placeholder="Paste a direct URL, arXiv paper title, or official release to find..."
@@ -631,28 +650,14 @@ export default function MediaToolsStudio({
             />
           </div>
           <button
-            type="button"
+            type="submit"
             disabled={jobBusy || dlQuery.trim().length < 3}
-            onClick={async () => {
-              setJobBusy(true); setJobError(''); setDlCandidates([]);
-              try {
-                const res = await fetchWithAuth(`${API_BASE}/api/studio/download/find`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ request: dlQuery.trim() }),
-                });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.detail || 'Search failed');
-                setDlCandidates(data.candidates || []);
-              } catch (err) { setJobError(err.message); }
-              finally { setJobBusy(false); }
-            }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
           >
             {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
             <span>Find Files</span>
           </button>
-        </div>
+        </form>
 
         <div className="space-y-2">
           {dlCandidates.map((c) => (
@@ -661,13 +666,16 @@ export default function MediaToolsStudio({
                 <p className="font-bold truncate">{c.name}</p>
                 <p className="text-zinc-500 truncate font-mono text-[11px]">{c.site} · {c.url}</p>
               </div>
-              <button
+              {c.web_page ? (
+                <a href={c.url} target="_blank" rel="noopener noreferrer" className="rounded-xl border px-3.5 py-2 font-semibold">Open source</a>
+              ) : <button
                 type="button"
+                disabled={jobBusy}
                 onClick={() => runStreamJob('/api/studio/download/fetch', { url: c.url, name: c.name })}
-                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 font-black text-white shrink-0 cursor-pointer"
+                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 font-black text-white shrink-0 cursor-pointer disabled:opacity-50"
               >
                 Save to Drive
-              </button>
+              </button>}
             </div>
           ))}
         </div>
@@ -689,16 +697,19 @@ export default function MediaToolsStudio({
               <div>
                 <p className="font-black text-sm">{callDevices.length ? `${callDevices.length} Paired Android Phone` : 'No Phone Paired Yet'}</p>
                 <p className="text-[11px] text-zinc-500">
-                  {callDevices.length ? `Ready: ${callDevices[0]?.name || callDevices[0]?.id}` : 'Pair via Wi-Fi QR in Dispatch to ring or text'}
+                  {callDevices.length ? `Paired: ${callDevices[0]?.name || callDevices[0]?.id}` : 'Scan the QR code from the SMARAN.AI Android app on the same Wi-Fi.'}
                 </p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => onNavigate?.('dispatch')}
+              onClick={onOpenPairing}
               className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold hover:border-indigo-500/60 cursor-pointer shrink-0"
             >
-              Open Dispatch
+              Pair a phone
+            </button>
+            <button type="button" onClick={onRefreshDevices} className="rounded-xl border px-3 py-1.5 font-bold">
+              Refresh devices
             </button>
           </div>
 
@@ -764,27 +775,30 @@ export default function MediaToolsStudio({
 
         <button
           type="button"
-          disabled={!callTarget.trim()}
+          disabled={jobBusy || !callTarget.trim() || !callDevices.length}
           onClick={async () => {
             setCallStatus('');
-            if (!callDevices.length) {
-              setCallStatus('No phone paired yet — open Dispatch to pair your Android phone first.');
-              return;
-            }
-            const res = await fetchWithAuth(`${API_BASE}/api/companion/dispatch`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                device_id: callDevices[0]?.id || 'all',
-                action: 'message',
-                data: { text: `Follow up: ${callTarget} - ${callMsg}` },
-              }),
-            });
-            setCallStatus(res.ok ? 'Dispatched follow-up task to your paired phone.' : 'Could not dispatch to phone.');
+            setJobBusy(true);
+            setJobError('');
+            try {
+              const res = await fetchWithAuth(`${API_BASE}/api/companion/dispatch`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  device_id: callDevices[0].id,
+                  action: 'message',
+                  data: { text: [`Follow up with ${callTarget.trim()}`, callMsg.trim()].filter(Boolean).join('\n') },
+                }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok || !data.dispatched) throw new Error(data.detail || 'Could not queue the follow-up.');
+              setCallStatus(`Follow-up queued for ${data.target || 'your paired phone'}. Open SMARAN.AI on the phone to receive it.`);
+            } catch (err) { setJobError(err.message); }
+            finally { setJobBusy(false); }
           }}
           className="inline-flex items-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-5 py-2.5 font-black text-white disabled:opacity-40 cursor-pointer"
         >
-          <PhoneCall className="w-3.5 h-3.5" /> Send to Paired Phone
+          <PhoneCall className="w-3.5 h-3.5" /> Queue follow-up
         </button>
 
         {callStatus && (

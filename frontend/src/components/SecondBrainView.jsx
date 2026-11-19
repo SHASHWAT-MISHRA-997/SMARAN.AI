@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Brain, FileText, FolderOpen, Grid, Home, Link2, List, Loader2, Network,
+  Brain, FileText, FolderOpen, Grid, Home, List, Loader2, Network,
   Paperclip, Plus, Search, Sparkles, Upload, UserRound,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -62,7 +62,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
     setAnswer(null);
     try {
       const [pageAns, memSearch] = await Promise.all([
-        meetingsApi('/ask', { method: 'POST', body: JSON.stringify({ question: q }) }).catch((err) => ({ error: err.message })),
+        meetingsApi('/ask', { method: 'POST', body: JSON.stringify({ question: q, recall: askMode }) }).catch((err) => ({ error: err.message })),
         fetchWithAuth(`${API_BASE}/api/memory/search?q=${encodeURIComponent(q)}`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
       ]);
       const localMatches = memories.filter((m) => String(m.fact || '').toLowerCase().includes(q.toLowerCase()));
@@ -70,6 +70,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
       setAnswer({
         text: pageAns?.answer || '',
         error: pageAns?.answer ? '' : pageAns?.error || '',
+        notice: pageAns?.notice || '',
         sources: pageAns?.sources || [],
         model: pageAns?.model || '',
         memories: memHits.slice(0, 8),
@@ -256,14 +257,13 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
 
             <div className="flex items-center justify-between rounded-xl border border-zinc-200/70 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 px-3 py-2 text-xs">
               <span className="font-bold text-zinc-500">Connectors</span>
-              <button
-                type="button"
-                onClick={() => onOpenSettings?.('gateway')}
-                className="inline-flex items-center gap-2 font-semibold text-indigo-500 hover:underline cursor-pointer"
-              >
-                <span>Mail · Drive · Memory ({memories.length} facts · {pages.length} notes)</span>
-                <Link2 className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex flex-wrap items-center gap-3 font-semibold text-indigo-500">
+                <button type="button" onClick={() => onNavigate?.('mail')} className="hover:underline">Mail</button>
+                <button type="button" onClick={() => onNavigate?.('drive')} className="hover:underline">Drive</button>
+                <button type="button" onClick={() => setSection('map')} className="hover:underline">
+                  Memory ({memories.length} facts · {pages.length} notes)
+                </button>
+              </div>
             </div>
           </form>
 
@@ -273,6 +273,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
               <h3 className="text-xs font-black uppercase tracking-wider text-indigo-400">Second Brain Recall</h3>
               {answer.text && <p className="whitespace-pre-wrap text-sm leading-relaxed">{answer.text}</p>}
               {!answer.text && answer.error && <p className="text-xs text-amber-500">{answer.error}</p>}
+              {answer.notice && <p className="text-xs text-zinc-500">{answer.notice}</p>}
               {answer.memories?.length > 0 && (
                 <div className="space-y-1">
                   <p className="text-[11px] font-bold text-zinc-500">Matching Memory Facts</p>
@@ -284,17 +285,26 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
                 </div>
               )}
               {answer.sources?.length > 0 && (
-                <div className="flex flex-wrap gap-2">
+                <div className="space-y-2">
                   {answer.sources.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => onNavigate?.('pages')}
-                      className="text-xs font-bold text-indigo-400 hover:underline"
-                    >
-                      [{s.n}] {s.title}
-                    </button>
+                    <div key={s.id}>
+                      <button type="button" onClick={() => {
+                        sessionStorage.setItem('sm_pages_open_id', s.id);
+                        onNavigate?.('pages');
+                      }} className="text-xs font-bold text-indigo-400 hover:underline">
+                        [{s.n}] {s.title}
+                      </button>
+                      {s.excerpt && <p className="mt-1 text-xs text-zinc-500">{s.excerpt}</p>}
+                    </div>
                   ))}
+                </div>
+              )}
+              {answer.driveHits?.length > 0 && (
+                <div className="space-y-1">
+                  <button type="button" className="text-xs font-bold text-indigo-400 hover:underline" onClick={() => onNavigate?.('drive')}>
+                    Matching Drive files
+                  </button>
+                  {answer.driveHits.map((item) => <p key={item.id} className="text-xs">{item.name}</p>)}
                 </div>
               )}
             </div>

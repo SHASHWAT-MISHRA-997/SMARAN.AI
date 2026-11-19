@@ -17,7 +17,9 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
+import textwrap
 from typing import Dict, List, Tuple
 
 from fastapi import HTTPException
@@ -29,6 +31,9 @@ MAX_UPLOAD = 10 * 1024 * 1024
 CHART_TYPES = ("bar", "line", "pie")
 _CELL = re.compile(r"^([A-Z]{1,2})([1-9]\d{0,4})$")
 _RANGE = re.compile(r"^[A-Z]{1,2}[1-9]\d{0,4}:[A-Z]{1,2}[1-9]\d{0,4}$")
+_EXTERNAL_FORMULA = re.compile(
+    r"\||\[[^\]]+\][^!]*!|\b(?:WEBSERVICE|HYPERLINK|RTD|IMAGE|STOCKHISTORY)\s*\(", re.I
+)
 
 
 def col_index(name: str) -> int:
@@ -151,7 +156,7 @@ def _number(raw: str):
 def _dress(ws, cells: Dict) -> None:
     """Headers bold and frozen, columns wide enough, and the Summary block
     (utils/sheetDashboard.js) shaded - so a dashboard reads as one in Excel."""
-    from openpyxl.styles import Font, PatternFill
+    from openpyxl.styles import Alignment, Font, PatternFill
     bold, shade = Font(bold=True), PatternFill("solid", fgColor="E0E7FF")
     for cell in ws[1]:
         if cell.value not in (None, ""):
@@ -170,7 +175,17 @@ def _dress(ws, cells: Dict) -> None:
     for column in ws.columns:
         longest = max((len(str(c.value)) for c in column if c.value is not None and not str(c.value).startswith("=")),
                       default=8)
-        ws.column_dimensions[column[0].column_letter].width = min(40, max(10, longest + 2))
+        width = min(48, max(10, longest + 3))
+        ws.column_dimensions[column[0].column_letter].width = width
+        for cell in column:
+            if cell.data_type != "s" or not cell.value:
+                continue
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+            lines = sum(max(1, len(textwrap.wrap(line, max(1, width - 3))))
+                        for line in cell.value.split("\n"))
+            if lines > 1:
+                row = ws.row_dimensions[cell.row]
+                row.height = min(409, max(row.height or 15, 15 * lines))
 
 
 def to_xlsx(title: str, text: str) -> bytes:
@@ -185,13 +200,21 @@ def to_xlsx(title: str, text: str) -> bytes:
         if _position(key) is None:
             continue
         number = _number(raw)
-        ws[key] = number if number is not None and not raw.startswith("=") else raw
+        # Excel stores only 15 significant digits. Preserve IDs and any leading zero as text.
+        integer = re.fullmatch(r"[+-]?(\d+)", raw)
+        keep_text = integer and (len(integer[1]) > 15 or re.match(r"0\d", integer[1]))
+        ws[key] = number if number is not None and math.isfinite(number) and not keep_text else raw
+        if raw.startswith("=") and _EXTERNAL_FORMULA.search(raw):
+            ws[key].data_type = "s"
     _dress(ws, sheet.get("cells") or {})
     for i, chart in enumerate(sheet.get("charts") or []):
         first, last = chart["range"].split(":")
-        (r1, c1), (r2, c2) = _position(first), _position(last)
+        start, end = _position(first), _position(last)
+        if start is None or end is None:
+            continue
+        (r1, c1), (r2, c2) = start, end
         r1, r2, c1, c2 = min(r1, r2), max(r1, r2), min(c1, c2), max(c1, c2)
-        if c2 <= c1:
+        if c2 <= c1 or r2 <= r1:
             continue
         made = {"bar": BarChart, "line": LineChart, "pie": PieChart}[chart["type"]]()
         made.title = chart.get("title") or None
@@ -209,17 +232,27 @@ def to_pdf(title: str, text: str) -> bytes:
     from app.pages import _html_escape, _render_pdf
 
     grid = shown(load(text))
-    head = "".join("<th>%s</th>" % col_name(c) for c in range(len(grid[0]) if grid else 0))
-    body = "".join("<tr><th>%d</th>%s</tr>" % (r + 1, "".join(
-        "<td%s>%s</td>" % (' class="n"' if isinstance(v, (int, float)) and not isinstance(v, bool) else "",
-                           _html_escape(str(v))) for v in row)) for r, row in enumerate(grid))
-    html = "<h1>%s</h1><table><tr><th></th>%s</tr>%s</table>" % (_html_escape(title), head, body)
+    cols = len(grid[0]) if grid else 0
+    parts = []
+    for first in range(0, max(cols, 1), 5):
+        stop = min(cols, first + 5)
+        headings = "".join("<th>%s</th>" % col_name(c) for c in range(first, stop))
+        label = "%s · %s–%s" % (title, col_name(first), col_name(stop - 1)) if cols > 5 else title
+        rows = []
+        for index, row in enumerate(grid, 1):
+            lines = [textwrap.wrap(str(value), 26, replace_whitespace=False) or [""]
+                     for value in row[first:stop]]
+            # A cell can be longer than a page. Split its visual lines across table rows.
+            for offset in range(0, max(map(len, lines)), 6):
+                cells = "".join("<td>%s</td>" % "<br>".join(map(_html_escape, cell[offset:offset + 6]))
+                                for cell in lines)
+                rows.append("<tr><th>%d</th>%s</tr>" % (index, cells))
+        parts.append("<h1>%s</h1><table><tr><th></th>%s</tr>%s</table>"
+                     % (_html_escape(label), headings, "".join(rows)))
     css = ("body{font-family:sans-serif;font-size:9pt} h1{font-size:15pt}"
            "table{border-collapse:collapse} th{background:#eef0f4;color:#555;font-weight:normal}"
-           "td,th{border:1px solid #c8ccd4;padding:2pt 4pt} td.n{text-align:right}")
-    wide = grid and len(grid[0]) > 8
-    page = pymupdf.paper_rect("a4-l" if wide else "a4")
-    return _render_pdf([html], css, page, 36)
+           "td,th{border:1px solid #c8ccd4;padding:2pt 4pt;vertical-align:top}")
+    return _render_pdf(parts, css, pymupdf.paper_rect("a4-l"), 36)
 
 
 def from_upload(name: str, data: bytes) -> Tuple[str, str]:

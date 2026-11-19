@@ -4,7 +4,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from app.models import ChatSession, ChatMessage
-from app.conversation_memory import retrieve_conversations, query_terms, relevant_excerpt, recent_context
+from app.conversation_memory import retrieve_conversations, query_terms, relevant_excerpt, recent_context, is_continuation, resume_context
 
 
 def test_retrieval_finds_older_context_across_models_and_isolates_owner():
@@ -68,3 +68,14 @@ def test_context_preserves_chronology_and_code_whitespace():
         {'role': 'user', 'content': 'Write a function.'},
         {'role': 'assistant', 'content': 'def run():\n    return 42'}]
     assert recent_context(rows, max_words=0) == []
+
+
+def test_resume_recovers_task_before_failed_continuation():
+    task = [{"role": "user", "content": "Write a launch checklist for Orion."},
+            {"role": "assistant", "content": "Step 1 is done. Step 2 is next."}]
+    assert resume_context(task + [
+        {"role": "user", "content": "Continue from where you left"},
+        {"role": "assistant", "content": "I do not have the context of a previous conversation."},
+    ]) == task
+    assert is_continuation("Continue from where you left off.")
+    assert not is_continuation("Continue the research using the web")

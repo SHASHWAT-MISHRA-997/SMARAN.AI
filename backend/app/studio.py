@@ -70,7 +70,8 @@ class PageBody(BaseModel):
 
 
 class FindBody(BaseModel):
-    request: str = Field(..., min_length=3, max_length=300)
+    request: str = Field(..., min_length=3, max_length=2000)
+    include_sources: bool = False
 
 
 class FetchBody(BaseModel):
@@ -133,7 +134,8 @@ async def find_download(body: FindBody, _u=Depends(_user)):
     """Candidates only. Nothing is downloaded until one is chosen."""
     from app import download_agent
     try:
-        found: List[Dict] = await asyncio.to_thread(download_agent.find, body.request)
+        found: List[Dict] = await asyncio.to_thread(download_agent.find, body.request,
+                                                   include_sources=body.include_sources)
     except download_agent.DownloadError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"candidates": found}
@@ -148,22 +150,14 @@ async def fetch_download(body: FetchBody, _u=Depends(_user)):
 
 def _make_audio_sync(script: str, voice: str, language: str, title: str, emit: Callable[[str], None]) -> Dict:
     from app import drive
-    from app.tts import gemini_tts, kokoro
+    from app.tts import kokoro
 
     text = " ".join(script.split())
     label = (title or text[:48]).strip() or "Voiceover"
-    wav_bytes: Optional[bytes] = None
-    engine = ""
-    emit("Generating voiceover audio")
-    try:
-        wav_bytes = gemini_tts.synthesize(text, voice)
-        engine = "Gemini Voice"
-    except Exception as exc:
-        emit(f"Gemini TTS unavailable ({str(exc)[:80]}); switching to offline Kokoro voice")
-    if wav_bytes is None:
-        lang = "hi" if str(language).lower().startswith("hi") else "en"
-        wav_bytes = kokoro.synthesize(text, lang, voice)
-        engine = f"Kokoro offline ({lang}/{voice})"
+    emit("Generating voiceover on this computer")
+    lang = "hi" if str(language).lower().startswith("hi") else "en"
+    wav_bytes = kokoro.synthesize(text, lang, voice)
+    engine = f"Kokoro offline ({lang}/{voice})"
     return drive.add(
         wav_bytes,
         name=f"Audio - {label[:60]}.wav",
@@ -189,31 +183,35 @@ def _make_clip_sync(path: str, start_sec: float, duration_sec: float, title: str
     from app import drive
     from app.media.extract import MediaError, _ffmpeg
 
-    src = os.path.abspath(path)
+    src = os.path.realpath(path.strip().strip('"'))
+    extension = os.path.splitext(src)[1].lower()
+    containers = {".mp4": "mov", ".mov": "mov", ".m4v": "mov",
+                  ".mkv": "matroska", ".webm": "matroska"}
+    if src.startswith(("\\\\", "//")) or extension not in containers:
+        raise MediaError("Choose a local MP4, MOV, M4V, MKV, or WebM video.")
     if not os.path.isfile(src):
         raise MediaError(f"Video file not found: {path}")
     ffmpeg = _ffmpeg()
     emit(f"Cutting {duration_sec:.1f}s highlight clip from {start_sec:.1f}s")
-    out_dir = tempfile.mkdtemp(prefix="smaran-clip-")
-    out_path = os.path.join(out_dir, "clip.mp4")
-    cmd = [
-        ffmpeg, "-y", "-ss", f"{start_sec:.3f}", "-i", src, "-t", f"{duration_sec:.3f}",
-        "-c:v", "libx264", "-preset", "fast", "-c:a", "aac", "-movflags", "+faststart", out_path,
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
-    if res.returncode != 0:
-        fallback = [ffmpeg, "-y", "-ss", f"{start_sec:.3f}", "-i", src, "-t", f"{duration_sec:.3f}", "-c", "copy", out_path]
-        res2 = subprocess.run(fallback, capture_output=True, text=True, timeout=180)
-        if res2.returncode != 0:
-            raise MediaError(f"Could not cut clip: {(res2.stderr or res.stderr).strip()[:220]}")
-    label = (title or os.path.splitext(os.path.basename(src))[0])[:60]
-    return drive.add(
-        name=f"Clip - {label}.mp4",
-        kind="file",
-        source=src,
-        from_path=out_path,
-        meta={"clip": True, "start_sec": start_sec, "duration_sec": duration_sec},
-    )
+    with tempfile.TemporaryDirectory(prefix="smaran-clip-") as out_dir:
+        out_path = os.path.join(out_dir, "clip.mp4")
+        command = [
+            ffmpeg, "-nostdin", "-y", "-ss", f"{start_sec:.3f}", "-protocol_whitelist", "file",
+            "-f", containers[extension], "-i", src, "-t", f"{duration_sec:.3f}",
+            "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "fast",
+            "-c:a", "aac", "-movflags", "+faststart", out_path,
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=180)
+        if result.returncode != 0 or not os.path.isfile(out_path) or os.path.getsize(out_path) < 512:
+            raise MediaError(f"Could not cut a playable clip. Check the file and start time. {result.stderr.strip()[-220:]}")
+        label = (title or os.path.splitext(os.path.basename(src))[0])[:60]
+        return drive.add(
+            name=f"Clip - {label}.mp4",
+            kind="file",
+            source=os.path.basename(src),
+            from_path=out_path,
+            meta={"clip": True, "start_sec": start_sec, "duration_sec": duration_sec},
+        )
 
 
 @router.post("/clip")

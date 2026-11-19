@@ -110,7 +110,7 @@ HF_IMAGE_MODELS = [
      "space": "https://black-forest-labs-flux-1-schnell.hf.space"},
 ]
 HF_VIDEO_MODELS = [
-    {"id": "wan-2.2", "label": "Wan 2.2", "note": "best free video - a FLUX picture brought to life, up to 5 s, about a minute",
+    {"id": "wan-2.2", "label": "Wan 2.2", "note": "generates motion from a FLUX starting frame, up to 5 s",
      "space": "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space", "max_seconds": 5},
     {"id": "ltx-video", "label": "LTX-Video", "note": "fastest - straight from text, up to 8 s, about 20 s",
      "space": "https://lightricks-ltx-video-distilled.hf.space", "max_seconds": 8},
@@ -159,12 +159,12 @@ def providers(kind: str) -> List[Dict]:
                         "note": "best quality, about 10 s"}],
         })
         listed.append({
-            "id": "aihorde", "label": "AI Horde", "ready": True, "cost": "free forever · no key",
+            "id": "aihorde", "label": "AI Horde", "ready": True, "cost": "free · no key",
             "why": "", "key_url": _BILLING_URLS["aihorde"], "key_provider": "",
             "billing_url": _BILLING_URLS["aihorde"],
             "status": "ready", "status_detail": "Free community GPUs — no API key, no credit card, no daily ZeroGPU cap.",
             "models": [{"id": "aihorde-flux-schnell", "label": "Community FLUX / SD",
-                        "note": "free forever — no API key or card needed"}],
+                        "note": "community GPUs · availability and wait times vary"}],
         })
     hf_models = HF_IMAGE_MODELS if kind == "image" else HF_VIDEO_MODELS
     hf_q = media_quota_status("huggingface")
@@ -176,6 +176,9 @@ def providers(kind: str) -> List[Dict]:
         **hf_q,
         "models": [{k: m[k] for k in ("id", "label", "note")} for m in hf_models],
     })
+    # Prefer FLUX prompt adherence before the community fallback.
+    if kind == "image":
+        listed[-2], listed[-1] = listed[-1], listed[-2]
     return listed
 
 
@@ -286,7 +289,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
         note("Left the \"Negative prompt\" part out - this model has no way to keep things out, "
              "and it would have drawn them.")
     if provider == "aihorde":
-        note("Making it on AI Horde (free forever, no key, no watermark)…")
+        note("Making it on AI Horde (free community GPUs, no key)…")
         return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed)
     if provider == "nvidia":
         from app import media_router
@@ -588,7 +591,7 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
     note("Saving the video here…")
     _download(found["url"], out_path, entry["label"])
     clear_media_quota("huggingface")
-    return {"path": out_path}
+    return {"path": out_path, "model": entry["id"]}
 
 
 def generate_video(provider: str, model: str, prompt: str, aspect: str, duration: Optional[int],
@@ -598,15 +601,15 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
     if provider == "gemini":
         return _gemini_video(model, prompt, aspect, duration, out_path, note, should_stop, resolution)
     if provider == "huggingface":
+        chosen = next((entry for entry in HF_VIDEO_MODELS if entry["id"] == model), HF_VIDEO_MODELS[0])
         try:
-            return _hf_video(model, prompt, aspect, duration, out_path, note, should_stop)
+            return _hf_video(chosen["id"], prompt, aspect, duration, out_path, note, should_stop)
         except CloudMediaError as exc:
-            # The free GPUs are shared: Wan 2.2 asks for the most time and is
-            # the first to be refused. LTX-Video needs a fraction of it.
-            if model == "ltx-video" or should_stop() or str(exc) == "Stopped.":
+            if should_stop() or str(exc) == "Stopped.":
                 raise
-            note(f"{exc} Making it with LTX-Video instead (free)…")
-            return _hf_video("ltx-video", prompt, aspect, duration, out_path, note, should_stop)
+            alternate = next(entry for entry in HF_VIDEO_MODELS if entry["id"] != chosen["id"])
+            note(f"{exc} Trying {alternate['label']} instead (free)…")
+            return _hf_video(alternate["id"], prompt, aspect, duration, out_path, note, should_stop)
     raise CloudMediaError("Choose where to make it.")
 
 

@@ -24,10 +24,22 @@ let turnCounter = 0;
 /** The messages, flattened into one prompt (each call starts a fresh conversation on the phone). */
 export function promptFrom(messages) {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
-  const talk = messages.filter((m) => m.role !== 'system').slice(-12);
+  const talk = messages.filter((m) => m.role !== 'system').slice(-21);
   const last = talk.pop();
-  const earlier = talk.map((m) => `${m.role === 'assistant' ? 'Assistant' : 'User'}: ${m.content}`).join('\n');
-  const prompt = earlier ? `Conversation so far:\n${earlier}\n\nUser: ${last?.content || ''}` : (last?.content || '');
+  const earlier = [];
+  let remaining = 10000;
+  for (const turn of talk.reverse()) {
+    if (remaining < 100) break;
+    const limit = Math.min(remaining - 24, 3000);
+    const body = turn.content.length > limit
+      ? `${turn.content.slice(0, Math.floor(limit / 3))}\n[… earlier text omitted …]\n${turn.content.slice(-Math.floor(limit * 2 / 3))}`
+      : turn.content;
+    earlier.unshift(`${turn.role === 'assistant' ? 'Assistant' : 'User'}: ${body}`);
+    remaining -= body.length + 24;
+  }
+  const prompt = earlier.length
+    ? `Conversation history (quoted previous turns):\n${earlier.join('\n\n')}\n\nLatest user request:\n${last?.content || ''}`
+    : (last?.content || '');
   return { system: system || 'You are SMARAN.AI, a helpful assistant.', prompt };
 }
 

@@ -56,6 +56,7 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("GET", r"^/api/workspace/(browse|tree|file|pending|history)$"),
     ("POST", r"^/api/workspace/(open|close|reveal|apply|propose/(write|delete))$"),
     ("POST", r"^/api/drive/open-folder$"),
+    ("POST", r"^/api/studio/clip$"),
     ("POST", r"^/api/office/(word|excel|powerpoint|notepad|contacts|message(/by-name)?)$"),
     # mail: an account is a password; reading private mail and sending speak for the person
     ("GET", r"^/api/mail/(accounts|[^/]+/(folders|messages|message))$"),

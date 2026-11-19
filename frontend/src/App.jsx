@@ -847,7 +847,7 @@ const App = () => {
         {activeView === 'mail' && !isHandheld() && <MailView />}
         {activeView === 'team' && !isHandheld() && <TeamView />}
         <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}><PagesView /></KeepAlive>
-        <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView onNavigate={handleNavigate} onSectionChange={handleSectionChange} /></KeepAlive>
+        <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView onNavigate={handleNavigate} onSectionChange={handleSectionChange} onOpenPairing={() => setIsPairingOpen(true)} /></KeepAlive>
         <KeepAlive active={activeView === 'brain'} seen={visitedViews.has('brain')}><SecondBrainView onNavigate={handleNavigate} onSelectSession={(id, sec) => { if (sec) { setActiveSection(sec); localStorage.setItem('sm_active_section', sec); fetchSessions(sec); } setActiveSessionId(id); setActiveView('chat'); }} onOpenSettings={(tab) => { setSettingsTab(tab || 'personalization'); setIsSettingsOpen(true); }} /></KeepAlive>
         {activeView === 'dispatch' && (
           <DispatchView
@@ -924,7 +924,10 @@ const App = () => {
       <ErrorBoundary>
         <DevicePairing
           isOpen={isPairingOpen}
-          onClose={() => setIsPairingOpen(false)}
+          onClose={() => {
+            setIsPairingOpen(false);
+            window.dispatchEvent(new Event('smaran:pairing-closed'));
+          }}
         />
       </ErrorBoundary>
 

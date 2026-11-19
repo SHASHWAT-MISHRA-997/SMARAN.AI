@@ -61,9 +61,13 @@ def test_not_packaged_here():
 
 def test_the_store_edition_never_offers_the_github_installer(store, monkeypatch):
     from app import updates
-    monkeypatch.setattr(updates, "_fetch_latest", lambda: (_ for _ in ()).throw(AssertionError("no network")))
+    monkeypatch.setattr(updates, "_fetch_latest", lambda: {"tag_name": "v99.0.0", "assets": [
+        {"name": "SMARAN.AI-Setup.exe", "browser_download_url": "https://example.com/setup.exe"},
+    ]})
+    monkeypatch.setattr(updates, "_cache", {"checked_at": 0, "payload": None})
     info = updates.check(force=True)
-    assert info["update_available"] is False and info["store_edition"] is True
+    assert info["update_available"] is True and info["store_edition"] is True
+    assert info["store_url"] == updates.STORE_URL
     assert info["windows_url"] is None
     from app.main import app
     with TestClient(app) as client:

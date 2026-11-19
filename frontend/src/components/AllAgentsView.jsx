@@ -6,11 +6,14 @@ import {
   Search, Share2, ShieldCheck, Trash2, Volume2, X,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
-import { followJob } from './DriveView';
-import { exportPage, pagesApi } from '../utils/pagesApi';
+import { DrivePreview, fileUrl, followJob } from './DriveView';
+import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
+import { useAuthedSrc } from '../utils/authedSrc';
+import { saveMediaFile } from '../utils/saveMedia';
 import OfficeExporterStudio from './OfficeExporterStudio';
 import CrmWorkspace from './CrmWorkspace';
 import MediaToolsStudio from './MediaToolsStudio';
+import MeetingBar from './MeetingBar';
 
 const PUBLISH_PLATFORMS = [
   { id: 'whatsapp', name: 'WhatsApp', color: 'bg-emerald-600 text-white', label: 'WA' },
@@ -18,11 +21,41 @@ const PUBLISH_PLATFORMS = [
   { id: 'slack', name: 'Slack', color: 'bg-fuchsia-600 text-white', label: 'SL' },
 ];
 
+function MeetingNotes({ page, onNavigate }) {
+  const [notes, setNotes] = useState(page.content || '');
+  const { queue, save, status } = usePageSave(page, () => {});
+  const updateNotes = (content) => {
+    setNotes(content);
+    queue({ content });
+  };
+  return (
+    <div className="space-y-4">
+      <MeetingBar pageId={page.id} save={save} onEnhanced={updateNotes} />
+      <label className="block space-y-2 text-sm font-semibold">
+        <span>Meeting notes</span>
+        <textarea value={notes} onChange={(event) => updateNotes(event.target.value)} rows={12}
+          placeholder="Add attendees, decisions, or action items while you record."
+          className="block w-full rounded-2xl border border-zinc-300 bg-zinc-50 p-4 font-normal dark:border-zinc-700 dark:bg-zinc-900" />
+      </label>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span role="status" className="text-zinc-500">{status}</span>
+        <button type="button" className="rounded-xl border px-3 py-2 font-semibold" onClick={async () => {
+          if (await save() === false) return;
+          sessionStorage.setItem('sm_pages_open_id', page.id);
+          onNavigate?.('pages');
+        }}>Open saved notes</button>
+      </div>
+    </div>
+  );
+}
+
 /** Unified directory of unique specialist studios, document generators, CRM, and tools. */
-export default function AllAgentsView({ onNavigate, onSectionChange }) {
+export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairing }) {
   const [tab, setTab] = useState('directory'); // directory | store | studio
   const [studioKind, setStudioKind] = useState('');
   const [studioTitle, setStudioTitle] = useState('');
+  const [meetingPage, setMeetingPage] = useState(null);
+  const [creatingMeeting, setCreatingMeeting] = useState(false);
 
   // Specialist Library (Custom Agents Store)
   const [agents, setAgents] = useState([]);
@@ -40,6 +73,9 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
   const [jobBusy, setJobBusy] = useState(false);
   const [jobError, setJobError] = useState('');
   const [jobResult, setJobResult] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const resultMedia = /^(audio|video)\//.test(jobResult?.mime || '');
+  const resultSrc = useAuthedSrc(resultMedia ? fileUrl(jobResult.id) : '');
 
   // Office Exporter Workbench (PowerPoint / Excel / Word)
   const [officeKind, setOfficeKind] = useState('powerpoint');
@@ -324,9 +360,19 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
     } catch {}
   }, [openStudio]);
 
-  const launchPageStudio = (action) => {
-    try { sessionStorage.setItem('sm_pages_initial_action', action); } catch {}
-    onNavigate?.('pages');
+  const createMeeting = async () => {
+    setCreatingMeeting(true);
+    setJobError('');
+    try {
+      setMeetingPage(await pagesApi('', {
+        method: 'POST',
+        body: JSON.stringify({ title: 'Meeting Notes', content: '' }),
+      }));
+    } catch (error) {
+      setJobError(error.message);
+    } finally {
+      setCreatingMeeting(false);
+    }
   };
 
   const openOfficeExporter = (kind, title) => {
@@ -347,14 +393,24 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      if (!data.job_id) throw new Error('The server did not return a job.');
+      let finished = false;
       await followJob(data.job_id, (line) => {
         if (line.type === 'progress') setJobSteps((s) => [...s.slice(-6), line.text]);
-        if (line.type === 'error') setJobError(line.message || line.error || 'Task failed.');
-        if (line.type === 'done') setJobResult(line.item);
+        if (line.type === 'error') {
+          finished = true;
+          setJobError(line.message || line.error || 'Task failed.');
+        }
+        if (line.type === 'done' && line.item?.id) {
+          finished = true;
+          setJobResult(line.item);
+        }
       });
+      if (!finished) throw new Error('Connection ended before the result arrived. Check Drive for the finished file.');
     } catch (err) {
       setJobError(err.message);
     } finally {
+      setJobSteps([]);
       setJobBusy(false);
     }
   };
@@ -404,13 +460,19 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
     } catch { /* ignore */ }
   }, []);
 
+  useEffect(() => {
+    if (tab !== 'studio' || studioKind !== 'call') return;
+    window.addEventListener('smaran:pairing-closed', loadCallContext);
+    return () => window.removeEventListener('smaran:pairing-closed', loadCallContext);
+  }, [loadCallContext, studioKind, tab]);
+
   const sections = [
     {
       title: 'SPECIALISTS & AUTOMATION',
       cards: [
         { name: 'Specialist Library', output: 'Persona Agents', desc: 'Create, customize, and run specialized AI agents tuned to your own rules and starters.', icon: LayoutGrid, color: 'text-indigo-400', onClick: () => setTab('store') },
         { name: 'Dashboards & CRM', output: 'Kanban & .xlsx', desc: 'Manage client deals across Kanban pipeline stages, KPIs, WhatsApp follow-ups, and tasks.', icon: Blocks, color: 'text-cyan-400', onClick: () => openStudio('crm', 'Executive Dashboards & CRM') },
-        { name: 'Meeting Transcriber', output: 'Action Notes', desc: 'Record meetings offline and convert speech into structured action items in Pages.', icon: NotebookPen, color: 'text-teal-400', onClick: () => launchPageStudio('meeting') },
+        { name: 'Meeting Transcriber', output: 'Action Notes', desc: 'Record meetings and turn the transcript into decisions and action items.', icon: NotebookPen, color: 'text-teal-400', onClick: () => openStudio('meeting', 'Meeting Transcriber') },
         { name: 'Phone Dispatch', output: 'Paired Android', desc: 'Pick a saved contact and dispatch call reminders or follow-ups to your paired phone.', icon: PhoneCall, color: 'text-amber-400', onClick: () => { loadCallContext(); openStudio('call', 'Phone Dispatch'); } },
         { name: 'Fetch & Save', output: 'Save to Drive', desc: 'Find official PDFs, research papers, or software releases and save them into Drive.', icon: Download, color: 'text-sky-400', onClick: () => openStudio('download', 'Fetch & Save') },
       ],
@@ -418,9 +480,9 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
     {
       title: 'DOCUMENT & OFFICE GENERATORS',
       cards: [
-        { name: 'Deck Builder', output: 'Pages Deck', desc: 'Draft multi-slide presentations interactively inside Pages.', icon: Presentation, color: 'text-amber-400', onClick: () => launchPageStudio('deck') },
-        { name: 'Smart Workbook', output: 'Pages Sheet', desc: 'Analyze tables and instant dashboards inside Pages.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => launchPageStudio('sheet') },
-        { name: 'Longform Writer', output: 'Pages Document', desc: 'Write structured briefs and reports with inline AI editing.', icon: FileText, color: 'text-sky-400', onClick: () => launchPageStudio('doc') },
+        { name: 'Deck Builder', output: 'Presentation', desc: 'Draft a presentation and preview your slides.', icon: Presentation, color: 'text-amber-400', onClick: () => openOfficeExporter('powerpoint', 'Deck Builder') },
+        { name: 'Smart Workbook', output: 'Spreadsheet', desc: 'Build and preview a workbook from table data.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => openOfficeExporter('excel', 'Smart Workbook') },
+        { name: 'Longform Writer', output: 'Document', desc: 'Draft structured briefs and reports with a live document preview.', icon: FileText, color: 'text-sky-400', onClick: () => openOfficeExporter('word', 'Longform Writer') },
         { name: 'PPTX Exporter', output: '.pptx Preview & File', desc: 'Build slides from templates with live 16:9 widescreen preview and local .pptx download.', icon: Presentation, color: 'text-orange-400', onClick: () => openOfficeExporter('powerpoint', 'PowerPoint Deck Workbench (.pptx)') },
         { name: 'XLSX Exporter', output: '.xlsx Grid & File', desc: 'Preview spreadsheet columns & numbers visually and export clean Excel (.xlsx) workbooks.', icon: FileSpreadsheet, color: 'text-emerald-500', onClick: () => openOfficeExporter('excel', 'Excel Workbook Workbench (.xlsx)') },
         { name: 'DOCX Exporter', output: '.docx Paper & File', desc: 'Compose formatted Word briefs with live page preview and export .docx locally.', icon: FileText, color: 'text-sky-500', onClick: () => openOfficeExporter('word', 'Word Document Workbench (.docx)') },
@@ -429,7 +491,7 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
     {
       title: 'MEDIA & AUDIO LAB',
       cards: [
-        { name: 'Voiceover Studio', output: 'MP3 in Drive', desc: 'Choose Asha or Dev voice personas with starter scripts and turn text into natural narration.', icon: Volume2, color: 'text-violet-400', onClick: () => openStudio('audio', 'Voiceover Studio') },
+        { name: 'Voiceover Studio', output: 'WAV audio', desc: 'Turn a script into narration with Asha or Dev on this computer.', icon: Volume2, color: 'text-violet-400', onClick: () => openStudio('audio', 'Voiceover Studio') },
         { name: 'Music Composer', output: 'Track in Drive', desc: 'Pick a mood preset or custom prompt to compose full-length music via cloud or local synth.', icon: Music, color: 'text-fuchsia-400', onClick: () => openStudio('music', 'Music Composer') },
         { name: 'Dual-Host Podcast', output: 'Episode in Drive', desc: 'Turn any topic or article URL into a natural two-host podcast discussion.', icon: Headphones, color: 'text-pink-400', onClick: () => openStudio('podcast', 'Dual-Host Podcast') },
         { name: 'Highlight Cutter', output: 'Clip in Drive', desc: 'Non-destructively trim short highlight reels from local .mp4 / .mkv videos.', icon: Scissors, color: 'text-sky-400', onClick: () => openStudio('clip', 'Highlight Cutter') },
@@ -440,7 +502,7 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
       cards: [
         { name: 'Multi-Source Dossier', output: 'Cited Report', desc: 'Investigate topics across web sources and save a structured report with citations.', icon: Compass, color: 'text-indigo-400', onClick: () => openStudio('deepresearch', 'Multi-Source Dossier') },
         { name: 'Claim Verifier', output: 'Verified Claims', desc: 'Score claims against live sources as Supported, Contradicted, or Unverified.', icon: ShieldCheck, color: 'text-sky-400', onClick: () => openStudio('factcheck', 'Claim Verifier') },
-        { name: 'Polyglot Translator', output: '25+ Languages', desc: 'Split-pane translator across global and Indian languages with tone controls and 1-click copy.', icon: Languages, color: 'text-violet-400', onClick: () => openStudio('translate', 'Polyglot Translator') },
+        { name: 'Translator', output: '25+ Languages', desc: 'Translate between global and Indian languages with tone controls and one-click copy.', icon: Languages, color: 'text-violet-400', onClick: () => openStudio('translate', 'Translator') },
       ],
     },
   ];
@@ -452,8 +514,8 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
         ? 'Manage client revenue, pipeline stages, WhatsApp follow-ups, and tasks in one place.'
         : studioKind === 'office'
           ? 'Design, preview visually in real time, and export native Office documents locally.'
-          : 'Interactive studio workbench — outputs save cleanly to your local workspace.'
-      : 'Focused AI studios & exporters — every item below opens a dedicated tool not already in your sidebar.';
+          : sections.flatMap(({ cards }) => cards).find(({ name }) => name === studioTitle)?.desc
+      : 'Open a specialist studio or manage your custom agents.';
 
   return (
     <div className="h-full overflow-y-auto bg-zinc-50 dark:bg-[#0e0f14] text-zinc-900 dark:text-zinc-100 px-4 sm:px-8 py-6">
@@ -464,7 +526,7 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
             <h1 className="text-xl sm:text-2xl font-black tracking-tight">
               {tab === 'store' ? 'Specialist Library' : tab === 'studio' ? studioTitle : 'All Agents'}
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">{subtitle}</p>
+            {subtitle && <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
             {tab !== 'directory' && (
@@ -694,16 +756,29 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
               />
             )}
 
-            {studioKind !== 'office' && studioKind !== 'crm' && (
+            {studioKind === 'meeting' && (meetingPage ? (
+              <MeetingNotes key={meetingPage.id} page={meetingPage} onNavigate={onNavigate} />
+            ) : (
+              <div className="space-y-4 rounded-2xl border border-teal-500/25 bg-teal-500/5 p-6">
+                <h2 className="text-lg font-bold">Start a meeting</h2>
+                <p className="text-sm text-zinc-600 dark:text-zinc-300">Record audio, take notes, and turn the transcript into action items. Tell participants before recording.</p>
+                <button type="button" disabled={creatingMeeting} onClick={createMeeting}
+                  className="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+                  {creatingMeeting ? 'Creating notes…' : 'Create meeting notes'}
+                </button>
+              </div>
+            ))}
+
+            {studioKind !== 'office' && studioKind !== 'crm' && studioKind !== 'meeting' && (
               <MediaToolsStudio
                 studioKind={studioKind}
-                setStudioKind={setStudioKind}
-                setStudioTitle={setStudioTitle}
+                onSelectStudio={openStudio}
                 jobBusy={jobBusy}
                 setJobBusy={setJobBusy}
                 setJobError={setJobError}
                 runStreamJob={runStreamJob}
-                onNavigate={onNavigate}
+                onOpenPairing={onOpenPairing}
+                onRefreshDevices={loadCallContext}
                 callDevices={callDevices}
                 callContacts={callContacts}
               />
@@ -717,22 +792,34 @@ export default function AllAgentsView({ onNavigate, onSectionChange }) {
             )}
             {jobError && <p className="text-xs font-bold text-rose-500">{jobError}</p>}
             {jobResult && (
-              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-2 font-bold text-emerald-500">
-                  <CheckCircle2 className="w-4 h-4" /> Saved in Drive: {jobResult.name}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate?.('drive')}
-                  className="rounded-xl bg-emerald-600 px-3.5 py-1.5 font-bold text-white cursor-pointer"
-                >
-                  Open Drive
-                </button>
+              <div className="space-y-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span role="status" className="flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" /> {jobResult.name} saved in Drive
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {jobResult.mime === 'text/html' && (
+                      <button type="button" onClick={() => setPreview(jobResult)} className="rounded-xl border px-3 py-2 font-bold">Preview report</button>
+                    )}
+                    <button type="button" onClick={async () => {
+                      try {
+                        const response = await fetchWithAuth(fileUrl(jobResult.id, true));
+                        if (!response.ok) throw new Error(`Download failed (${response.status}).`);
+                        await saveMediaFile(await response.blob(), jobResult.name, jobResult.mime);
+                      } catch (error) { setJobError(error.message); }
+                    }} className="rounded-xl bg-emerald-700 px-3 py-2 font-bold text-white">Download</button>
+                    <button type="button" onClick={() => onNavigate?.('drive')} className="rounded-xl border px-3 py-2 font-bold">Open Drive</button>
+                  </div>
+                </div>
+                {jobResult.mime?.startsWith('audio/') && <audio key={jobResult.id} controls src={resultSrc || undefined} className="w-full" />}
+                {jobResult.mime?.startsWith('video/') && <video key={jobResult.id} controls src={resultSrc || undefined} className="max-h-96 w-full rounded-lg bg-black" />}
               </div>
             )}
           </div>
         )}
       </div>
+
+      {preview && <DrivePreview item={preview} onClose={() => setPreview(null)} />}
 
       {/* Share / Export Specialist Config Modal */}
       {publishAgent && (

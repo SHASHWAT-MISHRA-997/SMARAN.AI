@@ -5,7 +5,42 @@ from sqlalchemy import or_
 from .models import ChatMessage, ChatSession
 
 
-def recent_context(messages, max_words=3000):
+def is_continuation(text):
+    return bool(re.fullmatch(
+        r"(?:(?:please\s+)?(?:continue|resume)(?:\s+(?:from\s+where\s+you\s+left(?:\s+off)?|where\s+we\s+left\s+off))?[.!?]?|"
+        r"aage\s+continue\s+karo|jahan\s+chhoda\s+wahan\s+se\s+continue\s+karo)", text.strip(), re.I))
+
+
+def resume_context(turns):
+    """Skip trailing resume commands and previous replies about missing context."""
+    end = len(turns)
+    while end:
+        last = turns[end - 1]
+        if last["role"] == "user" and is_continuation(last["content"]):
+            end -= 1
+        elif (end > 1 and last["role"] == "assistant" and is_continuation(turns[end - 2]["content"])
+              and re.search(r"\b(?:do not have|don't have|lack|unable to access)\b[^.]{0,100}\b(?:context|conversation|history)\b",
+                            last["content"], re.I)):
+            end -= 1
+        else:
+            break
+    return turns[:end]
+
+
+def previous_session(db, user_id, session_id, section):
+    from . import temporary_chats
+    query = db.query(ChatMessage.session_id).join(ChatSession).filter(
+        ChatSession.user_id == user_id, ChatSession.id != session_id,
+        ChatSession.section == section, ChatMessage.role == "assistant",
+    )
+    hidden = temporary_chats.ids()
+    if hidden:
+        query = query.filter(~ChatSession.id.in_(hidden))
+    row = query.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc()).first()
+    return row[0] if row else None
+
+
+def recent_context(messages, max_words=3000, max_turn_words=1400):
     """Select newest-first archive rows and return chronological prompt turns.
 
     Oversized turns get an explicitly marked tail instead of erasing all
@@ -22,12 +57,13 @@ def recent_context(messages, max_words=3000):
         if not words:
             continue
         content = row.content
-        if len(words) > remaining:
+        limit = min(remaining, max_turn_words)
+        if len(words) > limit:
             # Include the marker inside the budget.
-            if remaining <= 1:
+            if limit <= 1:
                 break
-            content = '[Earlier-content-omitted]\n' + content[words[-(remaining - 1)].start():]
-            remaining = 0
+            content = '[Earlier-content-omitted]\n' + content[words[-(limit - 1)].start():]
+            remaining -= limit
         else:
             remaining -= len(words)
         selected.append({'role': row.role, 'content': content})
@@ -70,6 +106,10 @@ def retrieve_conversations(db, user_id, current_session_id, query, max_chars=100
         ChatSession.id != current_session_id,
         ChatMessage.role.in_(['user', 'assistant']),
     )
+    from . import temporary_chats
+    hidden = temporary_chats.ids()
+    if hidden:
+        base = base.filter(~ChatSession.id.in_(hidden))
     if section:
         base = base.filter(ChatSession.section == section)
     recent = base.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc()).limit(12).all()

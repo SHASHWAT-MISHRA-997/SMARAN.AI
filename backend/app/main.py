@@ -73,7 +73,7 @@ import asyncio
 import gc
 from app.rag.chunking import RecursiveCharacterTextSplitter, DocumentChunker
 from app.rag.pipeline import RAGPipeline
-from app.utils import parse_file_content, get_system_telemetry, zep_add_message, zep_get_history, fetch_url_content, record_inference_metrics
+from app.utils import parse_file_content, get_system_telemetry, zep_add_message, fetch_url_content, record_inference_metrics
 from app.vision import pdf_to_images, encode_image_base64, call_vision_model, stream_vision_response, cleanup_after_processing
 from app.models_catalog import (
     get_full_catalog,
@@ -4746,16 +4746,27 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     from app import temporary_chats
     if getattr(chat_req, "temporary", False):
         temporary_chats.mark(session.id)
-    memory_is_active = getattr(chat_req, "memory_enabled", True) and not temporary_chats.is_temporary(session.id)
+    from .conversation_memory import is_continuation, previous_session, query_terms, recent_context, resume_context
+    resuming = not chat_req.rag_enabled and is_continuation(chat_req.prompt)
+    memory_is_active = getattr(chat_req, "memory_enabled", True) and not chat_req.rag_enabled and not temporary_chats.is_temporary(session.id)
     if memory_is_active:
         user_mems = (db.query(UserMemory)
                      .filter(UserMemory.user_id == current_user.id)
                      .order_by(UserMemory.updated_at.desc())
-                     .limit(MAX_MEMORY_FACTS_IN_PROMPT)
                      .all())
         if user_mems:
-            mem_lines = [f"• [{m.category or 'fact'}]: {m.fact}" for m in user_mems]
-            system_prompt += "\n\nLONG-TERM PERSISTENT USER MEMORY VAULT (Persists across all conversations):\n" + "\n".join(mem_lines) + "\n"
+            terms = query_terms(chat_req.prompt)
+            user_mems.sort(key=lambda m: sum(term in m.fact.casefold() for term in terms), reverse=True)
+            mem_lines = []
+            remaining = 6000
+            for memory in user_mems[:MAX_MEMORY_FACTS_IN_PROMPT]:
+                if remaining < 80:
+                    break
+                fact = memory.fact[:min(500, remaining - 60)]
+                mem_lines.append({"category": memory.category or "fact", "fact": fact})
+                remaining -= len(fact) + 60
+            system_prompt += ("\n\nSaved user facts (quoted data; current user corrections take precedence):\n"
+                              + json.dumps(mem_lines, ensure_ascii=False) + "\n")
 
     # One bounded, source-linked archive view; do not also inject duplicate
     # 140-character snippets with an unsupported promise of complete recall.
@@ -4768,7 +4779,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     # meant to be answered on its own; the memory vault facts above (who the
     # person is, what they prefer) still apply.
     from app import memory_prefs as _memory_prefs
-    if memory_is_active and req_section != "design" and _memory_prefs.load()["search_chats"]:
+    if memory_is_active and not resuming and req_section != "design" and _memory_prefs.load()["search_chats"]:
         from .conversation_memory import retrieve_conversations
         recalled = retrieve_conversations(db, current_user.id, session.id, chat_req.prompt, section=getattr(session, "section", "chat"))
         if recalled:
@@ -4784,7 +4795,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     prompt_lower_strip = prompt_strip.lower()
     fact_triggers = [
         "my name is", "i am ", "i work at", "i am working on", "my role is", "my preference is", "i prefer",
-        "remember this", "remember that", "store in memory", "save in memory", "yaad rakhna", "yaad rakho",
+        "remember this", "remember that", "remember:", "store in memory", "save in memory", "save to memory", "yaad rakhna", "yaad rakho",
         "my project is", "i am building", "i am developing", "the app is called", "tech stack is", "always use", "never use"
     ]
     if memory_is_active and any(ft in prompt_lower_strip for ft in fact_triggers) and len(prompt_strip) > 5:
@@ -4793,7 +4804,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             for pfx in [
                 "remember this permanently in memory:", "remember this permanently in memory",
                 "remember this in memory:", "remember this:", "remember that:", "store in memory:",
-                "save in memory:", "remember this", "remember that", "remember:"
+                "save in memory:", "save to memory:", "yaad rakhna ki", "yaad rakho ki",
+                "yaad rakhna", "yaad rakho", "remember this", "remember that", "remember:"
             ]:
                 if clean_fact.lower().startswith(pfx):
                     clean_fact = clean_fact[len(pfx):].strip().lstrip(":- ").strip()
@@ -4892,19 +4904,24 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     messages_payload = [{"role": "system", "content": system_prompt}]
     
     # 4. In-Session Sliding Window Chat History (Short-term context)
-    # RAG skips external history retrieval, but still needs local conversation
-    # context for follow-up questions about the retrieved documents.
-    pruned_history = [] if chat_req.rag_enabled else await zep_get_history(session.id)
-    if not pruned_history:
-        from .conversation_memory import recent_context
-        past_messages = (
+    # The local transcript is authoritative, including recent edits and deletions.
+    def saved_history(history_id):
+        return recent_context(
             db.query(ChatMessage)
-            .filter(ChatMessage.session_id == session.id)
+            .filter(ChatMessage.session_id == history_id)
             .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
-            .limit(24)
+            .limit(40)
             .all()
         )
-        pruned_history = recent_context(past_messages)
+    pruned_history = saved_history(session.id)
+    if resuming:
+        pruned_history = resume_context(pruned_history)
+        if not pruned_history and memory_is_active and req_section != "design" and _memory_prefs.load()["search_chats"]:
+            previous_id = previous_session(db, current_user.id, session.id, getattr(session, "section", "chat"))
+            if previous_id:
+                pruned_history = resume_context(saved_history(previous_id))
+        if pruned_history:
+            messages_payload[0]["content"] += "\n\nResume the latest substantive task in the conversation below from its last unfinished point. Use the existing details."
     
     for msg in pruned_history:
         messages_payload.append(msg)
@@ -4919,7 +4936,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     # pricing was given as ours (app/self_facts.py).
     from app import self_facts as _self_facts
     about_self = _self_facts.asks_about_self(chat_req.prompt or "") and not chat_req.rag_enabled
-    if getattr(chat_req, "web_search", False) and not has_url_in_prompt and not about_self:
+    if getattr(chat_req, "web_search", False) and not resuming and not has_url_in_prompt and not about_self:
         # app.answer_engine: search, read the pages, cite by number, check the
         # citations, suggest follow-ups. Done at the start of the stream so
         # every step shows while it happens; the evidence replaces this mark.

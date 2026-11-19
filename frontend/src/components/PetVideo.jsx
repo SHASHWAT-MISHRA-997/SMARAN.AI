@@ -18,6 +18,15 @@ const CLIP_FOR = {
   happy: 'happy', jumping: 'happy', waving: 'wave', sad: 'sad', failed: 'sad', surprised: 'surprised',
 };
 
+/* Clips actually bundled under public/pets/video/<pet>/. Pets without WebM
+ * clips render their idle.webp still driven by the CSS .pet-render--*
+ * animations below, avoiding 404 fetches and keeping pet switching instant. */
+const AVAILABLE_CLIPS = {
+  luna: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
+  blaze: new Set(),
+  fenn: new Set(),
+};
+
 export default function PetVideo({ pet, size = 120, activity = 'idle', still = false }) {
   const base = `${import.meta.env.BASE_URL || '/'}pets/video/${pet}`;
   const a = useRef(null);
@@ -39,25 +48,68 @@ export default function PetVideo({ pet, size = 120, activity = 'idle', still = f
   }, []);
 
   const clip = talkingNow ? 'talking' : (CLIP_FOR[activity] || 'idle');
+  const hasClip = Boolean(AVAILABLE_CLIPS[pet]?.has(clip));
+
+  // Switching pets must immediately clear any playing video from the previous
+  // pet; otherwise a pet without WebM clips (or with the same clip name, e.g.
+  // 'idle') would remain covered by the previous pet's faded-in <video>.
+  useEffect(() => {
+    showing.current = '';
+    front.current = 'a';
+    setFaded(false);
+    for (const el of [a.current, b.current]) {
+      if (!el) continue;
+      el.style.opacity = '0';
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    }
+  }, [base, still]);
 
   useEffect(() => {
-    if (still || clip === showing.current) return;
-    showing.current = clip;
+    if (still) return undefined;
+    if (!hasClip) {
+      showing.current = '';
+      setFaded(false);
+      for (const el of [a.current, b.current]) {
+        if (!el) continue;
+        el.style.opacity = '0';
+        el.pause();
+      }
+      return undefined;
+    }
+    const target = `${base}/${clip}.webm`;
+    if (target === showing.current) return undefined;
+    showing.current = target;
+    let cancelled = false;
     const next = front.current === 'a' ? b.current : a.current;
     const prev = front.current === 'a' ? a.current : b.current;
-    if (!next) return;
-    next.src = `${base}/${clip}.webm`;
+    if (!next) return undefined;
+    next.src = target;
     next.currentTime = 0;
     const swap = () => {
+      if (cancelled) return;
       next.style.opacity = '1';
-      if (prev) prev.style.opacity = '0';
+      if (prev) {
+        prev.style.opacity = '0';
+        prev.pause();
+      }
       front.current = front.current === 'a' ? 'b' : 'a';
       setFaded(true);
     };
     // Only a clip that really plays replaces what is on screen; a missing one
-    // leaves the picture (or the last clip) in place.
-    next.play().then(swap, () => { showing.current = ''; });
-  }, [clip, base, still]);
+    // leaves the still picture visible.
+    const playPromise = next.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(swap, () => {
+        if (!cancelled) {
+          showing.current = '';
+          setFaded(false);
+        }
+      });
+    }
+    return () => { cancelled = true; };
+  }, [clip, base, still, hasClip]);
 
   const layer = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', transition: 'opacity .25s ease', pointerEvents: 'none' };
   // The same moment acted on the picture itself (index.css .pet-render--*),

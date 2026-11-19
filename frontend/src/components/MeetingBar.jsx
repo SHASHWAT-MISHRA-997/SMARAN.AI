@@ -182,7 +182,7 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
   };
 
   const start = () => call(async () => {
-    await save();
+    if (await save() === false) throw new Error('Save the meeting notes before recording.');
     if (inDesktopWindow()) {
       try {
         setState(await meetingsApi(`/${pageId}/start`, { method: 'POST' }));
@@ -202,7 +202,7 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
     setState(await meetingsApi('/stop', { method: 'POST' }));
   });
   const enhance = () => call(async () => {
-    await save();
+    if (await save() === false) throw new Error('Save the meeting notes before enhancing them.');
     const res = await meetingsApi(`/${pageId}/enhance`, { method: 'POST', body: JSON.stringify({ template }) });
     onEnhanced(res.text);
   });
