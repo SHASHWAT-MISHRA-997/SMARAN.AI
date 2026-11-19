@@ -430,7 +430,7 @@
         <div class="doc-grid">
           <div class="doc-card">
             <h3>🖥️ Desktop app</h3>
-            <p>Windows from the Microsoft Store (signed by Microsoft so SmartScreen and Smart App Control let it run), and Linux AppImage, .deb, .rpm or .tar.gz. Python is bundled; local models need Ollama, which the app can install for you.</p>
+            <p>Windows from the Microsoft Store (signed by Microsoft so SmartScreen and Smart App Control let it run), and Linux from the <a href="https://snapcraft.io/smaran-ai" target="_blank" rel="noopener">Ubuntu Snap Store</a> (<code>sudo snap install smaran-ai</code>), plus <code>.deb</code>, <code>.rpm</code> or <code>.tar.gz</code> packages for Ubuntu, Kali Linux, Debian, Fedora, Arch and RHEL. Python is bundled; local models need Ollama, which the app can install for you.</p>
           </div>
           <div class="doc-card">
             <h3>📱 Android app</h3>
@@ -470,11 +470,10 @@
         </p>
         <div class="code-box">
           <div class="code-header">
-            <span>Linux AppImage</span>
+            <span>Linux (Ubuntu Snap Store)</span>
             <span>bash</span>
           </div>
-          <pre><code>chmod +x SMARAN.AI-x86_64.AppImage
-./SMARAN.AI-x86_64.AppImage</code></pre>
+          <pre><code>sudo snap install smaran-ai</code></pre>
         </div>
         <div class="code-box">
           <div class="code-header">

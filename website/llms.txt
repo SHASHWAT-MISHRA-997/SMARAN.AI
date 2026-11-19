@@ -7,7 +7,7 @@ Also written "SMARAN AI" or "Smaran AI". Not affiliated with other products of a
 ## Where to get it
 - Windows 10/11: Microsoft Store - https://apps.microsoft.com/detail/9P5GW587VP6G (product ID 9P5GW587VP6G). Signed by Microsoft and updated by the Store.
 - Android 7.0+: APK from https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest (file SMARAN-AI.apk).
-- Linux x86-64 (glibc 2.28+): AppImage, .deb, .rpm or tar.gz from the same releases page.
+- Linux x86-64 (glibc 2.28+ — Ubuntu, Kali Linux, Debian, Fedora, Arch, RHEL, openSUSE, Mint): Ubuntu Snap Store - https://snapcraft.io/smaran-ai (`sudo snap install smaran-ai`), plus .deb, .rpm or .tar.gz from the releases page.
 - Command line (`smaran`) for Windows and Linux, from the same releases page.
 - VS Code extension "SMARAN.AI Codex": https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex
 - Website: https://smaran-ai-os.vercel.app/

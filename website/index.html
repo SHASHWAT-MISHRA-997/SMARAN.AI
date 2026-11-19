@@ -837,7 +837,7 @@
           <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
           <div>
             <h3>Linux</h3>
-            <p class="dl-meta">Linux x86-64 &middot; Snap Store &middot; Ubuntu, Kali, Debian, Fedora, RHEL 8+ (glibc 2.28+) &middot; <span class="dl-ver-tag">v1.1.83</span> &middot; <span data-size="SMARAN.AI-x86_64.AppImage" data-unit="mb">378 MB</span></p>
+            <p class="dl-meta">64-bit &middot; Ubuntu, Kali, Debian, Fedora, Arch, RHEL &middot; Snap Store &middot; <span class="dl-ver-tag">v1.1.83</span></p>
           </div>
         </div>
         <a class="btn btn-primary block no-lift" id="dlSnapStore"
@@ -847,30 +847,15 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M13.5 11.4 3.4 2.3l7.3 10.6 2.8-1.5Zm1.1.5 6.8-3.6-5.2-1.8-1.6 5.4Zm-1.7.8-4.7 8.9 5.9-5.9-1.2-3Z"/></svg>
           <span>Get it from Snap Store</span>
         </a>
-        <p class="dl-hint dl-hint-top">One command: <code>sudo snap install smaran-ai</code> (auto-updates via Snap Store)</p>
-        <!-- download= carries the real name because it cannot change it: this is
-             cross-origin, and GitHub sends Content-Disposition with
-             filename=SMARAN.AI-x86_64.AppImage, which wins either way. So the file
-             lands under that name and the chmod below has to match it. The same
-             mistake was found and fixed on the APK above and left standing here.
-
-             This comment sits outside the tag. Put inside one, a browser reads it
-             as attributes and the button rendered its own URL as its label. -->
-        <a class="btn btn-linux block no-lift" id="dlAppImage"
-           download="SMARAN.AI-x86_64.AppImage"
-           style="background: linear-gradient(135deg, #0284c7, #38bdf8 45%, #7dd3fc); color: #031525; font-weight: 800; border: 1px solid rgba(186, 230, 253, 0.5); box-shadow: 0 6px 26px rgba(56, 189, 248, 0.4); margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px;"
-           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-x86_64.AppImage">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
-          <span>Download AppImage</span>
-        </a>
-        <p class="dl-hint dl-hint-top">Then: <code>chmod +x SMARAN.AI-x86_64.AppImage &amp;&amp; ./SMARAN.AI-x86_64.AppImage</code></p>
+        <p class="dl-hint">Install from the official Ubuntu Snap Store with <code>sudo snap install smaran-ai</code> &mdash; auto-updates via Snap Store and includes the built-in <code>smaran</code> CLI.</p>
         <ul class="dl-list">
-          <li>Install from the official <b>Ubuntu Snap Store</b> (updates automatically) or run the portable AppImage directly.</li>
-          <li>For compatible x86-64 glibc distributions, including Ubuntu, Kali Linux, Debian, Fedora, Arch and RHEL.</li>
-          <li>Needs glibc 2.28 or newer: Ubuntu 20.04, Kali Linux, Debian 10, RHEL, Rocky and Alma 8, Fedora 29, openSUSE 15.1, Linux Mint 20 and everything since.</li>
-          <li>Opens in a clean Chrome, Chromium, Brave or Edge window; without one of them, in your default browser.</li>
+          <li>Works natively on Ubuntu, Kali Linux, Debian, Fedora, Arch, Manjaro, RHEL, Rocky, Alma, openSUSE, Linux Mint &amp; Pop!_OS (glibc 2.28+)</li>
+          <li>Includes All Agents, Office Exporter (.pptx/.xlsx/.docx), Kanban CRM, SMARAN Code &amp; 2-Way WhatsApp/Telegram/Slack</li>
+          <li>Runs local Ollama / HuggingFace GGUF models offline or connects your own cloud API keys</li>
+          <li>Chats, memory, documents and keys stay strictly on your machine &mdash; zero telemetry, zero ads</li>
+          <li>Opens in a clean Chrome, Chromium, Brave or Edge window; or your default browser</li>
         </ul>
-        <p class="dl-hint">Also as <a href="https://snapcraft.io/smaran-ai" target="_blank" rel="noopener">Snap Store</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai_amd64.deb">.deb</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai.x86_64.rpm">.rpm</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai-linux-x86_64.tar.gz">.tar.gz</a></p>
+        <p class="dl-hint">Also as <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai_amd64.deb">.deb</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai.x86_64.rpm">.rpm</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-ai-linux-x86_64.tar.gz">.tar.gz</a></p>
       </article>
 
       <article class="dl-card reveal" data-delay="2">
@@ -982,17 +967,17 @@
           <pre class="code"><code>sudo snap install smaran-ai</code></pre>
         </li>
         <li>
-          <h3>Or download the portable AppImage</h3>
-            <p>About <span data-size="SMARAN.AI-x86_64.AppImage" data-unit="mb">378&nbsp;MB</span>, for Linux x86-64 with glibc 2.28 or newer (Ubuntu 20.04, Kali Linux, Debian 10, RHEL 8, Fedora 29 and later). No package installation is needed.</p>
-          <pre class="code"><code>chmod +x SMARAN.AI-x86_64.AppImage
-./SMARAN.AI-x86_64.AppImage</code></pre>
+          <h3>Enable snapd first (on Kali Linux / Debian / Fedora)</h3>
+          <p>Ubuntu ships with Snap pre-installed. On Kali Linux, Debian, or other distros without <code>snapd</code>, enable it once:</p>
+          <pre class="code"><code>sudo apt update &amp;&amp; sudo apt install -y snapd
+sudo systemctl enable --now snapd</code></pre>
         </li>
         <li>
-          <h3>Or use your package manager</h3>
-          <p>The same build, if you would rather it appeared in your package list:</p>
+          <h3>Or use your distro package manager</h3>
+          <p>Prefer installing directly from a package file?</p>
           <pre class="code"><code>sudo apt install ./smaran-ai_amd64.deb     <span class="c"># Debian, Ubuntu, Kali, Mint</span>
 sudo dnf install ./smaran-ai.x86_64.rpm    <span class="c"># Fedora, RHEL, Rocky, Alma</span></code></pre>
-          <p>There is a <code>.tar.gz</code> too, to unpack anywhere and start with <code>./run.sh</code>.</p>
+          <p>There is a <code>.tar.gz</code> archive too, to unpack anywhere and start with <code>./run.sh</code>.</p>
         </li>
         <li>
           <h3>What is different from Windows</h3>
