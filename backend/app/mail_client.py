@@ -534,6 +534,9 @@ async def draft_reply(account_id: str, folder: str, uid: str, instruction: str =
     acc = account(account_id)
     system = ("You draft email replies for %s. Write only the reply body - no subject line, no headers, no "
               "placeholders like [Name]. Match the sender's language and tone; be concise." % (acc.get("name") or acc["address"]))
+    preference = str(acc.get("draft_style") or "").strip()
+    if preference:
+        system += " Use this account owner's saved writing preferences: " + preference
     prompt = ("%sThe email to reply to:\n%s"
               % ("What the reply should say: %s\n\n" % instruction.strip() if instruction.strip() else "",
                  llm_text.data("From: %s\nSubject: %s\n\n%s" % (original["from"], original["subject"],
@@ -636,6 +639,14 @@ class Draft(Where):
     instruction: str = Field("", max_length=1000)
 
 
+class DraftStyle(BaseModel):
+    style: str = Field("", max_length=600)
+
+
+class InboxQuestion(FolderOnly):
+    question: str = Field("", max_length=600)
+
+
 class Attachment(Where):
     index: int = Field(..., ge=0, le=500)
 
@@ -676,6 +687,17 @@ async def create_account(body: NewAccount, _u=Depends(_user)):
 async def delete_account(account_id: str, _u=Depends(_user)):
     await _call(remove_account, account_id)
     return {"removed": True}
+
+
+@router.put("/{account_id}/draft-style")
+async def save_draft_style(account_id: str, body: DraftStyle, _u=Depends(_user)):
+    with _lock:
+        records = _load()
+        if account_id not in records:
+            raise HTTPException(404, "Mail account not found.")
+        records[account_id]["draft_style"] = body.style.strip()
+        _save(records)
+    return {"style": records[account_id]["draft_style"]}
 
 
 @router.get("/{account_id}/folders")
@@ -728,6 +750,68 @@ async def update_message_flags(account_id: str, body: FlagUpdate, _u=Depends(_us
 async def archive_mail_messages(account_id: str, body: BulkWhere, _u=Depends(_user)):
     count = await _call(archive_messages, account_id, body.folder, body.uids)
     return {"archived": count}
+
+
+def _recent_mail_context(account_id: str, folder: str) -> List[Dict]:
+    """Read recent mail without changing read flags or downloading large attachments."""
+    rows = messages(account_id, folder, limit=20)
+    _, box = _session(account_id)
+    try:
+        for row in rows:
+            row["excerpt"] = ""
+            if 0 < row["size"] <= 150_000:
+                try:
+                    message = _fetch_full(box, folder, row["uid"], mark_seen=False)
+                    row["excerpt"] = plain_body(message)[:500]
+                except MailError:
+                    continue
+    finally:
+        box.logout()
+    return rows
+
+
+@router.post("/{account_id}/review")
+async def review_inbox(account_id: str, body: InboxQuestion, _u=Depends(_user)):
+    from app import llm_text
+
+    recent = await _call(_recent_mail_context, account_id, body.folder)
+    if not recent:
+        return {"answer": "This folder has no recent messages.", "matches": [], "reviewed": 0}
+
+    task = body.question.strip() or (
+        "Catch me up on this folder. Group messages that need a reply, explicit deadlines, and FYI."
+    )
+    context = json.dumps([{
+        "uid": row["uid"], "from": row["from"][:200], "subject": row["subject"][:250],
+        "date": row["date"][:100], "unread": not row["seen"], "excerpt": row["excerpt"],
+    } for row in recent], ensure_ascii=False)
+    try:
+        reply = await llm_text.ask(
+            'Answer the question from the supplied recent mail. Return JSON only with "answer" '
+            'as concise text, and "uids" as a list of the most relevant supplied string IDs. '
+            'Point out uncertainty when only the header is available. If nothing matches, say so '
+            'and return an empty list. Do not invent senders, subjects, dates or message IDs.',
+            "Question: " + task + "\n\n" + llm_text.data(context),
+        )
+        payload = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", reply.strip(), flags=re.I))
+        if not isinstance(payload, dict):
+            raise ValueError("Invalid review response")
+        answer = payload.get("answer")
+        identifiers = payload.get("uids")
+        if not isinstance(answer, str) or not answer.strip() or not isinstance(identifiers, list):
+            raise ValueError("Invalid review response")
+        available = {row["uid"]: row for row in recent}
+        matches = []
+        matched = set()
+        for uid in identifiers:
+            if isinstance(uid, (str, int)) and str(uid) in available and str(uid) not in matched:
+                uid = str(uid)
+                row = available[uid]
+                matches.append({key: row[key] for key in ("uid", "from", "subject", "date")})
+                matched.add(uid)
+        return {"answer": answer[:5000], "matches": matches[:8], "reviewed": len(recent)}
+    except Exception as exc:
+        raise HTTPException(503, "The configured model could not review this folder. Try again or use keyword search.") from exc
 
 
 @router.post("/{account_id}/summary")

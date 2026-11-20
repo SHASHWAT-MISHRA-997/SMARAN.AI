@@ -115,6 +115,25 @@ def test_a_known_provider_fills_in_its_servers(server):
     assert "password" not in acc and acc["help"]
 
 
+def test_inbox_review_links_only_real_messages_without_marking_them_read(server, monkeypatch):
+    from app import llm_text
+
+    imap, account = server
+
+    async def answer(system, user):
+        assert "Lunch at 1 pm tomorrow?" in user
+        return '{"answer":"Lunch is at 1 pm.","uids":["1",999,1]}'
+
+    monkeypatch.setattr(llm_text, "ask", answer)
+    result = asyncio.run(mail_client.review_inbox(
+        account["id"], mail_client.InboxQuestion(folder="INBOX", question="When is lunch?")
+    ))
+    assert result["reviewed"] == 3
+    assert result["answer"] == "Lunch is at 1 pm."
+    assert [message["uid"] for message in result["matches"]] == ["1"]
+    assert "\\Seen" not in imap.boxes["INBOX"][1][1]
+
+
 @pytest.mark.parametrize('address,expected',[
     ('example@gmail.com','abcdefghijklmnop'),
     ('example@outlook.com','abcd efgh ijkl mnop'),

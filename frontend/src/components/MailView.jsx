@@ -604,6 +604,82 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
   );
 }
 
+function InboxReview({ accountId, folder, onOpen, savedStyle, onStyleSaved }) {
+  const [question, setQuestion] = useState('');
+  const [running, setRunning] = useState(false);
+  const [review, setReview] = useState(null);
+  const [error, setError] = useState('');
+
+  const [style, setStyle] = useState(savedStyle || '');
+  const [styleStatus, setStyleStatus] = useState('');
+  const [savingStyle, setSavingStyle] = useState(false);
+
+  async function saveStyle(event) {
+    event.preventDefault();
+    setSavingStyle(true);
+    setStyleStatus('');
+    try {
+      await api(`/${encodeURIComponent(accountId)}/draft-style`, {
+        method: 'PUT', body: JSON.stringify({ style }),
+      });
+      onStyleSaved(style.trim());
+      setStyleStatus(style.trim() ? 'Writing style saved for this account.' : 'Writing style cleared.');
+    } catch (err) { setStyleStatus(err.message); }
+    finally { setSavingStyle(false); }
+  }
+
+  async function run(event) {
+    event.preventDefault();
+    if (running) return;
+    setRunning(true);
+    setReview(null);
+    setError('');
+    try {
+      setReview(await api(`/${encodeURIComponent(accountId)}/review`, {
+        method: 'POST', body: JSON.stringify({ folder, question: question.trim() }),
+      }));
+    } catch (err) { setError(err.message); }
+    finally { setRunning(false); }
+  }
+
+  return <details className="shrink-0 border-b border-white/10 px-3 py-2">
+    <summary className="cursor-pointer py-1 text-sm font-semibold text-indigo-200">Ask Mail Assistant</summary>
+    <form onSubmit={run} className="space-y-2 pt-2">
+      <label htmlFor="mail-review-question" className="text-xs text-zinc-300">Question about this folder</label>
+      <input id="mail-review-question" value={question} onChange={e => setQuestion(e.target.value)}
+        maxLength={600} disabled={running} placeholder="Find the email about the revised quote"
+        className="block w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-sm" />
+      <p className="text-xs text-zinc-400">Your configured AI reads up to 20 recent messages. Messages stay unread unless you open them.</p>
+      <button type="submit" disabled={running} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+        {running ? 'Reviewing…' : question.trim() ? 'Find messages' : 'Catch me up'}
+      </button>
+    </form>
+    {error && <p role="alert" className="mt-2 text-sm text-rose-300">{error}</p>}
+    {review && <div className="mt-2 max-h-52 space-y-2 overflow-y-auto">
+      <p className="whitespace-pre-wrap text-sm" aria-live="polite">{review.answer}</p>
+      {review.matches.map(message => <button key={message.uid} type="button" onClick={() => onOpen(message.uid)}
+        className="block w-full rounded-lg bg-white/5 px-2.5 py-2 text-left text-xs hover:bg-white/10">
+        <span className="block break-words font-semibold">{message.subject}</span>
+        <span className="block break-words text-zinc-400">{message.from}</span>
+      </button>)}
+    </div>}
+    <details className="mt-3 border-t border-white/10 pt-2">
+      <summary className="cursor-pointer text-xs font-semibold text-zinc-300">Reply writing style</summary>
+      <form onSubmit={saveStyle} className="mt-2 space-y-2">
+        <label htmlFor="mail-draft-style" className="block text-xs text-zinc-300">Preferences for this account</label>
+        <textarea id="mail-draft-style" rows={2} maxLength={600} value={style}
+          onChange={event => setStyle(event.target.value)} disabled={savingStyle}
+          placeholder="Keep replies concise, use a friendly greeting, and write in Hindi when appropriate."
+          className="block w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-xs" />
+        <button type="submit" disabled={savingStyle} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs disabled:opacity-50">
+          {savingStyle ? 'Saving…' : 'Save writing style'}
+        </button>
+        {styleStatus && <p role="status" className="text-xs text-zinc-300">{styleStatus}</p>}
+      </form>
+    </details>
+  </details>;
+}
+
 export default function MailView() {
   const [accounts, setAccounts] = useState(null);
   const [account, setAccount] = useState(null);
@@ -899,6 +975,11 @@ export default function MailView() {
                 open ? 'hidden lg:flex' : 'flex'
               } w-full lg:w-[420px] xl:w-[460px] shrink-0 flex-col border-r border-white/10 bg-[#0f0e16] min-h-0`}
             >
+              <InboxReview key={JSON.stringify([account.id, folder])} accountId={account.id} folder={folder} onOpen={setOpen} savedStyle={account.draft_style}
+                onStyleSaved={draft_style => {
+                  setAccount(current => current?.id === account.id ? { ...current, draft_style } : current);
+                  setAccounts(items => items?.map(item => item.id === account.id ? { ...item, draft_style } : item));
+                }} />
               {/* Bulk Action Toolbar */}
               <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-2 bg-[#14131d]">
                 <div className="flex items-center gap-1">
