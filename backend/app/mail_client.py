@@ -643,6 +643,12 @@ class DraftStyle(BaseModel):
     style: str = Field("", max_length=600)
 
 
+class ComposeDraft(BaseModel):
+    instruction: str = Field(..., min_length=1, max_length=1000)
+    subject: str = Field("", max_length=500)
+    body: str = Field("", max_length=15000)
+
+
 class InboxQuestion(FolderOnly):
     question: str = Field("", max_length=600)
 
@@ -844,6 +850,34 @@ async def draft(account_id: str, body: Draft, _u=Depends(_user)):
         return await draft_reply(account_id, body.folder, body.uid, body.instruction)
     except MailError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{account_id}/compose-draft")
+async def compose_draft(account_id: str, body: ComposeDraft, _u=Depends(_user)):
+    from app import llm_text
+
+    acc = await _call(account, account_id)
+    instruction = body.instruction.strip()
+    if not instruction:
+        raise HTTPException(422, "Describe what the email should say or how it should change.")
+    system = (
+        "Write or revise an email for the account owner. Return only the message body, "
+        "without mail headers, a subject line, or Markdown fencing. Follow the requested language "
+        "or use the language of the draft. Preserve names, dates and commitments unless told to "
+        "change them. Never invent missing facts."
+    )
+    if acc.get("draft_style"):
+        system += " Account owner's writing preferences: " + acc["draft_style"]
+    prompt = instruction + "\n\nExisting message:\n" + llm_text.data(
+        "Subject: " + body.subject + "\n\n" + body.body, limit=16000
+    )
+    try:
+        result = (await llm_text.ask(system, prompt, task="Write an email", local_only=True)).strip()
+        if not result or len(result) > 200000:
+            raise ValueError("Invalid draft length")
+    except Exception as exc:
+        raise HTTPException(503, "Could not write the draft using a local model. Check Model Hub and try again. Your original text is still in the editor.") from exc
+    return {"body": result}
 
 
 @router.post("/{account_id}/send")

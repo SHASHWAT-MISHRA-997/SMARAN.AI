@@ -290,7 +290,32 @@ function ComposeModal({ account, draft, onClose, onSent }) {
   const [form, setForm] = useState(draft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiInstruction, setAiInstruction] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiPreview, setAiPreview] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  const writeDraft = async (instruction) => {
+    if (!instruction.trim() || aiBusy || busy) return;
+    if (form.body.length > 15000) {
+      setError('This message is too long to revise in one pass. The full text is still in the editor.');
+      return;
+    }
+    setError('');
+    setAiBusy(true);
+    setAiPreview('');
+    try {
+      const result = await api(`/${account.id}/compose-draft`, {
+        method: 'POST', body: JSON.stringify({ instruction, subject: form.subject, body: form.body }),
+      });
+      setAiPreview(result.body);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const send = async () => {
     if (!window.confirm(`Send this email to ${form.to}${form.cc ? ` (cc ${form.cc})` : ''} from ${account.address}?`)) return;
@@ -331,8 +356,9 @@ function ComposeModal({ account, draft, onClose, onSent }) {
           <input className="w-full bg-transparent text-sm font-medium text-white placeholder:text-zinc-500 focus:outline-none" placeholder="Subject" value={form.subject} onChange={set('subject')} />
         </div>
       </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
       <textarea
-        className="min-h-[200px] flex-1 resize-none bg-transparent px-4 py-3 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+        className="block min-h-40 w-full resize-y bg-transparent px-4 py-3 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
         placeholder="Write your message..."
         value={form.body}
         onChange={set('body')}
@@ -341,16 +367,44 @@ function ComposeModal({ account, draft, onClose, onSent }) {
         <p className="px-4 pb-1 text-[11px] text-amber-400">Drafted by AI — review carefully before sending.</p>
       )}
       {error && <p className="px-4 pb-1 text-xs text-rose-400">{error}</p>}
-      <div className="flex items-center justify-between border-t border-white/10 bg-[#1c1b27] px-4 py-3">
+      {aiOpen && <section aria-label="AI draft editor" className="m-3 space-y-3 rounded-xl border border-indigo-400/25 bg-indigo-500/5 p-3">
+        <label className="block text-xs font-medium text-zinc-200" htmlFor="mail-compose-instruction">What should the email say?</label>
+        <p className="text-xs text-zinc-400">Uses a local model on the computer hosting Mail.</p>
+        <div className="flex flex-wrap gap-2">
+          <input id="mail-compose-instruction" value={aiInstruction} maxLength={1000} onChange={e => setAiInstruction(e.target.value)}
+            className="min-w-40 flex-1 rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm text-white" />
+          <button type="button" disabled={aiBusy || busy || !aiInstruction.trim()} onClick={() => writeDraft(aiInstruction)}
+            className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{aiBusy ? 'Writing…' : 'Generate draft'}</button>
+        </div>
+        {!!form.body.trim() && <div className="flex flex-wrap gap-2">
+          {['Simplify', 'Professional', 'Friendly'].map(tone => <button type="button" key={tone} disabled={aiBusy || busy}
+            onClick={() => writeDraft(`Revise this email using this tone or editing goal: ${tone}.`)}
+            className="rounded-lg border border-white/15 px-2 py-1 text-xs text-zinc-200 disabled:opacity-50">{tone}</button>)}
+        </div>}
+        {aiPreview && <div className="space-y-2 border-t border-white/10 pt-3">
+          <p role="status" className="max-h-40 overflow-y-auto whitespace-pre-wrap text-sm text-zinc-100">{aiPreview}</p>
+          <button type="button" onClick={() => {
+            setForm(current => ({ ...current, body: aiPreview }));
+            setAiPreview('');
+            setAiOpen(false);
+          }} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Use this draft</button>
+        </div>}
+      </section>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2 border-t border-white/10 bg-[#1c1b27] px-4 py-3">
         <button
           type="button"
           className="inline-flex items-center gap-2 rounded-full bg-[#1a73e8] hover:bg-[#1b66c9] px-5 py-2 text-xs font-bold text-white shadow disabled:opacity-50"
-          disabled={busy || !form.to.trim()}
+          disabled={busy || aiBusy || !form.to.trim()}
           onClick={send}
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Send
         </button>
-        <button type="button" onClick={onClose} className="rounded-lg p-2 text-zinc-400 hover:bg-white/10 hover:text-rose-400" title="Discard draft">
+        <button type="button" onClick={() => setAiOpen(open => !open)} aria-expanded={aiOpen}
+          className="inline-flex items-center gap-1 rounded-lg border border-indigo-400/30 px-3 py-2 text-xs font-semibold text-indigo-200">
+          <Sparkles className="h-3.5 w-3.5" /> Write with AI
+        </button>
+        <button type="button" onClick={onClose} className="ml-auto rounded-lg p-2 text-zinc-400 hover:bg-white/10 hover:text-rose-400" title="Discard draft">
           <Trash2 className="h-4 w-4" />
         </button>
       </div>

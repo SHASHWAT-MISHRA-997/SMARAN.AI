@@ -159,7 +159,7 @@ def _anthropic(model: str, key: str, messages: List[Dict]) -> str:
 AGENT_CONTEXT = 16384
 
 
-def _ollama(model: str, messages: List[Dict], stop: Optional[threading.Event] = None) -> str:
+def _ollama(model: str, messages: List[Dict], stop: Optional[threading.Event] = None, *, quick: bool = False) -> str:
     from app.config import settings
 
     # Streamed, so the time limit is "nothing new for TIMEOUT seconds" rather
@@ -168,6 +168,7 @@ def _ollama(model: str, messages: List[Dict], stop: Optional[threading.Event] = 
     request = urllib.request.Request(
         settings.OLLAMA_URL.rstrip("/") + "/api/chat",
         data=json.dumps({"model": model, "messages": messages, "stream": True,
+                         **({"think": False} if quick else {}),
                          "options": {"temperature": 0.2, "num_predict": 2048,
                                      "num_ctx": AGENT_CONTEXT,
                                      # A tool call ends the turn. Small models
@@ -233,6 +234,8 @@ async def complete(messages: List[Dict], model: str = "",
         # A local model stays local. When Ollama failed, this used to send the
         # whole conversation - the files the agent had read included - to a
         # free cloud service without saying so, and did it even after Stop.
+        if quick:
+            return _ollama(model, messages, stop, quick=True)
         return _ollama(model, messages, stop)
 
     # Providers go busy. Gemini answered 503 "experiencing high demand" in the

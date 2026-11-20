@@ -134,6 +134,29 @@ def test_inbox_review_links_only_real_messages_without_marking_them_read(server,
     assert "\\Seen" not in imap.boxes["INBOX"][1][1]
 
 
+def test_ai_compose_revises_in_saved_style_and_never_sends(server, monkeypatch):
+    from app import llm_text
+
+    _, account = server
+    asyncio.run(mail_client.save_draft_style(account["id"], mail_client.DraftStyle(style="Use short sentences.")))
+
+    async def answer(system, user, *, task, local_only):
+        assert local_only
+        assert task == "Write an email"
+        assert "Use short sentences." in system
+        assert user.startswith("Make it friendly")
+        assert "<data>\nSubject: Site visit" in user
+        assert "Please arrive at 9." in user
+        return "Hi! Please arrive at 9."
+
+    monkeypatch.setattr(llm_text, "ask", answer)
+    result = asyncio.run(mail_client.compose_draft(account["id"], mail_client.ComposeDraft(
+        instruction="Make it friendly", subject="Site visit", body="Please arrive at 9."
+    )))
+    assert result == {"body": "Hi! Please arrive at 9."}
+    assert not FakeSmtp.sent
+
+
 @pytest.mark.parametrize('address,expected',[
     ('example@gmail.com','abcdefghijklmnop'),
     ('example@outlook.com','abcd efgh ijkl mnop'),
@@ -229,4 +252,4 @@ def test_html_only_mail_and_dot_triggers_share_one_reader():
 def test_folder_names_come_without_their_quotes(server):
     _, acc = server
     assert mail_client.folders(acc["id"]) == ["INBOX", "Trash", "Sent"]
-    assert mail_client._folder_name('(\HasNoChildren) "." INBOX.Archive') == "INBOX.Archive"
+    assert mail_client._folder_name(r'(\HasNoChildren) "." INBOX.Archive') == "INBOX.Archive"
