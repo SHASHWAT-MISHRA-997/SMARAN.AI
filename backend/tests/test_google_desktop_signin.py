@@ -21,9 +21,9 @@ def client():
     return TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50200))
 
 
-def test_without_the_secret_sign_in_does_not_start(monkeypatch):
+def test_without_the_secret_sign_in_does_not_start(monkeypatch, tmp_path):
     monkeypatch.delenv("SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET", raising=False)
-    monkeypatch.setattr("app.oauth_config.GOOGLE_DESKTOP_CLIENT_SECRET", "", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     reply = client().post("/api/auth/direct/google/start")
     assert reply.status_code == 503
     assert "not set up" in reply.json()["detail"]

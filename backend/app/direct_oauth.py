@@ -6,6 +6,7 @@ import logging
 import os
 import secrets
 import time
+from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
@@ -23,20 +24,17 @@ def desktop_client_id():
 
 
 def desktop_client_secret():
-    """Google requires the desktop client's secret to finish sign-in.
-
-    Without it the token endpoint answers "client_secret is missing" after
-    the person has already chosen an account. Baked in at build time
-    (app/oauth_config.py) or given in the environment; never logged.
-    """
-    value = os.environ.get("SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET", "").strip()
-    if value:
-        return value
-    try:
-        from app.oauth_config import GOOGLE_DESKTOP_CLIENT_SECRET
-    except ImportError:
+    """Read the desktop client's credential from the running device only."""
+    configured = os.environ.get("SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET", "").strip()
+    if configured:
+        return configured
+    app_data = os.environ.get("LOCALAPPDATA")
+    if not app_data:
         return ""
-    return str(GOOGLE_DESKTOP_CLIENT_SECRET or "").strip()
+    try:
+        return (Path(app_data) / "SMARAN.AI" / "google_desktop_client_secret.txt").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        return ""
 
 
 async def provider_json(client, method, url, **kwargs):

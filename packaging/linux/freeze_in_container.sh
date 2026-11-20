@@ -53,7 +53,6 @@ docker run --rm \
     -v "$ROOT:/src" \
     -w /src \
     -e SMARAN_BUILD_SUBDIR="${BUILD_ROOT#"$ROOT"}" \
-    -e SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET="${SMARAN_GOOGLE_DESKTOP_CLIENT_SECRET:-}" \
     "$IMAGE" bash packaging/linux/container_build.sh
 
 # The container runs as root, so everything it just wrote into the mounted
