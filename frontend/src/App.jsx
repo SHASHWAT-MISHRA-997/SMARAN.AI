@@ -744,7 +744,7 @@ const App = () => {
         activeCollections={activeCollections}
         setActiveCollections={setActiveCollections}
         onNavigate={handleNavigate}
-        activeView={activeView}
+        activeView={activeView === 'scheduled' ? 'dots' : activeView}
         onExpandChange={setSidebarExpanded}
         isModelHubOpen={isModelHubOpen}
         onOpenWorkspace={() => setIsWorkspaceOpen(true)}
@@ -784,8 +784,7 @@ const App = () => {
                 : activeView === 'collections' ? 'Collections'
                 : activeView === 'design' ? 'SMARAN Design'
                 : activeView === 'pages' ? 'Pages'
-                : activeView === 'scheduled' ? 'Scheduled Tasks'
-                : activeView === 'dots' ? 'Dots'
+                : activeView === 'scheduled' || activeView === 'dots' ? 'Automation'
                 : activeView === 'drive' ? 'Drive'
                 : activeView === 'mail' ? 'Mail'
                 : activeView === 'team' ? 'Team'
@@ -842,15 +841,30 @@ const App = () => {
         <KeepAlive active={activeView === 'videos'} seen={visitedViews.has('videos')}><VideoStudio /></KeepAlive>
         {activeView === 'browser' && <LiveBrowser />}
         {activeView === 'plugins' && <ExtensionsHub embedded />}
-        {activeView === 'scheduled' && !isHandheld() && (
-          <ScheduledTasksView
-            onNavigate={handleNavigate}
-            onEnsureSession={handleCreateSession}
-          />
-        )}
-        {activeView === 'dots' && !isHandheld() && <DotsView />}
+        {!isHandheld() && <KeepAlive active={activeView === 'dots' || activeView === 'scheduled'}
+          seen={visitedViews.has('dots') || visitedViews.has('scheduled')}>
+          <div className="flex h-full min-h-0 flex-col">
+            <nav aria-label="Automation" className="flex shrink-0 gap-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
+              {[['dots', 'Background agents'], ['scheduled', 'Scheduled tasks']].map(([view, label]) => (
+                <button key={view} type="button" aria-current={activeView === view ? 'page' : undefined}
+                  onClick={() => handleNavigate(view)}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${activeView === view ? 'bg-indigo-600 text-white' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'}`}>
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <div className="min-h-0 flex-1">
+              <KeepAlive active={activeView === 'dots'} seen={visitedViews.has('dots')}><DotsView /></KeepAlive>
+              <KeepAlive active={activeView === 'scheduled'} seen={visitedViews.has('scheduled')}>
+                <ScheduledTasksView onNavigate={handleNavigate} onEnsureSession={handleCreateSession} />
+              </KeepAlive>
+            </div>
+          </div>
+        </KeepAlive>}
         <KeepAlive active={activeView === 'drive'} seen={visitedViews.has('drive')}>{noBackendHere() ? <p className="p-6 text-sm">Pair your phone with SMARAN.AI on a computer to open its Drive.</p> : <DriveView />}</KeepAlive>
-        {activeView === 'mail' && (noBackendHere() ? <p className="p-6 text-sm">Pair your phone with SMARAN.AI on a computer to access its connected mail accounts.</p> : <MailView />)}
+        <KeepAlive active={activeView === 'mail'} seen={visitedViews.has('mail')}>
+          {noBackendHere() ? <p className="p-6 text-sm">Pair your phone with SMARAN.AI on a computer to access its connected mail accounts.</p> : <MailView key={currentUser?.email || currentUser?.id} />}
+        </KeepAlive>
         {activeView === 'team' && !isHandheld() && <TeamView />}
         <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}><PagesView /></KeepAlive>
         <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView onNavigate={handleNavigate} onSectionChange={handleSectionChange} /></KeepAlive>

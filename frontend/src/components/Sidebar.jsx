@@ -5,7 +5,7 @@ import {
   Settings, Pencil, Check, Brain, History,
   PanelLeftOpen, PanelLeftClose, Menu, Database,
   LogIn, Blocks, FolderOpen, Compass, Terminal, Users,
-  Palette, Clock, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail, LayoutGrid
+  Palette, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail, LayoutGrid
 } from 'lucide-react';
 import { isNativeApp } from '../utils/hostLink';
 import {lazyWorkspace} from './LazyWorkspace';
@@ -646,8 +646,7 @@ const Sidebar = ({
             { id: 'agents', label: 'All Agents', icon: <LayoutGrid className="h-3.5 w-3.5 text-indigo-400"/>, show: true },
             { id: 'brain', label: 'Second Brain', icon: <Brain className="h-3.5 w-3.5 text-violet-400"/>, show: true },
             { id: 'browser', label: 'Live Browser', icon: <Compass className="h-3.5 w-3.5 text-cyan-400"/>, show: true },
-            { id: 'dots', label: 'Dots', icon: <CircleDot className="h-3.5 w-3.5 text-emerald-400"/>, show: !handheld },
-            { id: 'scheduled', label: 'Scheduled', icon: <Clock className="h-3.5 w-3.5 text-amber-400"/>, show: !handheld },
+            { id: 'dots', label: 'Automation', icon: <CircleDot className="h-3.5 w-3.5 text-emerald-400"/>, show: !handheld },
             { id: 'terminal', label: 'Terminal', icon: <Terminal className="h-3.5 w-3.5 text-emerald-400"/>, show: true },
             { id: 'plugins', label: 'Plugins', icon: <Blocks className="h-3.5 w-3.5 text-indigo-400"/>, show: true },
           ].filter(x => x.show).map((item) => (
@@ -711,6 +710,7 @@ const Sidebar = ({
           <RailBtn icon={<ImageIcon className="w-4 h-4 text-pink-400"/>} label="Images" active={activeView === 'images'} onClick={() => onNavigate('images')}/>
           <RailBtn icon={<Film className="w-4 h-4 text-rose-400"/>} label="Video" active={activeView === 'videos'} onClick={() => onNavigate('videos')}/>
           <RailBtn icon={<Compass className="w-4 h-4 text-cyan-400"/>} label="Live Browser" active={activeView === 'browser'} onClick={() => onNavigate('browser')}/>
+          {!handheld && <RailBtn icon={<CircleDot className="w-4 h-4 text-emerald-400"/>} label="Automation" active={activeView === 'dots'} onClick={() => onNavigate('dots')}/>}
           {!handheld && <RailBtn icon={<HardDrive className="w-4 h-4 text-sky-400"/>} label="Drive" active={activeView === 'drive'} onClick={() => onNavigate('drive')}/>}
           <RailBtn icon={<Smartphone className="w-4 h-4 text-indigo-400"/>} label="Dispatch" active={activeView === 'dispatch'} onClick={() => onNavigate('dispatch')}/>
         </>}
@@ -1121,7 +1121,7 @@ const Sidebar = ({
           <button onClick={() => { onNavigate('videos'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'videos' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Film className="h-4 w-4"/> Video</button>
           <button onClick={() => { onNavigate('browser'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'browser' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Compass className="h-4 w-4"/> Live Browser</button>
           <button onClick={() => { onNavigate('dispatch'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'dispatch' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Smartphone className="h-4 w-4"/> Dispatch</button>
-          {!handheld && <button onClick={() => { onNavigate('dots'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'dots' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><CircleDot className="h-4 w-4"/> Dots</button>}
+          {!handheld && <button onClick={() => { onNavigate('dots'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'dots' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><CircleDot className="h-4 w-4"/> Automation</button>}
           <button onClick={() => { onNavigate('drive'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'drive' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><HardDrive className="h-4 w-4"/> Drive</button>
           <button onClick={() => { onNavigate('mail'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'mail' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Mail className="h-4 w-4"/> Mail</button>
           {!handheld && <button onClick={() => { onNavigate('team'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'team' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Users className="h-4 w-4"/> Team</button>}
