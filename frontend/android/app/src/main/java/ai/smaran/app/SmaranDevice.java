@@ -1105,18 +1105,41 @@ public class SmaranDevice extends Plugin {
             return;
         }
         String turn = call.getString("turn", "");
+        String encoded = call.getString("imageBase64", null);
+        java.io.File picture = null;
+        if (encoded != null) {
+            if (!m.vision || encoded.length() > 11_184_812) {
+                call.reject("Choose a vision model and a photo up to 8 MB.");
+                return;
+            }
+            try {
+                byte[] bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+                if (bytes.length == 0 || bytes.length > 8 * 1024 * 1024) throw new IllegalArgumentException();
+                picture = java.io.File.createTempFile("smaran-photo-", ".img", getContext().getCacheDir());
+                try (java.io.FileOutputStream stream = new java.io.FileOutputStream(picture)) { stream.write(bytes); }
+            } catch (Exception error) {
+                if (picture != null) picture.delete();
+                call.reject("Could not prepare this photo for the phone model.");
+                return;
+            }
+        }
+        final java.io.File localPicture = picture;
+        String system = call.getString("system", "You are SMARAN.AI, a helpful assistant.");
+        String prompt = call.getString("prompt", "");
+        String image = localPicture != null ? localPicture.getAbsolutePath() : call.getString("image", null);
         call.resolve(new JSObject().put("started", true));
         LocalLlm.chat(getContext(), LocalModels.fileOf(getContext(), m).getPath(),
-            call.getString("system", "You are SMARAN.AI, a helpful assistant."),
-            call.getString("prompt", ""), call.getString("image", null), m.vision,
+            system, prompt, image, m.vision,
             new LocalLlm.Listener() {
                 @Override public void onToken(String text) {
                     notifyListeners("localToken", new JSObject().put("turn", turn).put("text", text));
                 }
                 @Override public void onDone(String info) {
+                    if (localPicture != null) localPicture.delete();
                     notifyListeners("localToken", new JSObject().put("turn", turn).put("done", true).put("info", info));
                 }
                 @Override public void onError(String message) {
+                    if (localPicture != null) localPicture.delete();
                     notifyListeners("localToken", new JSObject().put("turn", turn).put("error", message));
                 }
             });

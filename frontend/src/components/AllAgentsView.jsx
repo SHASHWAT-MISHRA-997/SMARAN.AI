@@ -11,6 +11,7 @@ import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
 import { useAuthedSrc } from '../utils/authedSrc';
 import { saveMediaFile } from '../utils/saveMedia';
 import { isNativeApp, loadLink } from '../utils/hostLink';
+import { phoneCrmRequest } from '../utils/phoneCrm';
 import OfficeExporterStudio from './OfficeExporterStudio';
 import PhotoAnalysis from './PhotoAnalysis';
 import CrmWorkspace from './CrmWorkspace';
@@ -23,6 +24,11 @@ const PUBLISH_PLATFORMS = [
   { id: 'telegram', name: 'Telegram', color: 'bg-sky-500 text-white', label: 'TG' },
   { id: 'slack', name: 'Slack', color: 'bg-fuchsia-600 text-white', label: 'SL' },
 ];
+
+const COMPUTER_STUDIOS = new Set([
+  'Browser Agents', 'Specialist Library', 'Mail Assistant', 'Live Vision', 'Meeting Transcriber', 'Fetch & Save',
+  'Voiceover Studio', 'Music Composer', 'Dual-Host Podcast', 'Highlight Cutter', 'Multi-Source Dossier', 'Claim Verifier', 'Translator',
+]);
 
 function MeetingNotes({ page, onNavigate }) {
   const [notes, setNotes] = useState(page.content || '');
@@ -86,17 +92,17 @@ export default function AllAgentsView(props) {
   const shared = { ...props, setTab, openStudio, createOpen, setCreateOpen };
   return <>
     <div hidden={tab === 'studio'} className="h-full">
-      <AgentWorkspace {...shared} tab={tab === 'store' ? 'store' : 'directory'} />
+      <AgentWorkspace {...shared} active={tab !== 'studio'} tab={tab === 'store' ? 'store' : 'directory'} />
     </div>
     {studios.map(studio => (
       <div key={studio.key} hidden={tab !== 'studio' || activeKey !== studio.key} className="h-full">
-        <AgentWorkspace {...shared} tab="studio" studioKind={studio.kind} studioTitle={studio.title} officeKind={studio.format} />
+        <AgentWorkspace {...shared} active={tab === 'studio' && activeKey === studio.key} tab="studio" studioKind={studio.kind} studioTitle={studio.title} officeKind={studio.format} />
       </div>
     ))}
   </>;
 }
 
-function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTab, openStudio,
+function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPairing, tab, setTab, openStudio,
   studioKind, studioTitle, officeKind, createOpen, setCreateOpen }) {
   const [directoryQuery, setDirectoryQuery] = useState('');
   const [meetingPage, setMeetingPage] = useState(null);
@@ -141,14 +147,19 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDealId, setNewTaskDealId] = useState('');
   const [newTaskDue, setNewTaskDue] = useState('');
+  const phoneOnly = isNativeApp() && !loadLink()?.url;
+  const crmRequest = useCallback(async (path = '', options) => phoneOnly
+    ? Response.json(phoneCrmRequest(owner, path, options))
+    : fetchWithAuth(`${API_BASE}/api/crm${path}`, options), [owner, phoneOnly]);
 
   const loadCrm = useCallback(async () => {
     setCrmBusy(true);
     setCrmError('');
     try {
-      const res = await fetchWithAuth(`${API_BASE}/api/crm`);
+      const res = await crmRequest();
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `Could not load CRM (${res.status})`);
+      if (!Array.isArray(data.deals) || !data.kpis) throw new Error('The CRM did not return dashboard metrics.');
       setCrmData({
         stages: Array.isArray(data.stages) ? data.stages : [],
         deals: Array.isArray(data.deals) ? data.deals : [],
@@ -160,7 +171,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
     } finally {
       setCrmBusy(false);
     }
-  }, []);
+  }, [crmRequest]);
 
   const formatMoney = (amount, currency = 'INR') => {
     const num = Number(amount || 0);
@@ -182,7 +193,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
     setCrmError('');
     setCrmNotice('');
     try {
-      const res = await fetchWithAuth(`${API_BASE}/api/crm/deals`, {
+      const res = await crmRequest('/deals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...newDeal, value: Number(newDeal.value || 0) }),
@@ -205,7 +216,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
   const updateDealStage = async (dealId, stage) => {
     setCrmError('');
     try {
-      const res = await fetchWithAuth(`${API_BASE}/api/crm/deals/${encodeURIComponent(dealId)}`, {
+      const res = await crmRequest(`/deals/${encodeURIComponent(dealId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stage }),
@@ -226,7 +237,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
     if (!window.confirm('Delete this CRM deal?')) return;
     setCrmError('');
     try {
-      const res = await fetchWithAuth(`${API_BASE}/api/crm/deals/${encodeURIComponent(dealId)}`, { method: 'DELETE' });
+      const res = await crmRequest(`/deals/${encodeURIComponent(dealId)}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || 'Could not delete deal');
       setCrmData((prev) => ({
@@ -244,7 +255,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
     if (!newTaskTitle.trim()) return;
     setCrmError('');
     try {
-      const res = await fetchWithAuth(`${API_BASE}/api/crm/tasks`, {
+      const res = await crmRequest('/tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: newTaskTitle.trim(), deal_id: newTaskDealId, due_date: newTaskDue }),
@@ -262,7 +273,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
   const toggleCrmTask = async (task) => {
     setCrmError('');
     try {
-      const res = await fetchWithAuth(`${API_BASE}/api/crm/tasks/${encodeURIComponent(task.id)}`, {
+      const res = await crmRequest(`/tasks/${encodeURIComponent(task.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ done: !task.done }),
@@ -282,7 +293,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
   const removeCrmTask = async (taskId) => {
     setCrmError('');
     try {
-      const res = await fetchWithAuth(`${API_BASE}/api/crm/tasks/${encodeURIComponent(taskId)}`, { method: 'DELETE' });
+      const res = await crmRequest(`/tasks/${encodeURIComponent(taskId)}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || 'Could not remove task');
       setCrmData((prev) => ({
@@ -377,8 +388,8 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
   }, [tab, agentQuery, loadAgents]);
 
   useEffect(() => {
-    if (studioKind === 'crm' || studioKind === 'dashboard') loadCrm();
-  }, [studioKind, loadCrm]);
+    if (active && (studioKind === 'crm' || studioKind === 'dashboard')) loadCrm();
+  }, [active, studioKind, loadCrm]);
 
   const createMeeting = async () => {
     setCreatingMeeting(true);
@@ -603,6 +614,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
                             <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed line-clamp-2 mt-1">
                               {card.desc}
                             </p>
+                            {phoneOnly && COMPUTER_STUDIOS.has(card.name) && <span className="mt-1 block text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">Linked PC required</span>}
                           </div>
                         </div>
                         <div className="agent-card-action flex items-center justify-end text-zinc-400 group-hover:text-indigo-400 transition" aria-hidden="true">
@@ -748,9 +760,15 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
 
             {studioKind === 'dashboard' && (
               <section className="space-y-4">
-                <button type="button" onClick={loadCrm} className="rounded-xl border px-4 py-2" disabled={crmBusy}>Refresh metrics</button>
-                {crmError && <p role="alert">{crmError}</p>}
-                {!crmBusy && !crmError && !crmData.deals.length && <p>Add a deal in CRM to see your pipeline metrics here.</p>}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-zinc-500">{phoneOnly ? 'CRM data on this phone' : 'CRM pipeline and follow-ups'}</p>
+                  <button type="button" onClick={loadCrm} className="rounded-xl border px-3 py-2 text-sm" disabled={crmBusy}>{crmBusy ? 'Loading metrics…' : 'Refresh metrics'}</button>
+                </div>
+                {crmError && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-sm">{crmError}</p>}
+                {crmData.kpis && !crmData.deals.length && <div className="rounded-xl border p-3 text-sm">
+                  <p>Your pipeline is empty. Add a deal to start tracking its value and progress.</p>
+                  <button type="button" className="mt-2 rounded-lg bg-indigo-600 px-3 py-2 font-semibold text-white" onClick={() => openStudio('crm', 'CRM')}>Open CRM</button>
+                </div>}
                 {crmData.kpis && <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
                   {[
                     ['Active deals', crmData.kpis.active_deals_count],
@@ -759,8 +777,8 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
                     ['Win rate', `${crmData.kpis.win_rate_pct}%`],
                     ['Deals won', crmData.kpis.won_deals_count],
                     ['Open follow-ups', crmData.kpis.open_tasks_count],
-                  ].map(([label, value]) => <div key={label} className="rounded-2xl border border-zinc-500/30 p-5">
-                    <dt className="text-sm text-zinc-500">{label}</dt><dd className="mt-2 text-3xl font-bold">{value}</dd>
+                  ].map(([label, value]) => <div key={label} className="min-w-0 rounded-2xl border border-zinc-500/30 p-3 sm:p-5">
+                    <dt className="text-sm text-zinc-500">{label}</dt><dd className="mt-2 break-words text-xl font-bold sm:text-3xl">{value}</dd>
                   </div>)}
                 </dl>}
               </section>

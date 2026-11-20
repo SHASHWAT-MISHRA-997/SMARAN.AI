@@ -874,7 +874,7 @@ const App = () => {
         <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}>
           {noBackendHere() ? <PhoneDocuments key={currentUser?.email || currentUser?.id} owner={currentUser?.email || currentUser?.id} request={documentRequest} /> : <PagesView />}
         </KeepAlive>
-        <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView onNavigate={handleNavigate} onSectionChange={handleSectionChange} onOpenPairing={() => setIsPairingOpen(true)} /></KeepAlive>
+        <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView key={currentUser?.email || currentUser?.id} owner={currentUser?.email || currentUser?.id} onNavigate={handleNavigate} onSectionChange={handleSectionChange} onOpenPairing={() => setIsPairingOpen(true)} /></KeepAlive>
         <KeepAlive active={activeView === 'brain'} seen={visitedViews.has('brain')}><SecondBrainView onNavigate={handleNavigate} onSelectSession={(id, sec) => { if (sec) { setActiveSection(sec); localStorage.setItem('sm_active_section', sec); fetchSessions(sec); } setActiveSessionId(id); setActiveView('chat'); }} onOpenSettings={(tab) => { setSettingsTab(tab || 'personalization'); setIsSettingsOpen(true); }} /></KeepAlive>
         {activeView === 'dispatch' && (
           <DispatchView

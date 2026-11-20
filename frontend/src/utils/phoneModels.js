@@ -44,24 +44,23 @@ export function promptFrom(messages) {
 }
 
 /** Stream one answer from a downloaded phone model. Resolves to the full text. */
-export async function streamPhoneReply({ model, messages, signal, onToken, image }) {
+export async function streamPhoneReply({ model, messages, signal, onToken, image, imageBase64 }) {
   const turn = `t${Date.now()}-${(turnCounter += 1)}`;
   const { system, prompt } = promptFrom(messages);
   let text = '';
-  let handle;
-  const finished = new Promise((resolve, reject) => {
-    device.addListener('localToken', (event) => {
-      if (event.turn !== turn) return;
-      if (event.error) { reject(new Error(`The on-phone model stopped: ${event.error}`)); return; }
-      if (event.done) { resolve(event.info || ''); return; }
-      if (event.text) { text += event.text; onToken?.(event.text); }
-    }).then((h) => { handle = h; });
+  let resolve, reject;
+  const finished = new Promise((done, fail) => { resolve = done; reject = fail; });
+  const handle = await device.addListener('localToken', event => {
+    if (event.turn !== turn) return;
+    if (event.error) { reject(new Error(`The on-phone model stopped: ${event.error}`)); return; }
+    if (event.done) { resolve(); return; }
+    if (event.text) { text += event.text; onToken?.(event.text); }
   });
-  const stop = () => { device.localStop().catch(() => {}); };
+  const stop = () => { device.localStop().catch(() => {}); reject(signal.reason); };
   signal?.addEventListener?.('abort', stop, { once: true });
   try {
-    await device.localChat({ id: model, turn, system, prompt, image: image || null });
-    await finished;
+    signal?.throwIfAborted();
+    await Promise.all([finished, device.localChat({ id: model, turn, system, prompt, image: image || null, ...(imageBase64 ? { imageBase64 } : {}) })]);
     return text;
   } finally {
     signal?.removeEventListener?.('abort', stop);
