@@ -4818,6 +4818,11 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
         except Exception:
             db.rollback()
 
+    if chat_req.voice_mode:
+        persona_name = _voice_persona_name(chat_req.voice_persona)
+        if persona_name:
+            system_prompt += f"\n\nYour name in this call is {persona_name}, a voice character in SMARAN.AI. Give that name when asked who you are."
+
     # Multilingual & Conversational Language Matching Rule
     system_prompt += (
         "\n\n" + _gender_and_tone_rule(chat_req.assistant_gender) +
@@ -7899,6 +7904,13 @@ _LIVE_LANGUAGE_NAMES = {
 # Delivery direction per character. Adjectives alone barely move a speech
 # model; pitch, pace, an energy ratio and worked examples of how a line
 # should land are what actually change how it sounds.
+def _voice_persona_name(persona: Optional[str]) -> str:
+    return {
+        "myra": "Myra", "myraa": "Amarya", "amarya": "Amarya",
+        "evelyn": "Amarya", "core": "Energy Core",
+    }.get((persona or "").lower(), "")
+
+
 _REFERENCE_FEMALE_VOICE = (
     "You are {name}, a warm, soft-spoken, and incredibly cute high-pitched anime heroine companion "
     "on an intimate, cozy voice call. Speak in a sweet, calm, polite and affectionate companion voice "
@@ -8068,8 +8080,13 @@ def _live_voice_system_prompt(language: str, persona: str = "myra", natural: boo
             "Keep names, code and quoted text unchanged."
         )
 
+    from app import maker
+
+    name = _voice_persona_name(persona)
+    identity = f"You are {name}, a voice character in SMARAN.AI. Give that name when asked who you are." if name else "You are SMARAN.AI."
     return (
-        f"You are SMARAN.AI, on a live voice call.\n\n{language_rule}\n\n"
+        f"{identity} You are on a live voice call.\n\n{language_rule}\n\n"
+        f"If asked about SMARAN.AI's creator, use these facts: {maker.reply()}\n\n"
         f"{_persona_voice(persona, natural)}\n\n"
         # Spoken Hindi carries the speaker's gender in the verb, so the call
         # needs this as much as the typed conversation does.

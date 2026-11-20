@@ -132,7 +132,7 @@ const isMobileVoiceDevice = () => typeof window !== 'undefined' && window.matchM
 // The Store edition does not use the Jarvis name (a Marvel trademark).
 const STORE_BUILD = import.meta.env.VITE_STORE_BUILD === '1';
 
-export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingAudio, speechProgress, stopSpeaking, speakText, selectedLanguage = 'hi', voiceAiResponse = '', activeModelDisplay = 'Auto Model', API_BASE, token, audioEnabled, autoSpeakEnabled }) => {
+export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSendQuery, isSpeakingAudio, speechProgress, stopSpeaking, speakText, selectedLanguage = 'hi', voiceAiResponse = '', activeModelDisplay = 'Auto Model', API_BASE, token, audioEnabled, autoSpeakEnabled }) => {
   const [voiceState, setVoiceState] = useState('idle');
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -453,6 +453,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
   }, [isSpeakingAudio]);
   useEffect(() => {
     localStorage.setItem('sm_avatar_id', avatarId);
+    localStorage.setItem('sm_voice_persona', !showAvatar ? 'core' : avatarId === 'evelyn' ? 'amarya' : 'myra');
     // The offline speech engine has no idea who is on screen; record the
     // character's gender so it does not answer in the wrong voice.
     // The drawn characters carry their own gender; the abstract core is given
@@ -2163,12 +2164,12 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 text-xs sm:text-sm font-black uppercase tracking-widest text-white">
               <span className="truncate whitespace-nowrap text-emerald-400 drop-shadow-[0_0_10px_rgba(0,255,65,0.5)]">
-                {STORE_BUILD ? 'SMARAN.AI Voice' : 'SMARAN.AI Jarvis'}
+                {cameraCall ? 'Live Vision' : 'SMARAN.AI Voice'}
               </span>
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[9px] text-zinc-400 sm:text-[10px]">
               <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${statusDotClasses[currentVoiceStatus.tone]} ${currentVoiceStatus.icon === 'loading' || currentVoiceStatus.icon === 'listening' ? 'animate-pulse' : ''}`} />
-              <span className="truncate">{currentVoiceStatus.label}</span>
+              <span className="truncate">{cameraCall && noBackend() ? 'Pair with a computer for live camera' : currentVoiceStatus.label}</span>
             </p>
           </div>
         </div>
@@ -2477,10 +2478,14 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           <div className="relative">
             <CallToggle
               icon={visionMode === 'camera' ? Camera : Monitor}
-              label={visionMode === 'camera' ? 'Camera' : visionMode === 'screen' ? 'Screen' : 'Vision'}
+              label={cameraCall || visionMode === 'camera' ? 'Camera' : visionMode === 'screen' ? 'Screen' : 'Vision'}
               active={visionMode === 'screen' || visionMode === 'camera'}
               disabled={!liveActive}
-              onClick={() => setVisionMenuOpen((v) => !v)}
+              onClick={() => {
+                if (!cameraCall) { setVisionMenuOpen((v) => !v); return; }
+                if (visionMode === 'camera') liveSessionRef.current?.stopVision();
+                else if (navigator.mediaDevices?.getUserMedia) liveSessionRef.current?.startVision('camera');
+              }}
             />
             {visionMenuOpen && liveActive && (
               <div className="voice-glass voice-glass-deep absolute bottom-full left-1/2 z-20 mb-3 -translate-x-1/2 rounded-2xl p-1">

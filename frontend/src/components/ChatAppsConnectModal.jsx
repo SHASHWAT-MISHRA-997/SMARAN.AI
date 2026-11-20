@@ -164,15 +164,16 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
   return (
     <div
       className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-md"
+      style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))', paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
       role="dialog"
       aria-label="Use SMARAN.AI in WhatsApp, Telegram & Slack"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[88dvh] overflow-y-auto rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#13141a] text-zinc-900 dark:text-zinc-100 shadow-2xl"
+        className="w-full min-w-0 max-w-xl max-h-full overflow-x-hidden overflow-y-auto overscroll-contain break-words rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#13141a] text-zinc-900 dark:text-zinc-100 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-3 py-3 sm:px-5 sm:py-4 bg-white dark:bg-[#13141a] border-b border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center gap-2.5">
             <MessageSquare className="w-4 h-4 text-indigo-400" />
             <h2 className="text-sm sm:text-base font-black">Connect WhatsApp, Telegram &amp; Slack</h2>

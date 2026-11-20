@@ -819,7 +819,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
      #310 - the whole app fell over to "Something went wrong" the moment you
      tapped Settings. */
   useEffect(() => {
-    if (isMobile && ["updates", "shortcuts", "computer_use", "git"].includes(activeTab)) setActiveTab("general");
+    if (isMobile && ["shortcuts", "computer_use", "git"].includes(activeTab)) setActiveTab("general");
     if (onHandheld && ["gateway", "sandbox"].includes(activeTab)) setActiveTab("general");
   }, [isMobile, onHandheld, activeTab]);
 

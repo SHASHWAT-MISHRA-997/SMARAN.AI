@@ -15,8 +15,9 @@ NAME = "Shashwat Mishra"
 TITLE = "AI & Robotics Engineer, MTech in Automation & Robotics"
 LINKEDIN = "https://www.linkedin.com/in/sm980/"
 PORTFOLIO = "https://shashwatmishra-portfolio.netlify.app/"
+YOUTUBE = "https://www.youtube.com/@shashwatmishra-997"
 
-_ROLE = r"(developer|developers|creator|maker|founder|author|owner|builder|programmer|dev)"
+_ROLE = r"(developer|developers|creator|maker|founder|designer|author|owner|builder|programmer|dev)"
 _ASKS = re.compile(
     r"\bshashwat\b"
     # English: who made you / who is your developer / made by whom / your owner
@@ -46,4 +47,4 @@ def reply(text: str = "") -> str:
     hinglish = re.search(r"\b(kisne|kaun|banaya|bnaya|hai|kya|tumhe|aapko|iska)\b", text or "", re.I)
     first = (("SMARAN.AI ko %s (%s) ne banaya hai." % (NAME, TITLE)) if hinglish
              else ("SMARAN.AI was made by %s, %s." % (NAME, TITLE)))
-    return "%s\n\nLinkedIn: %s\nPortfolio: %s" % (first, LINKEDIN, PORTFOLIO)
+    return "%s\n\nLinkedIn: %s\nPortfolio: %s\nYouTube: %s" % (first, LINKEDIN, PORTFOLIO, YOUTUBE)

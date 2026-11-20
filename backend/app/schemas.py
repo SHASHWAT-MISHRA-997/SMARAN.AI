@@ -51,6 +51,7 @@ class ChatRequest(BaseModel):
     #: without this the model guesses - and it guessed male, which put a
     #: female character on screen saying "मैं कर सकता हूँ".
     assistant_gender: Optional[str] = "female"
+    voice_persona: Optional[str] = None
     target_language: Optional[str] = "en"  # Default English
     cloud_provider: Optional[str] = None
     cloud_model: Optional[str] = None

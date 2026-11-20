@@ -1650,6 +1650,7 @@ const ChatArea = ({
 
   // Real-Time Voice & Speak Mode
   const [isVoiceModeOpen, setIsVoiceModeOpen] = useState(false);
+  const [cameraCall, setCameraCall] = useState(false);
 
   // Always-listening wake phrase. Off by default: it holds the microphone, so
   // it is the user's choice to switch on.
@@ -2545,6 +2546,7 @@ const ChatArea = ({
   };
 
   const closeVoiceMode = () => {
+    setCameraCall(false);
     // A call that "Hey SMARAN" brought up over another app ends by going
     // back to that app, the way an assistant gets out of the way. Otherwise
     // the only way back was swiping SMARAN out of the recent apps - and on
@@ -2576,7 +2578,10 @@ const ChatArea = ({
   const voiceToggleRef = useRef(null);
   voiceToggleRef.current = () => (isVoiceModeOpenRef.current ? closeVoiceMode() : openVoiceMode());
   const visionOpenRef = useRef(null);
-  visionOpenRef.current = () => { if (!isVoiceModeOpenRef.current) openVoiceMode(); };
+  visionOpenRef.current = () => {
+    setCameraCall(true);
+    if (!isVoiceModeOpenRef.current) openVoiceMode();
+  };
   useEffect(() => {
     if (!liveVisionRequested) return;
     visionOpenRef.current();
@@ -4293,7 +4298,7 @@ const ChatArea = ({
         content: 'You are SMARAN.AI, a helpful assistant running on the '
           + "person's own device. Answer directly and plainly. If you do not "
           + 'know something, say so rather than inventing it.'
-          + '\n' + voicePersonaRule(assistantGender())
+          + '\n' + voicePersonaRule(isVoiceModeOpenRef.current ? localStorage.getItem('sm_voice_persona') : null)
           /* This path talks to the provider straight from the app - the phone
              with no desktop paired never reaches /api/chat, so none of the
              backend's rules apply to it. They have to be repeated here or the
@@ -4933,6 +4938,7 @@ const ChatArea = ({
           assistant_gender: assistantGender(),
           // Spoken turns get short, proactive replies written to be heard.
           voice_mode: isVoiceTurn,
+          voice_persona: isVoiceTurn ? localStorage.getItem('sm_voice_persona') : undefined,
           target_language: selectedLanguage,
           memory_enabled: localStorage.getItem('sm_memory_enabled') !== 'false',
           section: activeSection,
@@ -5626,7 +5632,9 @@ const ChatArea = ({
                 title={deviceChoice.model ? `${providerLabel(deviceChoice.provider)} · ${deviceChoice.model}` : 'Choose a provider and model'}
               >
                 <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${deviceChoice.model ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse' : 'bg-amber-500'}`} />
-                <span className="truncate">{deviceChipLabel()}</span>
+                <span className="min-w-0 whitespace-normal break-all text-left leading-tight" title={deviceChipLabel()}>
+                  {deviceChoice.model || deviceChipLabel()}
+                </span>
                 <ChevronDown className="w-3 h-3 ml-1 shrink-0 opacity-70" />
               </button>
             ) : (
@@ -5823,30 +5831,17 @@ const ChatArea = ({
       {modelSheetOpen && (
         <div className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm"
              onClick={() => setModelSheetOpen(false)}>
-          {/* Keep an escape hatch above the sheet and below the system status
-              area.  On Android the WebView draws edge-to-edge, and a long
-              model list could otherwise leave the header/close button behind
-              the status bar. */}
-          <button
-            type="button"
-            aria-label="Close model picker"
-            onClick={() => setModelSheetOpen(false)}
-            className="sm:hidden fixed right-3 z-[140] inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-zinc-950/90 px-3 py-2 text-xs font-black text-white shadow-xl backdrop-blur"
-            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
-          >
-            <X className="h-4 w-4" />
-            <span>Close</span>
-          </button>
-          <div className="w-full sm:max-w-lg h-[80vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-hidden"
+          <div className="w-full sm:max-w-lg h-[80dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 overflow-hidden"
                onClick={(e) => e.stopPropagation()}>
 
             <div className="flex items-center gap-3 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
               <Boxes className="w-5 h-5 text-indigo-500" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-black text-zinc-900 dark:text-white">Where answers come from</p>
-                <p className="text-[11px] text-zinc-500 truncate">{deviceChipLabel()}</p>
+                <p className="text-xs text-zinc-500">{providerLabel(deviceChoice.provider)}</p>
+                {deviceChoice.model && <p className="break-all text-xs font-semibold">{deviceChoice.model}</p>}
               </div>
-              <button type="button" onClick={() => setModelSheetOpen(false)}
+              <button type="button" aria-label="Close model picker" onClick={() => setModelSheetOpen(false)}
                       className="p-2 rounded-xl text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900">
                 <X className="w-4 h-4" />
               </button>
@@ -5969,7 +5964,6 @@ const ChatArea = ({
             onPrompt={(prompt) => { setInput(prompt); composerRef.current?.focus(); }}
             onResearch={() => { enableWebSearch(true); composerRef.current?.focus(); }}
             onNavigate={onNavigate}
-            onVoice={openVoiceMode}
             onConnect={() => setChatAppsOpen(true)}
           />
         ) : (
@@ -6636,6 +6630,7 @@ const ChatArea = ({
 
       {/* J.A.R.V.I.S. / Iron Man / Matrix Cyberpunk Holographic 3D Hands-Free Voice Assistant */}
       <HackerVoiceAssistant
+        cameraCall={cameraCall}
         isOpen={isVoiceModeOpen}
         onClose={closeVoiceMode}
         onSendQuery={(queryText) => handleSendVoicePrompt(queryText)}

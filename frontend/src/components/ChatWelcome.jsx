@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   ArrowUpRight, FileText, Film, GitBranch, Globe, LayoutGrid,
-  ListChecks, Plus, Terminal, Unplug, Volume2,
+  ListChecks, Plus, Terminal, Unplug,
 } from 'lucide-react';
 
 const CODE_ACTIONS = [
@@ -11,7 +11,7 @@ const CODE_ACTIONS = [
   { label: 'Review changes', detail: 'Find mistakes and regressions in the current diff.', icon: FileText, prompt: 'Review the current changes for correctness, regressions, and missing tests. Explain your findings before making edits.' },
 ];
 
-export default function ChatWelcome({ code, workspace, onPrompt, onResearch, onNavigate, onVoice, onConnect }) {
+export default function ChatWelcome({ code, workspace, onPrompt, onResearch, onNavigate, onConnect }) {
   const actions = code ? CODE_ACTIONS.map(action => ({
     ...action, run: () => onPrompt(action.prompt),
   })) : [
@@ -55,7 +55,6 @@ export default function ChatWelcome({ code, workspace, onPrompt, onResearch, onN
       </div>
 
       {!code && <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs text-zinc-600 dark:text-zinc-300">
-        <button type="button" onClick={onVoice} className="inline-flex min-h-10 items-center gap-2 rounded-md px-2 hover:text-indigo-600 dark:hover:text-indigo-300"><Volume2 size={15} /> Start voice call</button>
         <button type="button" onClick={onConnect} className="inline-flex min-h-10 items-center gap-2 rounded-md px-2 hover:text-indigo-600 dark:hover:text-indigo-300"><Unplug size={15} /> Connect apps</button>
       </div>}
     </section>

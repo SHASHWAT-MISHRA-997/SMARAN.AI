@@ -10,6 +10,7 @@ import { DrivePreview, fileUrl, followJob } from './DriveView';
 import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
 import { useAuthedSrc } from '../utils/authedSrc';
 import { saveMediaFile } from '../utils/saveMedia';
+import { isNativeApp, loadLink } from '../utils/hostLink';
 import OfficeExporterStudio from './OfficeExporterStudio';
 import PhotoAnalysis from './PhotoAnalysis';
 import CrmWorkspace from './CrmWorkspace';
@@ -94,7 +95,7 @@ export default function AllAgentsView(props) {
   </>;
 }
 
-function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
+function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTab, openStudio,
   studioKind, studioTitle, officeKind, createOpen, setCreateOpen }) {
   const [meetingPage, setMeetingPage] = useState(null);
   const [creatingMeeting, setCreatingMeeting] = useState(false);
@@ -472,7 +473,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
         { name: 'CRM', output: 'Pipeline', desc: 'Manage client deals and follow-up tasks.', icon: Blocks, color: 'text-indigo-400', onClick: () => openStudio('crm', 'CRM') },
         { name: 'Mail Assistant', output: 'Inbox', desc: 'Open your connected mail accounts and prepare replies.', icon: Mail, color: 'text-rose-400', onClick: () => onNavigate?.('mail') },
         { name: 'Photo Analysis', output: 'Image & text', desc: 'Read text or ask a question about a photo with a local vision model.', icon: Camera, color: 'text-cyan-400', onClick: () => openStudio('photo', 'Photo Analysis') },
-        { name: 'Live Vision', output: 'Camera & voice', desc: 'Open a voice session and choose Camera when the live connection is ready.', icon: Camera, color: 'text-emerald-400', onClick: () => onNavigate?.('live-vision') },
+        { name: 'Live Vision', output: 'Camera & voice', desc: 'Ask about what your camera sees during a live session.', icon: Camera, color: 'text-emerald-400', onClick: () => onNavigate?.('live-vision') },
         { name: 'Meeting Transcriber', output: 'Action Notes', desc: 'Record meetings and turn the transcript into decisions and action items.', icon: NotebookPen, color: 'text-teal-400', onClick: () => openStudio('meeting', 'Meeting Transcriber') },
         { name: 'Fetch & Save', output: 'Save to Drive', desc: 'Find official PDFs, research papers, or software releases and save them into Drive.', icon: Download, color: 'text-sky-400', onClick: () => openStudio('download', 'Fetch & Save') },
       ],
@@ -536,15 +537,22 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
                 <ArrowLeft className="w-3.5 h-3.5" /> All Agents
               </button>
             )}
-            <button
+            {tab === 'store' && <button
               type="button"
               onClick={() => { setTab('store'); setCreateOpen(true); }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-3.5 py-2 text-xs font-black cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Create Specialist
-            </button>
+            </button>}
           </div>
         </div>
+
+        {tab === 'directory' && isNativeApp() && !loadLink()?.url && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/25 p-3 text-sm">
+            <p className="min-w-0">Link your computer to use its files, connected mail and desktop tools.</p>
+            <button type="button" onClick={onOpenPairing} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Link computer</button>
+          </div>
+        )}
 
         {/* Directory View */}
         {tab === 'directory' && (
