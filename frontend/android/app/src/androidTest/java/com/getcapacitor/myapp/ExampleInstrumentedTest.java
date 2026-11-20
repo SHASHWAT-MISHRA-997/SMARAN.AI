@@ -21,6 +21,8 @@ public class ExampleInstrumentedTest {
         // Context of the app under test.
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
-        assertEquals("com.getcapacitor.app", appContext.getPackageName());
+        String applicationId = appContext.getPackageName();
+        assertTrue("Unexpected SMARAN application ID: " + applicationId,
+                "ai.smaran.app".equals(applicationId) || "ai.smaran.app.review".equals(applicationId));
     }
 }
