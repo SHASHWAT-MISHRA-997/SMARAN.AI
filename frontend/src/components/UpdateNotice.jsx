@@ -128,7 +128,9 @@ const UpdateNotice = () => {
 
           <div className="min-w-0 flex-1">
             <p className="text-sm font-black text-white">
-              Version {info.latest_version} {info.downloaded_path ? 'is ready to install' : viaStore ? 'has been published' : 'is available'}
+              {info.platform === 'android' && viaStore
+                ? 'Update available on Google Play'
+                : `Version ${info.latest_version} ${info.downloaded_path ? 'is ready to install' : 'is available'}`}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500">
               You are on {info.current_version}

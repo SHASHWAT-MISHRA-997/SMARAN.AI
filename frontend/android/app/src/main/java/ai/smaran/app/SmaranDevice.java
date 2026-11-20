@@ -125,6 +125,23 @@ public class SmaranDevice extends Plugin {
     }
 
     @PluginMethod
+    public void checkPlayUpdate(PluginCall call) {
+        com.google.android.play.core.appupdate.AppUpdateManagerFactory.create(getContext())
+            .getAppUpdateInfo()
+            .addOnSuccessListener(info -> {
+                int status = info.updateAvailability();
+                boolean available = status == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_AVAILABLE
+                    || status == com.google.android.play.core.install.model.UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS;
+                JSObject result = new JSObject();
+                result.put("checked", available || status == com.google.android.play.core.install.model.UpdateAvailability.UPDATE_NOT_AVAILABLE);
+                result.put("available", available);
+                if (available) result.put("versionCode", info.availableVersionCode());
+                call.resolve(result);
+            })
+            .addOnFailureListener(error -> call.reject("Google Play could not check this installation."));
+    }
+
+    @PluginMethod
     public void moveToBack(PluginCall call) {
         android.app.Activity activity = getActivity();
         if (activity == null) {

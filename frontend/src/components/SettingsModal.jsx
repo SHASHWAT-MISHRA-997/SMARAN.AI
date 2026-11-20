@@ -2,7 +2,7 @@ import { MAKER_TITLE } from '../utils/selfFacts.js';
 import ReportReply from './ReportReply';
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import PhoneModelsPanel from "./PhoneModelsPanel";
-import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, Terminal, Download, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut, ChevronDown, Trash2 } from "lucide-react";
+import { Lock, X, Cpu, Sparkles, SlidersHorizontal, Wifi, PawPrint, UserRound, Boxes, ChartNoAxesCombined, Brain, UserCheck, Moon, Sun, Laptop, RefreshCw, CheckCircle2, ExternalLink, Smartphone, ArrowDownToLine, AlertCircle, Globe, Mic, Monitor, Keyboard, GitBranch, Search, Users, LogOut, ChevronDown, Trash2 } from "lucide-react";
 import { API_BASE, fetchWithAuth } from "../context/AuthContext";
 import { companionHeaders } from "../utils/companionAuth";
 import { PET_FORMS, PetAvatar } from "./DesktopPet";
@@ -145,7 +145,6 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
   // Updates State
   const [updateInfo, setUpdateInfo] = useState(null);
   // " · 77 MB" from the size the release states, or nothing until it is known.
-  const sizeText = (bytes) => (bytes ? ` · ${Math.round(bytes / 1048576)} MB` : '');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateCheckedAt, setUpdateCheckedAt] = useState(null);
 
@@ -2205,10 +2204,10 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
               <div className="space-y-6">
                 <div>
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                    <ArrowDownToLine className="w-5 h-5 text-red-500" /> Software Updates & Downloads
+                    <ArrowDownToLine className="w-5 h-5 text-red-500" /> Software Updates
                   </h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Check for the latest updates and download official builds for PC, Mobile, and CLI.
+                    Check whether an update is available for this installation.
                   </p>
                 </div>
 
@@ -2249,7 +2248,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               : "bg-zinc-500/20 text-zinc-500 border border-zinc-500/30"
                         }`}>
                           {updateInfo?.update_available
-                            ? `Version ${updateInfo.latest_version} ${updateInfo.store_url ? 'Published' : 'Available'}`
+                            ? updateInfo.platform === 'android' && updateInfo.store_url
+                              ? 'Update available on Google Play'
+                              : `Version ${updateInfo.latest_version} available`
                             : updateInfo?.checked ? "Up to Date" : updateInfo ? "Check unavailable" : "Not checked"}
                         </span>
                       </div>
@@ -2406,118 +2407,6 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   </div>
                 )}
 
-                {/* Direct downloads and installers for all platforms */}
-                <div className="space-y-3 pt-2">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                    Direct Downloads &amp; Installers
-                  </h4>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Windows Card */}
-                    {/* The Store copy is updated by the Store; offering the installer
-                        here would put a second, separate copy beside it. */}
-                    {import.meta.env.VITE_STORE_BUILD !== '1' && (
-                    <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-500 flex items-center justify-center shrink-0">
-                          <Laptop className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-black text-zinc-900 dark:text-white">Windows Desktop App</p>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Windows 10 / 11 · 64-bit{sizeText(updateInfo?.windows_size)}</p>
-                        </div>
-                      </div>
-                      <a
-                        href={updateInfo?.windows_url || "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN.AI-Setup.exe"}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full py-2 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition shadow-md shadow-red-600/20"
-                      >
-                        <Download className="w-3.5 h-3.5" /> Download Installer (.exe)
-                      </a>
-                    </div>
-                    )}
-
-                    {/* Android Card */}
-                    <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center shrink-0">
-                          <Smartphone className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-black text-zinc-900 dark:text-white">Android Mobile App</p>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Android 7.0+ · Official APK{sizeText(updateInfo?.android_size)}</p>
-                        </div>
-                      </div>
-                      <a
-                        href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN-AI.apk"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full py-2 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition shadow-md shadow-red-600/20"
-                      >
-                        <Download className="w-3.5 h-3.5" /> Download APK (.apk)
-                      </a>
-                    </div>
-
-                    {/* CLI Card */}
-                    <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-500 flex items-center justify-center shrink-0">
-                          <Terminal className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-black text-zinc-900 dark:text-white">Command Line (CLI)</p>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Standalone Binary{sizeText(updateInfo?.cli_size)}</p>
-                        </div>
-                      </div>
-                      <a
-                        href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full py-2 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition shadow-md shadow-red-600/20"
-                      >
-                        <Download className="w-3.5 h-3.5" /> Download smaran.exe
-                      </a>
-                    </div>
-
-                    {/* VS Code Extension Card */}
-                    <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-500 flex items-center justify-center shrink-0">
-                          <ExternalLink className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-black text-zinc-900 dark:text-white">VS Code Codex Extension</p>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Visual Studio Marketplace</p>
-                        </div>
-                      </div>
-                      <a
-                        href="https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition border border-zinc-700"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" /> Install from Marketplace
-                      </a>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Web Portal Link */}
-                <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-zinc-900 dark:text-white">Official Web Download Portal</p>
-                    <p className="text-[11px] text-zinc-500">Visit smaran-ai-os.vercel.app/#download from any browser</p>
-                  </div>
-                  <a
-                    href="https://smaran-ai-os.vercel.app/#download"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-bold text-red-500 hover:text-red-400 flex items-center gap-1"
-                  >
-                    Open Website <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
               </div>
             )}
 

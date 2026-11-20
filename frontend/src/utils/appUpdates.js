@@ -37,7 +37,18 @@ export async function checkAppUpdates(force = false) {
   const base = { current_version: current, platform: 'android', release_page: `${RELEASES}/latest`,
     store_url: play ? PLAY : null, store_label: play ? 'Open Google Play' : null };
   if (!force && androidCache?.current_version === current && Date.now() - androidCache.fetchedAt < CACHE_MS) {
-    return { ...androidCache, ...base };
+    if (androidCache.store_url === base.store_url) return androidCache;
+  }
+  if (play) {
+    try {
+      const result = await device.checkPlayUpdate();
+      if (!result.checked) throw new Error('Google Play returned an unknown update status.');
+      androidCache = { ...base, checked: true, update_available: result.available === true,
+        latest_version: result.available ? String(result.versionCode) : null, fetchedAt: Date.now() };
+      return androidCache;
+    } catch (error) {
+      return { ...base, checked: false, reason: error.message || 'Google Play could not check this installation.' };
+    }
   }
   try {
     const response = await fetch('https://api.github.com/repos/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest', {
@@ -51,8 +62,9 @@ export async function checkAppUpdates(force = false) {
       typeof asset?.browser_download_url === 'string'
       && asset.browser_download_url.startsWith(`${RELEASES}/download/${tag}/`)
       && /\.apk$/i.test(asset.browser_download_url));
+    if (!apk && isNewerRelease(tag, current)) throw new Error('The latest release does not have an Android build.');
     androidCache = { ...base, checked: true, latest_version: tag.replace(/^v/i, ''),
-      update_available: isNewerRelease(tag, current), android_url: play ? null : apk?.browser_download_url,
+      update_available: Boolean(apk) && isNewerRelease(tag, current), android_url: apk?.browser_download_url,
       notes: typeof release.body === 'string' ? release.body.slice(0, 4000) : '', fetchedAt: Date.now() };
     return androidCache;
   } catch (error) {
