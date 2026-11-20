@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Blocks, Bot, CheckCircle2, Compass, Download,
+  ArrowLeft, ArrowRight, Blocks, Bot, Camera, CheckCircle2, Compass, Download, Film, Mail,
   FileSpreadsheet, FileText, Headphones, Languages, LayoutGrid, Loader2,
   Music, NotebookPen, Play, Plus, Presentation, Scissors,
   Search, Share2, ShieldCheck, Trash2, Volume2, X,
@@ -398,10 +398,11 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
   const runStreamJob = async (endpoint, body) => {
     setJobBusy(true); setJobSteps([]); setJobError(''); setJobResult(null);
     try {
+      const upload = body instanceof FormData;
       const res = await fetchWithAuth(`${API_BASE}${endpoint}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        headers: upload ? {} : { 'Content-Type': 'application/json' },
+        body: upload ? body : JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
@@ -468,6 +469,8 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
         { name: 'Specialist Library', output: 'Persona Agents', desc: 'Create, customize, and run specialized AI agents tuned to your own rules and starters.', icon: LayoutGrid, color: 'text-indigo-400', onClick: () => setTab('store') },
         { name: 'Executive Dashboard', output: 'Analytics', desc: 'Review deal activity and follow-up metrics.', icon: Blocks, color: 'text-cyan-400', onClick: () => openStudio('dashboard', 'Executive Dashboard') },
         { name: 'CRM', output: 'Pipeline', desc: 'Manage client deals and follow-up tasks.', icon: Blocks, color: 'text-indigo-400', onClick: () => openStudio('crm', 'CRM') },
+        { name: 'Mail Assistant', output: 'Inbox', desc: 'Open your connected mail accounts and prepare replies.', icon: Mail, color: 'text-rose-400', onClick: () => onNavigate?.('mail') },
+        { name: 'Live Vision', output: 'Camera & voice', desc: 'Open a voice session and choose Camera when the live connection is ready.', icon: Camera, color: 'text-emerald-400', onClick: () => onNavigate?.('live-vision') },
         { name: 'Meeting Transcriber', output: 'Action Notes', desc: 'Record meetings and turn the transcript into decisions and action items.', icon: NotebookPen, color: 'text-teal-400', onClick: () => openStudio('meeting', 'Meeting Transcriber') },
         { name: 'Fetch & Save', output: 'Save to Drive', desc: 'Find official PDFs, research papers, or software releases and save them into Drive.', icon: Download, color: 'text-sky-400', onClick: () => openStudio('download', 'Fetch & Save') },
       ],
@@ -486,6 +489,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
         { name: 'Voiceover Studio', output: 'WAV audio', desc: 'Turn a script into narration with Asha or Dev on this computer.', icon: Volume2, color: 'text-violet-400', onClick: () => openStudio('audio', 'Voiceover Studio') },
         { name: 'Music Composer', output: 'Track in Drive', desc: 'Pick a mood preset or custom prompt to compose full-length music via cloud or local synth.', icon: Music, color: 'text-fuchsia-400', onClick: () => openStudio('music', 'Music Composer') },
         { name: 'Dual-Host Podcast', output: 'Episode in Drive', desc: 'Turn any topic or article URL into a natural two-host podcast discussion.', icon: Headphones, color: 'text-pink-400', onClick: () => openStudio('podcast', 'Dual-Host Podcast') },
+        { name: 'Video Studio', output: 'MP4', desc: 'Generate video from a prompt or animate an uploaded photo.', icon: Film, color: 'text-rose-400', onClick: () => onNavigate?.('videos') },
         { name: 'Highlight Cutter', output: 'Clip in Drive', desc: 'Non-destructively trim short highlight reels from local .mp4 / .mkv videos.', icon: Scissors, color: 'text-sky-400', onClick: () => openStudio('clip', 'Highlight Cutter') },
       ],
     },

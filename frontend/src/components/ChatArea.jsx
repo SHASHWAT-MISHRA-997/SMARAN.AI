@@ -2574,10 +2574,17 @@ const ChatArea = ({
   // The Start/End Voice Call keyboard shortcut (App -> utils/shortcuts).
   const voiceToggleRef = useRef(null);
   voiceToggleRef.current = () => (isVoiceModeOpenRef.current ? closeVoiceMode() : openVoiceMode());
+  const visionOpenRef = useRef(null);
+  visionOpenRef.current = () => { if (!isVoiceModeOpenRef.current) openVoiceMode(); };
   useEffect(() => {
     const toggle = () => voiceToggleRef.current?.();
+    const vision = () => visionOpenRef.current?.();
+    window.addEventListener('smaran:open-vision', vision);
     window.addEventListener('smaran:toggle-voice', toggle);
-    return () => window.removeEventListener('smaran:toggle-voice', toggle);
+    return () => {
+      window.removeEventListener('smaran:toggle-voice', toggle);
+      window.removeEventListener('smaran:open-vision', vision);
+    };
   }, []);
 
   // The Android shell asks the page before finishing the Activity. Register

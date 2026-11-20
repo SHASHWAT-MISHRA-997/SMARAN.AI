@@ -661,11 +661,14 @@ const App = () => {
     // Images and video are offered on a phone too: one paired to a computer
     // reaches that computer's engine perfectly well, and a standalone one
     // says so on the screen rather than being refused the destination.
-    'images', 'videos', 'browser', 'agents', 'brain',
-    ...(isHandheld() ? [] : ['scheduled', 'dots', 'drive', 'mail', 'team'])]);
+    'images', 'videos', 'browser', 'agents', 'brain', 'drive', 'mail',
+    ...(isHandheld() ? [] : ['scheduled', 'dots', 'team'])]);
 
   const handleNavigate = (view) => {
-    if (view === 'settings') {
+    if (view === 'live-vision') {
+      setActiveView('chat');
+      window.setTimeout(() => window.dispatchEvent(new Event('smaran:open-vision')), 0);
+    } else if (view === 'settings') {
       setSettingsTab('general');
       setIsSettingsOpen(true);
     } else if (view === 'updates') {
@@ -843,8 +846,8 @@ const App = () => {
           />
         )}
         {activeView === 'dots' && !isHandheld() && <DotsView />}
-        <KeepAlive active={activeView === 'drive'} seen={visitedViews.has('drive')}>{!isHandheld() && <DriveView />}</KeepAlive>
-        {activeView === 'mail' && !isHandheld() && <MailView />}
+        <KeepAlive active={activeView === 'drive'} seen={visitedViews.has('drive')}>{noBackendHere() ? <p className="p-6 text-sm">Pair your phone with SMARAN.AI on a computer to open its Drive.</p> : <DriveView />}</KeepAlive>
+        {activeView === 'mail' && (noBackendHere() ? <p className="p-6 text-sm">Pair your phone with SMARAN.AI on a computer to access its connected mail accounts.</p> : <MailView />)}
         {activeView === 'team' && !isHandheld() && <TeamView />}
         <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}><PagesView /></KeepAlive>
         <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView onNavigate={handleNavigate} onSectionChange={handleSectionChange} /></KeepAlive>

@@ -551,7 +551,8 @@ def extend_video(source_path: str, prompt: str, seconds: Optional[int], out_path
 
 
 def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out_path: str,
-              note: Callable[[str], None], should_stop: Callable[[], bool]) -> Dict:
+              note: Callable[[str], None], should_stop: Callable[[], bool],
+              source_image: str = "") -> Dict:
     entry = next((m for m in HF_VIDEO_MODELS if m["id"] == model), HF_VIDEO_MODELS[0])
     asked = int(duration or 4)
     seconds = max(1, min(asked, entry["max_seconds"]))
@@ -564,7 +565,10 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
         negative = theirs[:600] + ", " + negative
         note("Kept the \"Negative prompt\" part out of the video, as you meant it.")
     prompt = _fitted(prompt, 1500, entry["label"], note)
-    if entry["id"] == "ltx-video":
+    if source_image:
+        note(f"Animating your starting image with {entry['label']}…")
+        found = _animate(entry, source_image, prompt, seconds, negative, should_stop)
+    elif entry["id"] == "ltx-video":
         width, height = LTX_SIZES.get(aspect or "16:9", LTX_SIZES["16:9"])
         note(f"Making it with {entry['label']} on Hugging Face (free)…")
         found = _gradio(entry["space"], "text_to_video",
@@ -596,20 +600,21 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
 
 def generate_video(provider: str, model: str, prompt: str, aspect: str, duration: Optional[int],
                    out_path: str, note: Callable[[str], None],
-                   should_stop: Callable[[], bool] = lambda: False, resolution: str = "720p") -> Dict:
+                   should_stop: Callable[[], bool] = lambda: False, resolution: str = "720p",
+                   source_image: str = "") -> Dict:
     _check_stopped(should_stop)
     if provider == "gemini":
         return _gemini_video(model, prompt, aspect, duration, out_path, note, should_stop, resolution)
     if provider == "huggingface":
         chosen = next((entry for entry in HF_VIDEO_MODELS if entry["id"] == model), HF_VIDEO_MODELS[0])
         try:
-            return _hf_video(chosen["id"], prompt, aspect, duration, out_path, note, should_stop)
+            return _hf_video(chosen["id"], prompt, aspect, duration, out_path, note, should_stop, **({"source_image": source_image} if source_image else {}))
         except CloudMediaError as exc:
             if should_stop() or str(exc) == "Stopped.":
                 raise
             alternate = next(entry for entry in HF_VIDEO_MODELS if entry["id"] != chosen["id"])
             note(f"{exc} Trying {alternate['label']} instead (free)…")
-            return _hf_video(alternate["id"], prompt, aspect, duration, out_path, note, should_stop)
+            return _hf_video(alternate["id"], prompt, aspect, duration, out_path, note, should_stop, **({"source_image": source_image} if source_image else {}))
     raise CloudMediaError("Choose where to make it.")
 
 

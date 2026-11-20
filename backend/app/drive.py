@@ -156,6 +156,8 @@ def update(item_id: str, **fields) -> Dict:
             item["file"] = item["name"] = new
         if "shared" in fields and fields["shared"] is not None:
             item["shared"] = bool(fields["shared"])
+        if "cover" in fields:
+            item.setdefault("meta", {})["cover"] = fields["cover"]
         _save(items)
         return item
 
@@ -230,6 +232,39 @@ async def upload_file(file: UploadFile = File(...), _u=Depends(_user)):
         owner=getattr(_u, "id", None),
     )
     return {"item": item}
+
+
+@router.post("/{item_id}/cover")
+async def upload_podcast_cover(item_id: str, file: UploadFile = File(...), _u=Depends(_user)):
+    import base64
+    import io
+    from PIL import Image, ImageOps
+
+    item = _found(item_id)
+    if item.get("kind") != "podcast" or item.get("owner") not in (None, _u.id):
+        raise HTTPException(404, "Podcast not found.")
+    data = await file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Cover image must be 5 MB or smaller.")
+
+    def thumbnail():
+        with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as photo:
+            if photo.width * photo.height > 20_000_000:
+                raise ValueError("Image dimensions are too large.")
+            cover = ImageOps.fit(ImageOps.exif_transpose(photo).convert("RGB"), (320, 320))
+            output = io.BytesIO()
+            cover.save(output, format="JPEG", quality=80)
+            return "data:image/jpeg;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+
+    import asyncio
+    try:
+        cover = await asyncio.to_thread(thumbnail)
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Choose a valid JPEG, PNG or WebP cover.") from exc
+    try:
+        return {"item": update(item_id, cover=cover)}
+    except KeyError as exc:
+        raise HTTPException(404, "Podcast not found.") from exc
 
 
 @router.get("/{item_id}/file")

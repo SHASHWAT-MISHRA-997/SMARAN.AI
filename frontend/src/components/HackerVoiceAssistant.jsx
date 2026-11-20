@@ -21,7 +21,7 @@ import * as nativeSpeech from '../utils/nativeSpeech';
 import { openAppSettings } from '../utils/deviceControl';
 import { isNativeApp, loadLink } from '../utils/hostLink';
 import { device } from '../utils/devicePlugin';
-import { isPhone, micIsBlockedByOrigin, MIC_BLOCKED_REASON } from '../utils/device';
+import { micIsBlockedByOrigin, MIC_BLOCKED_REASON } from '../utils/device';
 
 /** No computer behind the phone: the live session these controls need. */
 const noBackend = () => isNativeApp() && !loadLink()?.url;
@@ -2473,7 +2473,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
           {/* Vision needs the live session, which needs a computer. On a
               phone with none it was a permanently grey button with nothing
               saying why. */}
-          {!noBackend() && !isPhone() && (
+          {!noBackend() && (navigator.mediaDevices?.getUserMedia || navigator.mediaDevices?.getDisplayMedia) && (
           <div className="relative">
             <CallToggle
               icon={visionMode === 'camera' ? Camera : Monitor}
@@ -2484,7 +2484,7 @@ export const HackerVoiceAssistant = ({ isOpen, onClose, onSendQuery, isSpeakingA
             />
             {visionMenuOpen && liveActive && (
               <div className="voice-glass voice-glass-deep absolute bottom-full left-1/2 z-20 mb-3 -translate-x-1/2 rounded-2xl p-1">
-                {[['screen', 'Screen', Monitor], ['camera', 'Camera', Camera]].map(([mode, text, Icon]) => (
+                {[['screen', 'Screen', Monitor], ['camera', 'Camera', Camera]].filter(([mode]) => mode === 'camera' ? navigator.mediaDevices?.getUserMedia : navigator.mediaDevices?.getDisplayMedia).map(([mode, text, Icon]) => (
                   <button
                     key={mode}
                     type="button"

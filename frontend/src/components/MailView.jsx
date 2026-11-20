@@ -362,9 +362,13 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState('');
   const [instruction, setInstruction] = useState('');
+  const [summary, setSummary] = useState('');
+  const [summaryError, setSummaryError] = useState('');
   const [busy, setBusy] = useState('');
 
   useEffect(() => {
+    setSummary('');
+    setSummaryError('');
     setMsg(null);
     setError('');
     api(`/${account.id}/message?folder=${encodeURIComponent(folder)}&uid=${uid}`)
@@ -546,6 +550,27 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
             </div>
           </div>
         )}
+
+        <section className="rounded-2xl border border-indigo-500/25 p-3.5">
+          <button type="button" disabled={!!busy}
+            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+            onClick={async () => {
+              setBusy('summary');
+              setSummaryError('');
+              try {
+                const result = await api(`/${account.id}/summary`, {
+                  method: 'POST', body: JSON.stringify({ folder, uid }),
+                });
+                setSummary(result.summary);
+              } catch (err) { setSummaryError(err.message); }
+              finally { setBusy(''); }
+            }}>
+            <Sparkles className="h-4 w-4" /> {busy === 'summary' ? 'Summarizing…' : 'Summarize & find actions'}
+          </button>
+          <p className="mt-2 text-xs text-zinc-400">Uses your configured AI model to read this message.</p>
+          {summaryError && <p role="alert" className="mt-2 text-sm text-rose-400">{summaryError}</p>}
+          {summary && <p className="mt-3 whitespace-pre-wrap text-sm" aria-live="polite">{summary}</p>}
+        </section>
 
         {/* AI Reply Dock */}
         <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-3.5 flex flex-wrap items-center gap-2">
@@ -1070,6 +1095,7 @@ export default function MailView() {
             <main className={`${open ? 'flex' : 'hidden lg:flex'} flex-1 flex-col min-w-0 min-h-0`}>
               {open ? (
                 <ReaderPane
+                  key={JSON.stringify([account.id, folder, open])}
                   account={account}
                   folder={folder}
                   uid={open}

@@ -13,7 +13,7 @@ import asyncio
 import json
 from typing import Awaitable, Callable, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app import jobs
@@ -197,7 +197,8 @@ def _make_clip_sync(path: str, start_sec: float, duration_sec: float, title: str
     import subprocess
     import tempfile
     from app import drive
-    from app.media.extract import MediaError, _ffmpeg
+    from app.media.extract import MediaError
+    from app.video.continuity import ffmpeg_path
 
     src = os.path.realpath(path.strip().strip('"'))
     extension = os.path.splitext(src)[1].lower()
@@ -207,7 +208,9 @@ def _make_clip_sync(path: str, start_sec: float, duration_sec: float, title: str
         raise MediaError("Choose a local MP4, MOV, M4V, MKV, or WebM video.")
     if not os.path.isfile(src):
         raise MediaError(f"Video file not found: {path}")
-    ffmpeg = _ffmpeg()
+    ffmpeg = ffmpeg_path()
+    if not ffmpeg:
+        raise MediaError("FFmpeg is required to trim video on this computer.")
     emit(f"Cutting {duration_sec:.1f}s highlight clip from {start_sec:.1f}s")
     with tempfile.TemporaryDirectory(prefix="smaran-clip-") as out_dir:
         out_path = os.path.join(out_dir, "clip.mp4")
@@ -237,6 +240,45 @@ async def make_clip(body: ClipBody, _u=Depends(_user)):
         lambda emit: asyncio.to_thread(_make_clip_sync, body.path, body.start_sec, body.duration_sec, body.title, emit),
         {"title": body.title or body.path[-60:]},
     )
+
+
+@router.post("/clip/upload")
+async def upload_clip(
+    file: UploadFile = File(...),
+    start_sec: float = Form(0, ge=0, le=86400),
+    duration_sec: float = Form(15, ge=1, le=600),
+    _u=Depends(_user),
+):
+    import tempfile
+    from pathlib import Path
+
+    extension = Path(file.filename or "").suffix.lower()
+    if extension not in {".mp4", ".mov", ".m4v", ".mkv", ".webm"}:
+        raise HTTPException(415, "Choose an MP4, MOV, M4V, MKV or WebM video.")
+    directory = tempfile.TemporaryDirectory(prefix="smaran-clip-input-")
+    source = Path(directory.name) / ("source" + extension)
+    title = Path((file.filename or "Highlight").replace(chr(92), "/")).stem[:80]
+    try:
+        total = 0
+        with source.open("wb") as target:
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > 100 * 1024 * 1024:
+                    raise HTTPException(413, "The video exceeds the 100 MB upload limit.")
+                target.write(chunk)
+        if not total:
+            raise HTTPException(422, "The video file is empty.")
+
+        def render(emit):
+            try:
+                return _make_clip_sync(str(source), start_sec, duration_sec, title, emit)
+            finally:
+                directory.cleanup()
+
+        return _run("clip", lambda emit: asyncio.to_thread(render, emit), {"title": title})
+    except BaseException:
+        directory.cleanup()
+        raise
 
 
 @router.post("/translate")

@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Check, Compass, Copy, Download, ExternalLink,
   Headphones, Languages, Loader2, Mic, Music, Scissors,
   Search, ShieldCheck, Sparkles, Volume2,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { fileUrl } from './DriveView';
+import { useAuthedSrc } from '../utils/authedSrc';
+import { isNativeApp, loadLink } from '../utils/hostLink';
 
 const LANG_OPTIONS = [
   ['en', 'English'], ['hi', 'Hindi'], ['bn', 'Bengali'], ['ta', 'Tamil'], ['te', 'Telugu'],
@@ -14,6 +17,73 @@ const LANG_OPTIONS = [
 ];
 
 const VOICE_LANGUAGES = [['en', 'English'], ['hi-latn', 'Hinglish'], ...LANG_OPTIONS.filter(([code]) => ['hi','bn','ta','te','mr','gu','kn','ml','es','fr','de','ru'].includes(code))];
+
+function PodcastLibrary({ generating }) {
+  const [episodes, setEpisodes] = useState([]);
+  const [episodeId, setEpisodeId] = useState('');
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [error, setError] = useState('');
+  const audio = useAuthedSrc(episodeId ? fileUrl(episodeId) : '');
+
+  useEffect(() => {
+    if (generating) return;
+    const controller = new AbortController();
+    fetchWithAuth(`${API_BASE}/api/drive?kind=podcast`, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error('Could not load your episodes.');
+        const data = await response.json();
+        setEpisodes(data.items || []);
+      }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
+    return () => controller.abort();
+  }, [generating]);
+
+  async function changeCover(event, id) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setError('');
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Choose a cover image up to 5 MB.');
+      return;
+    }
+    setCoverBusy(true);
+    const form = new FormData();
+    form.set('file', file);
+    try {
+      const response = await fetchWithAuth(`${API_BASE}/api/drive/${encodeURIComponent(id)}/cover`, { method: 'POST', body: form });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || 'Could not save the cover.');
+      setEpisodes(current => current.map(episode => episode.id === id ? data.item : episode));
+    } catch (err) { setError(err.message); }
+    finally { setCoverBusy(false); }
+  }
+
+  return <section className="mt-6 space-y-3 border-t border-zinc-500/30 pt-5">
+    <h2 className="text-lg font-semibold">Your episodes</h2>
+    {error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
+    {!episodes.length && !error && <p className="text-sm text-zinc-500">Episodes you create appear here.</p>}
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {episodes.map(episode => <article key={episode.id} className="min-w-0 rounded-2xl border border-zinc-500/30 p-3">
+        <button type="button" aria-label={`Play ${episode.meta?.title || episode.name}`}
+          onClick={() => setEpisodeId(episode.id)}
+          className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-violet-800 to-slate-950 text-white">
+          {episode.meta?.cover?.startsWith('data:image/jpeg;base64,') &&
+            <img alt="" className="absolute inset-0 h-full w-full object-cover" src={episode.meta.cover} />}
+          <Headphones className="relative h-9 w-9 rounded-full bg-black/60 p-2" />
+        </button>
+        <p className="mt-2 break-words text-sm font-semibold">{episode.meta?.title || episode.name}</p>
+        <label className="mt-2 inline-block cursor-pointer text-xs text-indigo-500">
+          {episode.meta?.cover ? 'Replace artwork' : 'Upload artwork'}
+          <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={coverBusy}
+            onChange={event => changeCover(event, episode.id)} />
+        </label>
+        {episodeId === episode.id && (audio
+          ? <audio autoPlay controls src={audio} className="mt-2 w-full" />
+          : <p className="text-xs text-zinc-500">Loading audio…</p>)}
+      </article>)}
+    </div>
+  </section>;
+}
 
 const MEDIA_TABS = [
   ['audio', 'Voiceover Studio', Volume2],
@@ -78,6 +148,14 @@ export default function MediaToolsStudio({
   const [onlineVoice, setOnlineVoice] = useState(false);
   const [voiceSpeed, setVoiceSpeed] = useState(1);
   const [audioVoice, setAudioVoice] = useState('female');
+  const [clipFile, setClipFile] = useState(null);
+  const [clipPreview, setClipPreview] = useState('');
+  useEffect(() => {
+    if (!clipFile) { setClipPreview(''); return; }
+    const url = URL.createObjectURL(clipFile);
+    setClipPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [clipFile]);
   const [clipPath, setClipPath] = useState('');
   const [clipStart, setClipStart] = useState('0');
   const [clipDuration, setClipDuration] = useState('15');
@@ -96,6 +174,12 @@ export default function MediaToolsStudio({
 
 
   const isMediaStudio = studioKind === 'audio' || studioKind === 'music' || studioKind === 'podcast' || studioKind === 'clip';
+
+  if (isMediaStudio && isNativeApp() && !loadLink()?.url) {
+    return <p className="rounded-xl border border-zinc-500/30 p-4 text-sm">
+      Pair your phone with a SMARAN.AI computer to generate and access media in this studio.
+    </p>;
+  }
 
   if (isMediaStudio) {
     const wordCount = mediaPrompt.trim().split(/\s+/).filter(Boolean).length;
@@ -302,6 +386,8 @@ export default function MediaToolsStudio({
           </div>
         )}
 
+        {studioKind === 'podcast' && <PodcastLibrary generating={jobBusy} />}
+
         {/* Highlight Cutter */}
         {studioKind === 'clip' && (
           <div className="space-y-4">
@@ -309,11 +395,29 @@ export default function MediaToolsStudio({
               <p className="flex items-center gap-2 text-sm font-bold"><Scissors className="h-4 w-4 text-sky-500" /> Trim a highlight</p>
               <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">Choose the start and duration. Preview or download the resulting MP4 here.</p>
             </div>
+            <label className="block space-y-2 rounded-2xl border border-dashed border-sky-500/40 bg-sky-500/5 p-4">
+              <span className="block font-semibold">Upload a video</span>
+              <span className="block text-xs text-zinc-500">MP4, MOV, M4V, MKV or WebM up to 100 MB. Processed on the connected SMARAN computer.</span>
+              <input type="file" accept=".mp4,.mov,.m4v,.mkv,.webm" disabled={jobBusy}
+                className="block w-full text-sm" onChange={event => {
+                  const file = event.target.files?.[0];
+                  if (file?.size > 100 * 1024 * 1024) {
+                    event.target.value = '';
+                    setClipFile(null);
+                    setJobError('Choose a video up to 100 MB.');
+                    return;
+                  }
+                  setJobError('');
+                  setClipFile(file || null);
+                }} />
+            </label>
+            {clipPreview && <video controls playsInline preload="metadata" src={clipPreview} className="max-h-72 w-full rounded-xl bg-black" />}
             <div className="space-y-1.5">
               <label htmlFor="highlight-source" className="block text-[11px] font-bold text-zinc-500">Local video file path</label>
               <input
                 id="highlight-source"
                 value={clipPath}
+                disabled={Boolean(clipFile) || jobBusy}
                 onChange={(e) => setClipPath(e.target.value)}
                 placeholder="e.g. C:\Videos\product_demo.mp4 or /home/user/Videos/demo.mp4"
                 className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 px-3.5 py-2.5 text-xs font-mono outline-none focus:border-sky-500"
@@ -361,12 +465,20 @@ export default function MediaToolsStudio({
             </div>
             <button
               type="button"
-              disabled={jobBusy || !clipPath.trim() || !clipStart.trim() || Number(clipStart) < 0 || Number(clipStart) > 86400 || Number(clipDuration) < 1 || Number(clipDuration) > 600}
-              onClick={() => runStreamJob('/api/studio/clip', {
-                path: clipPath.trim(),
-                start_sec: Number(clipStart),
-                duration_sec: Number(clipDuration),
-              })}
+              disabled={jobBusy || (!clipFile && !clipPath.trim()) || !clipStart.trim() || Number(clipStart) < 0 || Number(clipStart) > 86400 || Number(clipDuration) < 1 || Number(clipDuration) > 600}
+              onClick={() => {
+                const start = Number(clipStart);
+                const duration = Number(clipDuration);
+                if (!clipFile) {
+                  runStreamJob('/api/studio/clip', { path: clipPath.trim(), start_sec: start, duration_sec: duration });
+                  return;
+                }
+                const form = new FormData();
+                form.set('file', clipFile);
+                form.set('start_sec', String(start));
+                form.set('duration_sec', String(duration));
+                runStreamJob('/api/studio/clip/upload', form);
+              }}
               className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
             >
               {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Scissors className="w-3.5 h-3.5" />}

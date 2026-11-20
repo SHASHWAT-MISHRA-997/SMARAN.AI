@@ -15,7 +15,7 @@ import time
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends, File, Form, UploadFile
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -135,7 +135,7 @@ def _lengthen(req: "CloudRequest", out_path: str, note, stopping) -> None:
         note("The video is %d seconds long." % round(made))
 
 
-def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
+def _run_cloud(job_id: str, req: CloudRequest, out_path: str, source_image: str = "") -> None:
     from app import cloud_media
     pending_path = out_path.replace('.mp4', '.pending.mp4')
 
@@ -155,6 +155,7 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
         generated = cloud_media.generate_video(
             req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
             req.duration, pending_path, note, should_stop=stopping,
+            **({"source_image": source_image} if source_image else {}),
             **({"resolution": req.resolution or "720p"} if req.provider == "gemini" else {}),
         )
         used_model = (generated or {}).get("model", req.model)
@@ -186,6 +187,11 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str) -> None:
     finally:
         if os.path.isfile(pending_path):
             os.unlink(pending_path)
+        if source_image:
+            try:
+                os.unlink(source_image)
+            except OSError:
+                pass
         with _jobs_lock:
             _jobs[job_id]["updated"] = time.time()
 
@@ -255,8 +261,61 @@ async def cloud_extend(req: ExtendRequest):
     return {"job_id": job_id, "status": "running"}
 
 
+from app.companion import get_current_user_dep
+
+
+@router.post("/cloud/animate")
+async def cloud_animate(
+    file: UploadFile = File(...), options: str = Form(..., max_length=24000),
+    _user=Depends(get_current_user_dep),
+):
+    import asyncio
+    import io
+    import tempfile
+
+    from PIL import Image, ImageOps
+
+    try:
+        req = CloudRequest.model_validate_json(options)
+    except ValueError as exc:
+        raise HTTPException(422, "Check the video generation settings.") from exc
+    if req.provider != "huggingface" or req.resolution in ("1080p", "4k"):
+        raise HTTPException(422, "Photo animation uses the free motion models at their native size.")
+    _refuse_if_not_allowed(req.prompt)
+    data = await file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(413, "Choose a photo up to 10 MB.")
+
+    def prepare():
+        with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 24_000_000:
+                raise ValueError("Image dimensions are too large.")
+            image = ImageOps.exif_transpose(image).convert("RGB")
+            image.thumbnail((1536, 1536))
+            output = io.BytesIO()
+            image.save(output, format="PNG")
+            return output.getvalue()
+
+    try:
+        frame = await asyncio.to_thread(prepare)
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Choose a supported JPEG, PNG or WebP photo.") from exc
+    with tempfile.NamedTemporaryFile(prefix="smaran-video-frame-", suffix=".png", delete=False) as handle:
+        path = handle.name
+        handle.write(frame)
+    try:
+        return await _start_cloud(req, path)
+    except BaseException:
+        os.unlink(path)
+        raise
+
+
 @router.post("/cloud/generate")
 async def cloud_generate(req: CloudRequest):
+    return await _start_cloud(req)
+
+
+async def _start_cloud(req: CloudRequest, source_image: str = ""):
     _refuse_if_not_allowed(req.prompt)
     if req.provider != 'gemini' and req.resolution in ('1080p','4k'):
         raise HTTPException(400, 'The free motion model cannot provide the requested resolution. Choose Google native-audio video or change the requested size.')
@@ -267,7 +326,7 @@ async def cloud_generate(req: CloudRequest):
     with _jobs_lock:
         _jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None, "error": None,
                          "started": time.time(), "updated": time.time(), "where": "cloud"}
-    threading.Thread(target=_run_cloud, args=(job_id, req, os.path.join(out_dir, "%s.mp4" % job_id)),
+    threading.Thread(target=_run_cloud, args=(job_id, req, os.path.join(out_dir, "%s.mp4" % job_id), source_image),
                      daemon=True).start()
     return {"job_id": job_id, "status": "running"}
 

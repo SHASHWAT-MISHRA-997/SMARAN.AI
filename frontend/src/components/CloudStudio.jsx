@@ -67,6 +67,7 @@ export default function CloudVideo({ kind = 'video' }) {
   const [stopping, setStopping] = useState(false);
   const [nativeOutput, setNativeOutput] = useState(false);
   const [reference, setReference] = useState(null);
+  const [videoFrame, setVideoFrame] = useState(null);
   const [referenceBusy, setReferenceBusy] = useState(false);
   useEffect(()=>()=>{if(reference?.preview)URL.revokeObjectURL(reference.preview);},[reference]);
   const uploadReference=async event=>{
@@ -186,6 +187,10 @@ export default function CloudVideo({ kind = 'video' }) {
     if (!prompt.trim() || job?.status === 'running') return;
     if(referenceBusy)return;
     if(reference && provider!=='local'){setError('Choose This PC to use your reference photo. It is never sent to a cloud provider.');return;}
+    if (videoFrame && provider !== 'huggingface') {
+      setError('Select a free motion model to animate a photo.');
+      return;
+    }
     if (incompatibleSize) return;
     if (/paid/i.test(chosen?.cost || '') && !approved) { setConfirmPaid(true); return; }
     setConfirmPaid(false);
@@ -195,13 +200,19 @@ export default function CloudVideo({ kind = 'video' }) {
     setJob({ status: 'running', messages: [`Sending to ${chosen?.label || 'the cloud'}…`] });
     try {
       const requested = studioOptions(prompt);
-      const res = await fetchWithAuth(`${API_BASE}${K.base}/cloud/generate`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(kind === 'video'
+      const options = kind === 'video'
           ? { prompt: prompt.trim(), provider, model, duration: requested.duration || Number(duration), aspect_ratio: requested.aspect || aspect, resolution: nativeOutput && provider !== 'gemini' ? undefined : requested.videoResolution || (provider === 'gemini' ? '720p' : undefined), narration, music }
           : { prompt: prompt.trim(), caption: caption.trim(), model, aspect_ratio: requested.aspect || aspect,
               provider, count: Number(count), quality, image_size: nativeOutput && provider !== 'gemini' ? '1K' : requested.imageSize || '1K',
-              ...(reference?{reference_id:reference.id,reference_strength:.3}:{}) }),
+              ...(reference?{reference_id:reference.id,reference_strength:.3}:{}) };
+      const upload = kind === 'video' && videoFrame;
+      const body = upload ? new FormData() : JSON.stringify(options);
+      if (upload) {
+        body.set('file', videoFrame);
+        body.set('options', JSON.stringify(options));
+      }
+      const res = await fetchWithAuth(`${API_BASE}${K.base}/cloud/${upload ? 'animate' : 'generate'}`, {
+        method: 'POST', headers: upload ? {} : { 'Content-Type': 'application/json' }, body,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `The ${K.noun} could not be started.`);
@@ -363,6 +374,22 @@ export default function CloudVideo({ kind = 'video' }) {
               onChange={(event) => setCaption(event.target.value.replace(/[^ -~]/g, ''))} className={field} />
           </label>
         )}
+        {kind === 'video' && <div className="studio-reference">
+          <label className="studio-reference-upload">
+            {videoFrame ? videoFrame.name : 'Upload a starting photo'}
+            <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={running}
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                if (file.size > 10 * 1024 * 1024) { setError('Choose a photo up to 10 MB.'); return; }
+                setError('');
+                setVideoFrame(file);
+              }} />
+          </label>
+          {videoFrame && <button type="button" disabled={running} onClick={() => setVideoFrame(null)}>Remove photo</button>}
+          <p className="text-xs text-zinc-500">Describe the motion. Generating with a photo sends it to the selected Hugging Face motion model.</p>
+        </div>}
         {kind==='image'&&(provider==='local'||reference)&&<div className="studio-reference">
           {reference&&<img src={reference.preview} alt="Your local reference photo"/>}
           <div><strong>Reference photo · stays on this PC</strong><p>For an exact product shape, upload a photo you can use. Low-strength generation keeps more of its geometry; logos and specifications still need checking.</p>

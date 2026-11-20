@@ -666,8 +666,8 @@ const Sidebar = ({
 
           <p className="px-2 pt-2.5 pb-1 text-[9px] font-black uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">Workspace</p>
           <div className="grid grid-cols-2 gap-1">{[
-            { id: 'drive', label: 'Drive', icon: <HardDrive className="h-3.5 w-3.5 text-sky-400"/>, show: !handheld },
-            { id: 'mail', label: 'Mail', icon: <Mail className="h-3.5 w-3.5 text-rose-400"/>, show: !handheld },
+            { id: 'drive', label: 'Drive', icon: <HardDrive className="h-3.5 w-3.5 text-sky-400"/>, show: true },
+            { id: 'mail', label: 'Mail', icon: <Mail className="h-3.5 w-3.5 text-rose-400"/>, show: true },
             { id: 'team', label: 'Team', icon: <Users className="h-3.5 w-3.5 text-violet-400"/>, show: !handheld },
             { id: 'dispatch', label: 'Dispatch', icon: <Smartphone className="h-3.5 w-3.5 text-indigo-400"/>, show: true },
           ].filter(x => x.show).map((item) => (
@@ -1122,8 +1122,8 @@ const Sidebar = ({
           <button onClick={() => { onNavigate('browser'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'browser' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Compass className="h-4 w-4"/> Live Browser</button>
           <button onClick={() => { onNavigate('dispatch'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'dispatch' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Smartphone className="h-4 w-4"/> Dispatch</button>
           {!handheld && <button onClick={() => { onNavigate('dots'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'dots' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><CircleDot className="h-4 w-4"/> Dots</button>}
-          {!handheld && <button onClick={() => { onNavigate('drive'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'drive' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><HardDrive className="h-4 w-4"/> Drive</button>}
-          {!handheld && <button onClick={() => { onNavigate('mail'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'mail' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Mail className="h-4 w-4"/> Mail</button>}
+          <button onClick={() => { onNavigate('drive'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'drive' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><HardDrive className="h-4 w-4"/> Drive</button>
+          <button onClick={() => { onNavigate('mail'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'mail' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Mail className="h-4 w-4"/> Mail</button>
           {!handheld && <button onClick={() => { onNavigate('team'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'team' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Users className="h-4 w-4"/> Team</button>}
         </nav>
         )}

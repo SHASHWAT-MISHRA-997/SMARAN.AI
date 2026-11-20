@@ -319,12 +319,12 @@ export class LiveVoiceSession {
     await this.stopVision();
     try {
       this.visionStream = mode === 'camera'
-        ? await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } })
+        ? await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: { ideal: 'environment' } } })
         : await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false });
     } catch (error) {
       this.handlers.onError?.(
         error?.name === 'NotAllowedError'
-          ? 'Screen sharing was cancelled.'
+          ? (mode === 'camera' ? 'Camera permission was declined.' : 'Screen sharing was cancelled.')
           : `Could not capture ${mode}: ${error?.message || 'unavailable'}`,
       );
       return false;
