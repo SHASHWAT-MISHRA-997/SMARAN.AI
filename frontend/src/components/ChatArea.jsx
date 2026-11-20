@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
-import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Terminal, Film, Users, LayoutGrid } from 'lucide-react';
+import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield } from 'lucide-react';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -74,7 +74,7 @@ import ArtifactRenderer from './ArtifactRenderer';
 import ChatAppCard, { APP_MARKER, appMarker } from './ChatAppCard';
 import ModelCompareModal from './ModelCompareModal';
 import HackerVoiceAssistant from './HackerVoiceAssistant';
-import HeroLogo3D from './HeroLogo3D';
+import ChatWelcome from './ChatWelcome';
 import CodeBrowserDrawer from './CodeBrowserDrawer';
 
 import { WakeWordListener, WAKE_PHRASE_DEFAULT, wakeRest } from '../utils/wakeWord';
@@ -1412,7 +1412,6 @@ const ChatArea = ({
   onNavigate,
   performancePosition,
   activeSection = 'code',
-  onSectionChange,
 }) => {
   const { setTheme } = useTheme();
   const [messages, setMessages] = useState([]);
@@ -5962,250 +5961,15 @@ const ChatArea = ({
         className="chat-scroll flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 md:px-8 py-4 sm:py-8 space-y-4 sm:space-y-6 relative z-10"
       >
         {messages.length === 0 ? (
-          isPhone() ? (
-            <div className="min-h-full flex flex-col items-center justify-start sm:justify-center text-center max-w-2xl mx-auto w-full space-y-4 sm:space-y-6 px-2 py-6 sm:py-8 select-none animate-in fade-in slide-in-from-bottom-4 duration-500">
-              <HeroLogo3D />
-            </div>
-          ) : activeSection === 'code' ? (
-            <div className="min-h-full flex flex-col items-center justify-center text-center max-w-4xl mx-auto w-full space-y-6 px-3 py-6 select-none animate-in fade-in duration-300">
-              {/* Futuristic Neural Code Header */}
-              <div className="relative flex flex-col items-center gap-3">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-black uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.18)]">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 -ml-4" />
-                  <span>AUTONOMOUS SOFTWARE ENGINEER · FULL-STACK & TERMINAL</span>
-                </div>
-                <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-zinc-900 to-indigo-950 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shadow-[0_0_35px_rgba(16,185,129,0.28)]">
-                  <Terminal className="w-8 h-8 text-emerald-400 drop-shadow-[0_0_10px_rgba(16,185,129,0.8)]" />
-                </div>
-              </div>
-
-              {/* Main Codex Prompt Heading */}
-              <div className="space-y-2">
-                <h1 className="text-2xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-zinc-900 via-emerald-700 to-indigo-600 dark:from-white dark:via-emerald-200 dark:to-indigo-300 bg-clip-text text-transparent">
-                  What should we architect in {workspaceStatus?.open ? String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop() : 'SMARAN.AI'}?
-                </h1>
-                <p className="text-xs sm:text-sm font-semibold text-zinc-600 dark:text-zinc-400 max-w-xl mx-auto leading-relaxed">
-                  Autonomous multi-file code editing, shell execution, live artifact preview, and self-healing test loops.
-                </p>
-              </div>
-
-              {/* Quick Starter Prompts for Developers */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-3xl text-left pt-1">
-                {[
-                  {
-                    title: '⚡ Deep Architecture Audit',
-                    badge: 'REPO SCAN',
-                    desc: 'Map workspace structure, entrypoints, & data flow',
-                    prompt: 'Inspect this workspace architecture, list key components, dependencies, and summarize the project design.'
-                  },
-                  {
-                    title: '🚀 Ship Full-Stack Feature',
-                    badge: 'END-TO-END',
-                    desc: 'Build production API + UI with clean validation',
-                    prompt: 'Design and implement a robust API service module with validation, error handling, and clean code.'
-                  },
-                  {
-                    title: '🧪 Self-Healing Test Suite',
-                    badge: 'VERIFICATION',
-                    desc: 'Write automated unit & edge-case tests and run them',
-                    prompt: 'Generate a comprehensive unit test suite covering key logic, edge cases, and mocking dependencies.'
-                  },
-                  {
-                    title: '🐛 Performance & Security Fix',
-                    badge: 'OPTIMIZE',
-                    desc: 'Hunt bottlenecks, memory leaks, and vulnerabilities',
-                    prompt: 'Analyze this project for performance bottlenecks, memory leaks, and unhandled edge cases, and propose fixes.'
-                  },
-                ].map((item, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setInput(item.prompt);
-                      if (composerRef.current) composerRef.current.focus();
-                    }}
-                    className="sm-portal-card p-4 rounded-2xl text-left group cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs sm:text-sm font-black text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-500 dark:group-hover:text-emerald-400 transition">{item.title}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">{item.badge}</span>
-                    </div>
-                    <div className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 line-clamp-1 font-medium">{item.desc}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="min-h-full flex flex-col items-center justify-center text-center max-w-4xl mx-auto w-full space-y-3.5 sm:space-y-4 px-2 py-2 sm:py-3 select-none animate-in fade-in slide-in-from-bottom-4 duration-500">
-              {/* Animated 3D hero */}
-              <div className="scale-90 sm:scale-95 origin-center -my-2">
-                <HeroLogo3D />
-              </div>
-
-              {/* Unified Neural Command Grid (no duplicate secondary docks) */}
-              <div className="w-full max-w-3xl space-y-2.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-left">
-                  {[
-                    {
-                      title: 'Deep Web Research',
-                      subtitle: 'Multi-source citations & live web verification',
-                      badge: 'LIVE WEB',
-                      accent: 'from-blue-500/20 to-indigo-500/10 border-blue-500/30 text-blue-400',
-                      icon: <Globe className="w-4 h-4 text-blue-400" />,
-                      onClick: () => {
-                        enableWebSearch(true);
-                        setInput('Research the latest breakthroughs in autonomous AI agents this week with verified citations and compare their architectures.');
-                        composerRef.current?.focus();
-                      },
-                    },
-                    {
-                      title: 'Slides, Sheets & Docs',
-                      subtitle: 'Create executive docs, slide decks & spreadsheets',
-                      badge: 'OFFICE',
-                      accent: 'from-violet-500/20 to-fuchsia-500/10 border-violet-500/30 text-violet-400',
-                      icon: <FileText className="w-4 h-4 text-violet-400" />,
-                      onClick: () => onNavigate?.('pages'),
-                    },
-                    {
-                      title: 'AI Design & Web Studio',
-                      subtitle: 'Generate interactive UIs, 3D scenes & web apps',
-                      badge: 'CANVAS',
-                      accent: 'from-amber-500/20 to-orange-500/10 border-amber-500/30 text-amber-400',
-                      icon: <Code2 className="w-4 h-4 text-amber-400" />,
-                      onClick: () => onNavigate?.('design'),
-                    },
-                    {
-                      title: 'Media Studio (Image & Video)',
-                      subtitle: 'Create 4K images, posters, videos & audio',
-                      badge: 'STUDIO',
-                      accent: 'from-pink-500/20 to-rose-500/10 border-pink-500/30 text-pink-400',
-                      icon: <Film className="w-4 h-4 text-pink-400" />,
-                      onClick: () => onNavigate?.('images'),
-                    },
-                    {
-                      title: 'Autonomous Browser & Dots',
-                      subtitle: 'Run live web tasks, monitors & computer agents',
-                      badge: 'AGENTS',
-                      accent: 'from-cyan-500/20 to-emerald-500/10 border-cyan-500/30 text-cyan-400',
-                      icon: <Eye className="w-4 h-4 text-cyan-400" />,
-                      onClick: () => onNavigate?.('browser'),
-                    },
-                    {
-                      title: 'Real-Time J.A.R.V.I.S. Voice',
-                      subtitle: 'Hands-free bilingual voice conversation & PC control',
-                      badge: 'VOICE OS',
-                      accent: 'from-rose-500/20 to-purple-500/10 border-rose-500/30 text-rose-400',
-                      icon: <Volume2 className="w-4 h-4 text-rose-400" />,
-                      onClick: () => openVoiceMode(),
-                    },
-                  ].map((card) => (
-                    <button
-                      key={card.title}
-                      type="button"
-                      onClick={card.onClick}
-                      className="sm-portal-card group rounded-2xl p-3 text-left cursor-pointer flex flex-col justify-between gap-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 w-full">
-                        <div className={`w-7 h-7 rounded-xl bg-gradient-to-br ${card.accent} border flex items-center justify-center shrink-0 shadow-inner group-hover:scale-105 transition-transform`}>
-                          {card.icon}
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest bg-indigo-500/10 dark:bg-white/5 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
-                          {card.badge}
-                        </span>
-                      </div>
-                      <div>
-                        <div className="text-xs font-black text-zinc-900 dark:text-white group-hover:text-indigo-500 dark:group-hover:text-indigo-300 transition-colors">
-                          {card.title}
-                        </div>
-                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 leading-snug mt-0.5 font-medium">
-                          {card.subtitle}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Compact secondary launch bar — no duplicated labels */}
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
-                  {[
-                    { label: 'Dashboards & CRM', icon: <Boxes className="w-3.5 h-3.5 text-cyan-400" />, onClick: () => { try { sessionStorage.setItem('sm_agents_initial_studio', 'crm'); } catch {} onNavigate?.('agents'); } },
-                    { label: 'All Agents', icon: <LayoutGrid className="w-3.5 h-3.5 text-indigo-400" />, onClick: () => onNavigate?.('agents') },
-                    { label: 'Second Brain', icon: <Brain className="w-3.5 h-3.5 text-violet-400" />, onClick: () => onNavigate?.('brain') },
-                    { label: 'SMARAN Team', icon: <Users className="w-3.5 h-3.5 text-orange-400" />, onClick: () => onNavigate?.('team') },
-                    { label: 'Dots (24/7)', icon: <Bot className="w-3.5 h-3.5 text-emerald-400" />, onClick: () => onNavigate?.('dots') },
-                    { label: 'Code Mode', icon: <Terminal className="w-3.5 h-3.5 text-cyan-400" />, onClick: () => onSectionChange?.('code') },
-                  ].map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={item.onClick}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/70 px-3 py-1.5 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 hover:border-indigo-500/40 hover:text-indigo-600 dark:hover:text-white transition cursor-pointer"
-                    >
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Chat Apps Connect Banner (WhatsApp, Telegram, Slack only) */}
-                <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/60 px-4 py-2 flex flex-wrap items-center justify-between gap-3 text-left">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex items-center -space-x-1.5 shrink-0">
-                      <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white text-[9px] font-black flex items-center justify-center">WA</span>
-                      <span className="w-6 h-6 rounded-lg bg-sky-500 text-white text-[9px] font-black flex items-center justify-center">TG</span>
-                      <span className="w-6 h-6 rounded-lg bg-fuchsia-600 text-white text-[9px] font-black flex items-center justify-center">SL</span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-black text-zinc-900 dark:text-white truncate">Use SMARAN.AI in your chat apps</p>
-                      <p className="text-[10px] text-zinc-500 truncate">Available on WhatsApp, Telegram, and Slack</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setChatAppsOpen(true)}
-                    className="rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-3.5 py-1.5 text-xs font-black hover:opacity-90 transition cursor-pointer shrink-0"
-                  >
-                    Connect
-                  </button>
-                </div>
-
-                {/* Interactive Prompt Starters */}
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  {[
-                    {
-                      label: '🌐 Deep-Research AI Market 2026',
-                      prompt: 'Conduct a deep web research analysis on the top AI agent platforms in 2026 with verified sources and comparison table.',
-                      web: true,
-                    },
-                    {
-                      label: '🎨 Interactive 3D Solar System HTML',
-                      prompt: 'Write a complete, single-file interactive 3D Solar System simulation in HTML/Three.js with orbit controls, planet telemetry cards, and neon HUD.',
-                      web: false,
-                    },
-                    {
-                      label: '📊 Executive Strategy & Revenue Model',
-                      prompt: 'Create a comprehensive SaaS go-to-market strategy, pricing tier matrix, and 12-month unit economics breakdown.',
-                      web: false,
-                    },
-                  ].map((pill) => (
-                    <button
-                      key={pill.label}
-                      type="button"
-                      onClick={() => {
-                        if (pill.web) enableWebSearch(true);
-                        setInput(pill.prompt);
-                        composerRef.current?.focus();
-                      }}
-                      className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-white/80 dark:bg-zinc-900/80 hover:bg-indigo-500/15 dark:hover:bg-indigo-500/20 text-zinc-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-200 border border-zinc-200/80 dark:border-zinc-800 hover:border-indigo-500/40 transition-all cursor-pointer shadow-xs"
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )
+          <ChatWelcome
+            code={activeSection === 'code'}
+            workspace={workspaceStatus?.open ? String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop() : ''}
+            onPrompt={(prompt) => { setInput(prompt); composerRef.current?.focus(); }}
+            onResearch={() => { enableWebSearch(true); composerRef.current?.focus(); }}
+            onNavigate={onNavigate}
+            onVoice={openVoiceMode}
+            onConnect={() => setChatAppsOpen(true)}
+          />
         ) : (
           <>
 {messages.map((msg) => (

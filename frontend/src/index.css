@@ -3062,3 +3062,46 @@ html.is-handheld #root {
   height: 100%;
   overflow: hidden;
 }
+
+.smaran-welcome-header {
+  border-color: #c7d2e7;
+  background: radial-gradient(ellipse at 105% -20%, #c1edff 0%, transparent 62%),
+    linear-gradient(120deg, #fff 15%, #e5ebfb 100%);
+  box-shadow: 0 10px 34px -26px #15275866, inset 0 1px 0 #fff9;
+}
+.smaran-welcome-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(90deg, #455b9017 1px, transparent 1px),
+    linear-gradient(#455b9017 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(100deg, transparent 28%, #000 80%);
+  pointer-events: none;
+}
+.dark .smaran-welcome-header {
+  border-color: #334063;
+  background: radial-gradient(ellipse at 105% -20%, #1c4e63 0%, transparent 65%),
+    linear-gradient(120deg, #111622 20%, #1c2541 100%);
+  box-shadow: 0 20px 56px -35px #020412, inset 0 1px 0 #fff1;
+}
+.dark .smaran-welcome-header::before {
+  background-image: linear-gradient(90deg, #a0c6ff14 1px, transparent 1px),
+    linear-gradient(#a0c6ff14 1px, transparent 1px);
+}
+.smaran-welcome-action {
+  background: #ffffffed;
+  border-color: #d6dce9;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.dark .smaran-welcome-action {
+  background: #131724;
+  border-color: #2b3349;
+}
+.smaran-welcome-action:hover { border-color: #818cf8; background-color: #eef2ff; }
+.dark .smaran-welcome-action:hover { border-color: #6976c1; background-color: #1b2135; }
+.smaran-welcome button:focus-visible { outline: 2px solid #818cf8; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .smaran-welcome-action { transition: none; }
+}
