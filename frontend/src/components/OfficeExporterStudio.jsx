@@ -111,7 +111,6 @@ export default function OfficeExporterStudio({
   onNavigate,
   onError,
   onLocalSave,
-  onOpenLibrary,
 }) {
   const [busy, setBusy] = useState(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
@@ -223,15 +222,15 @@ export default function OfficeExporterStudio({
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">
             <Sparkles size={16} /> {generating ? 'Generating draft…' : 'Generate with AI'}
           </button>
-          <button type="button" className="rounded-xl border border-zinc-500/40 px-4 py-2"
-            onClick={() => onOpenLibrary ? onOpenLibrary() : onNavigate?.('pages')}>Open document library</button>
+          {onNavigate && <button type="button" className="rounded-xl border border-zinc-500/40 px-4 py-2"
+            onClick={() => onNavigate('pages')}>Open document library</button>}
         </div>
       </div>
 
       {/* Split Editor & Live Visual Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Structured Authoring */}
-        <div className="lg:col-span-5 space-y-3 flex flex-col">
+        <div className="min-w-0 lg:col-span-5 space-y-3 flex flex-col">
           <div className="flex items-center justify-between gap-2">
             <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${meta.badge}`}>
               <ActiveIcon className="w-3 h-3" /> {meta.label}

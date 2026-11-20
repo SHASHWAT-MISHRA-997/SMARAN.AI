@@ -688,23 +688,23 @@ export default function PagesView() {
   return (
     <div className="flex h-full min-h-0 sm-cyber-grid">
       <aside className={`${current ? 'hidden sm:flex' : 'flex'} w-full shrink-0 flex-col border-r sm:w-68 border-indigo-500/15 bg-white/85 dark:border-indigo-500/20 dark:bg-[#0d0e15]/90 backdrop-blur-xl`}>
-        <div className="flex items-center justify-between px-3.5 pb-2.5 pt-4 border-b border-zinc-200/60 dark:border-zinc-800/60">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 pb-3 pt-4 border-b border-zinc-200/60 dark:border-zinc-800/60">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-indigo-500/20 to-violet-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
               <FileText className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
             </div>
             <div>
-              <h2 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white">Pages Studio</h2>
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Documents</h2>
               <p className="text-[10px] font-semibold text-zinc-500">Docs · Slide Decks · Sheets</p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
-            <button type="button" title="Import Word, PowerPoint, Excel or CSV" aria-label="Import Word, PowerPoint, Excel or CSV" onClick={() => importInput.current?.click()} className="rounded-lg p-1.5 hover:bg-indigo-500/15 hover:text-indigo-400 transition"><Upload className="h-4 w-4" /></button>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-1">
+            <button type="button" title="Import Word, PowerPoint, Excel or CSV" aria-label="Import Word, PowerPoint, Excel or CSV" onClick={() => importInput.current?.click()} className="flex min-h-11 items-center gap-2 rounded-lg bg-indigo-500/10 px-2 text-xs font-semibold hover:bg-indigo-500/15 sm:min-h-0 sm:bg-transparent sm:p-1.5"><Upload className="h-4 w-4" /><span className="sm:hidden">Import</span></button>
             <input ref={importInput} type="file" accept=".docx,.pptx,.xlsx,.xlsm,.csv" hidden aria-label="Import Office document"
                    onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = ''; }} />
-            <button type="button" title="New sheet" onClick={addSheet} className="rounded-lg p-1.5 hover:bg-emerald-500/15 hover:text-emerald-400 transition"><Sheet className="h-4 w-4" /></button>
-            <button type="button" title="New deck (slides)" onClick={addDeck} className="rounded-lg p-1.5 hover:bg-violet-500/15 hover:text-violet-400 transition"><Presentation className="h-4 w-4" /></button>
-            <button type="button" title="New page" onClick={() => add(null)} className="rounded-lg p-1.5 hover:bg-indigo-500/15 hover:text-indigo-400 transition"><FilePlus2 className="h-4 w-4" /></button>
+            <button type="button" title="New sheet" onClick={addSheet} className="flex min-h-11 items-center gap-2 rounded-lg bg-emerald-500/10 px-2 text-xs font-semibold hover:bg-emerald-500/15 sm:min-h-0 sm:bg-transparent sm:p-1.5"><Sheet className="h-4 w-4" /><span className="sm:hidden">Spreadsheet</span></button>
+            <button type="button" title="New deck (slides)" onClick={addDeck} className="flex min-h-11 items-center gap-2 rounded-lg bg-violet-500/10 px-2 text-xs font-semibold hover:bg-violet-500/15 sm:min-h-0 sm:bg-transparent sm:p-1.5"><Presentation className="h-4 w-4" /><span className="sm:hidden">Presentation</span></button>
+            <button type="button" title="New page" onClick={() => add(null)} className="flex min-h-11 items-center gap-2 rounded-lg bg-indigo-500/10 px-2 text-xs font-semibold hover:bg-indigo-500/15 sm:min-h-0 sm:bg-transparent sm:p-1.5"><FilePlus2 className="h-4 w-4" /><span className="sm:hidden">New document</span></button>
           </div>
         </div>
         <label className="mx-3 my-2.5 flex items-center gap-2 rounded-xl border border-indigo-500/20 bg-zinc-50/80 dark:bg-zinc-900/80 px-2.5 py-2 text-xs shadow-inner">
@@ -716,6 +716,7 @@ export default function PagesView() {
             {answer?.busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
           </button>
         </label>
+        {!current && error && <p role="alert" className="mx-3 mb-2 text-sm text-rose-500 sm:hidden">{error}</p>}
         {answer && !answer.busy && (
           <div className="mx-3 mb-2 max-h-72 overflow-y-auto rounded-lg border border-indigo-500/40 bg-indigo-500/5 p-2 text-xs">
             {answer.error ? <p className="text-rose-500">{answer.error}</p> : <ReplyText text={answer.text} />}

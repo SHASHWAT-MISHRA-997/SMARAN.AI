@@ -96,7 +96,7 @@ export default function CrmWorkspace({
 
       {/* Navigation Tabs + Single Unified Action Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">
-        <div className="inline-flex rounded-2xl bg-zinc-100 dark:bg-zinc-900 p-1 border border-zinc-200 dark:border-zinc-800">
+        <div className="flex w-full flex-wrap gap-1 rounded-2xl bg-zinc-100 dark:bg-zinc-900 p-1 border border-zinc-200 dark:border-zinc-800 sm:inline-flex sm:w-auto">
           {[
             ['kanban', 'Pipeline Kanban', Columns3],
             ['table', 'All Deals Table', Table2],
@@ -106,7 +106,7 @@ export default function CrmWorkspace({
               key={id}
               type="button"
               onClick={() => setWorkspaceTab(id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer ${
+              className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition cursor-pointer sm:flex-none sm:px-3.5 ${
                 workspaceTab === id
                   ? 'bg-white dark:bg-[#22242e] text-zinc-900 dark:text-white shadow-sm'
                   : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
@@ -416,7 +416,7 @@ export default function CrmWorkspace({
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
               placeholder="Follow-up action item (e.g. Send revised commercial quote)..."
-              className="flex-1 min-w-52 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3.5 py-2 outline-none"
+              className="w-full min-w-0 flex-1 basis-40 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3.5 py-2 outline-none"
             />
             <select
               value={newTaskDealId}

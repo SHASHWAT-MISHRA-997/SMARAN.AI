@@ -203,7 +203,7 @@ export default function MediaToolsStudio({
 
         {/* Top Media Lab Studio Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-          <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-zinc-100 dark:bg-zinc-900 p-1 border border-zinc-200 dark:border-zinc-800">
+          <div className="grid w-full grid-cols-2 gap-1 rounded-2xl bg-zinc-100 dark:bg-zinc-900 p-1 border border-zinc-200 dark:border-zinc-800 sm:inline-flex sm:w-auto sm:flex-wrap">
             {MEDIA_TABS.map(([id, label, Icon]) => {
               const active = studioKind === id;
               return (
@@ -212,13 +212,13 @@ export default function MediaToolsStudio({
                   type="button"
                   disabled={jobBusy || active}
                   onClick={() => onSelectStudio(id, label)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer ${
+                  className={`inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-xl px-2 py-2 text-left text-xs font-semibold transition cursor-pointer sm:px-3.5 ${
                     active
                       ? 'bg-white dark:bg-[#22242e] text-zinc-900 dark:text-white shadow-sm'
                       : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-indigo-500 dark:text-indigo-400' : ''}`} />
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-500 dark:text-indigo-400' : ''}`} />
                   <span>{label}</span>
                 </button>
               );

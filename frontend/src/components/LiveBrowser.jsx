@@ -205,9 +205,9 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
   const ready = !statusError && (computer ? Boolean(status) : status?.available);
 
   return (
-    <div className="h-full overflow-y-auto p-4 sm:p-6 sm-cyber-grid">
+    <div className="h-full overflow-y-auto p-3 sm:p-6 sm-cyber-grid">
       <div className="mx-auto max-w-4xl space-y-5">
-        <div className="sm-glass-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="sm-glass-card rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-cyan-600 dark:text-cyan-300">
               <span className={`h-2 w-2 rounded-full ${running ? 'bg-rose-500 animate-ping' : 'bg-emerald-400'}`} />
@@ -221,11 +221,11 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
             </p>
           </div>
 
-          <div className="inline-flex rounded-2xl border border-indigo-500/25 bg-zinc-100/80 dark:bg-zinc-900/90 p-1 shadow-inner" role="tablist" aria-label="What SMARAN drives">
+          <div className="grid w-full grid-cols-2 rounded-2xl border border-indigo-500/25 bg-zinc-100/80 dark:bg-zinc-900/90 p-1 shadow-inner sm:inline-flex sm:w-auto" role="tablist" aria-label="What SMARAN drives">
             {[['browser', 'Browser', Globe], ['computer', 'Whole computer', Monitor]].map(([id, label, Icon]) => (
               <button key={id} type="button" role="tab" aria-selected={mode === id} disabled={running}
                       onClick={() => { setMode(id); setSteps([]); setAnswer(null); setError(''); }}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer ${mode === id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-[0_0_16px_rgba(99,102,241,0.4)]' : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'}`}>
+                      className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition cursor-pointer sm:px-3.5 ${mode === id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-[0_0_16px_rgba(99,102,241,0.4)]' : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'}`}>
                 <Icon className="h-3.5 w-3.5" /> {label}
               </button>
             ))}

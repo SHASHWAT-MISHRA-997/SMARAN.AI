@@ -217,13 +217,13 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                 key={p.id}
                 className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 p-3.5 space-y-3"
               >
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <span className={`w-9 h-9 rounded-xl ${p.accent} text-xs font-black flex items-center justify-center shrink-0`}>
                       {p.badge}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-black flex items-center gap-2">
+                      <p className="text-sm font-semibold flex flex-wrap items-center gap-x-2 gap-y-1">
                         {p.name}
                         {p.id === 'whatsapp' && waBadgeText && (
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -245,29 +245,30 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                   </div>
                   <button
                     type="button"
+                    aria-expanded={open}
                     onClick={() => setExpanded(open ? '' : p.id)}
-                    className="shrink-0 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3.5 py-1.5 text-xs font-bold hover:border-indigo-500 transition cursor-pointer"
+                    className="min-h-11 w-full sm:w-auto rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3.5 py-2 text-sm font-semibold hover:border-indigo-500 transition cursor-pointer"
                   >
-                    {open ? 'Hide' : live ? 'Manage' : 'Connect'}
+                    {open ? 'Hide options' : live ? `Manage ${p.name}` : `${p.name} setup`}
                   </button>
                 </div>
 
                 {open && p.id === 'whatsapp' && (
-                  <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 space-y-3.5 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200 dark:border-zinc-800">
-                      <div className="min-w-0 flex-1">
-                        <p className="font-bold text-zinc-900 dark:text-white">2-Way WhatsApp Linked Device</p>
-                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                          Scan the official WhatsApp Web QR code right here — no external tabs required.
+                  <section aria-label="WhatsApp setup" className="min-w-0 rounded-2xl border border-emerald-500/20 bg-white dark:bg-zinc-950 p-3 sm:p-4 space-y-4 text-sm">
+                    <div className="grid gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+                      <div className="min-w-0">
+                        <p className="font-bold text-zinc-900 dark:text-white">Linked device</p>
+                        <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                          Connect your WhatsApp account to receive replies from SMARAN.AI.
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         {(wa.connected || wa.has_saved_session) && (
                           <button
                             type="button"
                             disabled={gwBusy}
                             onClick={unlinkWhatsApp}
-                            className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 px-2.5 py-1.5 font-bold text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                            className="min-h-11 inline-flex items-center gap-1 rounded-xl border border-rose-500/30 px-3 py-2 font-semibold text-rose-500 hover:bg-rose-500/10 cursor-pointer"
                           >
                             <Unlink className="w-3 h-3" />
                             Unlink
@@ -277,7 +278,7 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                           type="button"
                           disabled={gwBusy}
                           onClick={() => toggleGateway('whatsapp', { trigger_mode: waTriggerMode })}
-                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-bold transition cursor-pointer ${
+                          className={`min-h-11 inline-flex items-center gap-1.5 rounded-xl px-3 py-2 font-semibold transition cursor-pointer ${
                             wa.running
                               ? 'border border-rose-500/30 bg-rose-500/10 text-rose-500'
                               : 'bg-emerald-600 hover:bg-emerald-500 text-white'
@@ -310,17 +311,17 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
 
                     {wa.running && wa.state === 'qr_ready' && wa.qr_data_url && (
                       <div className="flex flex-col sm:flex-row items-center gap-4 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5">
-                        <div className="bg-white p-2.5 rounded-xl shadow border border-zinc-200 shrink-0">
+                        <div className="max-w-full bg-white p-2.5 rounded-xl shadow border border-zinc-200 shrink-0">
                           <img
                             src={wa.qr_data_url}
                             alt="WhatsApp Linked Devices QR code"
-                            className="w-44 h-44 block object-contain"
+                            className="block aspect-square w-44 max-w-full object-contain"
                           />
                         </div>
-                        <ol className="list-decimal pl-4 space-y-1 text-[11px] text-zinc-600 dark:text-zinc-300">
+                        <ol className="list-decimal pl-4 space-y-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
                           <li>Open <strong>WhatsApp</strong> on your phone.</li>
                           <li>Go to <strong>Linked devices → Link a device</strong>.</li>
-                          <li>Scan this QR code — SMARAN.AI links automatically and stays connected across restarts.</li>
+                          <li>Scan the QR code. If WhatsApp is on this phone, display the code on your linked computer.</li>
                         </ol>
                       </div>
                     )}
@@ -337,17 +338,17 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-zinc-500">Reply scope</span>
+                    <label className="grid min-w-0 gap-2">
+                      <span className="text-xs font-semibold text-zinc-500">Reply scope</span>
                       <select
                         value={waTriggerMode}
                         onChange={(e) => updateWhatsAppMode(e.target.value)}
-                        className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-transparent px-2.5 py-1 text-[11px] font-semibold outline-none"
+                        className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-transparent px-2.5 py-2 text-sm font-semibold outline-none"
                       >
-                        <option value="self_and_mention">Message Yourself + @smaran / /task</option>
-                        <option value="all_unread">Message Yourself + All Unread 1:1 DMs</option>
+                        <option value="self_and_mention">Self and explicit commands</option>
+                        <option value="all_unread">Self and unread direct messages</option>
                       </select>
-                    </div>
+                    </label>
 
                     <div className="space-y-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                       <p className="font-bold text-zinc-900 dark:text-white">
@@ -360,27 +361,28 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                             setWaNumber(e.target.value);
                             localStorage.setItem('sm_whatsapp_number', e.target.value);
                           }}
-                          placeholder="Phone with country code (e.g. 919876543210)"
-                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-1.5 text-xs outline-none focus:border-indigo-500 font-mono"
+                          type="tel" autoComplete="tel" aria-label="Phone number with country code"
+                          placeholder="Phone with country code"
+                          className="min-h-11 min-w-0 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-base outline-none focus:border-indigo-500"
                         />
                         <input
                           value={waDraft}
                           onChange={(e) => setWaDraft(e.target.value)}
-                          placeholder={wa.connected ? 'Message to send directly…' : 'Message draft text'}
-                          className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                          aria-label="WhatsApp message" placeholder="Message draft"
+                          className="min-h-11 min-w-0 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2 text-base outline-none focus:border-indigo-500"
                         />
                       </div>
                       <button
                         type="button"
                         disabled={gwBusy || !waNumber.trim()}
                         onClick={sendOrOpenWhatsApp}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/15 border border-emerald-500/30 px-3 py-1.5 text-xs font-bold text-emerald-500 hover:bg-emerald-600/25 disabled:opacity-40 cursor-pointer"
+                        className="min-h-11 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/15 border border-emerald-500/30 px-3 py-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-600/25 disabled:opacity-40 cursor-pointer"
                       >
                         {wa.connected ? <Send className="w-3.5 h-3.5" /> : <ExternalLink className="w-3.5 h-3.5" />}
                         {wa.connected ? 'Send Directly on WhatsApp' : 'Open Chat Draft in WhatsApp'}
                       </button>
                     </div>
-                  </div>
+                  </section>
                 )}
 
                 {open && p.id === 'telegram' && (

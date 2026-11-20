@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import OfficeExporterStudio from './OfficeExporterStudio';
+import './agentWorkspace.css';
 
 const formats = [['word', 'Document'], ['excel', 'Spreadsheet'], ['powerpoint', 'Presentation']];
 const blank = { id: '', title: '', content: '' };
@@ -44,11 +45,11 @@ export default function PhoneDocuments({ owner, request }) {
     } catch (problem) { setError(problem.message); }
   }
 
-  return <main className="h-full overflow-y-auto px-3 py-4 sm:p-6">
+  return <main className="phone-document-workspace h-full overflow-y-auto bg-zinc-50 px-3 py-4 dark:bg-[#0e0f14] sm:p-6">
     <div className="mx-auto max-w-5xl space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+      <header className="agent-workspace-heading flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold">Documents</h1>
-        <button type="button" className="rounded-xl border px-3 py-2 text-sm" onClick={() => setLibrary(open => !open)}>
+        <button type="button" className="min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold" onClick={() => setLibrary(open => !open)}>
           {library ? 'Back to editor' : 'Library'}
         </button>
       </header>
@@ -62,9 +63,9 @@ export default function PhoneDocuments({ owner, request }) {
           }}>{item.title}</button>
           <button type="button" className="text-xs text-rose-500" onClick={() => remove(item.id)}>Delete</button>
         </article>)}
-      </section> : <nav aria-label="Document format" className="flex flex-wrap gap-2">
+      </section> : <nav aria-label="Document format" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {formats.map(([id, label]) => <button type="button" key={id} aria-pressed={id === format}
-          className={`rounded-xl px-3 py-2 text-xs font-bold ${id === format ? 'bg-indigo-600 text-white' : 'border'}`}
+          className={`min-h-11 rounded-xl px-3 py-2 text-sm font-bold ${id === format ? 'bg-indigo-600 text-white' : 'border'}`}
           onClick={() => { setFormat(id); setOutput(''); setError(''); }}>{label}</button>)}
         <button type="button" className="rounded-xl border px-3 py-2 text-xs font-bold" onClick={() => {
           const current = editors[format];
@@ -79,7 +80,7 @@ export default function PhoneDocuments({ owner, request }) {
           setOfficeTitle={title => setEditors(current => ({ ...current, [kind]: { ...(current[kind] || blank), title } }))}
           setOfficeContent={content => setEditors(current => ({ ...current, [kind]: { ...(current[kind] || blank), content } }))}
           officeOut={kind === format ? output : ''} setOfficeOut={setOutput} onError={setError}
-          onOpenLibrary={() => setLibrary(true)} onLocalSave={item => save(item, editors[kind] || blank)} />
+          onLocalSave={item => save(item, editors[kind] || blank)} />
       </div>)}
     </div>
   </main>;

@@ -26,6 +26,7 @@ export default function PhotoAnalysis() {
     const controller = new AbortController();
     request('models', { signal: controller.signal })
       .then(({ models }) => {
+        if (!Array.isArray(models)) throw new Error('Could not load vision models from the computer.');
         if (!controller.signal.aborted) setModels(models);
       }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();

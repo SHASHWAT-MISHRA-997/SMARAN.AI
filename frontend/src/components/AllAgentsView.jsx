@@ -16,6 +16,7 @@ import PhotoAnalysis from './PhotoAnalysis';
 import CrmWorkspace from './CrmWorkspace';
 import MediaToolsStudio from './MediaToolsStudio';
 import MeetingBar from './MeetingBar';
+import './agentWorkspace.css';
 
 const PUBLISH_PLATFORMS = [
   { id: 'whatsapp', name: 'WhatsApp', color: 'bg-emerald-600 text-white', label: 'WA' },
@@ -97,6 +98,7 @@ export default function AllAgentsView(props) {
 
 function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTab, openStudio,
   studioKind, studioTitle, officeKind, createOpen, setCreateOpen }) {
+  const [directoryQuery, setDirectoryQuery] = useState('');
   const [meetingPage, setMeetingPage] = useState(null);
   const [creatingMeeting, setCreatingMeeting] = useState(false);
 
@@ -518,11 +520,16 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
           : sections.flatMap(({ cards }) => cards).find(({ name }) => name === studioTitle)?.desc
       : 'Open a specialist studio or manage your custom agents.';
 
+  const term = directoryQuery.trim().toLowerCase();
+  const visibleSections = sections.map(section => ({ ...section, cards: section.cards.filter(card =>
+    !term || `${section.title} ${card.name} ${card.output} ${card.desc}`.toLowerCase().includes(term)) }))
+    .filter(section => section.cards.length);
+
   return (
-    <div className="h-full overflow-y-auto bg-zinc-50 dark:bg-[#0e0f14] text-zinc-900 dark:text-zinc-100 px-4 sm:px-8 py-6">
+    <div className="agent-workspace h-full overflow-y-auto bg-zinc-50 dark:bg-[#0e0f14] text-zinc-900 dark:text-zinc-100 px-3 sm:px-8 py-4 sm:py-6">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="agent-workspace-heading flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight">
               {tab === 'store' ? 'Specialist Library' : tab === 'studio' ? studioTitle : 'All Agents'}
@@ -558,8 +565,14 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
 
         {/* Directory View */}
         {tab === 'directory' && (
-          <div className="space-y-7">
-            {sections.map((sec) => (
+          <div className="space-y-5 sm:space-y-7">
+            <label className="agent-search">
+              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <input type="search" aria-label="Search agents" placeholder="Search agents and studios" value={directoryQuery}
+                onChange={event => setDirectoryQuery(event.target.value)} />
+            </label>
+            {!visibleSections.length && <p className="text-sm text-zinc-500" role="status">No matching agents.</p>}
+            {visibleSections.map((sec) => (
               <section key={sec.title} className="space-y-3">
                 <h2 className="text-[11px] font-black uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400">
                   {sec.title}
@@ -572,19 +585,19 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
                         key={card.name}
                         type="button"
                         onClick={card.onClick}
-                        className="rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#161822] hover:border-indigo-500/60 hover:shadow-lg hover:shadow-indigo-500/5 p-4 text-left transition flex flex-col justify-between gap-3 cursor-pointer group"
+                        className="agent-directory-card rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#161822] hover:border-indigo-500/60 hover:shadow-lg hover:shadow-indigo-500/5 p-4 text-left transition flex flex-col justify-between gap-3 cursor-pointer group"
                       >
-                        <div className="space-y-2.5">
-                          <div className="flex items-start justify-between gap-2">
+                        <div className="agent-card-content space-y-2.5">
+                          <div className="agent-card-icon flex items-start justify-between gap-2">
                             <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-800/90 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
                               <Icon className={`w-4 h-4 ${card.color}`} />
                             </div>
-                            <span className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2 py-0.5 text-[10px] font-bold text-zinc-500 shrink-0">
+                            <span className="agent-card-format rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2 py-0.5 text-[10px] font-bold text-zinc-500 shrink-0">
                               {card.output}
                             </span>
                           </div>
                           <div>
-                            <h3 className="text-sm font-black truncate group-hover:text-indigo-500 dark:group-hover:text-indigo-400 transition">
+                            <h3 className="text-sm font-black group-hover:text-indigo-500 dark:group-hover:text-indigo-400 transition">
                               {card.name}
                             </h3>
                             <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed line-clamp-2 mt-1">
@@ -592,8 +605,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-center justify-between pt-2.5 border-t border-zinc-200/70 dark:border-zinc-800 text-[11px] font-bold text-zinc-400 group-hover:text-indigo-400 transition">
-                          <span>Open Studio</span>
+                        <div className="agent-card-action flex items-center justify-end text-zinc-400 group-hover:text-indigo-400 transition" aria-hidden="true">
                           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
                         </div>
                       </button>
@@ -609,7 +621,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
         {tab === 'store' && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex-1 min-w-60 flex items-center gap-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#191a21] px-4 py-2.5 text-sm">
+              <label className="flex-1 min-w-0 flex items-center gap-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#191a21] px-4 py-2.5 text-sm">
                 <Search className="w-4 h-4 text-zinc-400" />
                 <input
                   value={agentQuery}
@@ -719,7 +731,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
 
         {/* Inline Interactive Studio Container */}
         {tab === 'studio' && (
-          <div className="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#191a21] p-5 sm:p-6 space-y-5 shadow-sm">
+          <div className="agent-studio-panel rounded-2xl sm:rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#191a21] p-3 sm:p-6 space-y-4 sm:space-y-5 shadow-sm">
             {studioKind === 'office' && (
               <OfficeExporterStudio
                 officeKind={officeKind}
