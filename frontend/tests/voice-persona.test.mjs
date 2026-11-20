@@ -7,6 +7,9 @@ test('the selected character introduces itself by name in voice mode', () => {
   assert.match(voicePersonaRule('amarya'), /your name in this call is Amarya/i);
   assert.match(voicePersonaRule('myra'), /your name in this call is Myra/i);
   assert.match(voicePersonaRule('core'), /your name in this call is Energy Core/i);
+  assert.match(voicePersonaRule('amarya'), /कर सकती हूँ/);
+  assert.match(voicePersonaRule('myra'), /समझ गई/);
+  assert.match(voicePersonaRule('core'), /कर सकता हूँ/);
   assert.doesNotMatch(voicePersonaRule(null), /Amarya|Myra|Energy Core/);
 });
 

@@ -4825,7 +4825,10 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
 
     # Multilingual & Conversational Language Matching Rule
     system_prompt += (
-        "\n\n" + _gender_and_tone_rule(chat_req.assistant_gender) +
+        "\n\n" + _gender_and_tone_rule(
+            PERSONA_GENDER.get((chat_req.voice_persona or "").lower(), chat_req.assistant_gender)
+            if chat_req.voice_mode else chat_req.assistant_gender
+        ) +
         "\n\nMULTILINGUAL & CONVERSATIONAL LANGUAGE MATCHING RULE:\n"
         "Always understand and respond naturally in the EXACT SAME LANGUAGE and dialect that the user writes or speaks in. "
         "For example, if the user asks in Hindi (Devanagari or Romanized Hinglish), answer in natural Hindi/Hinglish. "

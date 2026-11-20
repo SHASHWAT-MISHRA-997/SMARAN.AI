@@ -454,15 +454,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
   useEffect(() => {
     localStorage.setItem('sm_avatar_id', avatarId);
     localStorage.setItem('sm_voice_persona', !showAvatar ? 'core' : avatarId === 'evelyn' ? 'amarya' : 'myra');
-    // The offline speech engine has no idea who is on screen; record the
-    // character's gender so it does not answer in the wrong voice.
-    // The drawn characters carry their own gender; the abstract core is given
-    // the male voice so both options are available without a second picker.
-    const character =
-      MMD_CHARACTERS.find((c) => c.id === avatarId) ||
-      AVATAR_CHARACTERS.find((c) => c.id === avatarId);
-    const gender = showAvatar && character?.gender ? character.gender : 'male';
-    localStorage.setItem('sm_voice_gender', gender);
+    localStorage.setItem('sm_voice_gender', showAvatar ? 'female' : 'male');
 
   }, [avatarId, showAvatar]);
   useEffect(() => { localStorage.setItem('sm_show_avatar', String(showAvatar)); }, [showAvatar]);
@@ -1750,12 +1742,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
       // Keep the reference timbre fixed: Aoede for Myra/Amarya and Orus for
       // Energy Core. The server enforces the same mapping for untrusted calls.
       voice: liveVoiceForPersona(persona),
-      // The character's own gender, read the same way the rest of the app
-      // reads it. The energy core has no character, and is male.
-      gender: (showAvatar
-        && (MMD_CHARACTERS.find((c) => c.id === avatarId)
-          || AVATAR_CHARACTERS.find((c) => c.id === avatarId))?.gender)
-        || 'male',
+      gender: persona === 'core' ? 'male' : 'female',
       // Which character is on screen decides how the voice is directed:
       // pitch, pacing and manner differ per persona, not just the timbre.
       persona,
@@ -1822,6 +1809,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     if (wasConnected) endedByUserRef.current = false;
     liveStartFailedRef.current = false;
     localStorage.setItem('sm_voice_gender', next === 'core' ? 'male' : 'female');
+    localStorage.setItem('sm_voice_persona', next === 'core' ? 'core' : next === 'evelyn' ? 'amarya' : 'myra');
     setShowAvatar(next !== 'core');
     if (next !== 'core') setAvatarId(next);
   }, [stopLiveSession]);
