@@ -394,6 +394,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
   };
 
   const openOfficeExporter = (kind, title) => {
+    if (isNativeApp() && !loadLink()?.url) { onNavigate?.('pages', kind); return; }
     openStudio('office', title, kind);
   };
 
@@ -468,6 +469,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, onOpenPairing, tab, setTa
     {
       title: 'SPECIALISTS & AUTOMATION',
       cards: [
+        { name: 'Browser Agents', output: 'Web tasks', desc: 'Run browser tasks on your computer and save completed results in the library.', icon: Compass, color: 'text-cyan-400', onClick: () => onNavigate?.('browser') },
         { name: 'Specialist Library', output: 'Persona Agents', desc: 'Create, customize, and run specialized AI agents tuned to your own rules and starters.', icon: LayoutGrid, color: 'text-indigo-400', onClick: () => setTab('store') },
         { name: 'Executive Dashboard', output: 'Analytics', desc: 'Review deal activity and follow-up metrics.', icon: Blocks, color: 'text-cyan-400', onClick: () => openStudio('dashboard', 'Executive Dashboard') },
         { name: 'CRM', output: 'Pipeline', desc: 'Manage client deals and follow-up tasks.', icon: Blocks, color: 'text-indigo-400', onClick: () => openStudio('crm', 'CRM') },

@@ -4,6 +4,7 @@ import {
   Layers, Loader2, Presentation, Sparkles,
 } from 'lucide-react';
 import { exportPage, pagesApi } from '../utils/pagesApi';
+import { isNativeApp, loadLink } from '../utils/hostLink';
 
 const FORMAT_META = {
   powerpoint: {
@@ -109,6 +110,8 @@ export default function OfficeExporterStudio({
   setOfficeOut,
   onNavigate,
   onError,
+  onLocalSave,
+  onOpenLibrary,
 }) {
   const [busy, setBusy] = useState(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
@@ -127,13 +130,15 @@ export default function OfficeExporterStudio({
 
   const [prompt, setPrompt] = useState('');
   const [generating, setGenerating] = useState(false);
+  const phoneOnly = isNativeApp() && !loadLink()?.url;
 
   const generate = async () => {
     if (effectiveContent && !window.confirm('Replace the current draft with a new AI draft?')) return;
     setGenerating(true);
     onError?.('');
     try {
-      const { content } = await pagesApi('/studio-draft', {
+      const { content } = phoneOnly ? { content: await (await import('../utils/phoneOffice')).draftOnPhone(officeKind, prompt.trim()) }
+        : await pagesApi('/studio-draft', {
         method: 'POST',
         body: JSON.stringify({ format: officeKind, prompt: prompt.trim() }),
       });
@@ -154,6 +159,13 @@ export default function OfficeExporterStudio({
     onError?.('');
     try {
       const title = effectiveTitle;
+      if (phoneOnly) {
+        const result = await (await import('../utils/phoneOffice')).exportOnPhone(officeKind, title, effectiveContent, slides, table);
+        if (result?.saved === false) throw new Error('The phone could not save the export.');
+        onLocalSave?.({ title, content: effectiveContent, format: officeKind });
+        setOfficeOut(`Exported ${title}.${meta.ext} to Downloads`);
+        return;
+      }
       let kind = 'page';
       let content = '';
       if (officeKind === 'excel') {
@@ -212,7 +224,7 @@ export default function OfficeExporterStudio({
             <Sparkles size={16} /> {generating ? 'Generating draft…' : 'Generate with AI'}
           </button>
           <button type="button" className="rounded-xl border border-zinc-500/40 px-4 py-2"
-            onClick={() => onNavigate?.('pages')}>Open document library</button>
+            onClick={() => onOpenLibrary ? onOpenLibrary() : onNavigate?.('pages')}>Open document library</button>
         </div>
       </div>
 
@@ -420,9 +432,13 @@ export default function OfficeExporterStudio({
           {/* Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3.5">
             <div className="text-xs text-zinc-500">
-              Saves locally into <strong>Pages &amp; Drive</strong> and exports a native <code>.{meta.ext}</code> file.
+              {phoneOnly ? <>Exports a <code>.{meta.ext}</code> file to this phone’s Downloads.</>
+                : <>Saves locally into <strong>Pages &amp; Drive</strong> and exports a native <code>.{meta.ext}</code> file.</>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {phoneOnly && onLocalSave && <button type="button" disabled={busy || generating || !effectiveContent}
+                onClick={() => { try { onLocalSave({ title: effectiveTitle, content: effectiveContent, format: officeKind }); setOfficeOut('Saved to the document library.'); } catch (error) { onError?.(error.message); } }}
+                className="rounded-xl border px-3 py-2 text-xs font-bold disabled:opacity-50">Save draft</button>}
               {lastCreatedId && (
                 <button
                   type="button"

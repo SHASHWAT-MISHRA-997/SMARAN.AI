@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Globe, Loader2, AlertCircle, Square, Play, ShieldCheck, ExternalLink, X, Monitor, HelpCircle } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
-import { isNativeApp } from '../utils/hostLink';
+import { isNativeApp, loadLink } from '../utils/hostLink';
 
 /* Live browsing: SMARAN opens a real browser window on the computer and works
    through a task in it - opening pages, reading, clicking, typing - while each
@@ -39,7 +39,10 @@ const ACTION_LABEL = {
   back: 'Went back',
 };
 
-export default function LiveBrowser() {
+const LIBRARY_KEY = 'smaran_browser_result_library';
+
+export default function LiveBrowser({ owner, onOpenPairing }) {
+  const libraryKey = `${LIBRARY_KEY}:${owner || 'local'}`;
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState('');
   const [task, setTask] = useState('');
@@ -47,12 +50,26 @@ export default function LiveBrowser() {
   const [steps, setSteps] = useState([]);
   const [note, setNote] = useState('');
   const [answer, setAnswer] = useState(null);
+  const [library, setLibrary] = useState(() => {
+    try { const saved = JSON.parse(localStorage.getItem(libraryKey) || '[]'); return Array.isArray(saved) ? saved : []; }
+    catch { return []; }
+  });
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryStatus, setLibraryStatus] = useState('');
   const [error, setError] = useState('');
   const [enlarged, setEnlarged] = useState('');
   const endRef = useRef(null);
   const [mode, setMode] = useState('browser');     // 'browser' | 'computer'
   const sessionRef = useRef('');
   const computer = mode === 'computer';
+
+  function saveLibrary(items, message) {
+    try {
+      localStorage.setItem(libraryKey, JSON.stringify(items));
+      setLibrary(items);
+      setLibraryStatus(message);
+    } catch { setLibraryStatus('Could not save the library on this device.'); }
+  }
 
   useEffect(() => {
     // No computer to drive only on the phone app with nothing paired. In the
@@ -152,7 +169,7 @@ export default function LiveBrowser() {
           else if (event.type === 'step') { setNote(''); setSteps((all) => [...all, event]); }
           else if (event.type === 'done' && computer) setAnswer({ answer: event.summary });
           else if (event.type === 'question') setAnswer({ answer: event.question, question: true });
-          else if (event.type === 'done') setAnswer(event);
+          else if (event.type === 'done') setAnswer({ ...event, task: wanted });
           else if (event.type === 'steered') {
             setSteerNote('');
             setSteps((all) => [...all, { said: true, notes: event.notes, key: `said-${event.step}-${all.length}` }]);
@@ -215,10 +232,27 @@ export default function LiveBrowser() {
           </div>
         </div>
 
+        <section className={`${card} space-y-3 p-4`}>
+          <button type="button" className="text-sm font-bold" aria-expanded={libraryOpen} onClick={() => setLibraryOpen(open => !open)}>
+            Library ({library.length})
+          </button>
+          {libraryStatus && <p role="status" className="text-xs">{libraryStatus}</p>}
+          {libraryOpen && (library.length ? library.map(item => <details key={item.id} className="rounded-xl border p-3">
+            <summary className="cursor-pointer break-words text-sm font-semibold">{item.task}</summary>
+            <p className="my-2 whitespace-pre-wrap break-words text-sm">{item.answer}</p>
+            {typeof item.url === 'string' && /^https?:\/\//i.test(item.url) && <a href={item.url} target="_blank" rel="noopener noreferrer"
+              className="mr-3 text-xs text-indigo-500 underline">Source</a>}
+            <button type="button" className="text-xs text-rose-500" onClick={() => saveLibrary(library.filter(row => row.id !== item.id), 'Result removed.')}>Remove result</button>
+          </details>) : <p className="text-sm text-zinc-500">No saved browser results yet.</p>)}
+        </section>
+
         {statusError && (
           <div className={`${card} flex items-start gap-3 p-4 text-sm text-amber-700 dark:text-amber-300`}>
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>{statusError}</p>
+            <div className="min-w-0 space-y-2"><p>{statusError}</p>
+              {isNativeApp() && !loadLink()?.url && <button type="button" onClick={onOpenPairing}
+                className="rounded-lg border px-3 py-2 text-xs font-semibold">Link computer</button>}
+            </div>
           </div>
         )}
 
@@ -368,6 +402,13 @@ export default function LiveBrowser() {
               {answer.question ? <><HelpCircle className="h-3.5 w-3.5" /> SMARAN needs you</> : 'Answer'}
             </p>
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-900 dark:text-white">{answer.answer}</p>
+            {!running && !computer && !answer.question && answer.answer && <button type="button" className="mt-2 mr-3 rounded-lg border px-3 py-2 text-xs font-semibold"
+              onClick={() => {
+                const result = { task: answer.task || 'Browser result', answer: String(answer.answer), url: answer.url || '' };
+                if (library.some(item => item.task === result.task && item.answer === result.answer)) { setLibraryStatus('Already saved.'); return; }
+                const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), number => number.toString(16).padStart(8, '0')).join('');
+                saveLibrary([{ ...result, id }, ...library], 'Saved to browser library.');
+              }}>Save result</button>}
             {answer.url && (
               <a href={answer.url} target="_blank" rel="noopener noreferrer"
                  className="mt-2 inline-flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-300 hover:underline">

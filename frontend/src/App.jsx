@@ -28,6 +28,7 @@ import {lazyWorkspace} from './components/LazyWorkspace';
 const SmaranDesignView=lazyWorkspace(()=>import('./components/SmaranDesignView'));
 const TeamView=lazyWorkspace(()=>import('./components/TeamView'));
 const PagesView=lazyWorkspace(()=>import('./components/PagesView'));
+const PhoneDocuments=lazyWorkspace(()=>import('./components/PhoneDocuments'));
 const AllAgentsView=lazyWorkspace(()=>import('./components/AllAgentsView'));
 const SecondBrainView=lazyWorkspace(()=>import('./components/SecondBrainView'));
 const ImageStudio=lazyWorkspace(()=>import('./components/ImageStudio'));
@@ -74,6 +75,7 @@ const App = () => {
 
   // Navigation & View state
   const [activeView, setActiveView] = useState('chat');
+  const [documentRequest, setDocumentRequest] = useState(null);
   const [liveVisionRequested, setLiveVisionRequested] = useState(false);
   // Every view opened so far; those wrapped in KeepAlive stay mounted.
   const [visitedViews, setVisitedViews] = useState(() => new Set(['chat']));
@@ -665,7 +667,8 @@ const App = () => {
     'images', 'videos', 'browser', 'agents', 'brain', 'drive', 'mail',
     ...(isHandheld() ? [] : ['scheduled', 'dots', 'team'])]);
 
-  const handleNavigate = (view) => {
+  const handleNavigate = (view, format) => {
+    if (view === 'pages' && ['word', 'excel', 'powerpoint'].includes(format)) setDocumentRequest({ format });
     if (view === 'live-vision') {
       setActiveView('chat');
       setLiveVisionRequested(true);
@@ -839,7 +842,9 @@ const App = () => {
         )}
         <KeepAlive active={activeView === 'images'} seen={visitedViews.has('images')}><ImageStudio /></KeepAlive>
         <KeepAlive active={activeView === 'videos'} seen={visitedViews.has('videos')}><VideoStudio /></KeepAlive>
-        {activeView === 'browser' && <LiveBrowser />}
+        <KeepAlive active={activeView === 'browser'} seen={visitedViews.has('browser')}>
+          <LiveBrowser key={currentUser?.email || currentUser?.id} owner={currentUser?.email || currentUser?.id} onOpenPairing={() => setIsPairingOpen(true)} />
+        </KeepAlive>
         {activeView === 'plugins' && <ExtensionsHub embedded />}
         {!isHandheld() && <KeepAlive active={activeView === 'dots' || activeView === 'scheduled'}
           seen={visitedViews.has('dots') || visitedViews.has('scheduled')}>
@@ -866,7 +871,9 @@ const App = () => {
           {noBackendHere() ? <p className="p-6 text-sm">Pair your phone with SMARAN.AI on a computer to access its connected mail accounts.</p> : <MailView key={currentUser?.email || currentUser?.id} />}
         </KeepAlive>
         {activeView === 'team' && !isHandheld() && <TeamView />}
-        <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}><PagesView /></KeepAlive>
+        <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}>
+          {noBackendHere() ? <PhoneDocuments key={currentUser?.email || currentUser?.id} owner={currentUser?.email || currentUser?.id} request={documentRequest} /> : <PagesView />}
+        </KeepAlive>
         <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView onNavigate={handleNavigate} onSectionChange={handleSectionChange} onOpenPairing={() => setIsPairingOpen(true)} /></KeepAlive>
         <KeepAlive active={activeView === 'brain'} seen={visitedViews.has('brain')}><SecondBrainView onNavigate={handleNavigate} onSelectSession={(id, sec) => { if (sec) { setActiveSection(sec); localStorage.setItem('sm_active_section', sec); fetchSessions(sec); } setActiveSessionId(id); setActiveView('chat'); }} onOpenSettings={(tab) => { setSettingsTab(tab || 'personalization'); setIsSettingsOpen(true); }} /></KeepAlive>
         {activeView === 'dispatch' && (
