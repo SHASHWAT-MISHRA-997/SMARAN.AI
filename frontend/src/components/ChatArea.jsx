@@ -1410,6 +1410,8 @@ const ChatArea = ({
   onOpenWorkspace,
   onEnsureSession,
   onNavigate,
+  liveVisionRequested,
+  onLiveVisionOpened,
   performancePosition,
   activeSection = 'code',
 }) => {
@@ -2576,14 +2578,14 @@ const ChatArea = ({
   const visionOpenRef = useRef(null);
   visionOpenRef.current = () => { if (!isVoiceModeOpenRef.current) openVoiceMode(); };
   useEffect(() => {
+    if (!liveVisionRequested) return;
+    visionOpenRef.current();
+    onLiveVisionOpened?.();
+  }, [liveVisionRequested, onLiveVisionOpened]);
+  useEffect(() => {
     const toggle = () => voiceToggleRef.current?.();
-    const vision = () => visionOpenRef.current?.();
-    window.addEventListener('smaran:open-vision', vision);
     window.addEventListener('smaran:toggle-voice', toggle);
-    return () => {
-      window.removeEventListener('smaran:toggle-voice', toggle);
-      window.removeEventListener('smaran:open-vision', vision);
-    };
+    return () => window.removeEventListener('smaran:toggle-voice', toggle);
   }, []);
 
   // The Android shell asks the page before finishing the Activity. Register

@@ -74,6 +74,7 @@ const App = () => {
 
   // Navigation & View state
   const [activeView, setActiveView] = useState('chat');
+  const [liveVisionRequested, setLiveVisionRequested] = useState(false);
   // Every view opened so far; those wrapped in KeepAlive stay mounted.
   const [visitedViews, setVisitedViews] = useState(() => new Set(['chat']));
   useEffect(() => {
@@ -667,7 +668,7 @@ const App = () => {
   const handleNavigate = (view) => {
     if (view === 'live-vision') {
       setActiveView('chat');
-      window.setTimeout(() => window.dispatchEvent(new Event('smaran:open-vision')), 0);
+      setLiveVisionRequested(true);
     } else if (view === 'settings') {
       setSettingsTab('general');
       setIsSettingsOpen(true);
@@ -805,6 +806,8 @@ const App = () => {
             came back to it. */}
         <KeepAlive active={activeView === 'chat'} seen={visitedViews.has('chat')}>
           <ChatArea
+            liveVisionRequested={activeView === 'chat' && liveVisionRequested}
+            onLiveVisionOpened={() => setLiveVisionRequested(false)}
             token={currentUser?.session_token}
             currentUser={currentUser}
             activeSessionId={activeSessionId}
