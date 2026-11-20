@@ -11,6 +11,7 @@ import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
 import { useAuthedSrc } from '../utils/authedSrc';
 import { saveMediaFile } from '../utils/saveMedia';
 import OfficeExporterStudio from './OfficeExporterStudio';
+import PhotoAnalysis from './PhotoAnalysis';
 import CrmWorkspace from './CrmWorkspace';
 import MediaToolsStudio from './MediaToolsStudio';
 import MeetingBar from './MeetingBar';
@@ -470,6 +471,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
         { name: 'Executive Dashboard', output: 'Analytics', desc: 'Review deal activity and follow-up metrics.', icon: Blocks, color: 'text-cyan-400', onClick: () => openStudio('dashboard', 'Executive Dashboard') },
         { name: 'CRM', output: 'Pipeline', desc: 'Manage client deals and follow-up tasks.', icon: Blocks, color: 'text-indigo-400', onClick: () => openStudio('crm', 'CRM') },
         { name: 'Mail Assistant', output: 'Inbox', desc: 'Open your connected mail accounts and prepare replies.', icon: Mail, color: 'text-rose-400', onClick: () => onNavigate?.('mail') },
+        { name: 'Photo Analysis', output: 'Image & text', desc: 'Read text or ask a question about a photo with a local vision model.', icon: Camera, color: 'text-cyan-400', onClick: () => openStudio('photo', 'Photo Analysis') },
         { name: 'Live Vision', output: 'Camera & voice', desc: 'Open a voice session and choose Camera when the live connection is ready.', icon: Camera, color: 'text-emerald-400', onClick: () => onNavigate?.('live-vision') },
         { name: 'Meeting Transcriber', output: 'Action Notes', desc: 'Record meetings and turn the transcript into decisions and action items.', icon: NotebookPen, color: 'text-teal-400', onClick: () => openStudio('meeting', 'Meeting Transcriber') },
         { name: 'Fetch & Save', output: 'Save to Drive', desc: 'Find official PDFs, research papers, or software releases and save them into Drive.', icon: Download, color: 'text-sky-400', onClick: () => openStudio('download', 'Fetch & Save') },
@@ -793,7 +795,9 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
               </div>
             ))}
 
-            {studioKind !== 'office' && studioKind !== 'crm' && studioKind !== 'dashboard' && studioKind !== 'meeting' && (
+            {studioKind === 'photo' && <PhotoAnalysis />}
+
+            {studioKind !== 'office' && studioKind !== 'crm' && studioKind !== 'dashboard' && studioKind !== 'meeting' && studioKind !== 'photo' && (
               <MediaToolsStudio
                 studioKind={studioKind}
                 onSelectStudio={openStudio}

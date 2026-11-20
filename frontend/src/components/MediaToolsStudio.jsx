@@ -156,6 +156,7 @@ export default function MediaToolsStudio({
     setClipPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [clipFile]);
+  const [clipInstruction, setClipInstruction] = useState('');
   const [clipPath, setClipPath] = useState('');
   const [clipStart, setClipStart] = useState('0');
   const [clipDuration, setClipDuration] = useState('15');
@@ -423,6 +424,14 @@ export default function MediaToolsStudio({
                 className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 px-3.5 py-2.5 text-xs font-mono outline-none focus:border-sky-500"
               />
             </div>
+            {clipFile && <label className="block space-y-2 text-sm">
+              <span className="font-semibold">Find a highlight by prompt <span className="text-zinc-500">(optional)</span></span>
+              <textarea rows={2} maxLength={500} disabled={jobBusy} value={clipInstruction}
+                onChange={event => setClipInstruction(event.target.value)}
+                placeholder="Find where the speaker explains the next steps."
+                className="block w-full rounded-xl border border-zinc-500/40 bg-transparent p-3" />
+              <span className="block text-xs text-zinc-500">Searches spoken content in the first 15 minutes. Your configured AI model reads the transcript.</span>
+            </label>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label htmlFor="highlight-start" className="block text-[11px] font-bold text-zinc-500">Start time (seconds)</label>
@@ -430,6 +439,7 @@ export default function MediaToolsStudio({
                   id="highlight-start"
                   type="number" min="0" max="86400" step="0.1"
                   value={clipStart}
+                  disabled={Boolean(clipFile && clipInstruction.trim()) || jobBusy}
                   onChange={(e) => setClipStart(e.target.value)}
                   placeholder="0"
                   className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 px-3.5 py-2.5 text-xs font-mono outline-none focus:border-sky-500"
@@ -477,6 +487,7 @@ export default function MediaToolsStudio({
                 form.set('file', clipFile);
                 form.set('start_sec', String(start));
                 form.set('duration_sec', String(duration));
+                form.set('instruction', clipInstruction.trim());
                 runStreamJob('/api/studio/clip/upload', form);
               }}
               className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
