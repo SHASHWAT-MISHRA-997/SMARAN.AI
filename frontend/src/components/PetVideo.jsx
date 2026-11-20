@@ -23,8 +23,8 @@ const CLIP_FOR = {
  * animations below, avoiding 404 fetches and keeping pet switching instant. */
 const AVAILABLE_CLIPS = {
   luna: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
-  blaze: new Set(),
-  fenn: new Set(),
+  blaze: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
+  fenn: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
 };
 
 export default function PetVideo({ pet, size = 120, activity = 'idle', still = false }) {

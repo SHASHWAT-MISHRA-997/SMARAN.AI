@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Blocks, Bot, CheckCircle2, Compass, Download,
   FileSpreadsheet, FileText, Headphones, Languages, LayoutGrid, Loader2,
-  Music, NotebookPen, PhoneCall, Play, Plus, Presentation, Scissors,
+  Music, NotebookPen, Play, Plus, Presentation, Scissors,
   Search, Share2, ShieldCheck, Trash2, Volume2, X,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -50,10 +50,51 @@ function MeetingNotes({ page, onNavigate }) {
 }
 
 /** Unified directory of unique specialist studios, document generators, CRM, and tools. */
-export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairing }) {
-  const [tab, setTab] = useState('directory'); // directory | store | studio
-  const [studioKind, setStudioKind] = useState('');
-  const [studioTitle, setStudioTitle] = useState('');
+export default function AllAgentsView(props) {
+  const [tab, setTab] = useState('directory');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [activeKey, setActiveKey] = useState('');
+  const [studios, setStudios] = useState([]);
+
+  const openStudio = useCallback((kind, title, format) => {
+    const key = format || kind;
+    setStudios(previous => previous.some(studio => studio.key === key)
+      ? previous : [...previous, { key, kind, title, format }]);
+    setActiveKey(key);
+    setTab('studio');
+  }, []);
+  useEffect(() => {
+    const resetDir = () => setTab('directory');
+    window.addEventListener('smaran:all-agents-directory', resetDir);
+    return () => window.removeEventListener('smaran:all-agents-directory', resetDir);
+  }, []);
+
+  useEffect(() => {
+    try {
+      const requested = sessionStorage.getItem('sm_agents_initial_studio');
+      if (requested === 'crm') {
+        sessionStorage.removeItem('sm_agents_initial_studio');
+        openStudio('crm', 'Executive Dashboards & CRM');
+      }
+    } catch {}
+  }, [openStudio]);
+
+
+  const shared = { ...props, setTab, openStudio, createOpen, setCreateOpen };
+  return <>
+    <div hidden={tab === 'studio'} className="h-full">
+      <AgentWorkspace {...shared} tab={tab === 'store' ? 'store' : 'directory'} />
+    </div>
+    {studios.map(studio => (
+      <div key={studio.key} hidden={tab !== 'studio' || activeKey !== studio.key} className="h-full">
+        <AgentWorkspace {...shared} tab="studio" studioKind={studio.kind} studioTitle={studio.title} officeKind={studio.format} />
+      </div>
+    ))}
+  </>;
+}
+
+function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
+  studioKind, studioTitle, officeKind, createOpen, setCreateOpen }) {
   const [meetingPage, setMeetingPage] = useState(null);
   const [creatingMeeting, setCreatingMeeting] = useState(false);
 
@@ -61,7 +102,7 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
   const [agents, setAgents] = useState([]);
   const [agentQuery, setAgentQuery] = useState('');
   const [agentsBusy, setAgentsBusy] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
+
   const [publishAgent, setPublishAgent] = useState(null);
   const [publishNotice, setPublishNotice] = useState('');
   const [newAgent, setNewAgent] = useState({
@@ -78,14 +119,11 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
   const resultSrc = useAuthedSrc(resultMedia ? fileUrl(jobResult.id) : '');
 
   // Office Exporter Workbench (PowerPoint / Excel / Word)
-  const [officeKind, setOfficeKind] = useState('powerpoint');
+
   const [officeTitle, setOfficeTitle] = useState('');
   const [officeContent, setOfficeContent] = useState('');
   const [officeOut, setOfficeOut] = useState('');
 
-  // Phone Dispatch state
-  const [callDevices, setCallDevices] = useState([]);
-  const [callContacts, setCallContacts] = useState([]);
 
   // Executive Dashboards & CRM state
   const [crmData, setCrmData] = useState({ stages: [], deals: [], tasks: [], kpis: null });
@@ -334,31 +372,9 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
     if (tab === 'store') loadAgents(agentQuery);
   }, [tab, agentQuery, loadAgents]);
 
-  const openStudio = useCallback((kind, title) => {
-    setStudioKind(kind);
-    setStudioTitle(title);
-    setJobSteps([]);
-    setJobError('');
-    setJobResult(null);
-    setTab('studio');
-    if (kind === 'crm') loadCrm();
-  }, [loadCrm]);
-
   useEffect(() => {
-    const resetDir = () => setTab('directory');
-    window.addEventListener('smaran:all-agents-directory', resetDir);
-    return () => window.removeEventListener('smaran:all-agents-directory', resetDir);
-  }, []);
-
-  useEffect(() => {
-    try {
-      const requested = sessionStorage.getItem('sm_agents_initial_studio');
-      if (requested === 'crm') {
-        sessionStorage.removeItem('sm_agents_initial_studio');
-        openStudio('crm', 'Executive Dashboards & CRM');
-      }
-    } catch {}
-  }, [openStudio]);
+    if (studioKind === 'crm') loadCrm();
+  }, [studioKind, loadCrm]);
 
   const createMeeting = async () => {
     setCreatingMeeting(true);
@@ -376,11 +392,7 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
   };
 
   const openOfficeExporter = (kind, title) => {
-    setOfficeKind(kind);
-    setOfficeTitle('');
-    setOfficeContent('');
-    setOfficeOut('');
-    openStudio('office', title);
+    openStudio('office', title, kind);
   };
 
   const runStreamJob = async (endpoint, body) => {
@@ -449,23 +461,6 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
     }
   };
 
-  const loadCallContext = useCallback(async () => {
-    try {
-      const [devs, cont] = await Promise.all([
-        fetchWithAuth(`${API_BASE}/api/companion/devices`).then((r) => (r.ok ? r.json() : { devices: [] })).catch(() => ({ devices: [] })),
-        fetchWithAuth(`${API_BASE}/api/office/contacts`).then((r) => (r.ok ? r.json() : { contacts: [] })).catch(() => ({ contacts: [] })),
-      ]);
-      setCallDevices(devs.devices || []);
-      setCallContacts(cont.contacts || []);
-    } catch { /* ignore */ }
-  }, []);
-
-  useEffect(() => {
-    if (tab !== 'studio' || studioKind !== 'call') return;
-    window.addEventListener('smaran:pairing-closed', loadCallContext);
-    return () => window.removeEventListener('smaran:pairing-closed', loadCallContext);
-  }, [loadCallContext, studioKind, tab]);
-
   const sections = [
     {
       title: 'SPECIALISTS & AUTOMATION',
@@ -473,19 +468,15 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
         { name: 'Specialist Library', output: 'Persona Agents', desc: 'Create, customize, and run specialized AI agents tuned to your own rules and starters.', icon: LayoutGrid, color: 'text-indigo-400', onClick: () => setTab('store') },
         { name: 'Dashboards & CRM', output: 'Kanban & .xlsx', desc: 'Manage client deals across Kanban pipeline stages, KPIs, WhatsApp follow-ups, and tasks.', icon: Blocks, color: 'text-cyan-400', onClick: () => openStudio('crm', 'Executive Dashboards & CRM') },
         { name: 'Meeting Transcriber', output: 'Action Notes', desc: 'Record meetings and turn the transcript into decisions and action items.', icon: NotebookPen, color: 'text-teal-400', onClick: () => openStudio('meeting', 'Meeting Transcriber') },
-        { name: 'Phone Dispatch', output: 'Paired Android', desc: 'Pick a saved contact and dispatch call reminders or follow-ups to your paired phone.', icon: PhoneCall, color: 'text-amber-400', onClick: () => { loadCallContext(); openStudio('call', 'Phone Dispatch'); } },
         { name: 'Fetch & Save', output: 'Save to Drive', desc: 'Find official PDFs, research papers, or software releases and save them into Drive.', icon: Download, color: 'text-sky-400', onClick: () => openStudio('download', 'Fetch & Save') },
       ],
     },
     {
       title: 'DOCUMENT & OFFICE GENERATORS',
       cards: [
-        { name: 'Deck Builder', output: 'Presentation', desc: 'Draft a presentation and preview your slides.', icon: Presentation, color: 'text-amber-400', onClick: () => openOfficeExporter('powerpoint', 'Deck Builder') },
-        { name: 'Smart Workbook', output: 'Spreadsheet', desc: 'Build and preview a workbook from table data.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => openOfficeExporter('excel', 'Smart Workbook') },
-        { name: 'Longform Writer', output: 'Document', desc: 'Draft structured briefs and reports with a live document preview.', icon: FileText, color: 'text-sky-400', onClick: () => openOfficeExporter('word', 'Longform Writer') },
-        { name: 'PPTX Exporter', output: '.pptx Preview & File', desc: 'Build slides from templates with live 16:9 widescreen preview and local .pptx download.', icon: Presentation, color: 'text-orange-400', onClick: () => openOfficeExporter('powerpoint', 'PowerPoint Deck Workbench (.pptx)') },
-        { name: 'XLSX Exporter', output: '.xlsx Grid & File', desc: 'Preview spreadsheet columns & numbers visually and export clean Excel (.xlsx) workbooks.', icon: FileSpreadsheet, color: 'text-emerald-500', onClick: () => openOfficeExporter('excel', 'Excel Workbook Workbench (.xlsx)') },
-        { name: 'DOCX Exporter', output: '.docx Paper & File', desc: 'Compose formatted Word briefs with live page preview and export .docx locally.', icon: FileText, color: 'text-sky-500', onClick: () => openOfficeExporter('word', 'Word Document Workbench (.docx)') },
+        { name: 'Deck Builder', output: '.pptx', desc: 'Draft a presentation and preview your slides.', icon: Presentation, color: 'text-amber-400', onClick: () => openOfficeExporter('powerpoint', 'Deck Builder') },
+        { name: 'Smart Workbook', output: '.xlsx', desc: 'Build and preview a workbook from table data.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => openOfficeExporter('excel', 'Smart Workbook') },
+        { name: 'Longform Writer', output: '.docx', desc: 'Draft structured briefs and reports with a live document preview.', icon: FileText, color: 'text-sky-400', onClick: () => openOfficeExporter('word', 'Longform Writer') },
       ],
     },
     {
@@ -715,7 +706,6 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
             {studioKind === 'office' && (
               <OfficeExporterStudio
                 officeKind={officeKind}
-                setOfficeKind={setOfficeKind}
                 officeTitle={officeTitle}
                 setOfficeTitle={setOfficeTitle}
                 officeContent={officeContent}
@@ -724,7 +714,6 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
                 setOfficeOut={setOfficeOut}
                 onNavigate={onNavigate}
                 onError={setJobError}
-                onTitleChange={setStudioTitle}
               />
             )}
 
@@ -777,10 +766,6 @@ export default function AllAgentsView({ onNavigate, onSectionChange, onOpenPairi
                 setJobBusy={setJobBusy}
                 setJobError={setJobError}
                 runStreamJob={runStreamJob}
-                onOpenPairing={onOpenPairing}
-                onRefreshDevices={loadCallContext}
-                callDevices={callDevices}
-                callContacts={callContacts}
               />
             )}
 

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import {
-  Check, CheckCircle2, Compass, Copy, Download, ExternalLink,
-  Headphones, Languages, Loader2, Mic, Music, PhoneCall, Scissors,
-  Search, ShieldCheck, Smartphone, Sparkles, Volume2,
+  Check, Compass, Copy, Download, ExternalLink,
+  Headphones, Languages, Loader2, Mic, Music, Scissors,
+  Search, ShieldCheck, Sparkles, Volume2,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 
@@ -55,19 +55,13 @@ const TRANSLATE_STARTERS = [
   'Please share your updated commercial quote before Friday 5 PM IST so we can finalize onboarding.',
 ];
 
-const CALL_TEMPLATES = [
-  'Quick reminder about our product walkthrough call in 15 minutes.',
-  'Just checking in regarding the updated proposal — let me know a good time to connect.',
-  'Please review the latest release notes and call back when free.',
-];
-
 const DOWNLOAD_STARTERS = [
   'Attention Is All You Need arXiv PDF',
   'Ollama Linux release notes',
   'Reserve Bank of India annual report PDF',
 ];
 
-/** Ultrarealistic specialized studios for Media, Audio, Research, Fact Check, Translation, Dispatch, and Downloads. */
+/** Ultrarealistic specialized studios for Media, Audio, Research, Fact Check, Translation and Downloads. */
 export default function MediaToolsStudio({
   studioKind,
   onSelectStudio,
@@ -75,10 +69,6 @@ export default function MediaToolsStudio({
   setJobBusy,
   setJobError,
   runStreamJob,
-  onOpenPairing,
-  onRefreshDevices,
-  callDevices,
-  callContacts,
 }) {
   const [mediaPrompt, setMediaPrompt] = useState('');
   const [audioVoice, setAudioVoice] = useState('female');
@@ -98,9 +88,6 @@ export default function MediaToolsStudio({
   const [dlQuery, setDlQuery] = useState('');
   const [dlCandidates, setDlCandidates] = useState([]);
 
-  const [callTarget, setCallTarget] = useState('');
-  const [callMsg, setCallMsg] = useState('');
-  const [callStatus, setCallStatus] = useState('');
 
   const isMediaStudio = studioKind === 'audio' || studioKind === 'music' || studioKind === 'podcast' || studioKind === 'clip';
 
@@ -679,134 +666,6 @@ export default function MediaToolsStudio({
             </div>
           ))}
         </div>
-      </div>
-    );
-  }
-
-  if (studioKind === 'call') {
-    return (
-      <div className="space-y-4 text-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#13151d] p-4 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                callDevices.length ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'
-              }`}>
-                <Smartphone className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="font-black text-sm">{callDevices.length ? `${callDevices.length} Paired Android Phone` : 'No Phone Paired Yet'}</p>
-                <p className="text-[11px] text-zinc-500">
-                  {callDevices.length ? `Paired: ${callDevices[0]?.name || callDevices[0]?.id}` : 'Scan the QR code from the SMARAN.AI Android app on the same Wi-Fi.'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenPairing}
-              className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 font-bold hover:border-indigo-500/60 cursor-pointer shrink-0"
-            >
-              Pair a phone
-            </button>
-            <button type="button" onClick={onRefreshDevices} className="rounded-xl border px-3 py-1.5 font-bold">
-              Refresh devices
-            </button>
-          </div>
-
-          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#13151d] p-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="font-black text-sm">{callContacts.length} Saved Contacts</p>
-              <p className="text-[11px] text-zinc-500">Pick a contact below or type a phone number directly.</p>
-            </div>
-          </div>
-        </div>
-
-        {callContacts.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {callContacts.slice(0, 8).map((ct, idx) => {
-              const label = ct.name || ct.phone || String(ct);
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setCallTarget(label)}
-                  className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 px-3 py-1 font-bold hover:border-amber-500/60 cursor-pointer"
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-bold text-zinc-500">Contact Name or Phone Number</label>
-            <input
-              value={callTarget}
-              onChange={(e) => setCallTarget(e.target.value)}
-              placeholder="e.g. +91 98XXXXXXXX or Aarav Mehta"
-              className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 px-3.5 py-2.5 outline-none focus:border-amber-500"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-bold text-zinc-500">Follow-Up Message / Call Note</label>
-            <input
-              value={callMsg}
-              onChange={(e) => setCallMsg(e.target.value)}
-              placeholder="Message or callback instruction..."
-              className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 px-3.5 py-2.5 outline-none focus:border-amber-500"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {CALL_TEMPLATES.map((tpl) => (
-            <button
-              key={tpl}
-              type="button"
-              onClick={() => setCallMsg(tpl)}
-              className="rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-1 text-[11px] font-semibold hover:border-amber-500/50 cursor-pointer"
-            >
-              {tpl}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          disabled={jobBusy || !callTarget.trim() || !callDevices.length}
-          onClick={async () => {
-            setCallStatus('');
-            setJobBusy(true);
-            setJobError('');
-            try {
-              const res = await fetchWithAuth(`${API_BASE}/api/companion/dispatch`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  device_id: callDevices[0].id,
-                  action: 'message',
-                  data: { text: [`Follow up with ${callTarget.trim()}`, callMsg.trim()].filter(Boolean).join('\n') },
-                }),
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok || !data.dispatched) throw new Error(data.detail || 'Could not queue the follow-up.');
-              setCallStatus(`Follow-up queued for ${data.target || 'your paired phone'}. Open SMARAN.AI on the phone to receive it.`);
-            } catch (err) { setJobError(err.message); }
-            finally { setJobBusy(false); }
-          }}
-          className="inline-flex items-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-500 px-5 py-2.5 font-black text-white disabled:opacity-40 cursor-pointer"
-        >
-          <PhoneCall className="w-3.5 h-3.5" /> Queue follow-up
-        </button>
-
-        {callStatus && (
-          <p className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2 font-bold text-indigo-400 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{callStatus}</span>
-          </p>
-        )}
       </div>
     );
   }

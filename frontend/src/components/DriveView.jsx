@@ -1,6 +1,6 @@
 import { prepareFramedHtml, sandboxFor } from '../utils/framedLinks';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { HardDrive, Mic, Music, FileText, Download, Loader2, Trash2, FolderOpen, Search, Users, Play, X, ExternalLink, ShieldAlert } from 'lucide-react';
+import { HardDrive, Mic, Music, FileText, Download, Loader2, Trash2, FolderOpen, Users, Play, X, ExternalLink } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 
 /**
@@ -52,161 +52,6 @@ const KIND = {
 export const fileUrl = (id, download = false) => `${API_BASE}/api/drive/${encodeURIComponent(id)}/file${download ? '?download=true' : ''}`;
 const size = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm';
-const primary = 'flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
-
-function useJob(onDone) {
-  const [running, setRunning] = useState(false);
-  const [steps, setSteps] = useState([]);
-  const [error, setError] = useState('');
-  const start = async (fn) => {
-    setRunning(true); setSteps([]); setError('');
-    try {
-      const { job_id: jobId } = await fn();
-      await followJob(jobId, (line) => {
-        if (line.type === 'progress') setSteps((s) => [...s.slice(-6), line.text]);
-        if (line.type === 'error') setError(line.message || line.error || 'It did not work.');
-        if (line.type === 'done') onDone?.(line.item);
-      });
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setRunning(false);
-    }
-  };
-  return { running, steps, error, start };
-}
-
-function Progress({ job }) {
-  if (!job.running && !job.error && !job.steps.length) return null;
-  return (
-    <div className="space-y-1 rounded-xl bg-zinc-50 p-3 text-xs dark:bg-zinc-900/60">
-      {job.steps.map((s, i) => (
-        <p key={i} className={i === job.steps.length - 1 && job.running ? 'flex items-center gap-1.5 font-semibold' : 'text-zinc-500'}>
-          {i === job.steps.length - 1 && job.running && <Loader2 className="h-3 w-3 animate-spin" />}{s}
-        </p>
-      ))}
-      {job.running && !job.steps.length && <p className="flex items-center gap-1.5"><Loader2 className="h-3 w-3 animate-spin" /> Starting…</p>}
-      {job.error && <p className="font-semibold text-rose-500">{job.error}</p>}
-    </div>
-  );
-}
-
-function PodcastMaker({ onMade }) {
-  const [form, setForm] = useState({ topic: '', url: '', length: 'short', language: 'English' });
-  const job = useJob(onMade);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  return (
-    <div className="space-y-3">
-      <p className="text-xs text-zinc-500">Two hosts, Asha and Dev, talk a topic or a page through - every fact from what was researched or read. Gemini's voices with your Gemini key; the offline voice (English) without it.</p>
-      <input className={field} placeholder="Topic, e.g. How UPI payments work" value={form.topic} maxLength={300} onChange={set('topic')} />
-      <input className={field} placeholder="…or a link to talk about (optional)" value={form.url} maxLength={2000} onChange={set('url')} />
-      <div className="flex flex-wrap gap-2">
-        <select className={`${field} w-auto`} value={form.length} onChange={set('length')}>
-          <option value="short">About 3 minutes</option><option value="medium">About 6 minutes</option><option value="long">About 10 minutes</option>
-        </select>
-        <select className={`${field} w-auto`} value={form.language} onChange={set('language')}>
-          {['English', 'Hindi', 'Hinglish', 'Spanish', 'French', 'German'].map((l) => <option key={l}>{l}</option>)}
-        </select>
-        <button type="button" className={primary} disabled={job.running || (!form.topic.trim() && !form.url.trim())}
-                onClick={() => job.start(() => api('/api/studio/podcast', { method: 'POST', body: JSON.stringify(form) }))}>
-          {job.running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />} Make podcast
-        </button>
-      </div>
-      <Progress job={job} />
-    </div>
-  );
-}
-
-function MusicMaker({ onMade }) {
-  const [prompt, setPrompt] = useState('');
-  const job = useJob(onMade);
-  return (
-    <div className="space-y-3">
-      <p className="text-xs text-zinc-500">
-        Google's Lyria with your Gemini key when your plan allows it (the free tier allows no music), otherwise
-        MusicGen on Hugging Face - free, no key. The description goes to Google or Hugging Face.
-      </p>
-      <textarea className={field} rows={3} placeholder="Style, mood, instruments, tempo - e.g. calm lo-fi beat with soft piano and rain, 80 bpm"
-                value={prompt} maxLength={1000} onChange={(e) => setPrompt(e.target.value)} />
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={primary} disabled={job.running || prompt.trim().length < 3}
-                onClick={() => job.start(() => api('/api/studio/music', { method: 'POST', body: JSON.stringify({ prompt }) }))}>
-          {job.running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Music className="h-4 w-4" />} Make music
-        </button>
-      </div>
-      <Progress job={job} />
-    </div>
-  );
-}
-
-function PageMaker({ onMade }) {
-  const [question, setQuestion] = useState('');
-  const [mode, setMode] = useState('quick');
-  const job = useJob(onMade);
-  return (
-    <div className="space-y-3">
-      <p className="text-xs text-zinc-500">Researched on the web and written up with numbered sources, as one web page file that opens anywhere - send it on WhatsApp or email, no link to keep alive.</p>
-      <input className={field} placeholder="What should it research? e.g. Best ways to save tax in India for salaried people"
-             value={question} maxLength={500} onChange={(e) => setQuestion(e.target.value)} />
-      <div className="flex flex-wrap gap-2">
-        <select className={`${field} w-auto`} value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="quick">Quick (about a minute)</option><option value="deep">Deep (more sources, slower)</option>
-        </select>
-        <button type="button" className={primary} disabled={job.running || question.trim().length < 5}
-                onClick={() => job.start(() => api('/api/studio/page', { method: 'POST', body: JSON.stringify({ question, mode }) }))}>
-          {job.running ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Make page
-        </button>
-      </div>
-      <Progress job={job} />
-    </div>
-  );
-}
-
-function DownloadMaker({ onMade }) {
-  const [request, setRequest] = useState('');
-  const [finding, setFinding] = useState(false);
-  const [found, setFound] = useState(null);
-  const [error, setError] = useState('');
-  const job = useJob((item) => { setFound(null); onMade(item); });
-  const find = async () => {
-    setFinding(true); setError(''); setFound(null);
-    try { setFound((await api('/api/studio/download/find', { method: 'POST', body: JSON.stringify({ request }) })).candidates); }
-    catch (e) { setError(e.message); }
-    finally { setFinding(false); }
-  };
-  return (
-    <div className="space-y-3">
-      <p className="text-xs text-zinc-500">Describe the file; SMARAN finds candidates on the web and you choose. Nothing downloads until you press Download. Programs are never run.</p>
-      <div className="flex gap-2">
-        <input className={field} placeholder="e.g. RBI annual report 2024 PDF, or the latest 7-Zip installer"
-               value={request} maxLength={300} onChange={(e) => setRequest(e.target.value)}
-               onKeyDown={(e) => { if (e.key === 'Enter' && request.trim().length > 2) find(); }} />
-        <button type="button" className={primary} disabled={finding || request.trim().length < 3} onClick={find}>
-          {finding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Find
-        </button>
-      </div>
-      {error && <p className="text-xs text-rose-500">{error}</p>}
-      {found && (
-        <div className="space-y-1.5">
-          {found.map((c) => (
-            <div key={c.url} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-2.5 text-xs dark:border-zinc-800">
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{c.name} <span className="uppercase text-zinc-400">{c.ext}</span></p>
-                <p className="truncate text-zinc-500"><b>{c.site}</b> · {c.text || c.page_title}</p>
-                {c.program && <p className="flex items-center gap-1 text-amber-500"><ShieldAlert className="h-3 w-3" /> A program: check it is from the publisher's own site before running it.</p>}
-              </div>
-              <button type="button" disabled={job.running} className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white disabled:opacity-50"
-                      onClick={() => job.start(() => api('/api/studio/download/fetch', { method: 'POST', body: JSON.stringify({ url: c.url }) }))}>
-                Download
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      <Progress job={job} />
-    </div>
-  );
-}
 
 export function DrivePreview({ item, onClose }) {
   const [html, setHtml] = useState('');
@@ -307,27 +152,7 @@ function Item({ item, onChange, onOpen }) {
   );
 }
 
-const MAKERS = [['podcast', 'Podcast', Mic, PodcastMaker], ['music', 'Music', Music, MusicMaker],
-  ['page', 'Research page', FileText, PageMaker], ['download', 'Find & download', Download, DownloadMaker]];
-
 export default function DriveView() {
-  const [tab, setTab] = useState(() => {
-    try { return sessionStorage.getItem('sm_drive_initial_tab') || 'podcast'; } catch { return 'podcast'; }
-  });
-  useEffect(() => {
-    const syncTab = () => {
-      try {
-        const next = sessionStorage.getItem('sm_drive_initial_tab');
-        if (next && ['podcast', 'music', 'page', 'download'].includes(next)) {
-          setTab(next);
-          sessionStorage.removeItem('sm_drive_initial_tab');
-        }
-      } catch {}
-    };
-    syncTab();
-    window.addEventListener('smaran:navigate', syncTab);
-    return () => window.removeEventListener('smaran:navigate', syncTab);
-  }, []);
   const [items, setItems] = useState([]);
   const [kind, setKind] = useState('');
   const [query, setQuery] = useState('');
@@ -348,33 +173,16 @@ export default function DriveView() {
     return () => window.removeEventListener('smaran:navigate', refresh);
   }, [load]);
 
-  const Maker = MAKERS.find((m) => m[0] === tab)[3];
   return (
     <div className="h-full overflow-y-auto sm-cyber-grid">
       <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
         <div className="sm-glass-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-sky-600 dark:text-sky-300">
-              <span className="h-2 w-2 rounded-full bg-sky-400 animate-pulse" />
-              <span>NEURAL CREATION VAULT · PODCAST · MUSIC · RESEARCH</span>
-            </div>
-            <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white"><HardDrive className="h-6 w-6 text-indigo-500" /> Drive &amp; Creation Vault</h2>
+            <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white"><HardDrive className="h-6 w-6 text-indigo-500" /> Workspace Drive</h2>
             <p className="mt-1 max-w-xl text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">Generate dual-host AI podcasts, studio music tracks, standalone research reports, and verified web downloads — stored locally on this computer.</p>
           </div>
           <button type="button" onClick={() => api('/api/drive/open-folder', { method: 'POST' }).catch((e) => setError(e.message))}
                   className="flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 px-3.5 py-2 text-xs font-black text-indigo-600 dark:text-indigo-300 cursor-pointer"><FolderOpen className="h-4 w-4" /> Open folder</button>
-        </div>
-
-        <div className="sm-glass-card space-y-4 rounded-3xl p-5">
-          <div className="flex flex-wrap gap-2">
-            {MAKERS.map(([id, label, Icon]) => (
-              <button key={id} type="button" onClick={() => setTab(id)}
-                      className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer ${tab === id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-[0_0_18px_rgba(99,102,241,0.35)]' : 'border border-zinc-300 dark:border-zinc-700 hover:border-indigo-500/40'}`}>
-                <Icon className="h-3.5 w-3.5" /> {label}
-              </button>
-            ))}
-          </div>
-          <Maker onMade={() => load()} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -388,7 +196,7 @@ export default function DriveView() {
         {error && <p className="text-xs text-rose-500">{error}</p>}
         <div className="space-y-2">
           {items.map((item) => <Item key={item.id} item={item} onChange={load} onOpen={setOpen} />)}
-          {!items.length && !error && <p className="py-8 text-center text-sm text-zinc-500"><Play className="mx-auto mb-2 h-6 w-6 opacity-40" />Nothing here yet - make something above.</p>}
+          {!items.length && !error && <p className="py-8 text-center text-sm text-zinc-500"><Play className="mx-auto mb-2 h-6 w-6 opacity-40" />{query || kind ? 'No files match your filters.' : 'Files saved by your agents will appear here.'}</p>}
         </div>
       </div>
       <DrivePreview item={open} onClose={() => setOpen(null)} />

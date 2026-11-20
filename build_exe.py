@@ -130,7 +130,7 @@ def _ensure_nltk_data() -> str:
     except ImportError:
         raise RuntimeError("nltk is required to package offline voice data")
 
-    corpus_dir = os.path.join(ROOT, ".cache", "build-nltk")
+    corpus_dir = os.environ.get("SMARAN_BUILD_NLTK_DIR") or os.path.join(ROOT, ".cache", "build-nltk")
     os.makedirs(corpus_dir, exist_ok=True)
     os.environ["NLTK_DATA"] = corpus_dir
     nltk.data.path[:] = [corpus_dir]

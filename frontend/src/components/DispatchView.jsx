@@ -9,6 +9,20 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
   const [deviceError, setDeviceError] = useState('');
   const [unlinkedPhone, setUnlinkedPhone] = useState(() => isNativeApp() && !loadLink()?.url);
   const [dispatchPrompt, setDispatchPrompt] = useState('');
+  const [action, setAction] = useState('prompt');
+  const [contact, setContact] = useState('');
+  const [contacts, setContacts] = useState([]);
+  const followUp = action === 'message';
+  useEffect(() => {
+    if (!followUp) return;
+    const controller = new AbortController();
+    fetchWithAuth(`${API_BASE}/api/office/contacts`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : {})
+      .then(data => { if (!controller.signal.aborted) setContacts(data.contacts || []); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [followUp]);
+
   const [selectedDevice, setSelectedDevice] = useState('all');
   const [dispatching, setDispatching] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
@@ -68,7 +82,11 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
     e.preventDefault();
     if (dispatching) return;
     // Say why instead of ignoring the click.
-    if (!dispatchPrompt.trim()) { showToast('Type what to send first.'); return; }
+    const command = followUp
+      ? [`Follow up with ${contact.trim()}`, dispatchPrompt.trim()].filter(Boolean).join('\n')
+      : dispatchPrompt.trim();
+    if (followUp && !contact.trim()) { showToast('Choose a contact or enter a phone number.'); return; }
+    if (!command) { showToast('Type what to send first.'); return; }
     if (deviceError) { showToast(deviceError); return; }
     if (!devices.length) { showToast('No phone is paired yet. Use Pair Device first.'); return; }
     setDispatching(true);
@@ -76,7 +94,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
     const logEntry = {
       id: `log-${Date.now()}`,
       target: selectedDevice === 'all' ? 'All Devices' : (devices.find(d => d.id === selectedDevice)?.name || 'Device'),
-      command: dispatchPrompt.trim(),
+      command,
       time: 'Just now',
       status: 'queued'
     };
@@ -88,8 +106,8 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           device_id: selectedDevice,
-          action: 'prompt',
-          data: { prompt: dispatchPrompt.trim() }
+          action,
+          data: followUp ? { text: command } : { prompt: command }
         }),
         signal: AbortSignal.timeout(10000),
       });
@@ -102,6 +120,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
       const updatedLogs = [logEntry, ...dispatchLogs.slice(0, 19)];
       setDispatchLogs(updatedLogs);
       setDispatchPrompt('');
+      setContact('');
       try {
         localStorage.setItem('sm_dispatch_logs', JSON.stringify(updatedLogs));
         showToast(`Command queued for ${logEntry.target}`);
@@ -169,7 +188,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
               <Send className="w-4 h-4 text-indigo-500" /> Dispatch Quick Command
             </h2>
             <span className="px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
-              {devices.length > 0 ? `${devices.length} Paired Device(s) Online` : 'Awaiting Companion Link'}
+              {devices.length > 0 ? `${devices.length} paired device(s)` : 'Awaiting Companion Link'}
             </span>
           </div>
           <form onSubmit={handleDispatch} className="space-y-3">
@@ -189,17 +208,30 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
               </select>
             </div>
 
+            <label className="flex items-center gap-2 text-xs">Send as
+              <select value={action} onChange={e => setAction(e.target.value)} className="rounded-lg border p-1.5 bg-white dark:bg-zinc-950">
+                <option value="prompt">AI command</option>
+                <option value="message">Contact follow-up</option>
+              </select>
+            </label>
+            {followUp && <label className="block text-xs">Contact or phone number
+              <input list="dispatch-contacts" value={contact} onChange={e => setContact(e.target.value)}
+                className="ml-2 rounded-lg border p-2 bg-white dark:bg-zinc-950" />
+              <datalist id="dispatch-contacts">
+                {contacts.map((item, index) => <option key={item.id || index} value={[item.name, item.phone].filter(Boolean).join(' ')} />)}
+              </datalist>
+            </label>}
             <div className="flex gap-2">
               <input
                 type="text"
                 value={dispatchPrompt}
                 onChange={(e) => setDispatchPrompt(e.target.value)}
-                placeholder="Type command or notification to dispatch (e.g., 'Run pytest and notify on completion')..."
+                placeholder={followUp ? "Follow-up note (optional)" : "Type command or notification to dispatch (e.g., 'Run pytest and notify on completion')..."}
                 className="flex-1 px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none focus:border-indigo-500"
               />
               <button
                 type="submit"
-                disabled={!dispatchPrompt.trim() || dispatching || loading || !!deviceError || !devices.length}
+                disabled={!(followUp ? contact.trim() : dispatchPrompt.trim()) || dispatching || loading || !!deviceError || !devices.length}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-40 text-white text-xs font-black transition flex items-center gap-2 cursor-pointer shadow-md shadow-indigo-600/25 shrink-0"
               >
                 <Send className="w-3.5 h-3.5" /> Dispatch
@@ -208,7 +240,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
 
             {/* 1-Click Quick Dispatch Presets */}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {[
+              {!followUp && [
                 // Only tasks the receiving device can really do. "Summarize my
                 // unread notifications" and "check build status" were offered
                 // here, but nothing can read either, so the model web-searched

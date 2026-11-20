@@ -172,7 +172,6 @@ function colLetter(idx) {
 /** Interactive split-pane workbench for local .pptx, .xlsx, and .docx generation with live visual preview. */
 export default function OfficeExporterStudio({
   officeKind,
-  setOfficeKind,
   officeTitle,
   setOfficeTitle,
   officeContent,
@@ -181,7 +180,6 @@ export default function OfficeExporterStudio({
   setOfficeOut,
   onNavigate,
   onError,
-  onTitleChange,
 }) {
   const [busy, setBusy] = useState(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
@@ -259,39 +257,8 @@ export default function OfficeExporterStudio({
 
   return (
     <div className="space-y-5">
-      {/* Top Format Switcher + Quick Templates */}
+      {/* Quick Templates */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="inline-flex flex-wrap gap-1.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 p-1.5 border border-zinc-200 dark:border-zinc-800">
-          {Object.values(FORMAT_META).map((item) => {
-            const Icon = item.icon;
-            const active = item.id === officeKind;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setOfficeKind(item.id);
-                  setOfficeTitle(item.templates[0].title);
-                  setOfficeContent(item.templates[0].content);
-                  setOfficeOut('');
-                  onError?.('');
-                  onTitleChange?.(`${item.shortLabel === 'PowerPoint' ? 'PowerPoint Deck' : item.shortLabel === 'Excel' ? 'Excel Workbook' : 'Word Document'} Workbench (.${item.ext})`);
-                  setActiveSlideIdx(0);
-                }}
-                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-black transition cursor-pointer ${
-                  active
-                    ? 'bg-white dark:bg-[#22242e] text-zinc-900 dark:text-white shadow-sm border border-zinc-200/80 dark:border-zinc-700'
-                    : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 ${active ? item.accent : ''}`} />
-                <span>{item.shortLabel}</span>
-                <span className="text-[10px] font-mono opacity-75">.{item.ext}</span>
-              </button>
-            );
-          })}
-        </div>
-
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] font-bold text-zinc-500 flex items-center gap-1 mr-1">
             <Sparkles className="w-3.5 h-3.5 text-indigo-400" /> Sample Templates:
