@@ -157,6 +157,27 @@ def test_ai_compose_revises_in_saved_style_and_never_sends(server, monkeypatch):
     assert not FakeSmtp.sent
 
 
+def test_inbox_review_applies_period_on_mail_server(server, monkeypatch):
+    import re
+
+    imap, account = server
+    original = imap.uid
+
+    def uid(command, *args):
+        if command == 'SEARCH':
+            assert args[:2] == (None, 'SINCE')
+            assert re.fullmatch(r'\d{2}-[A-Za-z]{3}-\d{4}', args[2])
+            return 'OK', [b'']
+        return original(command, *args)
+
+    monkeypatch.setattr(imap, 'uid', uid)
+    result = asyncio.run(mail_client.review_inbox(
+        account['id'], mail_client.InboxQuestion(folder='INBOX', since_days=7)
+    ))
+    assert result['reviewed'] == 0
+    assert result['matches'] == []
+
+
 @pytest.mark.parametrize('address,expected',[
     ('example@gmail.com','abcdefghijklmnop'),
     ('example@outlook.com','abcd efgh ijkl mnop'),

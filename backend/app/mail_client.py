@@ -342,7 +342,7 @@ def folders(account_id: str, imap=None) -> List[str]:
         box.logout()
 
 
-def messages(account_id: str, folder: str = "INBOX", query: str = "", limit: int = 40, imap=None) -> List[Dict]:
+def messages(account_id: str, folder: str = "INBOX", query: str = "", limit: int = 40, imap=None, *, since_days: int = 0) -> List[Dict]:
     """Newest first: uid, from, subject, date, seen, size."""
     _, box = _session(account_id, imap)
     try:
@@ -352,8 +352,16 @@ def messages(account_id: str, folder: str = "INBOX", query: str = "", limit: int
         query = " ".join(str(query or "").split())[:200]
         if query:
             status, data = box.uid("SEARCH", "CHARSET", "UTF-8", "TEXT", _quote(query))
+        elif since_days:
+            from datetime import date, timedelta
+
+            since = date.today() - timedelta(days=since_days - 1)
+            month = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')[since.month - 1]
+            status, data = box.uid("SEARCH", None, "SINCE", f"{since.day:02d}-{month}-{since.year}")
         else:
             status, data = box.uid("SEARCH", None, "ALL")
+        if status != "OK":
+            raise MailError("The mail server could not search this folder.")
         uids = (data[0] or b"").split() if data else []
         uids = uids[-max(1, min(limit, MAX_LIST)):][::-1]
         out = []
@@ -651,6 +659,7 @@ class ComposeDraft(BaseModel):
 
 class InboxQuestion(FolderOnly):
     question: str = Field("", max_length=600)
+    since_days: int = Field(0, ge=0, le=30)
 
 
 class Attachment(Where):
@@ -758,9 +767,11 @@ async def archive_mail_messages(account_id: str, body: BulkWhere, _u=Depends(_us
     return {"archived": count}
 
 
-def _recent_mail_context(account_id: str, folder: str) -> List[Dict]:
+def _recent_mail_context(account_id: str, folder: str, since_days: int = 0) -> List[Dict]:
     """Read recent mail without changing read flags or downloading large attachments."""
-    rows = messages(account_id, folder, limit=20)
+    rows = messages(account_id, folder, limit=20, since_days=since_days)
+    if not rows:
+        return rows
     _, box = _session(account_id)
     try:
         for row in rows:
@@ -780,9 +791,9 @@ def _recent_mail_context(account_id: str, folder: str) -> List[Dict]:
 async def review_inbox(account_id: str, body: InboxQuestion, _u=Depends(_user)):
     from app import llm_text
 
-    recent = await _call(_recent_mail_context, account_id, body.folder)
+    recent = await _call(_recent_mail_context, account_id, body.folder, body.since_days)
     if not recent:
-        return {"answer": "This folder has no recent messages.", "matches": [], "reviewed": 0}
+        return {"answer": "There are no messages in this folder for the selected period.", "matches": [], "reviewed": 0}
 
     task = body.question.strip() or (
         "Catch me up on this folder. Group messages that need a reply, explicit deadlines, and FYI."

@@ -660,6 +660,7 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
 
 function InboxReview({ accountId, folder, onOpen, savedStyle, onStyleSaved }) {
   const [question, setQuestion] = useState('');
+  const [sinceDays, setSinceDays] = useState(0);
   const [running, setRunning] = useState(false);
   const [review, setReview] = useState(null);
   const [error, setError] = useState('');
@@ -690,7 +691,7 @@ function InboxReview({ accountId, folder, onOpen, savedStyle, onStyleSaved }) {
     setError('');
     try {
       setReview(await api(`/${encodeURIComponent(accountId)}/review`, {
-        method: 'POST', body: JSON.stringify({ folder, question: question.trim() }),
+        method: 'POST', body: JSON.stringify({ folder, question: question.trim(), since_days: sinceDays }),
       }));
     } catch (err) { setError(err.message); }
     finally { setRunning(false); }
@@ -704,6 +705,17 @@ function InboxReview({ accountId, folder, onOpen, savedStyle, onStyleSaved }) {
         maxLength={600} disabled={running} placeholder="Find the email about the revised quote"
         className="block w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-sm" />
       <p className="text-xs text-zinc-400">Your configured AI reads up to 20 recent messages. Messages stay unread unless you open them.</p>
+      <label className="flex items-center gap-2 text-xs text-zinc-300">
+        Period
+        <select disabled={running} value={sinceDays} onChange={event => setSinceDays(Number(event.target.value))}
+          className="rounded-lg border border-white/15 bg-zinc-900 px-2 py-1.5 text-zinc-100">
+          <option value={0}>Most recent</option>
+          <option value={1}>Today</option>
+          <option value={3}>Last 3 days</option>
+          <option value={7}>Last 7 days</option>
+          <option value={30}>Last 30 days</option>
+        </select>
+      </label>
       <button type="submit" disabled={running} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
         {running ? 'Reviewing…' : question.trim() ? 'Find messages' : 'Catch me up'}
       </button>
