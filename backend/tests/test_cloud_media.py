@@ -49,6 +49,71 @@ def test_busy_wan_falls_back_to_ltx(monkeypatch, tmp_path):
     assert "LTX-Video instead" in notes[-1]
 
 
+@pytest.mark.parametrize('broken_job', [True, False])
+def test_failed_motion_response_falls_back_with_the_same_source_image(monkeypatch, tmp_path, broken_job):
+    from contextlib import nullcontext
+
+    import httpx
+
+    endpoints = []
+    uploads = []
+    payloads = []
+
+    def upload(space, picture, label):
+        uploads.append((label, picture))
+        return '/tmp/frame.png'
+
+    def post(url, **kwargs):
+        endpoints.append(url.rsplit('/', 1)[-1])
+        payloads.append(kwargs['json']['data'])
+        return httpx.Response(200, json=[] if broken_job and len(endpoints) == 1 else {'event_id': 'valid-id'})
+
+    monkeypatch.setattr(cloud_media, '_upload', upload)
+    monkeypatch.setattr(cloud_media.httpx, 'post', post)
+    response = httpx.Response(200, text='event: complete\ndata: [{"url":"https://example.com/video.mp4"}]')
+    monkeypatch.setattr(cloud_media.httpx, 'stream', lambda *args, **kwargs: nullcontext(response))
+    def download(_url, output, label):
+        content = b'<html>unavailable</html>' if label == 'Wan 2.2' else b'\x00\x00\x00\x18ftypisom'
+        Path(output).write_bytes(content)
+
+    monkeypatch.setattr(cloud_media, '_download', download)
+    picture = str(tmp_path / 'source.png')
+
+    result = cloud_media.generate_video('huggingface', 'wan-2.2', 'A kite moves', '9:16', 2,
+                                        str(tmp_path / 'video.mp4'), lambda _message: None, source_image=picture)
+
+    assert result['model'] == 'ltx-video'
+    assert endpoints == ['generate_video', 'image_to_video']
+    assert uploads == [('Wan 2.2', picture), ('LTX-Video', picture)]
+    assert payloads[-1][4:6] == [768, 448]
+
+
+def test_stopped_motion_leaves_no_generated_starting_image_or_fallback(monkeypatch, tmp_path):
+    attempts = []
+
+    def paint(provider, model, prompt, aspect, path, note, *, should_stop):
+        Path(path).touch()
+        raise cloud_media.CloudMediaError('Stopped.', retryable=False)
+
+    monkeypatch.setattr(cloud_media, 'generate_image', paint)
+    monkeypatch.setattr(cloud_media, '_gradio', lambda *args: attempts.append(args))
+    with pytest.raises(cloud_media.CloudMediaError, match='Stopped'):
+        cloud_media.generate_video('huggingface', 'wan-2.2', 'A kite moves', '16:9', 2,
+                                   str(tmp_path / 'video.mp4'), lambda _message: None)
+
+    assert attempts == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_undisclosed_space_error_is_not_marked_as_quota_used(monkeypatch):
+    recorded = []
+    monkeypatch.setattr(cloud_media, 'record_media_quota', lambda *args: recorded.append(args))
+    assert 'did not supply a reason' in cloud_media._space_error('Wan', 'null')
+    assert recorded == []
+    assert 'used up' in cloud_media._space_error('Wan', '"GPU quota exceeded"')
+    assert recorded[0][:2] == ('huggingface', 'quota_used')
+
+
 def test_nvidia_busy_is_tried_again(monkeypatch, tmp_path):
     from app import media_router
     monkeypatch.setenv("NVIDIA_API_KEY", "nvapi-test")

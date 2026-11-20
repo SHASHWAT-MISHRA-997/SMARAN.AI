@@ -378,6 +378,7 @@ def _hf_headers() -> Dict[str, str]:
 
 def _gradio(space: str, endpoint: str, data: list, should_stop: Callable[[], bool], label: str) -> Dict:
     """Run one call on a public Gradio Space and return its output file."""
+    _check_stopped(should_stop)
     api = f"{space}/gradio_api"
     try:
         started = httpx.post(f"{api}/call/{endpoint}", json={"data": data}, headers=_hf_headers(), timeout=60)
@@ -385,7 +386,14 @@ def _gradio(space: str, endpoint: str, data: list, should_stop: Callable[[], boo
         raise CloudMediaError(f"Could not reach {label} on Hugging Face - check the internet connection.") from exc
     if started.status_code != 200:
         raise CloudMediaError(_describe(started.status_code, f"{label} (Hugging Face)", started.text))
-    event_id = started.json().get("event_id")
+    try:
+        response = started.json()
+        event_id = response.get("event_id") if isinstance(response, dict) else None
+    except ValueError as exc:
+        raise CloudMediaError(f"{label} returned an invalid job response.") from exc
+    if not isinstance(event_id, str) or not event_id or not event_id.replace("-", "").isalnum():
+        raise CloudMediaError(f"{label} did not return a job ID.")
+    _check_stopped(should_stop)
     event = ""
     # Heartbeats keep a queued call alive for ever; a busy Space is said so
     # after five minutes instead of the tab spinning (seen: 4+ minutes, nothing).
@@ -396,8 +404,7 @@ def _gradio(space: str, endpoint: str, data: list, should_stop: Callable[[], boo
         with httpx.stream("GET", f"{api}/call/{endpoint}/{event_id}", headers=_hf_headers(),
                           timeout=httpx.Timeout(60, connect=30)) as stream:
             for line in stream.iter_lines():
-                if should_stop and should_stop():
-                    raise CloudMediaError("Stopped.")
+                _check_stopped(should_stop)
                 if time.time() > deadline:
                     raise CloudMediaError(f"{label} on Hugging Face is queued behind other people - try again in a few minutes.")
                 if line.startswith("event:"):
@@ -409,9 +416,13 @@ def _gradio(space: str, endpoint: str, data: list, should_stop: Callable[[], boo
                 if event == "error":
                     raise CloudMediaError(_space_error(label, payload))
                 if event == "complete":
-                    result = json.loads(payload)[0]
+                    try:
+                        results = json.loads(payload)
+                    except ValueError as exc:
+                        raise CloudMediaError(f"{label} returned an invalid result.") from exc
+                    result = results[0] if isinstance(results, list) and results else None
                     found = result.get("video") if isinstance(result, dict) and "video" in result else result
-                    if not isinstance(found, dict) or not found.get("url"):
+                    if not isinstance(found, dict) or not isinstance(found.get("url"), str) or not found["url"]:
                         raise CloudMediaError(f"{label} finished without a file.")
                     return found
     except httpx.ReadTimeout as exc:
@@ -446,16 +457,10 @@ def _space_error(label: str, payload: str) -> str:
         record_media_quota("huggingface", "quota_used", msg)
         return msg
     if not text:
-        # Gradio hides the reason. Measured: it is what a used-up daily
-        # allowance looks like to a caller without a token.
-        hint = (" Your token's daily GPU time may be used up; it refills within a day." if huggingface_key() else
-                " Without a token, everyone on your internet connection shares a few minutes of free GPU a day."
-                " A free Hugging Face token (read access is enough) gives you your own - paste it under"
-                " \"More free videos each day\" in this tab.")
-        msg = (f"{label} on Hugging Face refused this request without a reason. Possible causes include free "
-               f"GPU quota, a busy Space, or a provider error. The exact cause is unknown.{hint}")
-        record_media_quota("huggingface", "quota_used", msg)
-        return msg
+        # A null provider error also occurs during outages. Only mark quota
+        # exhausted when the upstream response actually identifies quota.
+        return (f"{label} on Hugging Face could not finish and did not supply a reason. "
+                "The Space may be busy, unavailable, or out of free GPU time.")
     return f"{label} on Hugging Face: {text[:300]}"
 
 
@@ -486,13 +491,15 @@ def _upload(space: str, picture: str, label: str) -> str:
 
 
 def _animate(entry: Dict, picture: str, prompt: str, seconds: int, negative: str,
-             should_stop: Callable[[], bool]) -> Dict:
+             should_stop: Callable[[], bool], aspect: str = "") -> Dict:
     """A picture made to move: Wan 2.2, or LTX-Video's image-to-video."""
+    _check_stopped(should_stop)
     remote = _upload(entry["space"], picture, entry["label"])
     frame = {"path": remote, "meta": {"_type": "gradio.FileData"}}
     if entry["id"] == "ltx-video":
+        width, height = LTX_SIZES.get(aspect, (704, 512))
         return _gradio(entry["space"], "image_to_video",
-                       [prompt[:1500], negative, frame, None, 512, 704, "image-to-video",
+                       [prompt[:1500], negative, frame, None, height, width, "image-to-video",
                         seconds, 9, 42, True, 1, True], should_stop, entry["label"])
     return _gradio(entry["space"], "generate_video",
                    [frame, prompt[:1500], 6, negative, seconds, 1, 1, 42, True], should_stop, entry["label"])
@@ -567,7 +574,7 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
     prompt = _fitted(prompt, 1500, entry["label"], note)
     if source_image:
         note(f"Animating your starting image with {entry['label']}…")
-        found = _animate(entry, source_image, prompt, seconds, negative, should_stop)
+        found = _animate(entry, source_image, prompt, seconds, negative, should_stop, aspect=aspect)
     elif entry["id"] == "ltx-video":
         width, height = LTX_SIZES.get(aspect or "16:9", LTX_SIZES["16:9"])
         note(f"Making it with {entry['label']} on Hugging Face (free)…")
@@ -579,21 +586,33 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
         # on the free NVIDIA key, or FLUX.1-schnell on Hugging Face without one.
         note("Painting the first frame (FLUX, free)…")
         start = os.path.splitext(out_path)[0] + "-start.png"
-        made = None
-        if nvidia_key():
+        try:
+            made = None
+            if nvidia_key():
+                try:
+                    made = generate_image("nvidia", "black-forest-labs/flux.1-dev", prompt, aspect or "16:9",
+                                          start, note, should_stop=should_stop)
+                except CloudMediaError as exc:
+                    _check_stopped(should_stop)
+                    note(f"{exc} Painting it with FLUX.1-schnell instead…")
+            if made is None:
+                made = generate_image("huggingface", "flux-1-schnell", prompt, aspect or "16:9",
+                                      start, note, should_stop=should_stop)
+            note(f"Bringing it to life with {entry['label']} on Hugging Face (free) - about a minute…")
+            found = _animate(entry, made["path"], prompt, seconds, negative, should_stop)
+        finally:
             try:
-                made = generate_image("nvidia", "black-forest-labs/flux.1-dev", prompt, aspect or "16:9", start, note)
-            except CloudMediaError as exc:
-                note(f"{exc} Painting it with FLUX.1-schnell instead…")
-        if made is None:
-            made = generate_image("huggingface", "flux-1-schnell", prompt, aspect or "16:9", start, note)
-        picture = made["path"]
-        if should_stop():
-            raise CloudMediaError("Stopped.")
-        note(f"Bringing it to life with {entry['label']} on Hugging Face (free) - about a minute…")
-        found = _animate(entry, picture, prompt, seconds, negative, should_stop)
+                os.remove(start)
+            except FileNotFoundError:
+                pass
+    _check_stopped(should_stop)
     note("Saving the video here…")
     _download(found["url"], out_path, entry["label"])
+    with open(out_path, "rb") as handle:
+        is_mp4 = handle.read(8)[4:8] == b"ftyp"
+    if not is_mp4:
+        os.remove(out_path)
+        raise CloudMediaError(f"{entry['label']} returned a file that is not an MP4 video.")
     clear_media_quota("huggingface")
     return {"path": out_path, "model": entry["id"]}
 
@@ -610,7 +629,7 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
         try:
             return _hf_video(chosen["id"], prompt, aspect, duration, out_path, note, should_stop, **({"source_image": source_image} if source_image else {}))
         except CloudMediaError as exc:
-            if should_stop() or str(exc) == "Stopped.":
+            if not exc.retryable or should_stop() or str(exc) == "Stopped.":
                 raise
             alternate = next(entry for entry in HF_VIDEO_MODELS if entry["id"] != chosen["id"])
             note(f"{exc} Trying {alternate['label']} instead (free)…")
