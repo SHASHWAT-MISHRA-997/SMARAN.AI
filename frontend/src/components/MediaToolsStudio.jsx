@@ -13,6 +13,8 @@ const LANG_OPTIONS = [
   ['zh-CN', 'Chinese (Simplified)'], ['ar', 'Arabic'], ['ru', 'Russian'], ['pt', 'Portuguese'],
 ];
 
+const VOICE_LANGUAGES = [['en', 'English'], ['hi-latn', 'Hinglish'], ...LANG_OPTIONS.filter(([code]) => ['hi','bn','ta','te','mr','gu','kn','ml','es','fr','de','ru'].includes(code))];
+
 const MEDIA_TABS = [
   ['audio', 'Voiceover Studio', Volume2],
   ['music', 'Music Composer', Music],
@@ -71,6 +73,10 @@ export default function MediaToolsStudio({
   runStreamJob,
 }) {
   const [mediaPrompt, setMediaPrompt] = useState('');
+  const [voiceLanguage, setVoiceLanguage] = useState('en');
+  const [podcastLength, setPodcastLength] = useState('short');
+  const [onlineVoice, setOnlineVoice] = useState(false);
+  const [voiceSpeed, setVoiceSpeed] = useState(1);
   const [audioVoice, setAudioVoice] = useState('female');
   const [clipPath, setClipPath] = useState('');
   const [clipStart, setClipStart] = useState('0');
@@ -97,6 +103,19 @@ export default function MediaToolsStudio({
 
     return (
       <div className="space-y-5">
+        {(studioKind === 'audio' || studioKind === 'podcast') && <div className="flex flex-wrap gap-4 rounded-xl border border-zinc-500/30 p-3 text-sm">
+          <label>Language <select className="rounded-md border bg-transparent p-1" value={voiceLanguage} onChange={e => setVoiceLanguage(e.target.value)}>
+            {VOICE_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </select></label>
+          {studioKind === 'podcast' ? <label>Target duration <select className="rounded-md border bg-transparent p-1" value={podcastLength} onChange={e => setPodcastLength(e.target.value)}>
+            <option value="short">3 minutes</option><option value="medium">6 minutes</option><option value="long">10 minutes</option>
+          </select></label> : <label>Speaking pace <select className="rounded-md border bg-transparent p-1" value={voiceSpeed} onChange={e => setVoiceSpeed(Number(e.target.value))}>
+            <option value={0.85}>Relaxed</option><option value={1}>Standard</option><option value={1.15}>Faster</option>
+          </select></label>}
+          {studioKind === 'audio' && voiceLanguage === 'en' && <label><input type="checkbox" checked={onlineVoice} onChange={e => setOnlineVoice(e.target.checked)} /> Use online neural voice</label>}
+          <span className="text-zinc-500">Online neural voices send the script to Microsoft. Offline voiceover supports English.</span>
+        </div>}
+
         {/* Top Media Lab Studio Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
           <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-zinc-100 dark:bg-zinc-900 p-1 border border-zinc-200 dark:border-zinc-800">
@@ -152,7 +171,7 @@ export default function MediaToolsStudio({
                 className="w-full rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 p-4 text-sm leading-relaxed outline-none focus:border-indigo-500"
               />
               <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                <span>{wordCount} words · Estimated duration ~{wordCount ? estSeconds : 0}s</span>
+                <span>{wordCount} words · Estimated duration ~{wordCount ? Math.round(estSeconds / voiceSpeed) : 0}s</span>
                 <span>Saved as playable audio in Drive</span>
               </div>
             </div>
@@ -189,7 +208,7 @@ export default function MediaToolsStudio({
               <button
                 type="button"
                 disabled={jobBusy || !mediaPrompt.trim()}
-                onClick={() => runStreamJob('/api/studio/audio', { script: mediaPrompt, voice: audioVoice })}
+                onClick={() => runStreamJob('/api/studio/audio', { script: mediaPrompt, voice: audioVoice, language: voiceLanguage, speed: voiceSpeed, neural: onlineVoice || voiceLanguage !== 'en' })}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
               >
                 {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Volume2 className="w-3.5 h-3.5" />}
@@ -273,7 +292,7 @@ export default function MediaToolsStudio({
               <button
                 type="button"
                 disabled={jobBusy || !mediaPrompt.trim()}
-                onClick={() => runStreamJob('/api/studio/podcast', { topic: mediaPrompt, length: 'short' })}
+                onClick={() => runStreamJob('/api/studio/podcast', { topic: mediaPrompt, length: podcastLength, voice_language: voiceLanguage, language: VOICE_LANGUAGES.find(([code]) => code === voiceLanguage)?.[1] || 'English' })}
                 className="inline-flex items-center gap-2 rounded-xl bg-pink-600 hover:bg-pink-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
               >
                 {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Headphones className="w-3.5 h-3.5" />}

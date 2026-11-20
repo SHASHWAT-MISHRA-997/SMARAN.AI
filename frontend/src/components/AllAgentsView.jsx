@@ -74,7 +74,7 @@ export default function AllAgentsView(props) {
       const requested = sessionStorage.getItem('sm_agents_initial_studio');
       if (requested === 'crm') {
         sessionStorage.removeItem('sm_agents_initial_studio');
-        openStudio('crm', 'Executive Dashboards & CRM');
+        openStudio('crm', 'CRM');
       }
     } catch {}
   }, [openStudio]);
@@ -373,7 +373,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
   }, [tab, agentQuery, loadAgents]);
 
   useEffect(() => {
-    if (studioKind === 'crm') loadCrm();
+    if (studioKind === 'crm' || studioKind === 'dashboard') loadCrm();
   }, [studioKind, loadCrm]);
 
   const createMeeting = async () => {
@@ -466,7 +466,8 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
       title: 'SPECIALISTS & AUTOMATION',
       cards: [
         { name: 'Specialist Library', output: 'Persona Agents', desc: 'Create, customize, and run specialized AI agents tuned to your own rules and starters.', icon: LayoutGrid, color: 'text-indigo-400', onClick: () => setTab('store') },
-        { name: 'Dashboards & CRM', output: 'Kanban & .xlsx', desc: 'Manage client deals across Kanban pipeline stages, KPIs, WhatsApp follow-ups, and tasks.', icon: Blocks, color: 'text-cyan-400', onClick: () => openStudio('crm', 'Executive Dashboards & CRM') },
+        { name: 'Executive Dashboard', output: 'Analytics', desc: 'Review deal activity and follow-up metrics.', icon: Blocks, color: 'text-cyan-400', onClick: () => openStudio('dashboard', 'Executive Dashboard') },
+        { name: 'CRM', output: 'Pipeline', desc: 'Manage client deals and follow-up tasks.', icon: Blocks, color: 'text-indigo-400', onClick: () => openStudio('crm', 'CRM') },
         { name: 'Meeting Transcriber', output: 'Action Notes', desc: 'Record meetings and turn the transcript into decisions and action items.', icon: NotebookPen, color: 'text-teal-400', onClick: () => openStudio('meeting', 'Meeting Transcriber') },
         { name: 'Fetch & Save', output: 'Save to Drive', desc: 'Find official PDFs, research papers, or software releases and save them into Drive.', icon: Download, color: 'text-sky-400', onClick: () => openStudio('download', 'Fetch & Save') },
       ],
@@ -717,6 +718,36 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
               />
             )}
 
+            {studioKind === 'dashboard' && (
+              <section className="space-y-4">
+                <button type="button" onClick={loadCrm} className="rounded-xl border px-4 py-2" disabled={crmBusy}>Refresh metrics</button>
+                {crmError && <p role="alert">{crmError}</p>}
+                {!crmBusy && !crmError && !crmData.deals.length && <p>Add a deal in CRM to see your pipeline metrics here.</p>}
+                {crmData.kpis && <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                  {[
+                    ['Active deals', crmData.kpis.active_deals_count],
+                    ['Open pipeline', formatMoney(crmData.kpis.total_pipeline_value)],
+                    ['Won revenue', formatMoney(crmData.kpis.won_revenue)],
+                    ['Win rate', `${crmData.kpis.win_rate_pct}%`],
+                    ['Deals won', crmData.kpis.won_deals_count],
+                    ['Open follow-ups', crmData.kpis.open_tasks_count],
+                  ].map(([label, value]) => <div key={label} className="rounded-2xl border border-zinc-500/30 p-5">
+                    <dt className="text-sm text-zinc-500">{label}</dt><dd className="mt-2 text-3xl font-bold">{value}</dd>
+                  </div>)}
+                </dl>}
+              </section>
+            )}
+            {studioKind === 'crm' && [...crmData.deals, ...crmData.tasks].some(record => /^(deal_demo_0[123]|task_demo_0[12])$/.test(record.id)) && (
+              <button type="button" className="mb-3 rounded-lg border border-rose-500/50 px-3 py-2 text-sm text-rose-500"
+                onClick={async () => {
+                  if (!window.confirm('Permanently remove the built-in sample deals and tasks?')) return;
+                  try {
+                    const response = await fetchWithAuth(`${API_BASE}/api/crm/demo`, { method: 'DELETE' });
+                    if (!response.ok) throw new Error('Could not remove samples.');
+                    await loadCrm();
+                  } catch (error) { setCrmError(error.message); }
+                }}>Clear built-in samples</button>
+            )}
             {studioKind === 'crm' && (
               <CrmWorkspace
                 crmData={crmData}
@@ -758,7 +789,7 @@ function AgentWorkspace({ onNavigate, onSectionChange, tab, setTab, openStudio,
               </div>
             ))}
 
-            {studioKind !== 'office' && studioKind !== 'crm' && studioKind !== 'meeting' && (
+            {studioKind !== 'office' && studioKind !== 'crm' && studioKind !== 'dashboard' && studioKind !== 'meeting' && (
               <MediaToolsStudio
                 studioKind={studioKind}
                 onSelectStudio={openStudio}

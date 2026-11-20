@@ -16,44 +16,6 @@ const FORMAT_META = {
     btn: 'bg-orange-600 hover:bg-orange-500',
     icon: Presentation,
     hint: 'Start each slide with "# Slide Title" and list points with "- Bullet". Live widescreen preview updates as you type.',
-    templates: [
-      {
-        name: 'Q4 Executive Roadmap',
-        title: 'Q4 Product & Engineering Roadmap',
-        content: [
-          '# Q4 Product Strategy',
-          '- Expand local-first workstation performance across Windows & Linux',
-          '- Ship 2-Way WhatsApp Linked Device gateway & Deep Analytics',
-          '- Maintain 100% local privacy with optional cloud BYOK keys',
-          '',
-          '# Core Engineering Milestones',
-          '- Oct: Offline Voice Companions (English, Hindi, Hinglish)',
-          '- Nov: Sandbox & Security controls + SMARAN Code checkpoints',
-          '- Dec: Microsoft Store, Play Store & Linux Store rollouts',
-          '',
-          '# Expected Business Impact',
-          '- 3.4x faster coding & research turnaround per team seat',
-          '- Zero external telemetry or recurring SaaS seat cost',
-        ].join('\n'),
-      },
-      {
-        name: 'Investor / Client Pitch',
-        title: 'SMARAN.AI Enterprise Overview',
-        content: [
-          '# The Privacy & Cost Bottleneck',
-          '- Enterprise teams hesitate to paste code & CRM data into third-party clouds',
-          '- Per-seat AI subscriptions scale linearly while data stays siloed',
-          '',
-          '# Our Solution: Local-First Neural OS',
-          '- Runs offline via Ollama + connects to any BYOK cloud provider',
-          '- Built-in Coding Agent, Document RAG, CRM, and Gateways',
-          '',
-          '# Next Steps',
-          '- 14-day pilot on engineering & operations workstations',
-          '- Custom MCP connectors for internal databases',
-        ].join('\n'),
-      },
-    ],
   },
   excel: {
     id: 'excel',
@@ -65,30 +27,6 @@ const FORMAT_META = {
     btn: 'bg-emerald-600 hover:bg-emerald-500',
     icon: FileSpreadsheet,
     hint: 'Enter comma-separated rows. The first row becomes styled bold column headers inside the exported .xlsx sheet.',
-    templates: [
-      {
-        name: 'SaaS Revenue Model',
-        title: 'FY26 Quarterly Revenue Projection',
-        content: [
-          'Quarter,Active Accounts,Avg Deal (INR),Gross Revenue (INR),QoQ Growth',
-          'Q1 FY26,18,165000,2970000,14%',
-          'Q2 FY26,26,180000,4680000,58%',
-          'Q3 FY26,35,210000,7350000,57%',
-          'Q4 FY26,48,240000,11520000,56%',
-        ].join('\n'),
-      },
-      {
-        name: 'Department Budget Tracker',
-        title: 'Operational Expense Ledger',
-        content: [
-          'Category,Monthly Budget,Actual Spend,Variance,Status',
-          'Cloud GPU & Inference,42000,31500,+10500,Under Budget',
-          'Dev Infrastructure,18000,17400,+600,On Track',
-          'Security & Code Signing,25000,25000,0,Settled',
-          'Marketing & Launches,30000,21000,+9000,Under Budget',
-        ].join('\n'),
-      },
-    ],
   },
   word: {
     id: 'word',
@@ -100,43 +38,12 @@ const FORMAT_META = {
     btn: 'bg-sky-600 hover:bg-sky-500',
     icon: FileText,
     hint: 'Use "# Section Title" for formatted Word headings and plain lines or "- Bullets" for crisp paragraphs.',
-    templates: [
-      {
-        name: 'Client Proposal Brief',
-        title: 'AI Workstation Deployment Proposal',
-        content: [
-          '# Executive Summary',
-          'This proposal outlines a local-first AI deployment running entirely on company hardware with encrypted credential storage and role-based Wi-Fi team collaboration.',
-          '',
-          '# Deliverables & Scope',
-          '- Autonomous software engineering agent with undo checkpoints',
-          '- Private document knowledge base (PDF, DOCX, XLSX, Markdown)',
-          '- Official 2-Way WhatsApp, Telegram, and Slack operational gateway',
-          '',
-          '# Security & Governance',
-          'All chats, files, and memory remain inside the workstation database with configurable STRICT sandbox command filtering.',
-        ].join('\n'),
-      },
-      {
-        name: 'SOP & Rollout Spec',
-        title: 'Engineering Onboarding Standard Operating Procedure',
-        content: [
-          '# Purpose',
-          'Standardize setup for new engineers joining the core workspace.',
-          '',
-          '# Setup Checklist',
-          '- Install SMARAN.AI Desktop and verify local model routing',
-          '- Pair SMARAN.AI Codex inside VS Code for sidebar repo mapping',
-          '- Configure read/write approval rules under Sandbox & Security',
-        ].join('\n'),
-      },
-    ],
   },
 };
 
 function parseSlides(raw, fallbackTitle) {
   const clean = (raw || '').trim();
-  if (!clean) return [{ title: fallbackTitle || 'Untitled Slide', bullets: ['Add slide sections starting with # Title'] }];
+  if (!clean) return [{ title: fallbackTitle || 'Untitled Slide', bullets: [] }];
   if (/^#\s+/m.test(clean)) {
     const blocks = clean.split(/\n(?=#\s+)/).map((b) => b.trim()).filter(Boolean);
     return blocks.map((blk) => {
@@ -153,7 +60,29 @@ function parseSlides(raw, fallbackTitle) {
 }
 
 function parseTable(raw) {
-  const rows = (raw || '').split('\n').map((r) => r.trim()).filter(Boolean).map((r) => r.split(',').map((c) => c.trim()));
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  const input = (raw || '').replace(/\r\n?/g, '\n') + '\n';
+  for (let index = 0; index < input.length; index += 1) {
+    const char = input[index];
+    if (char === '"' && quoted && input[index + 1] === '"') {
+      field += '"';
+      index += 1;
+    } else if (char === '"' && (quoted || !field.trim())) {
+      quoted = !quoted;
+    } else if (!quoted && (char === ',' || char === '\n')) {
+      row.push(field.trim());
+      field = '';
+      if (char === '\n') {
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+      }
+    } else {
+      field += char;
+    }
+  }
   if (!rows.length) return { headers: ['Column A', 'Column B'], body: [] };
   return { headers: rows[0], body: rows.slice(1) };
 }
@@ -188,21 +117,35 @@ export default function OfficeExporterStudio({
   const meta = FORMAT_META[officeKind] || FORMAT_META.powerpoint;
   const ActiveIcon = meta.icon;
 
-  // Provide an instant preview scaffold without overwriting deliberate user edits.
-  const effectiveTitle = officeTitle.trim() || meta.templates[0].title;
-  const effectiveContent = officeContent.trim() || meta.templates[0].content;
+  const effectiveTitle = officeTitle.trim() || 'Untitled';
+  const effectiveContent = officeContent.trim();
 
   const slides = useMemo(() => parseSlides(effectiveContent, effectiveTitle), [effectiveContent, effectiveTitle]);
   const table = useMemo(() => parseTable(effectiveContent), [effectiveContent]);
   const safeSlideIdx = Math.min(activeSlideIdx, Math.max(0, slides.length - 1));
   const currentSlide = slides[safeSlideIdx] || { title: effectiveTitle, bullets: [] };
 
-  const applyTemplate = (tpl) => {
-    setOfficeTitle(tpl.title);
-    setOfficeContent(tpl.content);
-    setOfficeOut('');
+  const [prompt, setPrompt] = useState('');
+  const [generating, setGenerating] = useState(false);
+
+  const generate = async () => {
+    if (effectiveContent && !window.confirm('Replace the current draft with a new AI draft?')) return;
+    setGenerating(true);
     onError?.('');
-    setActiveSlideIdx(0);
+    try {
+      const { content } = await pagesApi('/studio-draft', {
+        method: 'POST',
+        body: JSON.stringify({ format: officeKind, prompt: prompt.trim() }),
+      });
+      setOfficeContent(content);
+      if (!officeTitle.trim()) setOfficeTitle(prompt.trim().slice(0, 80));
+      setOfficeOut('');
+      setActiveSlideIdx(0);
+    } catch (error) {
+      onError?.(error.message);
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const handleExport = async () => {
@@ -215,7 +158,7 @@ export default function OfficeExporterStudio({
       let content = '';
       if (officeKind === 'excel') {
         kind = 'sheet';
-        const rows = effectiveContent.split('\n').filter(Boolean).map((r) => r.split(',').map((c) => c.trim()));
+        const rows = [table.headers, ...table.body];
         const cells = {};
         rows.forEach((row, rIdx) => {
           row.forEach((val, cIdx) => {
@@ -225,7 +168,7 @@ export default function OfficeExporterStudio({
         content = JSON.stringify({
           cells,
           values: cells,
-          cols: Math.max(8, rows[0]?.length || 8),
+          cols: rows.reduce((width, row) => Math.max(width, row.length), 8),
           rows: Math.max(50, rows.length + 5),
           charts: [],
         });
@@ -257,22 +200,19 @@ export default function OfficeExporterStudio({
 
   return (
     <div className="space-y-5">
-      {/* Quick Templates */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold text-zinc-500 flex items-center gap-1 mr-1">
-            <Sparkles className="w-3.5 h-3.5 text-indigo-400" /> Sample Templates:
-          </span>
-          {meta.templates.map((tpl) => (
-            <button
-              key={tpl.name}
-              type="button"
-              onClick={() => applyTemplate(tpl)}
-              className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 px-3 py-1.5 text-[11px] font-bold hover:border-indigo-500/60 transition cursor-pointer"
-            >
-              {tpl.name}
-            </button>
-          ))}
+      <div className="space-y-3 rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4">
+        <label className="block font-semibold" htmlFor={`office-prompt-${officeKind}`}>Describe what to create</label>
+        <textarea id={`office-prompt-${officeKind}`} rows={3} maxLength={4000}
+          className="w-full rounded-xl border border-zinc-500/40 bg-transparent p-3"
+          placeholder="Include the purpose, audience, and details to use."
+          value={prompt} onChange={event => setPrompt(event.target.value)} />
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={generate} disabled={!prompt.trim() || generating || busy}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">
+            <Sparkles size={16} /> {generating ? 'Generating draft…' : 'Generate with AI'}
+          </button>
+          <button type="button" className="rounded-xl border border-zinc-500/40 px-4 py-2"
+            onClick={() => onNavigate?.('pages')}>Open document library</button>
         </div>
       </div>
 
@@ -298,7 +238,7 @@ export default function OfficeExporterStudio({
             <input
               value={officeTitle}
               onChange={(e) => setOfficeTitle(e.target.value)}
-              placeholder={meta.templates[0].title}
+              placeholder="Enter a title"
               className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 px-3.5 py-2.5 text-xs font-semibold outline-none focus:border-indigo-500"
             />
           </div>
@@ -320,7 +260,7 @@ export default function OfficeExporterStudio({
               rows={11}
               value={officeContent}
               onChange={(e) => setOfficeContent(e.target.value)}
-              placeholder={meta.templates[0].content}
+              placeholder={meta.hint}
               className="w-full flex-1 rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 p-3.5 text-xs font-mono leading-relaxed outline-none focus:border-indigo-500 resize-y"
             />
             <p className="text-[11px] text-zinc-500">{meta.hint}</p>
@@ -494,7 +434,7 @@ export default function OfficeExporterStudio({
               )}
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || generating || !effectiveContent}
                 onClick={handleExport}
                 className={`inline-flex items-center gap-2 rounded-xl ${meta.btn} px-4 py-2 text-xs font-black text-white shadow-sm disabled:opacity-50 cursor-pointer transition`}
               >

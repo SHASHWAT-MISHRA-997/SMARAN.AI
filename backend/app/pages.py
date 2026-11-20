@@ -928,6 +928,33 @@ async def send_page(page_id: str, body: Send, user=Depends(_user)):
     return {"sent": body.to, "characters": len(message)}
 
 
+class StudioDraft(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=4000)
+    format: Literal["powerpoint", "excel", "word"]
+
+
+@router.post("/studio-draft")
+async def studio_draft(body: StudioDraft, user=Depends(_user)):
+    from app.agent.loop import _ask_model
+
+    formats = {
+        "powerpoint": "Use # Slide Title followed by - Bullet lines for each slide.",
+        "excel": "Return CSV only, with a header row and consistent columns. Leave unknown numeric values blank.",
+        "word": "Use # Section Title for headings, plain paragraphs, and - Bullet lines.",
+    }
+    try:
+        reply = await _ask_model([
+            {"role": "system", "content": "Create the requested editable office draft. Return its content only, without code fences. " + formats[body.format]},
+            {"role": "user", "content": body.prompt.strip()},
+        ])
+    except Exception as exc:
+        raise HTTPException(503, "No configured model could generate the draft.") from exc
+    content = re.sub(r"^```[^\n]*\n|\n```\s*$", "", (reply or "").strip()).strip()
+    if not content:
+        raise HTTPException(503, "The model returned an empty draft.")
+    return {"content": content}
+
+
 @router.post("/{page_id}/ask")
 async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
     from app.agent.loop import _ANSWERED_BY, _ask_best_cloud, _ask_model

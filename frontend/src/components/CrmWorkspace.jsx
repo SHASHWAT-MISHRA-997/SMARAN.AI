@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   CheckSquare, Columns3, Download, FileSpreadsheet, MessageSquare,
-  Palette, Plus, RefreshCw, Search, Table2, Trash2, TrendingUp, X,
+  Palette, Plus, RefreshCw, Search, Table2, Trash2, X,
 } from 'lucide-react';
 import { handOffToStudio } from '../utils/studioHandoff';
 
@@ -78,7 +78,6 @@ export default function CrmWorkspace({
 
   const lostDealsCount = (crmData.deals || []).filter((d) => d.stage === 'lost').length;
   const visibleColumns = stages.filter((s) => s.id !== 'lost' || showLostCol || crmStageFilter === 'lost');
-  const closedCount = (kpis.won_deals_count || 0) + lostDealsCount;
 
   return (
     <div className="space-y-5 text-xs">
@@ -93,50 +92,7 @@ export default function CrmWorkspace({
         </p>
       )}
 
-      {/* 4 Crisp Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#14161f] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-500 dark:text-indigo-400">Open Pipeline</span>
-            <span className="text-[10px] font-mono text-zinc-400">{kpis.active_deals_count} active</span>
-          </div>
-          <div className="text-2xl font-black text-zinc-900 dark:text-white mt-1.5">{formatMoney(kpis.total_pipeline_value)}</div>
-          <p className="text-[11px] text-zinc-500 mt-0.5">Deals currently in Lead → Negotiation</p>
-        </div>
 
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#14161f] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Closed Won</span>
-            <span className="text-[10px] font-mono text-zinc-400">{kpis.won_deals_count} won</span>
-          </div>
-          <div className="text-2xl font-black text-zinc-900 dark:text-white mt-1.5">{formatMoney(kpis.won_revenue)}</div>
-          <p className="text-[11px] text-zinc-500 mt-0.5">Confirmed revenue closed locally</p>
-        </div>
-
-        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#14161f] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">Win Rate</span>
-            <TrendingUp className="w-3.5 h-3.5 text-amber-400" />
-          </div>
-          <div className="text-2xl font-black text-zinc-900 dark:text-white mt-1.5">{kpis.win_rate_pct}%</div>
-          <p className="text-[11px] text-zinc-500 mt-0.5">
-            {closedCount > 0 ? `${kpis.won_deals_count} won / ${closedCount} closed · Avg ${formatMoney(kpis.avg_deal_size)}` : 'No closed deals yet'}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setWorkspaceTab('tasks')}
-          className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#14161f] p-4 text-left hover:border-cyan-500/50 transition cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-400">Follow-Ups</span>
-            <CheckSquare className="w-3.5 h-3.5 text-cyan-400" />
-          </div>
-          <div className="text-2xl font-black text-zinc-900 dark:text-white mt-1.5">{kpis.open_tasks_count} Open</div>
-          <p className="text-[11px] text-zinc-500 mt-0.5">{kpis.completed_tasks_count} done · Click to manage tasks</p>
-        </button>
-      </div>
 
       {/* Navigation Tabs + Single Unified Action Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">

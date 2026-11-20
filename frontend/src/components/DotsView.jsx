@@ -430,14 +430,9 @@ export default function DotsView() {
       <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-8">
         <div className="sm-glass-card rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-emerald-600 dark:text-emerald-300">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-              <span className="h-2 w-2 rounded-full bg-emerald-400 -ml-4" />
-              <span>24/7 AUTONOMOUS AGENT SWARM</span>
-            </div>
             <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white"><CircleDot className="h-6 w-6 text-indigo-500" /> Dots</h2>
             <p className="mt-1 max-w-xl text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              Always-on autonomous agents, each with its own dedicated browser profile, private workspace folder, webhook/email triggers, and human-in-the-loop safety gates.
+              Manage persistent agents and their runs. For jobs that run on a calendar, open Scheduled Tasks.
             </p>
           </div>
           {/* items-start + wrap: the open form goes below, instead of

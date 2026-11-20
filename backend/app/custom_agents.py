@@ -286,91 +286,10 @@ def _crm_store_path() -> str:
     return os.path.join(settings.DATA_DIR, "crm_store.json")
 
 
-def _seed_crm() -> Dict[str, Any]:
-    now = time.time()
-    d1 = "deal_demo_01"
-    d2 = "deal_demo_02"
-    d3 = "deal_demo_03"
-    return {
-        "deals": [
-            {
-                "id": d1,
-                "title": "Enterprise AI Workstation Rollout (25 Seats)",
-                "company": "Apex Manufacturing Pvt Ltd",
-                "contact_name": "Aarav Mehta",
-                "contact_email": "aarav@apexmfg.example",
-                "contact_phone": "919800011223",
-                "value": 450000,
-                "currency": "INR",
-                "stage": "proposal",
-                "priority": "High",
-                "notes": "Requires local-first deployment on Windows 11 workstations with Ollama + WhatsApp handoff.",
-                "next_action": "Send final commercial proposal & security datasheet",
-                "created_at": now - 86400 * 4,
-                "updated_at": now - 3600 * 6,
-            },
-            {
-                "id": d2,
-                "title": "Executive Knowledge & Second Brain Suite",
-                "company": "Veritas Legal Advisory",
-                "contact_name": "Neha Kapoor",
-                "contact_email": "neha@veritaslegal.example",
-                "contact_phone": "919800044556",
-                "value": 280000,
-                "currency": "INR",
-                "stage": "negotiation",
-                "priority": "High",
-                "notes": "Legal brief drafting, offline document indexing, and team mesh sync.",
-                "next_action": "Schedule procurement sign-off call",
-                "created_at": now - 86400 * 7,
-                "updated_at": now - 3600 * 2,
-            },
-            {
-                "id": d3,
-                "title": "Autonomous Code & Ops Copilot Pilot",
-                "company": "FinPulse Logistics",
-                "contact_name": "Rohan Sharma",
-                "contact_email": "rohan@finpulse.example",
-                "contact_phone": "919800077889",
-                "value": 165000,
-                "currency": "INR",
-                "stage": "won",
-                "priority": "Medium",
-                "notes": "Pilot converted to annual workstation license.",
-                "next_action": "Onboard engineering team & configure Telegram alerts",
-                "created_at": now - 86400 * 14,
-                "updated_at": now - 86400 * 1,
-            },
-        ],
-        "tasks": [
-            {
-                "id": "task_demo_01",
-                "title": "Prepare custom security & compliance deck for Apex Manufacturing",
-                "deal_id": d1,
-                "due_date": time.strftime("%Y-%m-%d", time.localtime(now + 86400 * 2)),
-                "assignee": "Sales Team",
-                "done": False,
-                "created_at": now - 7200,
-            },
-            {
-                "id": "task_demo_02",
-                "title": "Follow up with Neha Kapoor on MSA redlines",
-                "deal_id": d2,
-                "due_date": time.strftime("%Y-%m-%d", time.localtime(now + 86400)),
-                "assignee": "Account Lead",
-                "done": False,
-                "created_at": now - 3600,
-            },
-        ],
-    }
-
-
 def _load_crm() -> Dict[str, Any]:
     path = _crm_store_path()
     if not os.path.exists(path):
-        seeded = _seed_crm()
-        _save_crm(seeded)
-        return seeded
+        return {"deals": [], "tasks": []}
     try:
         with open(path, "r", encoding="utf-8") as handle:
             data = json.load(handle)
@@ -560,6 +479,19 @@ def update_crm_deal(deal_id: str, body: DealPatch, _user_obj=Depends(_user)) -> 
         updated_copy = dict(target)
     _sync_crm_contact(updated_copy.get("contact_name", ""), updated_copy.get("contact_phone", ""))
     return {"deal": updated_copy, "kpis": kpis}
+
+
+@crm_router.delete("/demo")
+def clear_crm_demo(_user_obj=Depends(_user)) -> Dict[str, Any]:
+    with _crm_lock:
+        data = _load_crm()
+        for kind, demo_ids in (
+            ("deals", {"deal_demo_01", "deal_demo_02", "deal_demo_03"}),
+            ("tasks", {"task_demo_01", "task_demo_02"}),
+        ):
+            data[kind] = [record for record in data[kind] if record.get("id") not in demo_ids]
+        _save_crm(data)
+    return {"cleared": True}
 
 
 @crm_router.delete("/deals/{deal_id}")

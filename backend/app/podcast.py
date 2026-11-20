@@ -186,14 +186,45 @@ def to_wav(pcm: bytes) -> bytes:
 
 # --- the whole thing -------------------------------------------------------------
 
+async def speak_neural(turns, language: str, emit: Emit) -> bytes:
+    import av
+    from app.main import NEURAL_VOICES, _synthesize_neural_speech
+
+    if language not in NEURAL_VOICES:
+        raise PodcastError("No neural voice is configured for this language.")
+
+    def decode(audio):
+        converter = av.AudioResampler(format="s16", layout="mono", rate=RATE)
+        with av.open(io.BytesIO(audio)) as container:
+            frames = [sample.to_ndarray().tobytes()
+                      for frame in container.decode(audio=0)
+                      for sample in converter.resample(frame)]
+            frames.extend(sample.to_ndarray().tobytes() for sample in converter.resample(None))
+        return b"".join(frames)
+
+    output = bytearray()
+    for index, (host, text) in enumerate(turns, 1):
+        emit(f"Recording turn {index} of {len(turns)}")
+        audio = await _synthesize_neural_speech(text, language, 1.0, OFFLINE[host])
+        if not audio:
+            raise PodcastError(f"The online voice was unavailable for turn {index}. Please retry.")
+        output.extend(await asyncio.to_thread(decode, audio))
+        output.extend(b"\0\0" * int(RATE * 0.35))
+    return bytes(output)
+
+
 async def make(topic: str = "", url: str = "", length: str = "short", language: str = "English",
-               emit: Emit = lambda _t: None) -> Dict:
+               emit: Emit = lambda _t: None, *, voice_language: str | None = None) -> Dict:
     from app import drive
     minutes = LENGTHS.get(length, LENGTHS["short"])
     material = await asyncio.to_thread(gather, topic, url, emit)
     emit("Writing the script for %s and %s" % HOSTS)
     turns = await write_script(material, minutes, language)
-    pcm, voice = await asyncio.to_thread(speak, turns, emit)
+    if voice_language is not None:
+        pcm = await speak_neural(turns, voice_language, emit)
+        voice = f"Neural voice ({voice_language})"
+    else:
+        pcm, voice = await asyncio.to_thread(speak, turns, emit)
     seconds = len(pcm) / 2 / RATE
     title = (topic or material["title"])[:80]
     transcript = "\n".join("%s: %s" % t for t in turns)

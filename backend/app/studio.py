@@ -58,6 +58,7 @@ class PodcastBody(BaseModel):
     url: str = Field("", max_length=2000)
     length: str = Field("short", pattern=r"^(short|medium|long)$")
     language: str = Field("English", max_length=40)
+    voice_language: Optional[str] = Field(None, max_length=20)
 
 
 class MusicBody(BaseModel):
@@ -83,6 +84,8 @@ class AudioBody(BaseModel):
     script: str = Field(..., min_length=2, max_length=5000)
     voice: str = Field("female", pattern=r"^(female|male)$")
     language: str = Field("en", max_length=20)
+    speed: float = Field(1.0, ge=0.85, le=1.15)
+    neural: bool = False
     title: str = Field("", max_length=80)
 
 
@@ -105,7 +108,7 @@ async def make_podcast(body: PodcastBody, _u=Depends(_user)):
     from app import podcast
     if not body.topic.strip() and not body.url.strip():
         raise HTTPException(status_code=422, detail="Give a topic or a link.")
-    return _run("podcast", lambda emit: podcast.make(body.topic, body.url, body.length, body.language, emit),
+    return _run("podcast", lambda emit: podcast.make(body.topic, body.url, body.length, body.language, emit, voice_language=body.voice_language),
                 {"title": body.topic or body.url})
 
 
@@ -148,19 +151,32 @@ async def fetch_download(body: FetchBody, _u=Depends(_user)):
                 {"title": body.name or body.url[-80:]})
 
 
-def _make_audio_sync(script: str, voice: str, language: str, title: str, emit: Callable[[str], None]) -> Dict:
+async def _make_audio(script: str, voice: str, language: str, title: str, emit: Callable[[str], None], speed: float, neural: bool) -> Dict:
     from app import drive
     from app.tts import kokoro
 
     text = " ".join(script.split())
     label = (title or text[:48]).strip() or "Voiceover"
-    emit("Generating voiceover on this computer")
-    lang = "hi" if str(language).lower().startswith("hi") else "en"
-    wav_bytes = kokoro.synthesize(text, lang, voice)
-    engine = f"Kokoro offline ({lang}/{voice})"
+    ext = "wav"
+    if neural:
+        from app.main import NEURAL_VOICES, _synthesize_neural_speech
+        if language not in NEURAL_VOICES:
+            raise ValueError("No neural voice is configured for this language.")
+        emit("Generating with an online neural voice")
+        audio = await _synthesize_neural_speech(text, language, speed, voice)
+        if not audio:
+            raise RuntimeError("The online voice is unavailable. Please retry.")
+        engine = f"Neural voice ({language})"
+        ext = "mp3"
+    else:
+        if language != "en":
+            raise ValueError("Offline voiceover supports English. Select the online voice for other languages.")
+        emit("Generating voiceover on this computer")
+        audio = await asyncio.to_thread(kokoro.synthesize, text, "en", voice, speed)
+        engine = f"Kokoro offline (en/{voice})"
     return drive.add(
-        wav_bytes,
-        name=f"Audio - {label[:60]}.wav",
+        audio,
+        name=f"Audio - {label[:60]}.{ext}",
         kind="music",
         source=text[:200],
         meta={"prompt": text[:500], "engine": engine, "transcript": text, "voice": voice},
@@ -171,7 +187,7 @@ def _make_audio_sync(script: str, voice: str, language: str, title: str, emit: C
 async def make_audio(body: AudioBody, _u=Depends(_user)):
     return _run(
         "audio",
-        lambda emit: asyncio.to_thread(_make_audio_sync, body.script, body.voice, body.language, body.title, emit),
+        lambda emit: _make_audio(body.script, body.voice, body.language, body.title, emit, body.speed, body.neural),
         {"title": body.title or body.script[:60]},
     )
 
