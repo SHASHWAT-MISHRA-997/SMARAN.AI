@@ -15,8 +15,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
+source "$ROOT/packaging/linux/paths.sh"
 
-BUNDLE="dist/SMARAN.AI"
+BUNDLE="$FROZEN_DIR"
 PROMISED="${1:-2.28}"
 
 test -d "$BUNDLE" || { echo "no bundle at $BUNDLE" >&2; exit 1; }

@@ -43,7 +43,7 @@ fi
 # Must stay inside the repo: paths.sh rejects anything outside it, and the
 # default root would put the frozen Linux app in dist/SMARAN.AI - the exact
 # directory holding the Windows build.
-export SMARAN_LINUX_BUILD_ROOT="$REPO/build-linux"
+export SMARAN_LINUX_BUILD_ROOT="${SMARAN_LINUX_BUILD_ROOT:-$REPO/build-linux}"
 
 cd "$REPO"
 echo "[wsl] python3 -> $(command -v python3)"
