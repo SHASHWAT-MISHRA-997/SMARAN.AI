@@ -740,7 +740,7 @@
       <p>Every feature included, no card. Local models you download are yours to keep and cost nothing to run.</p>
       <div class="release-banner" style="margin-top: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 9999px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.25); font-size: 0.82rem; font-weight: 700; color: #ef4444; letter-spacing: 0.02em;">
         <span style="width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e;"></span>
-        <span>Latest Release: <strong id="liveReleaseVersion">v1.1.86</strong> (Stable)</span>
+        <span>Current release <strong>v1.1.86</strong></span>
       </div>
     </header>
 
@@ -798,12 +798,7 @@
             <p class="dl-meta">7.0 and newer · <span class="dl-ver-tag-local">v1.1.86</span> · <span>91.8 MB</span></p>
           </div>
         </div>
-        <!-- This served /SMARAN.AI-v2.8.6.apk, a copy kept on the site itself
-             that had to be replaced by hand every release and had not been:
-             it still contained 2.8.6 while 2.9.1 was out, so everyone who
-             downloaded the Android app from here got a build five releases
-             old. The Windows installer beside it has always used
-             releases/latest, which cannot go stale. Both do now. -->
+        <!-- The APK uses the current release tag while Linux packages finish building. -->
         <!-- No download attribute, deliberately.
              It said download="SMARAN.AI.apk", which renamed the file on the
              way to the phone and put a dot back in the base name - the exact
@@ -813,7 +808,7 @@
              finishes and the install never starts. Without the attribute the
              browser keeps the served name, which is already the safe one. -->
         <a class="btn btn-primary block no-lift" id="dlApk"
-           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/SMARAN-AI.apk"
+           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.86/SMARAN-AI.apk"
            style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M17.6 9.5H6.4v8.2c0 .6.5 1.1 1.1 1.1h1.1v3a1.2 1.2 0 0 0 2.4 0v-3h2v3a1.2 1.2 0 0 0 2.4 0v-3h1.1c.6 0 1.1-.5 1.1-1.1V9.5ZM4.2 9.3A1.2 1.2 0 0 0 3 10.5v5a1.2 1.2 0 0 0 2.4 0v-5a1.2 1.2 0 0 0-1.2-1.2Zm15.6 0a1.2 1.2 0 0 0-1.2 1.2v5a1.2 1.2 0 0 0 2.4 0v-5a1.2 1.2 0 0 0-1.2-1.2ZM15.1 3l1-1.5a.3.3 0 0 0-.5-.3l-1 1.5a6.3 6.3 0 0 0-5.2 0l-1-1.5a.3.3 0 0 0-.5.3l1 1.5A5.3 5.3 0 0 0 6.4 8.3h11.2a5.3 5.3 0 0 0-2.5-5.3ZM9.5 6.2a.6.6 0 1 1 0-1.2.6.6 0 0 1 0 1.2Zm5 0a.6.6 0 1 1 0-1.2.6.6 0 0 1 0 1.2Z"/></svg>
           <span>Download APK</span>
@@ -864,14 +859,14 @@
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3M13 15h5"/></svg>
           <div>
             <h3>Command line</h3>
-            <p class="dl-meta">Windows &amp; Linux &middot; <span class="dl-ver-tag">v1.1.86</span> · <span data-size="smaran.exe" data-unit="mib">8.8 MB</span> &middot; no Python needed</p>
+            <p class="dl-meta">Windows &amp; Linux &middot; <span>Windows v1.1.86</span> · <span>9.7 MB</span> &middot; no Python needed</p>
           </div>
         </div>
         <!-- Same as the APK above: a copy on the site, updated by hand or not
              at all. Points at the release now. -->
         <a class="btn btn-primary block no-lift" id="dlCli"
            download="smaran.exe"
-           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe"
+           href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.86/smaran.exe"
            style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10 4.6v6.9H3V5.5Zm0 13 7 .9v-6.8H3v5.9Zm8 1 10 1.3V12.5H11v7Zm0-15.9v7h10V3.2L11 4.6Z"/></svg>
           <span>Download Windows CLI</span>
@@ -1008,7 +1003,7 @@ sudo dnf install ./smaran-ai.x86_64.rpm    <span class="c"># Fedora, RHEL, Rocky
         <li>
           <h3>Windows CLI (PowerShell)</h3>
           <p>Single-file standalone executable (no Python needed) &mdash; put it on your <code>PATH</code>:</p>
-          <pre class="code"><code>curl.exe -L -o smaran.exe https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe</code></pre>
+          <pre class="code"><code>curl.exe -L -o smaran.exe https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.86/smaran.exe</code></pre>
         </li>
         <li>
           <h3>Linux CLI (Ubuntu, Kali, Debian, Fedora, Arch, RHEL)</h3>
