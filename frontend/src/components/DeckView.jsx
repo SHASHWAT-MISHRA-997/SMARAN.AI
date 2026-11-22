@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, ImagePlus, LayoutList, Loader2, Mic, Palette, Play, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, ImagePlus, Table2, LayoutList, Loader2, Mic, Palette, Play, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import SlideCanvas from './SlideCanvas';
 import { CROPS, clampPos, readMedia, writeMedia } from '../utils/mediaAttrs';
-import { newBlock } from '../utils/pageBlocks';
+import { newBlock, newTable } from '../utils/pageBlocks';
 
 /**
  * A deck edited as slides - the PowerPoint / Google Slides way: a strip of
@@ -133,6 +133,21 @@ export default function DeckView({
       setPreview((n) => n + 1);
     } catch (error) { setMediaNote(error?.message || 'Could not add the file.'); }
   };
+  /** A table at the end of this slide; on the cover it gets a slide of its own. */
+  const insertTable = () => {
+    const table = newTable();
+    if (current.cover) {
+      const firstHead = blocks.findIndex((b) => b.type === 'h1');
+      const at0 = firstHead < 0 ? blocks.length : firstHead;
+      commit([...blocks.slice(0, at0), newBlock('h1', 'Table'), table, ...blocks.slice(at0)]);
+      setAt(at + 1);
+    } else {
+      const [, end] = spanOf(blocks, current.headKey);
+      commit([...blocks.slice(0, end), table, ...blocks.slice(end)]);
+    }
+    setMediaNote('Table added - click a cell on the slide to type in it');
+    setPreview((n) => n + 1);
+  };
   const removeMedia = () => {
     if (current.cover) {
       const firstHead = blocks.findIndex((b) => b.type === 'h1');
@@ -207,6 +222,9 @@ export default function DeckView({
             <span className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-700" />
             <button type="button" onClick={() => mediaInput.current?.click()} className={ribbonButton} title="Insert a picture, GIF or video from this computer onto this slide">
               <ImagePlus className="h-4 w-4" /> Insert media
+            </button>
+            <button type="button" onClick={insertTable} className={ribbonButton} title="Add a table to this slide">
+              <Table2 className="h-4 w-4" /> Insert table
             </button>
             {hasMedia && (
               <>
@@ -314,6 +332,8 @@ export default function DeckView({
           <div key={`${at}-${preview}`} className={`deck-transition-${transition} overflow-hidden rounded-xl shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)]`}>
             <SlideCanvas slide={current} theme={look} index={at} total={slides.length} width={width} titles={titles}
                          onMoveMedia={slideMedia ? (pos) => setMedia({ pos: clampPos(pos) }) : undefined}
+                         onEditTable={(key, r, c, text) => commit(blocks.map((b) => (b.key === key
+                           ? { ...b, rows: b.rows.map((row, i) => (i === r ? row.map((v, j) => (j === c ? text : v)) : row)) } : b)))}
                          animate animation={animation} background={background} editable onEditTitle={editTitle} onEditBlock={editBlock} />
           </div>
         </div>
