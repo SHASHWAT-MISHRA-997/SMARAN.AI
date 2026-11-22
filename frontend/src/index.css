@@ -39,6 +39,8 @@
    of it: that a token overridden below is never left without a default here,
    which is how `--color-surface` came to exist in dark and not in light. */
 @theme {
+  /* The same order as body: named sans fonts before the device's own font. */
+  --font-sans: 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, system-ui, -apple-system, sans-serif;
   --color-surface: #f5f5f8;
   --color-raised: #ffffff;
   --color-sunken: #ebecf1;
@@ -462,7 +464,11 @@ html.theme-system .settings-modal-panel > div:nth-child(2) {
   html.dark { color-scheme: dark; }
   body {
     @apply transition-colors duration-300 antialiased selection:bg-indigo-500/30 selection:text-indigo-200;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    /* Inter is not bundled, so it is only used where it is installed. Named
+       sans fonts come before system-ui: an Android phone set to a decorative
+       system font (an OPPO with a serif style) drew the whole app in serif,
+       2026-11-22. Roboto is on every Android, Segoe UI on every Windows. */
+    font-family: 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, system-ui, -apple-system, sans-serif;
     color: var(--color-ink);
     background-color: var(--color-surface);
   }

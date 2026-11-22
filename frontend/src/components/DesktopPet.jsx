@@ -72,21 +72,53 @@ const DesktopPet = () => {
   const [dragging, setDragging] = useState(false);
   const dragState = useRef(null);
 
-  const beginDrag = (event) => {
-    // Only a primary press on the companion itself, so the close button and
-    // the speech bubble's own controls still work normally.
-    if (event.button !== 0) return;
+  const holdTimer = useRef(null);
+  const startDrag = (clientX, clientY) => {
     const box = frame.current?.getBoundingClientRect();
     if (!box) return;
     dragState.current = {
-      dx: event.clientX - box.left,
-      dy: event.clientY - box.top,
+      dx: clientX - box.left,
+      dy: clientY - box.top,
       w: box.width,
       h: box.height,
       moved: false,
     };
     setDragging(true);
   };
+  const beginDrag = (event) => {
+    // Only a primary press on the companion itself, so the close button and
+    // the speech bubble's own controls still work normally.
+    if (event.button !== 0) return;
+    if (event.pointerType === 'touch') {
+      /* On a phone a swipe that began on the companion dragged it, so scrolling
+         the chat moved it onto the model picker (owner's phone, 2026-11-22).
+         A finger has to hold it a moment first; a swipe just scrolls. */
+      const { clientX, clientY } = event;
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = window.setTimeout(() => startDrag(clientX, clientY), 350);
+      const cancel = () => { window.clearTimeout(holdTimer.current); cleanup(); };
+      const cleanup = () => {
+        window.removeEventListener('pointerup', cancel);
+        window.removeEventListener('pointercancel', cancel);
+        window.removeEventListener('pointermove', moved);
+      };
+      const moved = (e) => {
+        if (Math.hypot(e.clientX - clientX, e.clientY - clientY) > 10 && !dragState.current) cancel();
+      };
+      window.addEventListener('pointerup', cancel);
+      window.addEventListener('pointercancel', cancel);
+      window.addEventListener('pointermove', moved);
+      return;
+    }
+    startDrag(event.clientX, event.clientY);
+  };
+  /* A double tap puts it back in its corner - a companion dragged somewhere
+     awkward could otherwise never be returned there. */
+  const resetPlace = () => {
+    setPinned(null);
+    try { localStorage.removeItem('sm_pet_position'); } catch { /* not fatal */ }
+  };
+  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
 
   useEffect(() => {
     if (!dragging) return undefined;
@@ -213,6 +245,8 @@ const DesktopPet = () => {
          placement stands, so nothing changes for anyone who never drags it. */
       style={pinned ? { left: `${pinned.x}px`, top: `${pinned.y}px`, right: 'auto', bottom: 'auto' } : undefined}
       onPointerDown={beginDrag}
+      onDoubleClick={resetPlace}
+      title={pinned ? 'Double-tap to put the companion back in its corner' : undefined}
       className={`sm-pet fixed z-30 flex flex-col items-end pointer-events-none transition-all duration-300 ${
         dragging ? 'sm-pet-dragging' : ''
       }`}
