@@ -12,7 +12,6 @@ import { useAuthedSrc } from '../utils/authedSrc';
 import { saveMediaFile } from '../utils/saveMedia';
 import { isNativeApp, loadLink } from '../utils/hostLink';
 import { phoneCrmRequest } from '../utils/phoneCrm';
-import OfficeExporterStudio from './OfficeExporterStudio';
 import PhotoAnalysis from './PhotoAnalysis';
 import CrmWorkspace from './CrmWorkspace';
 import MediaToolsStudio from './MediaToolsStudio';
@@ -138,9 +137,6 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
 
   // Office Exporter Workbench (PowerPoint / Excel / Word)
 
-  const [officeTitle, setOfficeTitle] = useState('');
-  const [officeContent, setOfficeContent] = useState('');
-  const [officeOut, setOfficeOut] = useState('');
 
 
   // Executive Dashboards & CRM state
@@ -414,10 +410,6 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
     }
   };
 
-  const openOfficeExporter = (kind, title) => {
-    if (isNativeApp() && !loadLink()?.url) { onNavigate?.('pages', kind); return; }
-    openStudio('office', title, kind);
-  };
 
   const runStreamJob = async (endpoint, body) => {
     setJobBusy(true); setJobSteps([]); setJobError(''); setJobResult(null);
@@ -538,9 +530,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
     : tab === 'studio'
       ? studioKind === 'crm'
         ? 'Manage client revenue, pipeline stages, WhatsApp follow-ups, and tasks in one place.'
-        : studioKind === 'office'
-          ? 'Design, preview visually in real time, and export native Office documents locally.'
-          : sections.flatMap(({ cards }) => cards).find(({ name }) => name === studioTitle)?.desc
+        : sections.flatMap(({ cards }) => cards).find(({ name }) => name === studioTitle)?.desc
       : 'Open a specialist studio or manage your custom agents.';
 
   const term = directoryQuery.trim().toLowerCase();
@@ -756,19 +746,8 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
         {/* Inline Interactive Studio Container */}
         {tab === 'studio' && (
           <div className="agent-studio-panel rounded-2xl sm:rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#191a21] p-3 sm:p-6 space-y-4 sm:space-y-5 shadow-sm">
-            {studioKind === 'office' && (
-              <OfficeExporterStudio
-                officeKind={officeKind}
-                officeTitle={officeTitle}
-                setOfficeTitle={setOfficeTitle}
-                officeContent={officeContent}
-                setOfficeContent={setOfficeContent}
-                officeOut={officeOut}
-                setOfficeOut={setOfficeOut}
-                onNavigate={onNavigate}
-                onError={setJobError}
-              />
-            )}
+            {/* An Office tab saved before the Office Suite took over opens the Office Suite. */}
+            {studioKind === 'office' && <OfficeRedirect onNavigate={onNavigate} format={officeKind} />}
 
             {studioKind === 'dashboard' && (
               <section className="space-y-4">
@@ -960,4 +939,9 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
       )}
     </div>
   );
+}
+
+function OfficeRedirect({ onNavigate, format }) {
+  React.useEffect(() => { onNavigate?.('pages', format); }, [onNavigate, format]);
+  return null;
 }

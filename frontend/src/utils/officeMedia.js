@@ -132,26 +132,43 @@ export function wantedKinds(request) {
 export async function addMediaToDeck(deck, topic, request, { signal, onProgress } = {}) {
   const blocks = String(deck || '').split(/\n(?=# )/);
   const want = wantedKinds(request);
-  const kinds = blocks.map(() => 'photo');
-  if (blocks.length > 2 && want.gif) kinds[Math.min(1, blocks.length - 1)] = 'gif';
-  if (blocks.length > 2 && want.video) kinds[Math.min(blocks.length - 2, Math.max(2, Math.floor(blocks.length / 2)))] = 'video';
   const used = new Set();
+  // Every empty picture line is filled with what it describes - several a
+  // slide, each under its own point (AGV | AMR). A slide with none gets one
+  // picture of its title, unless it already shows a table or a diagram.
+  const jobs = [];
+  blocks.forEach((block, b) => {
+    const lines = block.split('\n');
+    const hasFigure = lines.some((l) => /^```mermaid/i.test(l.trim()) || /^\|/.test(l.trim()) || /^<!-- diagram:/.test(l.trim()));
+    let empty = 0;
+    lines.forEach((line, l) => {
+      const m = MEDIA_LINE.exec(line.trim());
+      if (m && !m[3].trim()) { jobs.push({ b, l, kind: m[1].toLowerCase() === 'image' || m[1].toLowerCase() === 'picture' ? 'photo' : m[1].toLowerCase(), what: m[2].trim() }); empty += 1; }
+    });
+    if (!empty && !hasFigure && !lines.some((l) => MEDIA_LINE.test(l.trim()))) {
+      jobs.push({ b, l: -1, kind: 'photo', what: (lines[0] || '').replace(/^#\s*/, '') });
+    }
+  });
+  // The GIF and the video the request named go to the first fitting pictures.
+  if (want.gif) { const j = jobs.find((x) => x.kind === 'photo' && x.l >= 0) || jobs.find((x) => x.kind === 'photo'); if (j) j.kind = 'gif'; }
+  if (want.video) { const j = jobs.slice().reverse().find((x) => x.kind === 'photo'); if (j) j.kind = 'video'; }
   let done = 0;
-  const tick = (value) => { done += 1; onProgress?.(done, blocks.length); return value; };
-  const found = await Promise.all(blocks.map(async (block, i) => tick(await (async () => {
-    if (block.split('\n').some((line) => MEDIA_LINE.test(line.trim()) || /^```mermaid/i.test(line.trim()))) return null;
-    const title = (block.split('\n')[0] || '').replace(/^#\s*/, '');
-    const hit = await findMedia(kinds[i], title, topic, used, signal);
-    // No clip of this on Commons: a picture is better than an empty slide.
-    if (!hit && kinds[i] !== 'photo') return { kind: 'photo', ...(await findMedia('photo', title, topic, used, signal) || {}) };
-    return hit ? { kind: kinds[i], ...hit } : null;
-  })())));
-  return blocks.map((block, i) => {
-    const hit = found[i];
-    if (!hit?.url) return block;
-    const title = (block.split('\n')[0] || '').replace(/^#\s*/, '').replace(/[[\]]/g, '');
-    return `${block.trimEnd()}\n![${hit.kind}: ${title}](${hit.url})\nSource: ${hit.credit}`;
-  }).join('\n');
+  const results = await Promise.all(jobs.map(async (job) => {
+    let hit = await findMedia(job.kind, job.what, topic, used, signal);
+    // No clip of this on Commons: a picture of it is better than nothing.
+    if (!hit && job.kind !== 'photo') hit = await findMedia('photo', job.what, topic, used, signal).then((h) => (h ? { ...h, as: 'photo' } : null));
+    done += 1; onProgress?.(done, jobs.length);
+    return hit;
+  }));
+  const rows = blocks.map((block) => block.split('\n'));
+  // Last line first, so the line numbers stay right.
+  jobs.map((job, i) => ({ ...job, hit: results[i] })).sort((x, y) => y.b - x.b || y.l - x.l).forEach(({ b, l, kind, what, hit }) => {
+    const caption = what.replace(/[[\]]/g, '');
+    if (!hit) { if (l >= 0) rows[b].splice(l, 1); return; }      // nothing fits: the empty line goes
+    const lines = [`![${hit.as || kind}: ${caption}](${hit.url})`, `Source: ${hit.credit}`];
+    if (l >= 0) rows[b].splice(l, 1, ...lines); else rows[b].push(...lines);
+  });
+  return rows.map((r) => r.join('\n')).join('\n');
 }
 
 /** A document gets a picture under its title and under up to two section headings. */
@@ -212,13 +229,15 @@ export function cleanText(line) {
 export async function keepDrawable(text) {
   const source = String(text || '');
   if (!/```mermaid/i.test(source)) return source;
-  const { renderMermaid } = await import('../components/MermaidDiagram.jsx');
+  // Parsed, not drawn: drawing can fail on a phone for reasons that are not
+  // the diagram's, and a good flowchart was dropped (2026-11-23).
+  const { mermaidParses } = await import('../components/MermaidDiagram.jsx');
   const parts = source.split(/(```mermaid[^\n]*\n[\s\S]*?\n```)/i);
   const out = [];
   for (const part of parts) {
     const m = /^```mermaid[^\n]*\n([\s\S]*?)\n```$/i.exec(part);
     if (!m) { out.push(part); continue; }
-    try { await renderMermaid(m[1], { dark: false }); out.push(part); } catch { /* left out */ }
+    if (await mermaidParses(m[1])) out.push(part);
   }
   return out.join('').replace(/\n{3,}/g, '\n\n');
 }

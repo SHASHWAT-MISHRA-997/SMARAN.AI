@@ -23,6 +23,18 @@ export default function MediaBlock({ block, slide = false, className = '', fill 
     setFailed(false);
     setAsImage(false);
     setSource('');
+    if (block.url?.startsWith('local-asset:')) {
+      // Kept on this phone (utils/localPages.js).
+      let objectUrl;
+      let live = true;
+      import('../utils/localPages.js').then(({ assetBlob }) => assetBlob(block.url)).then((blob) => {
+        if (!live) return;
+        if (!blob) { setFailed(true); return; }
+        objectUrl = URL.createObjectURL(blob);
+        setSource(objectUrl);
+      }).catch(() => setFailed(true));
+      return () => { live = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+    }
     if (!block.url?.startsWith('/api/pages/assets/')) {
       // If Wikimedia or external sent an .ogv file which Chromium cannot decode,
       // mark it as needing fallback

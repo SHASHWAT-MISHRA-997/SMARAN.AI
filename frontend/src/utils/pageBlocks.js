@@ -28,7 +28,8 @@ export const BLOCK_TYPES = [
   { type: 'media', label: 'Picture, GIF or video', hint: 'A link to the file' },
 ];
 
-const MEDIA_LINE = /^!\[([^\]]*)\]\((https?:\/\/[^)\s]+|\/api\/pages\/assets\/[a-f0-9]{64}\.(?:png|jpg|gif|webp|mp4|webm))?\)\s*$/;
+// local-asset:… is a file kept on a phone with no computer (utils/localPages.js).
+const MEDIA_LINE = /^!\[([^\]]*)\]\((https?:\/\/[^)\s]+|\/api\/pages\/assets\/[a-f0-9]{64}\.(?:png|jpg|gif|webp|mp4|webm)|local-asset:[a-z0-9]+)?\)\s*$/;
 
 /** photo, gif or video: what the line says, else what the file is. Same as media_kind() in pages.py. */
 export function mediaKind(alt, url) {

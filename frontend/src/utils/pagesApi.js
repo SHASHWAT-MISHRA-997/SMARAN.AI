@@ -32,6 +32,12 @@ export async function uploadMeetingRecording(pageId, payload) {
 }
 
 async function apiAt(base, path, options = {}) {
+  // A phone with no computer paired keeps its Office Suite on the phone
+  // (utils/localPages.js) - the same editor as the computer (2026-11-23).
+  if (noBackend() && base === '/api/pages') {
+    const { localPagesApi } = await import('./localPages.js');
+    return localPagesApi(path, options);
+  }
   const res = await fetchWithAuth(`${API_BASE}${base}${path}`, {
     ...options,
     headers: options.body instanceof FormData ? options.headers : { 'Content-Type': 'application/json', ...options.headers },
@@ -134,6 +140,11 @@ async function diagramsFor(pageId, format) {
 }
 
 export async function exportPage(pageId, format) {
+  if (noBackend()) {
+    const { exportLocal } = await import('./localPages.js');
+    const where = await exportLocal(pageId, format);
+    return where ? `Saved to ${typeof where === 'string' ? where : 'Downloads'}` : 'Saved';
+  }
   const res = await pagesApi(`/${pageId}/export?format=${format}${await diagramsFor(pageId, format)}`, { raw: true });
   const header = res.headers.get('content-disposition') || '';
   const star = /filename\*=UTF-8''([^;]+)/i.exec(header);

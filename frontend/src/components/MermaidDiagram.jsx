@@ -43,6 +43,16 @@ export async function renderMermaid(code, { dark = isDark() } = {}) {
   return width > 0 && !narrow ? svg.replace(/style="max-width:\s*([\d.]+)px;?"/, (m, max) => `style="max-width: ${max}px; min-width: ${Math.round(width * 0.6)}px;"`) : svg;
 }
 
+/** Whether a diagram's text is valid Mermaid - checked without drawing it. */
+export async function mermaidParses(code) {
+  try {
+    const mermaid = await loadMermaid();
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
+    await mermaid.parse(String(code || '').trim());
+    return true;
+  } catch { return false; }
+}
+
 /** A diagram as a PNG picture, drawn light at twice its size - for exports. */
 export async function mermaidPng(code) {
   const svg = await renderMermaid(code, { dark: false });

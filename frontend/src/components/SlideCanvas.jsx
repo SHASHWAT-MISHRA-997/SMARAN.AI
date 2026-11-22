@@ -25,6 +25,9 @@ export const STAGE_H = 900;
 export const isFigure = (b) => b.type === 'media' || (b.type === 'code' && b.language === 'mermaid');
 /** "Source: ..." right under a figure is that figure's credit, not a point. */
 export const isCredit = (b) => b.type === 'paragraph' && /^source:/i.test(String(b.text || '').trim());
+const TABLE_LABEL = /^\s*\**\s*table\s*\d*\s*[:.\-–]\s*(.+?)\**\s*$/i;
+/** "Table: AGV vs AMR" right above a table is the table's caption (shown as "Table 1: ..."). */
+export const tableCaptionOf = (blocks, i) => (blocks[i]?.type === 'paragraph' && blocks[i + 1]?.type === 'table' ? TABLE_LABEL.exec(blocks[i].text || '')?.[1] || '' : '');
 const placed = (b) => b.type === 'media' && readMedia(b.text).attrs.pos;
 
 /**
@@ -106,9 +109,13 @@ export default function SlideCanvas({
   const scale = width / STAGE_W;
   const layout = layoutOf(slide);
   const font = theme.font ? `${theme.font}, Inter, "Segoe UI", system-ui, sans-serif` : undefined;
+  // A table's caption line is shown with the table, not as a point.
+  const captions = new Map();
+  slide.blocks.forEach((b, i) => { const c = tableCaptionOf(slide.blocks, i); if (c) captions.set(slide.blocks[i + 1].key, c); });
+  const isCaption = (b) => [...captions.keys()].some((k) => slide.blocks[slide.blocks.findIndex((x) => x.key === k) - 1] === b);
   const figures = slide.blocks.filter((b) => isFigure(b) && !placed(b));
   const media = figures.find((b) => b.type === 'media') || figures[0];
-  const words = slide.blocks.filter((b) => !isFigure(b) && !isCredit(b));
+  const words = slide.blocks.filter((b) => !isFigure(b) && !isCredit(b) && !isCaption(b));
   const creditOf = (figure) => {
     const i = slide.blocks.indexOf(figure);
     const next = slide.blocks[i + 1];
@@ -142,7 +149,7 @@ export default function SlideCanvas({
       const cell = Math.max(20, Math.min(size * 0.72, 34 - rows.length));
       return (
         <div key={block.key} className={itemClass} style={delay(i)}>
-        {label(block) && <div className="mb-2 font-bold" style={{ fontSize: 22, opacity: 0.9 }}>{label(block)}: {block.caption || slide.title}</div>}
+        {label(block) && <div className="mb-2 font-bold" style={{ fontSize: 22, opacity: 0.9 }}>{label(block)}: {captions.get(block.key) || block.caption || slide.title}</div>}
         <div className="overflow-hidden rounded-2xl" style={{ border: `2px solid ${theme.accent}55` }}>
           <table className="w-full border-collapse" style={{ fontSize: cell, lineHeight: 1.25 }}>
             <tbody>
@@ -237,7 +244,7 @@ export default function SlideCanvas({
           const groups = [];
           let points = [];
           for (const b of slide.blocks) {
-            if (isCredit(b) || placed(b)) continue;
+            if (isCredit(b) || placed(b) || isCaption(b)) continue;
             if (isFigure(b)) { groups.push({ points, figure: b }); points = []; } else points.push(b);
           }
           if (points.length) groups[groups.length - 1].after = points;
@@ -261,7 +268,7 @@ export default function SlideCanvas({
               <div className="flex-1 space-y-6">{words.slice(half).map((b, i) => renderBlock(b, i + half, size))}</div>
             </>
           ) : (
-            <div className={`${layout === 'media' ? 'w-[52%]' : 'flex-1'} space-y-6`}>{(layout === 'media' ? words : slide.blocks.filter((b) => !isCredit(b) && !placed(b))).map((b, i) => renderBlock(b, i, size))}</div>
+            <div className={`${layout === 'media' ? 'w-[52%]' : 'flex-1'} space-y-6`}>{(layout === 'media' ? words : slide.blocks.filter((b) => !isCredit(b) && !placed(b) && !isCaption(b))).map((b, i) => renderBlock(b, i, size))}</div>
           )}
           {layout === 'media' && (
             <div className={`${animate ? 'deck-anim-media' : ''} flex min-w-0 flex-1`}>{figure(media, { style: { flex: 1 } })}</div>

@@ -24,9 +24,10 @@ test('picture ideas, sub-headings and tables do not become clutter', async () =>
     '### Slide 2: AGV', '**Pros (Strengths):**', '* ✅ Reliable on fixed routes',
     '### Slide 3: Compare', '| Feature | AGV | AMR |', '| :--- | :--- | :--- |', '| Navigation | Fixed paths | Free roaming |',
   ].join('\n'));
-  assert.ok(!/image collage|Pros|:---|Feature \|/.test(out), out);
-  assert.ok(out.includes('- Two ways to move goods') && out.includes('- Reliable on fixed routes')
-    && out.includes('- Navigation: Fixed paths vs Free roaming'), out);
+  assert.ok(!/image collage|Pros|:---/.test(out), out);
+  assert.ok(out.includes('- Two ways to move goods') && out.includes('- Reliable on fixed routes'), out);
+  // A table stays a real table (owner, 2026-11-23).
+  assert.ok(out.includes(['| Feature | AGV | AMR |', '| --- | --- | --- |', '| Navigation | Fixed paths | Free roaming |'].join('\n')), out);
 });
 
 test('a diagram stays with its slide', async () => {
@@ -66,3 +67,5 @@ test('"Description:" labels go, their words stay', async () => {
   const { tidyDeck } = await import('../src/utils/deckTidy.js');
   assert.equal(tidyDeck('# AGV\n**Description:** AGVs follow fixed paths.'), '# AGV\n- AGVs follow fixed paths.');
 });
+
+

@@ -1,0 +1,128 @@
+{
+ "themes": {
+  "midnight": {
+   "label": "Midnight",
+   "bg": "#0f172a",
+   "bg2": "#1e1b4b",
+   "fg": "#e2e8f0",
+   "accent": "#818cf8",
+   "accent2": "#22d3ee",
+   "font": "Inter"
+  },
+  "paper": {
+   "label": "Paper",
+   "bg": "#ffffff",
+   "bg2": "#eef2ff",
+   "fg": "#1f2937",
+   "accent": "#4f46e5",
+   "accent2": "#06b6d4",
+   "font": "Inter"
+  },
+  "sunset": {
+   "label": "Sunset",
+   "bg": "#3b0a2a",
+   "bg2": "#7c2d12",
+   "fg": "#fde7ef",
+   "accent": "#fb923c",
+   "accent2": "#f472b6",
+   "font": "Georgia"
+  },
+  "forest": {
+   "label": "Forest",
+   "bg": "#0b2b1f",
+   "bg2": "#14532d",
+   "fg": "#e3f4ea",
+   "accent": "#34d399",
+   "accent2": "#a3e635",
+   "font": "Georgia"
+  },
+  "corporate": {
+   "label": "Corporate",
+   "bg": "#f8fafc",
+   "bg2": "#e2e8f0",
+   "fg": "#0f172a",
+   "accent": "#1d4ed8",
+   "accent2": "#0ea5e9",
+   "font": "Segoe UI"
+  },
+  "neon": {
+   "label": "Neon Tech",
+   "bg": "#05010f",
+   "bg2": "#1a0b3d",
+   "fg": "#f5f3ff",
+   "accent": "#a855f7",
+   "accent2": "#22d3ee",
+   "font": "Segoe UI"
+  },
+  "ocean": {
+   "label": "Ocean",
+   "bg": "#082f49",
+   "bg2": "#0e7490",
+   "fg": "#ecfeff",
+   "accent": "#67e8f9",
+   "accent2": "#fde047",
+   "font": "Segoe UI"
+  },
+  "royal": {
+   "label": "Royal",
+   "bg": "#1e0b36",
+   "bg2": "#4c1d95",
+   "fg": "#faf5ff",
+   "accent": "#fbbf24",
+   "accent2": "#e879f9",
+   "font": "Georgia"
+  },
+  "minimal": {
+   "label": "Minimal",
+   "bg": "#fafaf9",
+   "bg2": "#f5f5f4",
+   "fg": "#18181b",
+   "accent": "#18181b",
+   "accent2": "#a1a1aa",
+   "font": "Segoe UI"
+  },
+  "mint": {
+   "label": "Fresh Mint",
+   "bg": "#f0fdfa",
+   "bg2": "#ccfbf1",
+   "fg": "#134e4a",
+   "accent": "#0d9488",
+   "accent2": "#f59e0b",
+   "font": "Segoe UI"
+  }
+ },
+ "default": "midnight",
+ "transitions": [
+  "fade",
+  "slide",
+  "zoom",
+  "flip",
+  "push",
+  "wipe",
+  "cover",
+  "uncover",
+  "rotate",
+  "dissolve",
+  "morph",
+  "none"
+ ],
+ "animations": [
+  "rise",
+  "pop",
+  "stagger",
+  "fly",
+  "zoomin",
+  "typewriter",
+  "bounce",
+  "fadein",
+  "none"
+ ],
+ "backgrounds": [
+  "gradient",
+  "solid",
+  "mesh",
+  "spotlight",
+  "grid",
+  "aurora"
+ ]
+}

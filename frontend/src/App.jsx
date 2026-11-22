@@ -28,7 +28,6 @@ import {lazyWorkspace} from './components/LazyWorkspace';
 const SmaranDesignView=lazyWorkspace(()=>import('./components/SmaranDesignView'));
 const TeamView=lazyWorkspace(()=>import('./components/TeamView'));
 const PagesView=lazyWorkspace(()=>import('./components/PagesView'));
-const PhoneDocuments=lazyWorkspace(()=>import('./components/PhoneDocuments'));
 const AllAgentsView=lazyWorkspace(()=>import('./components/AllAgentsView'));
 const SecondBrainView=lazyWorkspace(()=>import('./components/SecondBrainView'));
 const ImageStudio=lazyWorkspace(()=>import('./components/ImageStudio'));
@@ -75,7 +74,6 @@ const App = () => {
 
   // Navigation & View state
   const [activeView, setActiveView] = useState('chat');
-  const [documentRequest, setDocumentRequest] = useState(null);
   const [liveVisionRequested, setLiveVisionRequested] = useState(false);
   // Every view opened so far; those wrapped in KeepAlive stay mounted.
   const [visitedViews, setVisitedViews] = useState(() => new Set(['chat']));
@@ -702,7 +700,6 @@ const App = () => {
     // The terminal floats over the page: going somewhere else puts it away,
     // or the new page opens hidden behind it (2026-11-22).
     if (view !== 'terminal') setIsTerminalOpen(false);
-    if (view === 'pages' && ['word', 'excel', 'powerpoint'].includes(format)) setDocumentRequest({ format });
     if (view === 'pages') {
       /* The desktop Pages reads "open this page" / "start a new one" from
          sessionStorage when it is told to look (smaran:navigate). Nothing
@@ -922,7 +919,8 @@ const App = () => {
         </KeepAlive>
         {activeView === 'team' && !isHandheld() && <TeamView />}
         <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}>
-          {noBackendHere() ? <PhoneDocuments key={currentUser?.email || currentUser?.id} owner={currentUser?.email || currentUser?.id} request={documentRequest} /> : <PagesView />}
+          {/* The same Office Suite on the phone as on the computer (utils/localPages.js). */}
+          <PagesView />
         </KeepAlive>
         <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView key={currentUser?.email || currentUser?.id} owner={currentUser?.email || currentUser?.id} onNavigate={handleNavigate} onSectionChange={handleSectionChange} onOpenPairing={() => setIsPairingOpen(true)} /></KeepAlive>
         <KeepAlive active={activeView === 'brain'} seen={visitedViews.has('brain')}><SecondBrainView onNavigate={handleNavigate} onSelectSession={(id, sec) => { if (sec) { setActiveSection(sec); localStorage.setItem('sm_active_section', sec); fetchSessions(sec); } setActiveSessionId(id); setActiveView('chat'); }} onOpenSettings={(tab) => { setSettingsTab(tab || 'personalization'); setIsSettingsOpen(true); }} /></KeepAlive>
