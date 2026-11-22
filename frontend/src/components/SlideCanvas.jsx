@@ -66,7 +66,7 @@ function Editable({ editable, value, onCommit, className, style, titles, accent,
 
 export default function SlideCanvas({
   slide, theme, index = 0, total = 1, width = 960, titles, animate = false, animation = 'rise',
-  editable = false, onEditTitle, onEditBlock, background = 'gradient', onMoveMedia,
+  editable = false, onEditTitle, onEditBlock, background = 'gradient', onMoveMedia, onEditTable,
 }) {
   const [livePos, setLivePos] = React.useState(null);
   const scale = width / STAGE_W;
@@ -80,6 +80,30 @@ export default function SlideCanvas({
   let number = 0;
   const renderBlock = (block, i, size = 40) => {
     number = block.type === 'numbered' ? number + 1 : 0;
+    if (block.type === 'table') {
+      const rows = block.rows?.length ? block.rows : [['']];
+      const cell = Math.max(20, Math.min(size * 0.72, 34 - rows.length));
+      return (
+        <div key={block.key} className={`${itemClass} overflow-hidden rounded-2xl`} style={{ border: `2px solid ${theme.accent}55`, ...delay(i) }}>
+          <table className="w-full border-collapse" style={{ fontSize: cell, lineHeight: 1.25 }}>
+            <tbody>
+              {rows.map((row, r) => (
+                <tr key={r} style={{ background: r === 0 ? `${theme.accent}33` : r % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'transparent' }}>
+                  {row.map((value, c) => (
+                    <td key={c} style={{ padding: '0.45em 0.8em', borderTop: r ? `1px solid ${theme.accent}33` : 'none', fontWeight: r === 0 ? 800 : 500 }}>
+                      {editable
+                        ? <Editable editable value={value} titles={titles} accent={theme.accent}
+                                    onCommit={(text) => onEditTable?.(block.key, r, c, text)} />
+                        : value}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
     if (block.type === 'divider') return <hr key={block.key} className={itemClass} style={{ borderColor: theme.accent, opacity: 0.4, ...delay(i) }} />;
     if (block.type === 'code') {
       return <pre key={block.key} className={`${itemClass} overflow-hidden whitespace-pre-wrap rounded-2xl bg-black/25 p-6 font-mono`} style={{ fontSize: size * 0.6, ...delay(i) }}>{block.text}</pre>;

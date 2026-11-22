@@ -698,6 +698,29 @@ def _fade_in(slide, kind: str = "fade") -> None:
         after.addnext(transition)
 
 
+def _add_table(slide, rows, colours, top: float, width: float) -> None:
+    """A doc table as a PowerPoint table: header row in the accent colour."""
+    from pptx.util import Inches, Pt
+    rows = [list(r) for r in rows[:14]] or [[""]]
+    cols = max(len(r) for r in rows)
+    rows = [r + [""] * (cols - len(r)) for r in rows]
+    height = min(7.0 - top, 0.42 * len(rows))
+    shape = slide.shapes.add_table(len(rows), cols, Inches(0.8), Inches(top), Inches(width), Inches(height))
+    table = shape.table
+    size = Pt(16 if len(rows) <= 6 else 13 if len(rows) <= 10 else 11)
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            cell = table.cell(r, c)
+            cell.text = _plain(value)
+            cell.fill.solid()
+            cell.fill.fore_color.rgb = _rgb(colours["accent"] if r == 0 else colours.get("bg2") or colours["bg"])
+            for para in cell.text_frame.paragraphs:
+                for run in para.runs:
+                    run.font.size = size
+                    run.font.bold = r == 0
+                    run.font.color.rgb = _rgb(colours["bg"] if r == 0 else colours["fg"])
+
+
 def _place_picture(slide, url: str, user_id=None, pos=None) -> bool:
     """A web picture on the right half of the slide - or where it was dragged
     to (pos: x, y, w, h in % of the slide); False when it will not come."""
@@ -784,7 +807,8 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None, tra
         run.font.name = colours.get("font") or "Segoe UI"
         _fade_in(slide, transition)
         media = [b for b in item["blocks"] if b["type"] == "media"]
-        item = dict(item, blocks=[b for b in item["blocks"] if b["type"] != "media"])
+        tables = [b for b in item["blocks"] if b["type"] == "table"]
+        item = dict(item, blocks=[b for b in item["blocks"] if b["type"] not in ("media", "table")])
         # A picture or GIF takes the right half; a video, which PowerPoint
         # cannot stream from the web, becomes a link under the words.
         picture = next((b for b in media if b.get("kind") != "video" and _place_picture(slide, b["url"], user_id, media_attrs(b["text"])[1].get("pos"))), None)
@@ -800,10 +824,13 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None, tra
                     pass
             item["blocks"].append({"type": "paragraph", "text": "[▶ %s](%s)" % (
                 clip["text"].split(":", 1)[-1].strip() or "Video", clip["url"])})
+        if tables:
+            _add_table(slide, tables[0]["rows"], colours, top=4.0 if item["blocks"] else 1.9,
+                       width=6.2 if picture and not media_attrs(picture.get("text", ""))[1].get("pos") else 11.7)
         if not item["blocks"]:
             continue
         body = slide.shapes.add_textbox(Inches(0.8), Inches(4.1 if cover else 1.9),
-                                        Inches(6.2 if picture and not media_attrs(picture.get("text", ""))[1].get("pos") else 11.7), Inches(3 if cover else 5.2))
+                                        Inches(6.2 if picture and not media_attrs(picture.get("text", ""))[1].get("pos") else 11.7), Inches(3 if cover else 2.0 if tables else 5.2))
         frame = body.text_frame
         frame.word_wrap = True
         # Smaller words on a fuller slide, so it stays on the slide.

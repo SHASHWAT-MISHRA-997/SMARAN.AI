@@ -45,6 +45,21 @@ def test_powerpoint_puts_a_free_picture_where_it_was_dragged(monkeypatch):
     assert abs(Emu(pic.top).inches - 0.75) < 0.02 and abs(Emu(pic.height).inches - 3.0) < 0.02
 
 
+def test_powerpoint_gets_a_real_table_below_the_points():
+    from pptx import Presentation
+    from pptx.util import Emu
+    deck = "# Deck\n# Costs\n- Robots cost more up front\n| Item | Cost |\n|---|---|\n| AMR | 40 |\n| AGV | 25 |"
+    shown = Presentation(io.BytesIO(pages.to_pptx("Deck", deck)))
+    slide = next(s for s in shown.slides if any(sh.has_text_frame and sh.text_frame.text == "Costs" for sh in s.shapes))
+    tables = [s for s in slide.shapes if s.has_table]
+    assert len(tables) == 1
+    table = tables[0].table
+    assert [table.cell(r, 0).text for r in range(3)] == ["Item", "AMR", "AGV"]
+    words = [s for s in slide.shapes if s.has_text_frame and "up front" in s.text_frame.text][0]
+    assert "AMR" not in words.text_frame.text          # the table is not also written out as text
+    assert Emu(words.top + words.height).inches <= Emu(tables[0].top).inches + 0.01
+
+
 def test_html_export_has_a_table():
     html = pages.to_html("T", DOC)
     assert '<table class="doc-table">' in html and "<th>Item</th>" in html and "<td>Robot</td>" in html
