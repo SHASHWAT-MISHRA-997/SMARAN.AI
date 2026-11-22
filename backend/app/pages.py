@@ -972,6 +972,14 @@ class Ask(BaseModel):
 def list_pages(user=Depends(_user)):
     index = _load(user.id)
     pages = [_public(pid, p) for pid, p in index.items()]
+    for page in pages:
+        # Docs, Slides and Sheets apart on the phone's Office Suite home: a
+        # page of two or more "# " headings is a deck (as the editor opens it).
+        if page["kind"] == "page" and not page["trashed"]:
+            try:
+                page["slides"] = sum(1 for line in _read_text(user.id, page["id"]).split("\n") if line.startswith("# "))
+            except Exception:  # noqa: BLE001 - a page that cannot be read is listed as a doc
+                page["slides"] = 0
     pages.sort(key=lambda p: (p.get("order") or 0, p.get("created_at") or 0))
     return {"pages": [p for p in pages if not p["trashed"]],
             "trash": [p for p in pages if p["trashed"]]}
@@ -1398,7 +1406,7 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
         # before a model on this computer is tried.
         reply = await _ask_best_cloud(messages, task="chat", wait=20, tries=6)
         if reply is None:
-            reply = await _ask_model(messages)
+            reply = await _ask_model(messages, quick=True)
     except Exception as exc:  # noqa: BLE001 - said in the editor
         # Cloud models answer None when busy (HTTP 503 at peak demand) and the
         # fallback then says no local model is installed - true, but it read
@@ -1514,7 +1522,7 @@ async def deck_command(page_id: str, body: DeckCommand, user=Depends(_user)):
     try:
         reply = await _ask_best_cloud(messages, task="writing", wait=25, tries=4)
         if reply is None:
-            reply = await _ask_model(messages)
+            reply = await _ask_model(messages, quick=True)
     except Exception as exc:  # noqa: BLE001
         if look:
             return {"look": look, "deck": "", "add": "", "say": "Changed the look; no model was free to edit the slides."}
@@ -1530,6 +1538,13 @@ async def deck_command(page_id: str, body: DeckCommand, user=Depends(_user)):
     merged.update(look)                     # the person's own words win over the model's reading
     # An empty deck gets its slides from an insert even when the words were "make a deck about...".
     edited, notes = deck_edit.apply_ops(slides, plan.get("ops") or [], allow_new or not slides)
+    if not notes and (allow_new or not slides):
+        extra = deck_edit.slides_from_reply(plan, reply or "")
+        if extra:
+            edited = slides + extra
+            notes = ["added %d slide%s" % (len(extra), "" if len(extra) == 1 else "s")]
+    if not notes:
+        logger.info("deck command %r changed nothing; the model said: %s", command[:80], (reply or "")[:400])
     deck = ""
     if notes:
         from app import slide_media

@@ -131,7 +131,8 @@ def apply_ops(slides: List[str], ops: List[Dict], allow_new: bool) -> Tuple[List
                 order.remove(n)
                 order.insert(max(0, min(len(order), to - 1)), n)
                 notes.append("moved slide %d to %d" % (n, to))
-        elif kind in ("insert", "add") and allow_new:
+        elif (kind in ("insert", "add", "append", "create", "new") or kind.startswith(("insert", "add"))
+              or (not kind and op.get("markdown"))) and allow_new:
             where = op.get("after", count)
             where = where if isinstance(where, int) and 0 <= where <= count else count
             new = _slide_md(str(op.get("markdown") or ""))
@@ -148,6 +149,27 @@ def apply_ops(slides: List[str], ops: List[Dict], allow_new: bool) -> Tuple[List
         if n and n not in order:
             result.extend(new)
     return result, notes
+
+
+def slides_from_reply(plan: Dict, reply: str) -> List[str]:
+    """Slides a model wrote outside "ops" - {"slides": [...]}, {"deck": "..."}
+    or plain Markdown. Asked to make a deck on an empty page, a local model
+    answered that way and the deck stayed empty: "Nothing to change"
+    (2026-11-22)."""
+    found: List[str] = []
+    listed = plan.get("slides") if isinstance(plan, dict) else None
+    if isinstance(listed, list):
+        for item in listed:
+            text = item.get("markdown") or item.get("content") or "" if isinstance(item, dict) else str(item or "")
+            if isinstance(item, dict) and item.get("title") and not str(text).lstrip().startswith("# "):
+                text = "# %s\n%s" % (item["title"], text)
+            found += _slide_md(str(text))
+    for key in ("deck", "markdown", "content"):
+        if not found and isinstance(plan, dict) and isinstance(plan.get(key), str):
+            found = _slide_md(plan[key])
+    if not found and not plan:
+        found = _slide_md(re.sub(r"^```\w*\n|\n```\s*$", "", (reply or "").strip()))
+    return found
 
 
 def deck_prompt(title: str, slides: List[str], command: str, themes, transitions, animations, backgrounds) -> str:

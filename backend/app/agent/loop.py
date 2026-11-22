@@ -360,7 +360,7 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code",
 
 
 async def _ask_model(messages: List[Dict], model: str = "",
-                     provider: str = "", api_key: str = "") -> str:
+                     provider: str = "", api_key: str = "", quick: bool = False) -> str:
     """One turn from whichever model the agent has been given.
 
     A local model is fine for small edits and is measurably not fine for real
@@ -401,7 +401,9 @@ async def _ask_model(messages: List[Dict], model: str = "",
                 "a provider and key.")
 
     _ANSWERED_BY.set("%s · %s" % (provider, chosen) if provider else "this computer · %s" % chosen)
-    return await backends.complete(messages, chosen, provider, api_key, guard=False)
+    # quick: no hidden "thinking" pass on a local thinking model - a deck edit
+    # plan took minutes reasoning before it wrote a word (2026-11-22).
+    return await backends.complete(messages, chosen, provider, api_key, guard=False, quick=quick)
 
 
 async def plan(task: str, model: str = "", provider: str = "",

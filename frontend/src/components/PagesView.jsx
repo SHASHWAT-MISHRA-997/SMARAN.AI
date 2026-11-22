@@ -14,6 +14,7 @@ import SheetView from './SheetView';
 import SlideShow from './SlideShow';
 import DeckView from './DeckView';
 import DocRibbon from './DocRibbon';
+import OfficeHome from './OfficeHome';
 import { applyFormat, clearFormat, plainText } from '../utils/richText';
 import { CROPS, readMedia, writeMedia } from '../utils/mediaAttrs';
 import MermaidDiagram from './MermaidDiagram';
@@ -1000,6 +1001,13 @@ function Tree({ pages, parentId, depth, activeId, open, toggle, onOpen, onAdd, o
   });
 }
 
+/** Templates on the Office Suite home, beside the blank files. */
+const STARTERS = [
+  { kind: 'deck', title: 'Executive strategy deck', badge: 'Slides', desc: 'Problem, architecture, roadmap - 4 slides', start: { title: 'Executive AI Strategy Deck', content: '# Executive AI Strategy 2026\n- Vision: Autonomous workflows with verified grounding\n- 10x faster execution across code, research & operations\n\n# Core Problem & Opportunity\n- Fragmented tools slow down engineering and research teams\n- Unified local + cloud neural workspace eliminates context switching\n\n# Architecture & Security\n- Local-first SQLite vault + encrypted credential store\n- Multi-model routing across Ollama, Gemini, Claude & OpenAI\n\n# 90-Day Execution Roadmap\n- [ ] Phase 1: Core workspace & autonomous agents\n- [ ] Phase 2: Team Wi-Fi mesh & mobile companion dispatch\n- [ ] Phase 3: Enterprise KPI telemetry & automated reporting' } },
+  { kind: 'doc', title: 'Architecture RFC', badge: 'Doc', desc: 'Objective, components and a readiness checklist', start: { title: 'System Architecture RFC', content: '# System Architecture RFC\n> Status: Draft · Owner: Engineering Team\n\n## 1. Objective & Scope\nDefine a high-reliability, low-latency autonomous service architecture with strict verification gates.\n\n## 2. Core Components\n- **API Gateway**: FastAPI async streaming endpoints\n- **Agent Loop**: Tool-calling state machine with Smart approval mode\n- **Storage Layer**: Local SQLite + vector hybrid retrieval\n\n## 3. Readiness Checklist\n- [ ] Unit & integration tests passing\n- [ ] Latency benchmarked under p95 target\n- [ ] Security & auth boundary audit complete' } },
+  { kind: 'doc', title: 'Meeting notes', badge: 'Doc', desc: 'Attendees, decisions and action items', meeting: true },
+];
+
 export default function PagesView() {
   const [pages, setPages] = useState(null);
   const [trash, setTrash] = useState([]);
@@ -1159,7 +1167,7 @@ export default function PagesView() {
           <PanelLeftOpen className="h-4 w-4" />
         </button>
       )}
-      <aside className={`${current ? (listShut ? 'hidden' : 'hidden sm:flex') : 'flex'} w-full shrink-0 flex-col border-r sm:w-68 border-indigo-500/15 bg-white/85 dark:border-indigo-500/20 dark:bg-[#0d0e15]/90 backdrop-blur-xl`}>
+      <aside className={`${current && listShut ? 'hidden' : current ? 'hidden sm:flex' : 'hidden lg:flex'} w-full shrink-0 flex-col border-r sm:w-68 border-indigo-500/15 bg-white/85 dark:border-indigo-500/20 dark:bg-[#0d0e15]/90 backdrop-blur-xl`}>
         <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 pb-3 pt-4 border-b border-zinc-200/60 dark:border-zinc-800/60">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-indigo-500/20 to-violet-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
@@ -1240,9 +1248,9 @@ export default function PagesView() {
           )}
         </div>
       </aside>
-      <main className={`${current ? 'flex' : 'hidden sm:flex'} min-w-0 flex-1 flex-col ${current?.kind === 'sheet' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+      <main className={`flex min-w-0 flex-1 flex-col ${current?.kind === 'sheet' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
         {current && (
-          <button type="button" onClick={() => setCurrent(null)} className="m-3 rounded-lg px-2 py-1 text-xs font-bold text-indigo-600 sm:hidden dark:text-indigo-300">← All pages</button>
+          <button type="button" onClick={() => { setCurrent(null); load(); }} className="m-2 min-h-11 self-start rounded-lg px-3 text-sm font-bold text-indigo-600 sm:hidden dark:text-indigo-300">← Office Suite</button>
         )}
         {error && <p className="mx-6 mt-4 text-sm text-rose-500">{error}</p>}
         {current?.import_warnings?.length>0&&<div role="status" className="mx-6 mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300">{current.import_warnings.map((warning,index)=><p key={index}>{warning}</p>)}</div>}
@@ -1253,70 +1261,14 @@ export default function PagesView() {
                   themes={themes} startWithAi={Boolean(current.startWithAi)}
                   onCreateChild={async (parentId) => { const child = await create(parentId); return child; }} />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-6 p-6 sm:p-10 text-center max-w-3xl mx-auto">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-300">
-              <Sparkles className="h-3 w-3" /> Neural Document · Slide · Spreadsheet Studio
-            </div>
-            <div className="space-y-2">
-              <h1 className="text-2xl sm:text-4xl font-black tracking-tight bg-gradient-to-r from-zinc-900 via-indigo-600 to-violet-600 dark:from-white dark:via-indigo-200 dark:to-violet-300 bg-clip-text text-transparent">
-                Build Docs, Slide Decks &amp; Live Sheets
-              </h1>
-              <p className="max-w-xl mx-auto text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Write notes, plans and documents here. Type <b>/</b> for headings, lists, to-dos and code, or ask AI to draft. Each <code>#</code> heading becomes a live slide you can Present or export to PowerPoint, Word, or PDF.
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-2.5">
-              <button type="button" onClick={() => add(null)} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-[0_0_24px_rgba(99,102,241,0.35)] cursor-pointer"><Plus className="h-4 w-4" /> New page</button>
-              <button type="button" onClick={addDeck} className="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 px-4 py-2.5 text-xs sm:text-sm font-black text-indigo-600 dark:text-indigo-300 cursor-pointer"><Presentation className="h-4 w-4" /> New deck</button>
-              <button type="button" onClick={addSheet} className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-4 py-2.5 text-xs sm:text-sm font-black text-emerald-800 dark:text-emerald-300 cursor-pointer"><Sheet className="h-4 w-4" /> New sheet</button>
-            </div>
-
-            {/* 1-Click Real Working Starter Blueprints */}
-            <div className="w-full pt-2 text-left">
-              <p className="mb-2.5 text-[10px] font-black uppercase tracking-[0.2em] text-zinc-600 dark:text-zinc-400 text-center">1-Click Instant Starter Blueprints</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[
-                  {
-                    title: '📊 Executive Strategy Deck',
-                    badge: 'SLIDE DECK',
-                    desc: '6-slide executive pitch with problem, architecture, traction & roadmap',
-                    action: async () => {
-                      const page = await create(null, {
-                        title: 'Executive AI Strategy Deck',
-                        content: '# Executive AI Strategy 2026\n- Vision: Autonomous workflows with verified grounding\n- 10x faster execution across code, research & operations\n\n# Core Problem & Opportunity\n- Fragmented tools slow down engineering and research teams\n- Unified local + cloud neural workspace eliminates context switching\n\n# Architecture & Security\n- Local-first SQLite vault + encrypted credential store\n- Multi-model routing across Ollama, Gemini, Claude & OpenAI\n\n# 90-Day Execution Roadmap\n- [ ] Phase 1: Core workspace & autonomous agents\n- [ ] Phase 2: Team Wi-Fi mesh & mobile companion dispatch\n- [ ] Phase 3: Enterprise KPI telemetry & automated reporting',
-                      });
-                      if (page) setCurrent(page);
-                    },
-                  },
-                  {
-                    title: '🧠 System Architecture RFC',
-                    badge: 'TECH SPEC',
-                    desc: 'Engineering specification with API contracts, diagrams & checklist',
-                    action: async () => {
-                      const page = await create(null, {
-                        title: 'System Architecture RFC',
-                        content: '# System Architecture RFC\n> Status: Draft · Owner: Engineering Team\n\n## 1. Objective & Scope\nDefine a high-reliability, low-latency autonomous service architecture with strict verification gates.\n\n## 2. Core Components\n- **API Gateway**: FastAPI async streaming endpoints\n- **Agent Loop**: Tool-calling state machine with Smart approval mode\n- **Storage Layer**: Local SQLite + vector hybrid retrieval\n\n## 3. Readiness Checklist\n- [ ] Unit & integration tests passing\n- [ ] Latency benchmarked under p95 target\n- [ ] Security & auth boundary audit complete',
-                      });
-                      if (page) setCurrent(page);
-                    },
-                  },
-                ].map((tpl) => (
-                  <button
-                    key={tpl.title}
-                    type="button"
-                    onClick={tpl.action}
-                    className="sm-portal-card rounded-2xl p-4 text-left cursor-pointer group"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white group-hover:text-indigo-400 transition">{tpl.title}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">{tpl.badge}</span>
-                    </div>
-                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{tpl.desc}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          <OfficeHome pages={pages} starters={STARTERS} onOpen={openPage} onTrash={toTrash}
+                      onImport={() => importInput.current?.click()}
+                      onNew={(kind) => (kind === 'deck' ? addDeck() : kind === 'sheet' ? addSheet() : add(null))}
+                      onStarter={async (s) => {
+                        if (s.meeting) { addMeeting(); return; }
+                        const page = await create(null, s.start);
+                        if (page) setCurrent(page);
+                      }} />
         )}
       </main>
     </div>

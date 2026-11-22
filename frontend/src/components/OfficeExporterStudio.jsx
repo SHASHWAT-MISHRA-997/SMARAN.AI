@@ -444,7 +444,7 @@ export default function OfficeExporterStudio({
                   onClick={openInPages}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 px-3.5 py-2 text-xs font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" /> Open in Pages
+                  <ExternalLink className="w-3.5 h-3.5" /> Open in Office Suite
                 </button>
               )}
               <button

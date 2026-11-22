@@ -114,3 +114,16 @@ def test_slide_pictures_need_the_subject_as_a_phrase():
                         "autonomous guided vehicle following tape")
     assert relevant("Forklift AGV with Stabilizer Pad", "forklift AGV carrying pallets")
     assert topic_phrases("AGV vs AMR - Autonomous Guided Vehicle and Autonomous Mobile Robot")[0] == "automated guided vehicle"
+
+
+def test_slides_written_outside_ops_still_make_the_deck():
+    assert len(de.slides_from_reply({"slides": [{"title": "AGV", "markdown": "- fixed paths"}, "# AMR\n- free"]}, "")) == 2
+    assert len(de.slides_from_reply({}, "```markdown\n# One\n- a\n\n# Two\n- b\n```")) == 2
+    assert de.apply_ops([], [{"op": "add_slide", "markdown": "# One\n- a"}], allow_new=True)[0] == ["# One\n- a"]
+
+
+def test_short_names_are_spelled_out_for_the_picture_search():
+    from app.media_subject import shorter, spelled_out, topic_phrases
+    assert spelled_out("an AMR near a worker") == "an autonomous mobile robot near a worker"
+    assert any("automated guided vehicle" in q for q in shorter("AGVs moving goods"))
+    assert topic_phrases("AGV vs AMR") == ["automated guided vehicle", "autonomous mobile robot"]

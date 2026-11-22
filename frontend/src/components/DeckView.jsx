@@ -52,6 +52,9 @@ export default function DeckView({
   const [command, setCommand] = useState(startWithCommand);
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandSaid, setCommandSaid] = useState('');
+  // On a phone the look (transition, animation, background, theme) folds
+  // under one Design button, as in Google Slides, so the slide gets the room.
+  const [designOpen, setDesignOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const runCommand = async (text) => {
     const words = (text ?? command).trim();
@@ -85,7 +88,13 @@ export default function DeckView({
   useEffect(() => {
     const el = stage.current;
     if (!el) return undefined;
-    const fit = () => setWidth(Math.max(320, Math.min(el.clientWidth - 8, (el.clientHeight - 8) * 16 / 9)));
+    const fit = () => {
+      // The stage's own padding is not room for the slide (a phone has ~330 px in all).
+      const css = getComputedStyle(el);
+      const padX = parseFloat(css.paddingLeft) + parseFloat(css.paddingRight);
+      const padY = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+      setWidth(Math.max(240, Math.min(el.clientWidth - padX - 4, (el.clientHeight - padY - 4) * 16 / 9)));
+    };
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
@@ -231,7 +240,7 @@ export default function DeckView({
   return (
     <div className="flex h-full min-h-0 flex-col bg-zinc-100 dark:bg-[#0b0c10]">
       {/* Ribbon */}
-      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-zinc-200 bg-white px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-zinc-200 bg-white px-2 py-1.5 dark:border-zinc-800 dark:bg-zinc-950 sm:flex-wrap sm:overflow-visible sm:px-3 sm:py-2 [&>*]:shrink-0">
         <button type="button" onClick={addSlide} className={`${ribbonButton} text-indigo-600 dark:text-indigo-300`}><Plus className="h-4 w-4" /> New slide</button>
         <button type="button" onClick={duplicate} disabled={current.cover} className={ribbonButton} title="Duplicate slide"><Copy className="h-4 w-4" /></button>
         <button type="button" onClick={() => move(-1)} disabled={current.cover || at <= 1} className={ribbonButton} title="Move up"><ArrowUp className="h-4 w-4" /></button>
@@ -273,19 +282,23 @@ export default function DeckView({
           </>
         )}
         <span className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-700" />
-        <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400"><Wand2 className="h-3.5 w-3.5" /> Transition
+        <button type="button" onClick={() => setDesignOpen((v) => !v)} aria-expanded={designOpen}
+                className={`${ribbonButton} sm:hidden ${designOpen ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : ''}`}>
+          <Palette className="h-4 w-4" /> Design
+        </button>
+        <label className={`${designOpen ? 'flex' : 'hidden'} items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400 sm:flex`}><Wand2 className="h-3.5 w-3.5" /> Transition
           <select value={transition} onChange={(e) => { onTransition(e.target.value); setPreview((n) => n + 1); }}
                   className="rounded-md bg-transparent px-1 py-1 font-semibold text-zinc-800 outline-none hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800">
             {Object.entries(TRANSITION_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Animation
+        <label className={`${designOpen ? 'flex' : 'hidden'} items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400 sm:flex`}>Animation
           <select value={animation} onChange={(e) => { onAnimation(e.target.value); setPreview((n) => n + 1); }}
                   className="rounded-md bg-transparent px-1 py-1 font-semibold text-zinc-800 outline-none hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800">
             {Object.entries(ANIMATION_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Background
+        <label className={`${designOpen ? 'flex' : 'hidden'} items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400 sm:flex`}>Background
           <select value={background} onChange={(e) => { onBackground(e.target.value); setPreview((n) => n + 1); }}
                   className="rounded-md bg-transparent px-1 py-1 font-semibold text-zinc-800 outline-none hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800">
             {Object.entries(BACKGROUND_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -293,12 +306,12 @@ export default function DeckView({
         </label>
         <span className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-700" />
         <button type="button" onClick={onOutline} className={ribbonButton} title="Edit as an outline"><LayoutList className="h-4 w-4" /> Outline</button>
-        <button type="button" onClick={onPresent} className="ml-auto flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500">
+        <button type="button" onClick={onPresent} className="flex items-center sm:ml-auto gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500">
           <Play className="h-3.5 w-3.5" /> Present
         </button>
       </div>
       {/* Theme gallery */}
-      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-zinc-200 bg-white/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/70">
+      <div className={`${designOpen ? 'flex' : 'hidden'} shrink-0 items-center gap-2 overflow-x-auto border-b border-zinc-200 bg-white/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/70 sm:flex`}>
         <Palette className="h-4 w-4 shrink-0 text-zinc-600 dark:text-zinc-400" />
         {Object.entries(themes).map(([id, t]) => (
           <button key={id} type="button" onClick={() => { onTheme(id); setPreview((n) => n + 1); }} title={t.label}
@@ -330,9 +343,9 @@ export default function DeckView({
           {commandSaid && <span className="max-w-[40%] truncate text-xs font-semibold text-emerald-700 dark:text-emerald-300" title={commandSaid}>{commandSaid}</span>}
         </form>
       )}
-      <div className="flex min-h-0 flex-1">
-        {/* Thumbnails */}
-        <div className="w-[176px] shrink-0 space-y-3 overflow-y-auto border-r border-zinc-200 bg-white/60 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+      <div className="flex min-h-0 flex-1 flex-col-reverse sm:flex-row">
+        {/* Thumbnails: a strip under the slide on a phone, a column beside it from tablet width */}
+        <div className="flex shrink-0 items-start gap-2 overflow-x-auto border-t border-zinc-200 bg-white/60 p-2 dark:border-zinc-800 dark:bg-zinc-950/60 sm:block sm:w-[176px] sm:space-y-3 sm:overflow-y-auto sm:border-r sm:border-t-0 sm:p-3">
           {slides.map((slide, i) => (
             <button key={slide.headKey || 'cover'} type="button" onClick={() => setAt(i)}
                     draggable={!slide.cover}
@@ -341,7 +354,7 @@ export default function DeckView({
                     onDrop={(e) => { e.preventDefault(); if (dragFrom !== null) moveTo(dragFrom, Math.max(1, i)); setDragFrom(null); setDropAt(null); }}
                     onDragEnd={() => { setDragFrom(null); setDropAt(null); }}
                     title={slide.cover ? 'Cover slide' : 'Drag to move this slide'}
-                    className={`flex w-full items-start gap-1.5 text-left ${slide.cover ? '' : 'cursor-grab active:cursor-grabbing'} ${dragFrom === i ? 'opacity-40' : i === at ? '' : 'opacity-80 hover:opacity-100'} ${dropAt === i && dragFrom !== null && dragFrom !== i ? 'border-t-4 border-indigo-500 pt-1' : ''}`}>
+                    className={`flex shrink-0 items-start gap-1.5 text-left sm:w-full ${slide.cover ? '' : 'cursor-grab active:cursor-grabbing'} ${dragFrom === i ? 'opacity-40' : i === at ? '' : 'opacity-80 hover:opacity-100'} ${dropAt === i && dragFrom !== null && dragFrom !== i ? 'border-t-4 border-indigo-500 pt-1' : ''}`}>
               <span className={`w-4 shrink-0 pt-1 text-right text-[10px] font-bold ${i === at ? 'text-indigo-700 dark:text-indigo-300' : 'text-zinc-700 dark:text-zinc-300'}`}>{i + 1}</span>
               <span className={`block overflow-hidden rounded-md ${i === at ? 'ring-2 ring-indigo-500' : 'ring-1 ring-zinc-300 dark:ring-zinc-700'}`}>
                 <SlideCanvas slide={slide} theme={look} index={i} total={slides.length} width={136} titles={titles} background={background} />
@@ -355,12 +368,12 @@ export default function DeckView({
                  aria-label="Drop here to move the slide to the end" />
           )}
           <button type="button" onClick={addSlide}
-                  className="flex h-[77px] w-[136px] translate-x-[22px] items-center justify-center rounded-md border-2 border-dashed border-zinc-300 text-zinc-600 dark:text-zinc-400 hover:border-indigo-400 hover:text-indigo-500 dark:border-zinc-700">
+                  className="flex h-[77px] w-[136px] shrink-0 items-center sm:translate-x-[22px] justify-center rounded-md border-2 border-dashed border-zinc-300 text-zinc-600 dark:text-zinc-400 hover:border-indigo-400 hover:text-indigo-500 dark:border-zinc-700">
             <Plus className="h-5 w-5" />
           </button>
         </div>
         {/* The slide */}
-        <div ref={stage} className="flex min-w-0 flex-1 items-center justify-center p-6">
+        <div ref={stage} className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-3 sm:p-6">
           <div key={`${at}-${preview}`} className={`deck-transition-${transition} overflow-hidden rounded-xl shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)]`}>
             <SlideCanvas slide={current} theme={look} index={at} total={slides.length} width={width} titles={titles}
                          onMoveMedia={slideMedia ? (pos) => setMedia({ pos: clampPos(pos) }) : undefined}
@@ -371,7 +384,7 @@ export default function DeckView({
         </div>
       </div>
       <p className="shrink-0 border-t border-zinc-200 bg-white px-4 py-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950">
-        Slide {at + 1} of {slides.length} · click a title or point to edit · ↑ ↓ change slide · Outline for pictures and more
+        Slide {at + 1} of {slides.length}<span className="hidden sm:inline"> · click a title or point to edit · ↑ ↓ change slide · Outline for pictures and more</span><span className="sm:hidden"> · tap text to edit</span>
       </p>
     </div>
   );

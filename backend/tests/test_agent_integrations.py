@@ -86,3 +86,20 @@ def test_memory_plugin_obeys_the_memory_switches(monkeypatch):
     monkeypatch.setattr(memory_prefs, "load", lambda: {"search_chats": True, "generate": True, "sensitive": False})
     out = asyncio.run(plugin.execute_tool("claudemem_record", {"observation": "was diagnosed with diabetes"}))
     assert out["stored"] is False
+
+
+def test_memory_plugin_keeps_facts_for_the_person_signed_in():
+    """Second Brain lists the signed-in person's memory, so the plugin's facts go there too."""
+    import datetime
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Base, User
+    from app.plugins import claude_mem
+
+    db = sessionmaker(bind=create_engine("sqlite://"))()
+    Base.metadata.create_all(db.get_bind())
+    db.add_all([User(username=claude_mem.LOCAL_USER),
+                User(username="old", session_token="a", last_login=datetime.datetime(2026, 1, 1)),
+                User(username="now", session_token="b", last_login=datetime.datetime(2026, 11, 22))])
+    db.commit()
+    assert db.query(User).get(claude_mem._user_id(db)).username == "now"

@@ -37,7 +37,13 @@ def _session():
 def _user_id(db) -> int:
     from app.models import User
 
-    user = (db.query(User).filter(User.username == LOCAL_USER).first()
+    # The person signed in on this machine now. Facts kept under the fixed
+    # local account never showed in Second Brain, which lists the signed-in
+    # person's memory: it said 0 while this plugin reported facts stored
+    # (2026-11-22).
+    user = (db.query(User).filter(User.session_token.isnot(None), User.last_login.isnot(None))
+            .order_by(User.last_login.desc()).first()
+            or db.query(User).filter(User.username == LOCAL_USER).first()
             or db.query(User).order_by(User.id).first())
     if not user:
         raise RuntimeError(

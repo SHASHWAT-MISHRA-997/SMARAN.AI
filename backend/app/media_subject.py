@@ -57,9 +57,34 @@ def everyday(query):
     return ""
 
 
+# Short names a slide uses and a picture's caption spells out. "an AMR
+# navigating around a worker" found nothing: Commons says "autonomous mobile
+# robot" (2026-11-22).
+ACRONYMS = {"agv": "automated guided vehicle", "amr": "autonomous mobile robot", "ev": "electric vehicle",
+            "iot": "internet of things", "cnc": "CNC machine", "plc": "programmable logic controller",
+            "uav": "unmanned aerial vehicle", "ugv": "unmanned ground vehicle", "3d": "3D printer",
+            "asrs": "automated storage and retrieval system", "cobot": "collaborative robot",
+            "lidar": "lidar sensor", "rfid": "RFID tag", "evs": "electric vehicle"}
+
+
+def spelled_out(query):
+    """The query with its short names written in full, or "" when it has none."""
+    changed = [False]
+
+    def full(match):
+        word = match.group(0)
+        name = ACRONYMS.get(word.lower()) or ACRONYMS.get(word.lower().rstrip("s"))
+        if not name:
+            return word
+        changed[0] = True
+        return name
+    out = re.sub(r"[A-Za-z0-9]+", full, query or "")
+    return out if changed[0] else ""
+
+
 def shorter(query):
     attempts=[]
-    for wording in [query, everyday(query)]:
+    for wording in [query, everyday(query), spelled_out(query)]:
         if not wording:
             continue
         words=[word for word in re.findall(r"[\w'-]+",wording) if word.lower() not in FILLER]
@@ -135,4 +160,6 @@ def topic_phrases(topic):
         words = [w for w in re.findall(r"[\w'-]+", part) if w.lower() not in FILLER]
         if len(words) >= 2:
             phrases += [p for p in (everyday(part), part) if p]
+        elif len(words) == 1 and spelled_out(words[0]):
+            phrases.append(spelled_out(words[0]))
     return list(dict.fromkeys(phrases))[:4]

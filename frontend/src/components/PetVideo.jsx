@@ -23,7 +23,7 @@ const CLIP_FOR = {
  * animations below, avoiding 404 fetches and keeping pet switching instant. */
 const AVAILABLE_CLIPS = {
   luna: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
-  blaze: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
+  blaze: new Set(['idle', 'happy', 'sad', 'talking', 'thinking', 'surprised']),
   fenn: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
 };
 
