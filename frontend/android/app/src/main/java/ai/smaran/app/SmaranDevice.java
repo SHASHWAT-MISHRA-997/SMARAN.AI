@@ -1123,23 +1123,56 @@ public class SmaranDevice extends Plugin {
                 return;
             }
         }
+        // A spoken message, recorded in the app as 16 kHz mono WAV: given to the
+        // model as audio, the way Edge Gallery's "Ask audio" does.
+        String encodedAudio = call.getString("audioBase64", null);
+        java.io.File clip = null;
+        if (encodedAudio != null) {
+            if (!m.vision || encodedAudio.length() > 14_000_000) {
+                if (picture != null) picture.delete();
+                call.reject("Choose a model that understands audio (Gemma 4 E2B or E4B) and a clip under 10 MB.");
+                return;
+            }
+            try {
+                byte[] bytes = android.util.Base64.decode(encodedAudio, android.util.Base64.DEFAULT);
+                if (bytes.length < 44) throw new IllegalArgumentException();
+                clip = java.io.File.createTempFile("smaran-voice-", ".wav", getContext().getCacheDir());
+                try (java.io.FileOutputStream stream = new java.io.FileOutputStream(clip)) { stream.write(bytes); }
+            } catch (Exception error) {
+                if (clip != null) clip.delete();
+                if (picture != null) picture.delete();
+                call.reject("Could not prepare this recording for the phone model.");
+                return;
+            }
+        }
         final java.io.File localPicture = picture;
-        String system = call.getString("system", "You are SMARAN.AI, a helpful assistant.");
+        final java.io.File localClip = clip;
+        String system = call.getString("system", "");
         String prompt = call.getString("prompt", "");
+        // Earlier turns as [{role, text}]: sent as real messages, not quoted text.
+        String history = null;
+        try {
+            com.getcapacitor.JSArray turns = call.getArray("history", null);
+            if (turns != null) history = turns.toString();
+        } catch (Exception ignored) { /* no history: a first turn */ }
         String image = localPicture != null ? localPicture.getAbsolutePath() : call.getString("image", null);
         call.resolve(new JSObject().put("started", true));
         LocalLlm.chat(getContext(), LocalModels.fileOf(getContext(), m).getPath(),
-            system, prompt, image, m.vision,
+            system, history, prompt, image, localClip != null ? localClip.getAbsolutePath() : null, m.vision,
             new LocalLlm.Listener() {
+                private void cleanUp() {
+                    if (localPicture != null) localPicture.delete();
+                    if (localClip != null) localClip.delete();
+                }
                 @Override public void onToken(String text) {
                     notifyListeners("localToken", new JSObject().put("turn", turn).put("text", text));
                 }
                 @Override public void onDone(String info) {
-                    if (localPicture != null) localPicture.delete();
+                    cleanUp();
                     notifyListeners("localToken", new JSObject().put("turn", turn).put("done", true).put("info", info));
                 }
                 @Override public void onError(String message) {
-                    if (localPicture != null) localPicture.delete();
+                    cleanUp();
                     notifyListeners("localToken", new JSObject().put("turn", turn).put("error", message));
                 }
             });

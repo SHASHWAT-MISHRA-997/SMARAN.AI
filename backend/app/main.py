@@ -3821,7 +3821,10 @@ def _research_llm(selected_model: str = ""):
             if not local and available:
                 local = _auto_route_model("", available)
             if local:
-                return await complete(messages, model=local, provider="", attempts=1)
+                # quick: no hidden "thinking" pass. A thinking model (gemma4)
+                # spent minutes reasoning over a search plan before the chat
+                # could even start answering (2026-11-22).
+                return await complete(messages, model=local, provider="", attempts=1, quick=True)
             raise RuntimeError("no model available for planning")
         return _asyncio.run(run())
     return ask

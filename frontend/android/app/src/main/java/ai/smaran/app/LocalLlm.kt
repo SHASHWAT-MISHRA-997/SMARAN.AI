@@ -1,6 +1,8 @@
 package ai.smaran.app
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Debug
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -9,8 +11,13 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.SamplerConfig
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -19,14 +26,24 @@ import java.util.concurrent.Executors
  *
  * The model file (.litertlm, from Hugging Face's litert-community) is
  * downloaded once by LocalModels; this keeps one loaded at a time, because each
- * holds gigabytes. Loading tries the GPU first (Adreno on the owner's
- * Snapdragon 8 Gen 3) and falls back to the CPU, and says which it got.
+ * holds gigabytes. Loading tries the GPU first and falls back to the CPU, and
+ * says which it got.
+ *
+ * It runs a model the way Google AI Edge Gallery does, because the same model
+ * gave clearly worse answers here (owner, 2026-11-22):
+ *  - earlier turns are real user/model messages, not one block of quoted text;
+ *  - Gemma's own sampling (top-k 64, top-p 0.95, temperature 1.0);
+ *  - a 4096-token context;
+ *  - and the engine's own measurements come back with every answer, so the
+ *    app can show speed, time to first token, tokens and memory.
  *
  * Everything runs on one background thread: LiteRT-LM is not to be used from
  * several threads at once, and initialize() takes seconds.
  */
+@OptIn(ExperimentalApi::class)
 object LocalLlm {
     private const val TAG = "LocalLlm"
+    private const val MAX_TOKENS = 4096
     private val worker = Executors.newSingleThreadExecutor()
 
     private var engine: Engine? = null
@@ -47,8 +64,9 @@ object LocalLlm {
 
     @Synchronized
     private fun load(context: Context, path: String, vision: Boolean) {
-        if (loadedPath == path && engine != null) return
+        if (loadedPath == path && engine != null && multimodal == vision) return
         unload()
+        ExperimentalFlags.enableBenchmark = true
         val cache = File(context.cacheDir, "litertlm").apply { mkdirs() }.path
         var lastError: Throwable? = null
         for (name in listOf("gpu", "cpu")) {
@@ -56,9 +74,9 @@ object LocalLlm {
                 val backend = if (name == "gpu") Backend.GPU() else Backend.CPU()
                 val config = if (vision) {
                     EngineConfig(modelPath = path, backend = backend, visionBackend = Backend.GPU(),
-                        audioBackend = Backend.CPU(), cacheDir = cache)
+                        audioBackend = Backend.CPU(), maxNumTokens = MAX_TOKENS, cacheDir = cache)
                 } else {
-                    EngineConfig(modelPath = path, backend = backend, cacheDir = cache)
+                    EngineConfig(modelPath = path, backend = backend, maxNumTokens = MAX_TOKENS, cacheDir = cache)
                 }
                 val created = Engine(config)
                 created.initialize()
@@ -86,39 +104,83 @@ object LocalLlm {
         backendName = ""
     }
 
+    /** Earlier turns, as the engine's own user/model messages. */
+    private fun historyFrom(json: String?): List<Message> {
+        if (json.isNullOrBlank()) return emptyList()
+        return try {
+            val array = JSONArray(json)
+            (0 until array.length()).mapNotNull { i ->
+                val turn = array.optJSONObject(i) ?: return@mapNotNull null
+                val text = turn.optString("text", "")
+                if (text.isBlank()) null
+                else if (turn.optString("role") == "model") Message.model(text) else Message.user(text)
+            }
+        } catch (_: Throwable) { emptyList() }
+    }
+
+    /** What the engine measured, plus this app's memory - for the stats under an answer. */
+    private fun statsOf(context: Context, talk: Conversation, seconds: Double): String {
+        val stats = JSONObject()
+            .put("backend", backendName)
+            .put("seconds", seconds)
+            .put("maxTokens", MAX_TOKENS)
+        try {
+            val info = talk.getBenchmarkInfo()
+            stats.put("ttft", info.timeToFirstTokenInSecond)
+                .put("prefillTokens", info.lastPrefillTokenCount)
+                .put("decodeTokens", info.lastDecodeTokenCount)
+                .put("prefillSpeed", info.lastPrefillTokensPerSecond)
+                .put("decodeSpeed", info.lastDecodeTokensPerSecond)
+            if (info.maxNumTokens > 0) stats.put("maxTokens", info.maxNumTokens)
+        } catch (t: Throwable) {
+            Log.w(TAG, "no benchmark info: ${t.message}")
+        }
+        try {
+            val mine = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
+            val usedMb = mine.totalPss / 1024
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val total = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem
+            stats.put("ramMb", usedMb)
+            if (total > 0) stats.put("ramPercent", Math.round(usedMb * 1024.0 * 1024.0 * 100.0 / total))
+        } catch (_: Throwable) {}
+        return stats.toString()
+    }
+
     /**
-     * One turn. `history` is the whole conversation as plain text the page
-     * built (the engine keeps no memory between calls, so a fresh conversation
-     * each turn gives the same answers whichever screen asked).
+     * One turn. `historyJson` is the earlier turns as [{role: user|model, text}];
+     * `audioPath` a recorded WAV clip that is the message itself (models that
+     * take audio, as in Edge Gallery's "Ask audio").
      */
     @JvmStatic
-    fun chat(context: Context, path: String, system: String, prompt: String, imagePath: String?,
-             vision: Boolean, listener: Listener) {
+    fun chat(context: Context, path: String, system: String, historyJson: String?, prompt: String,
+             imagePath: String?, audioPath: String?, vision: Boolean, listener: Listener) {
         worker.execute {
             val started = System.currentTimeMillis()
             try {
-                load(context, path, vision)
+                load(context, path, vision || audioPath != null)
                 val current = engine ?: throw IllegalStateException("The model is not loaded.")
                 try { conversation?.close() } catch (_: Throwable) {}
-                val config = ConversationConfig(systemInstruction = Contents.of(system))
+                val config = ConversationConfig(
+                    systemInstruction = if (system.isBlank()) null else Contents.of(system),
+                    initialMessages = historyFrom(historyJson),
+                    samplerConfig = SamplerConfig(topK = 64, topP = 0.95, temperature = 1.0, seed = 0),
+                )
                 val talk = current.createConversation(config)
                 conversation = talk
-                val contents = if (imagePath != null && multimodal) {
-                    Contents.of(Content.ImageFile(imagePath), Content.Text(prompt))
-                } else {
-                    Contents.of(Content.Text(prompt))
-                }
+                val parts = mutableListOf<Content>()
+                if (imagePath != null && multimodal) parts.add(Content.ImageFile(imagePath))
+                if (audioPath != null && multimodal) parts.add(Content.AudioFile(audioPath))
+                if (prompt.isNotBlank() || parts.isEmpty()) parts.add(Content.Text(prompt))
+                val contents = Contents.of(*parts.toTypedArray())
                 val done = java.util.concurrent.CountDownLatch(1)
-                var firstAt = 0L
                 talk.sendMessageAsync(contents, object : MessageCallback {
                     override fun onMessage(message: Message) {
-                        if (firstAt == 0L) firstAt = System.currentTimeMillis()
                         listener.onToken(message.toString())
                     }
 
                     override fun onDone() {
                         val total = (System.currentTimeMillis() - started) / 1000.0
-                        listener.onDone("on this phone (%s) · %.1f s".format(backendName.uppercase(), total))
+                        listener.onDone(statsOf(context, talk, total))
                         done.countDown()
                     }
 

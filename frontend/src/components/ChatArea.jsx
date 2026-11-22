@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
-import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2 } from 'lucide-react';
+import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2, AudioLines, Square } from 'lucide-react';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -1349,6 +1349,46 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
                 if (APP_MARKER.test(String(msg.content || '').trim())) return null;
                 if (msg.onDevice) {
                   const label = PROVIDER_LABEL[msg.onDevice.provider] || msg.onDevice.provider;
+                  const st = msg.onDevice.stats;
+                  /* The engine's own measurements, laid out the way Google AI
+                     Edge Gallery shows them - the owner compares the two. */
+                  if (st && Number.isFinite(st.decodeSpeed)) {
+                    const used = (st.prefillTokens || 0) + (st.decodeTokens || 0);
+                    const max = st.maxTokens || 4096;
+                    const pct = Math.min(100, Math.round((used / max) * 100));
+                    return (
+                      <div className="mt-2 max-w-md rounded-2xl border border-zinc-500/30 bg-zinc-500/5 p-3 text-[11px] text-zinc-700 dark:text-zinc-300" aria-label="Performance">
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <div className="text-zinc-600 dark:text-zinc-400">Speed</div>
+                            <div className="text-sm font-bold tabular-nums">{safeToFixed(st.decodeSpeed, 1)} <span className="text-[10px] font-normal">tok/s decode</span></div>
+                            <div className="tabular-nums text-zinc-600 dark:text-zinc-400">TTFT: {Math.round((st.ttft || 0) * 1000)} ms</div>
+                            <div className="tabular-nums text-zinc-600 dark:text-zinc-400">Prefill: {safeToFixed(st.prefillSpeed || 0, 1)} tok/s</div>
+                          </div>
+                          <div>
+                            <div className="text-zinc-600 dark:text-zinc-400">Tokens</div>
+                            <div className="text-sm font-bold tabular-nums">{st.prefillTokens || 0} in / {st.decodeTokens || 0} out</div>
+                            <div className="tabular-nums text-zinc-600 dark:text-zinc-400">{used} total</div>
+                          </div>
+                          <div>
+                            <div className="text-zinc-600 dark:text-zinc-400">RAM</div>
+                            <div className="text-sm font-bold tabular-nums">{Number.isFinite(st.ramMb) ? `${st.ramMb} MB` : '—'}</div>
+                            {Number.isFinite(st.ramPercent) && <div className="tabular-nums text-zinc-600 dark:text-zinc-400">{st.ramPercent}% RAM</div>}
+                          </div>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between text-zinc-600 dark:text-zinc-400">
+                          <span>Context</span><span className="tabular-nums">{used}/{max} ({pct}%)</span>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-500/20">
+                          <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(2, pct)}%` }} />
+                        </div>
+                        <div className="mt-1.5 font-mono text-[10px] text-zinc-600 dark:text-zinc-400">
+                          {label} · {msg.onDevice.model} · {(st.backend || '').toUpperCase()}
+                          {Number.isFinite(msg.onDevice.seconds) ? ` · ${safeToFixed(msg.onDevice.seconds, 1)} s` : ''}
+                        </div>
+                      </div>
+                    );
+                  }
                   return (
                     <p className="mt-2 text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
                       Answered on this phone · {label} · {msg.onDevice.model}
@@ -2759,6 +2799,11 @@ const ChatArea = ({
      as the feature being broken rather than absent. */
   /** The reply in flight from a provider, so Stop can end it. */
   const directAbortRef = useRef(null);
+  // A spoken message recorded for an on-phone model (16 kHz WAV, base64), sent as audio.
+  const voiceClipRef = useRef(null);
+  // Recording a voice message for the phone's own model (Edge Gallery style).
+  const recorderRef = useRef(null);
+  const [recordingSince, setRecordingSince] = useState(0);
 
   /* messages, readable without waiting for a re-render. The streaming path
      needs the list as it stands right now to save it. */
@@ -4704,6 +4749,10 @@ const ChatArea = ({
     const controller = new AbortController();
     directAbortRef.current = controller;
     let sofar = '';
+    let phoneStats = null;   // the engine's own measurements, for the stats card
+    // A recorded voice message goes with this one turn only.
+    const voiceClip = voiceClipRef.current;
+    voiceClipRef.current = null;
     let petMood = 'idle';
     window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'running', message: 'Thinking…' } }));
 
@@ -4714,6 +4763,8 @@ const ChatArea = ({
         key,
         messages: conversationFor(prompt, prior, sessionId, deviceRagDocs),
         signal: controller.signal,
+        onStats: (stats) => { phoneStats = stats; },
+        ...(voiceClip ? { audioBase64: voiceClip } : {}),
         onWait: (seconds) => setMessages((prev) => prev.map((m) =>
           m.id === assistantId ? { ...m, content: `The provider asked to wait - answering in ${seconds} s.`, isLoading: true } : m)),
         onToken: (chunk) => {
@@ -4733,7 +4784,7 @@ const ChatArea = ({
           m.id === assistantId ? { ...m, content: sofar, isLoading: false } : m));
       }
       // What answered, and how long it took: said under the reply.
-      const answeredBy = { onDevice: { provider, model, seconds: (performance.now() - startedAt) / 1000 } };
+      const answeredBy = { onDevice: { provider, model, seconds: (performance.now() - startedAt) / 1000, ...(phoneStats ? { stats: phoneStats } : {}) } };
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, ...answeredBy } : m)));
 
       // Kept on the device, so the conversation is still here tomorrow.
@@ -6640,6 +6691,46 @@ const ChatArea = ({
               <span className="absolute right-10 sm:right-2 top-2 text-[10px] text-indigo-500 font-bold animate-pulse">Translating...</span>
             )}
 
+            {/* A voice message the phone's own model listens to - recorded,
+                shown as a clip and sent as audio, as Google AI Edge Gallery
+                does. Only where the phone answers by itself. */}
+            {noBackend() && (
+              <button
+                type="button"
+                onClick={async () => {
+                  if (recorderRef.current) {
+                    const rec = recorderRef.current;
+                    recorderRef.current = null;
+                    setRecordingSince(0);
+                    try {
+                      const { base64, seconds } = await rec.stop();
+                      if (seconds < 0.4) return;
+                      voiceClipRef.current = base64;
+                      handleSend(null, `🎤 Voice message (${seconds.toFixed(1)} s)`, false);
+                    } catch (error) {
+                      window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Could not record: ${error.message}` } }));
+                    }
+                    return;
+                  }
+                  try {
+                    const { startRecording } = await import('../utils/wavRecorder');
+                    recorderRef.current = await startRecording();
+                    setRecordingSince(Date.now());
+                  } catch (error) {
+                    window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Microphone unavailable: ${error.message}` } }));
+                  }
+                }}
+                className={`h-8 shrink-0 rounded-xl border px-2 flex items-center justify-center gap-1 text-[11px] font-bold transition-all ${
+                  recordingSince
+                    ? 'bg-rose-500/20 border-rose-500/50 text-rose-500'
+                    : 'bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
+                }`}
+                title={recordingSince ? 'Stop and send the voice message' : 'Record a voice message for the phone model'}
+                aria-label={recordingSince ? 'Stop and send voice message' : 'Record voice message'}
+              >
+                {recordingSince ? <><Square className="w-3 h-3" /> Send</> : <AudioLines className="w-3.5 h-3.5" />}
+              </button>
+            )}
             {/* Mobile Send Button */}
             {/* Dictation. It types what you say into the box beside it, which
                 is where it belongs - the only way to start it was a row in the

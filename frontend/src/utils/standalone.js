@@ -466,12 +466,12 @@ async function streamWithLimit(options) {
   }
 }
 
-async function streamReplyOnce({ provider, model, key, messages, signal, onToken }) {
+async function streamReplyOnce({ provider, model, key, messages, signal, onToken, onStats, audioBase64 }) {
   const push = (text) => { if (text) onToken?.(text); };
 
   if (provider === 'phone') {
     const { streamPhoneReply } = await import('./phoneModels.js');
-    return streamPhoneReply({ model, messages, signal, onToken: push });
+    return streamPhoneReply({ model, messages, signal, onToken: push, onStats, audioBase64 });
   }
 
   if (provider === 'gemini') {
