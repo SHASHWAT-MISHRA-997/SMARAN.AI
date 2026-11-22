@@ -296,17 +296,7 @@ export default function CloudVideo({ kind = 'video' }) {
   const missing = (info.providers || []).filter((p) => !p.ready || !p.models?.length);
   const keyPanel = missing.length > 0 && (
     <div className="space-y-2">
-      {missing.map((p) => p.download_url ? (
-        <div key={p.id} className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3">
-          <p className="text-xs font-bold text-zinc-900 dark:text-white">{p.label} <span className="font-normal text-emerald-600 dark:text-emerald-300">- {p.cost}</span></p>
-          <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">{p.why}</p>
-          <p className="mt-1 text-[10px] text-zinc-600 dark:text-zinc-400">The MiniMax H3 model is used under the MiniMax H3 Community License (not offered in the EU, UK, South Korea or USA). FreeVideo's installer shows the terms.</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {p.status === 'not_installed' && <a href={p.download_url} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">Get FreeVideo</a>}
-            <button type="button" onClick={load} className="rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200">Refresh</button>
-          </div>
-        </div>
-      ) : (
+      {missing.map((p) => (
         <div key={p.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
           <p className="text-xs font-bold text-zinc-900 dark:text-white">{p.label} <span className="font-normal text-zinc-600 dark:text-zinc-400">- {p.cost}</span></p>
           <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">{p.why}</p>
@@ -414,16 +404,6 @@ export default function CloudVideo({ kind = 'video' }) {
           {(
             <div className="sm:col-span-3 flex flex-wrap gap-2">
               {(freeUsable.length ? freeUsable : usable).map(pill)}
-              {(() => {
-                const fv = (info.providers || []).find((p) => p.id === 'freevideo' && !p.ready);
-                return fv && (
-                  <span className="flex items-center gap-2 rounded-full border border-dashed border-emerald-500/50 px-3 py-1 text-xs text-emerald-700 dark:text-emerald-300" title={fv.why}>
-                    This PC · FreeVideo: {fv.status === 'not_running' ? 'open FreeVideo, then' : 'free & offline -'}
-                    {fv.status === 'not_installed' && <a href={fv.download_url} target="_blank" rel="noopener noreferrer" className="font-bold underline">get it</a>}
-                    <button type="button" onClick={load} className="font-bold underline">refresh</button>
-                  </span>
-                );
-              })()}
               {freeUsable.length > 0 && paidUsable.length > 0 && (
                 paidUsable.some((p) => p.id === provider) ? paidUsable.map(pill) : (
                   <details className="self-center text-xs">
@@ -477,12 +457,12 @@ export default function CloudVideo({ kind = 'video' }) {
             </label>
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-normal">
               <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={narration} disabled={running || provider === 'gemini' || provider === 'freevideo'}
+                <input type="checkbox" checked={narration} disabled={running || provider === 'gemini'}
                        onChange={(e) => { setNarration(e.target.checked); localStorage.setItem('sm_video_voice', e.target.checked ? 'on' : 'off'); }} />
                 Narrator voice-over (not character dialogue)
               </label>
               <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={music} disabled={running || provider === 'gemini' || provider === 'freevideo'}
+                <input type="checkbox" checked={music} disabled={running || provider === 'gemini'}
                        onChange={(e) => { setMusic(e.target.checked); localStorage.setItem('sm_video_music', e.target.checked ? 'on' : 'off'); }} />
                 Music
               </label>
@@ -505,7 +485,7 @@ export default function CloudVideo({ kind = 'video' }) {
             )}
           </div>
         </div>
-        {kind === 'video' && <p className="text-xs text-zinc-600 dark:text-zinc-400">{provider === 'freevideo' ? 'MiniMax H3 on this PC makes the picture and its sound together, up to 60 seconds, free with no quota. Light is the quickest; a 6-8 GB GPU takes many minutes per clip, so keep the PC on. Every video is marked AI-generated.' : provider === 'gemini' ? 'Native character dialogue and scene audio. Specify each speaker’s exact lines, language, pacing and camera moves in the prompt. Extra narrator/music is not added. Prompt resolution is honored; Google 1080p/4K video is upscaled.' : 'Silent motion model: does not generate lip-synced character dialogue. Optional narrator/music is separate. For natural dialogue choose Google native-audio video.'}</p>}
+        {kind === 'video' && <p className="text-xs text-zinc-600 dark:text-zinc-400">{provider === 'storyboard' ? 'Free on every PC, with no key and no daily limit: AI Horde draws 3-4 scenes from your prompt, then this computer animates them with slow zooms and cross-fades. Pictures in motion, not AI-generated motion. Narration and music can be added.' : provider === 'gemini' ? 'Native character dialogue and scene audio. Specify each speaker’s exact lines, language, pacing and camera moves in the prompt. Extra narrator/music is not added. Prompt resolution is honored; Google 1080p/4K video is upscaled.' : 'Silent motion model: does not generate lip-synced character dialogue. Optional narrator/music is separate. For natural dialogue choose Google native-audio video.'}</p>}
         {chosen?.key_optional && !chosen.has_key && (
           <details className="text-xs">
             <summary className="cursor-pointer font-bold text-zinc-600 dark:text-zinc-400">More free {K.noun}s each day - add a free {chosen.label} token</summary>
@@ -523,7 +503,7 @@ export default function CloudVideo({ kind = 'video' }) {
             {keyNote && <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">{keyNote}</p>}
           </details>
         )}
-        <p className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">{provider === 'freevideo' ? <><HardDrive className="h-3.5 w-3.5"/>Your prompt stays on this PC: made by MiniMax H3 through FreeVideo, free and offline.</> : provider === 'local' ? <><HardDrive className="h-3.5 w-3.5"/>Your prompt stays on this PC. Uses your local GPU, with no per-generation API fee or provider logo. Keep the PC on.</> : <><Cloud className="h-3.5 w-3.5" />{`The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</>}</p>
+        <p className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">{provider === 'storyboard' ? <><Cloud className="h-3.5 w-3.5"/>The scene prompts go to AI Horde's free community GPUs; the pictures are animated and saved on this computer.</> : provider === 'local' ? <><HardDrive className="h-3.5 w-3.5"/>Your prompt stays on this PC. Uses your local GPU, with no per-generation API fee or provider logo. Keep the PC on.</> : <><Cloud className="h-3.5 w-3.5" />{`The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</>}</p>
         {keyPanel && (
           <details className="text-xs">
             <summary className="cursor-pointer font-bold text-zinc-600 dark:text-zinc-400">Other providers (optional, your own key)</summary>

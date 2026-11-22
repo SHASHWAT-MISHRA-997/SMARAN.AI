@@ -3,7 +3,7 @@ import {
   ArrowLeft, ArrowRight, Blocks, Bot, Camera, CheckCircle2, Compass, Download, Film, Mail,
   FileSpreadsheet, FileText, Headphones, Languages, LayoutGrid, Loader2,
   Music, NotebookPen, Play, Plus, Presentation, Scissors,
-  Search, Share2, ShieldCheck, Trash2, Volume2, X,
+  Search, Share2, ShieldCheck, Trash2, Volume2, X, Image as ImageIcon,
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { DrivePreview, fileUrl, followJob } from './DriveView';
@@ -502,16 +502,21 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
       ],
     },
     {
-      title: 'DOCUMENT & OFFICE GENERATORS',
+      /* Pages, the same docs, decks and sheets as in the sidebar. The three
+         separate generators here did what Pages does with fewer features, and
+         looked like a second copy of it (owner, 2026-11-22). */
+      title: 'PAGES - DOCS, DECKS & SHEETS',
       cards: [
-        { name: 'Deck Builder', output: '.pptx', desc: 'Draft a presentation and preview your slides.', icon: Presentation, color: 'text-amber-400', onClick: () => openOfficeExporter('powerpoint', 'Deck Builder') },
-        { name: 'Smart Workbook', output: '.xlsx', desc: 'Build and preview a workbook from table data.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => openOfficeExporter('excel', 'Smart Workbook') },
-        { name: 'Longform Writer', output: '.docx', desc: 'Draft structured briefs and reports with a live document preview.', icon: FileText, color: 'text-sky-400', onClick: () => openOfficeExporter('word', 'Longform Writer') },
+        { name: 'New Doc', output: '.docx / PDF', desc: 'Write with the Word-style ribbon, tables, pictures and diagrams.', icon: FileText, color: 'text-sky-400', onClick: () => onNavigate?.('pages', 'word') },
+        { name: 'New Slide Deck', output: '.pptx', desc: 'Build slides with themes, transitions, animations and free-placed pictures.', icon: Presentation, color: 'text-amber-400', onClick: () => onNavigate?.('pages', 'powerpoint') },
+        { name: 'New Sheet', output: '.xlsx', desc: 'Formulas, charts, number formats, sort and conditional formatting.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => onNavigate?.('pages', 'excel') },
+        { name: 'All Pages', output: 'Library', desc: 'Open your docs, decks and sheets.', icon: FileText, color: 'text-indigo-400', onClick: () => onNavigate?.('pages') },
       ],
     },
     {
       title: 'MEDIA & AUDIO LAB',
       cards: [
+        { name: 'Image Studio', output: 'PNG', desc: 'Create pictures from a prompt, or edit and restyle your own.', icon: ImageIcon, color: 'text-pink-400', onClick: () => onNavigate?.('images') },
         { name: 'Voiceover Studio', output: 'WAV audio', desc: 'Turn a script into narration with Asha or Dev on this computer.', icon: Volume2, color: 'text-violet-400', onClick: () => openStudio('audio', 'Voiceover Studio') },
         { name: 'Music Composer', output: 'Track in Drive', desc: 'Pick a mood preset or custom prompt to compose full-length music via cloud or local synth.', icon: Music, color: 'text-fuchsia-400', onClick: () => openStudio('music', 'Music Composer') },
         { name: 'Dual-Host Podcast', output: 'Episode in Drive', desc: 'Turn any topic or article URL into a natural two-host podcast discussion.', icon: Headphones, color: 'text-pink-400', onClick: () => openStudio('podcast', 'Dual-Host Podcast') },

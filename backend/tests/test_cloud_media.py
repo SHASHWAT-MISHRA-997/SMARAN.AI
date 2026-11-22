@@ -147,16 +147,16 @@ def test_images_work_with_no_key_at_all_and_nvidia_leads_when_saved(monkeypatch)
     assert nvidia["ready"] and nvidia["cost"] == "free" and ids.index("nvidia") < ids.index("huggingface")
 
 
-def test_video_is_free_with_no_key_on_hugging_face_or_this_pc(monkeypatch, tmp_path):
-    # FreeVideo (MiniMax H3 on this PC, app/freevideo.py) is the other free
-    # way; here it is not installed, so it is listed but not ready.
-    monkeypatch.setenv("FREEVIDEO_HOME", str(tmp_path / "none"))
+def test_video_is_free_with_no_key_on_hugging_face_or_any_pc():
+    # FreeVideo needed an RTX 3000-series GPU and was removed; "Free · any PC"
+    # (AI Horde pictures animated here, video/storyboard.py) works everywhere.
     listed = {p["id"]: p for p in cloud_media.providers("video")}
-    assert set(listed) == {"freevideo", "huggingface"}
+    assert set(listed) == {"huggingface", "storyboard"}
     hf = listed["huggingface"]
     assert hf["ready"] and hf["cost"] == "free"
     assert [m["id"] for m in hf["models"]] == ["wan-2.2", "ltx-video"]
-    assert not listed["freevideo"]["ready"] and listed["freevideo"]["cost"].startswith("free")
+    board = listed["storyboard"]
+    assert board["ready"] and board["cost"].startswith("free") and "no limit" in board["cost"]
 
 
 def _flux_answers(monkeypatch, tmp_path, answer):

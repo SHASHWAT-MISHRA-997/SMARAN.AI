@@ -166,8 +166,6 @@ def providers(kind: str) -> List[Dict]:
             "models": [{"id": "aihorde-flux-schnell", "label": "Community FLUX / SD",
                         "note": "community GPUs · availability and wait times vary"}],
         })
-    if kind == "video":
-        listed.append(_freevideo_provider())
     hf_models = HF_IMAGE_MODELS if kind == "image" else HF_VIDEO_MODELS
     hf_q = media_quota_status("huggingface")
     listed.append({
@@ -178,37 +176,20 @@ def providers(kind: str) -> List[Dict]:
         **hf_q,
         "models": [{k: m[k] for k in ("id", "label", "note")} for m in hf_models],
     })
+    if kind == "video":
+        # Free on any PC, no quota: AI Horde pictures animated here (video/storyboard.py).
+        listed.append({
+            "id": "storyboard", "label": "Free · any PC", "ready": True, "cost": "free · no key · no limit",
+            "why": "", "key_url": "", "key_provider": "", "billing_url": _BILLING_URLS["aihorde"],
+            "status": "ready",
+            "status_detail": "Scenes drawn by AI Horde's free community GPUs, animated on this computer. "
+                              "Works on every PC with no GPU and no daily limit.",
+            "models": [{"id": "storyboard", "label": "Storyboard", "note": "pictures in motion · 4-30 s"}],
+        })
     # Prefer FLUX prompt adherence before the community fallback.
     if kind == "image":
         listed[-2], listed[-1] = listed[-1], listed[-2]
     return listed
-
-
-def _freevideo_provider() -> Dict:
-    """FreeVideo (MiniMax H3) on this PC: free, offline, no quota - when installed and running."""
-    from app import freevideo
-    state = freevideo.status()
-    if state["running"]:
-        why, status = "", "ready"
-    elif state["installed"]:
-        why, status = ("FreeVideo is installed but not running. Open FreeVideo (it starts ComfyUI), "
-                       "then press Refresh."), "not_running"
-    else:
-        why, status = ("Free forever and offline: makes videos on this PC with MiniMax H3. Needs an NVIDIA GPU "
-                       "(8 GB VRAM and 16 GB RAM recommended; 6 GB works, slowly). Install FreeVideo, open it once, "
-                       "and SMARAN uses it from here."), "not_installed"
-    return {
-        "id": "freevideo", "label": "This PC · FreeVideo (MiniMax H3)", "ready": bool(state["running"]),
-        "cost": "free · offline · no quota", "why": why, "key_provider": "", "key_url": freevideo.RELEASES,
-        "download_url": freevideo.RELEASES, "local": True, "status": status,
-        "status_detail": state.get("message", ""),
-        "models": [
-            {"id": "light", "label": "Light", "note": "fastest - start here"},
-            {"id": "medium", "label": "Medium", "note": "sharper"},
-            {"id": "high", "label": "High", "note": "slow on a 6-8 GB GPU"},
-            {"id": "max", "label": "Max", "note": "best, slowest"},
-        ] if state["running"] else [],
-    }
 
 
 # ── making it ────────────────────────────────────────────────────────────────
@@ -290,8 +271,11 @@ def _aihorde_image(prompt: str, aspect: str, out_path: str, note: Callable[[str]
             path = _as_png(path)
             return {"path": path, "width": hw, "height": hh, "seed": seed,
                     "used": used}
-        if chk.get("wait_time"):
-            note(f"AI Horde free queue: ~{chk['wait_time']}s…")
+        if chk.get("wait_time") or chk.get("queue_position"):
+            # Its own estimate ran to ~700 s while pictures came back in under
+            # a minute (2026-11-22): the time actually waited is said instead.
+            waited = int((_ + 1) * 1.5)
+            note(f"In AI Horde's free queue - {waited} s so far…")
     raise CloudMediaError("AI Horde timed out.")
 
 
@@ -651,6 +635,9 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
                    should_stop: Callable[[], bool] = lambda: False, resolution: str = "720p",
                    source_image: str = "") -> Dict:
     _check_stopped(should_stop)
+    if provider == "storyboard":
+        from app.video import storyboard
+        return storyboard.generate(prompt, aspect, duration, out_path, note, should_stop)
     if provider == "gemini":
         return _gemini_video(model, prompt, aspect, duration, out_path, note, should_stop, resolution)
     if provider == "huggingface":

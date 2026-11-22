@@ -82,7 +82,7 @@ async def job(job_id: str):
 
 class CloudRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=20000)
-    provider: str = Field("huggingface", pattern=r"^(huggingface|gemini|freevideo)$")
+    provider: str = Field("huggingface", pattern=r"^(huggingface|gemini|storyboard)$")
     model: str = Field("", max_length=160)
     duration: Optional[int] = Field(None, ge=1, le=60)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
@@ -152,38 +152,27 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str, source_image: str 
 
     try:
         cloud_media._check_stopped(stopping)
-        if req.provider == "freevideo":
-            # On this PC with MiniMax H3 (app/freevideo.py). It makes up to a
-            # minute itself, with its own sound, so nothing is joined or added.
-            from app import freevideo
-            try:
-                made = freevideo.generate(req.prompt, req.aspect_ratio or "16:9", req.duration or 5,
-                                          req.model or "light", pending_path, note, should_stop=stopping)
-            except freevideo.FreeVideoError as exc:
-                raise cloud_media.CloudMediaError(str(exc), retryable=False) from exc
-            if stopping():
-                return
-            from app.media_library import remember
-            with _jobs_lock:
-                if _jobs[job_id].get('stop_requested'):
-                    return
-                os.replace(pending_path, out_path)
-                # MiniMax H3 licence: generated content is marked as AI-made.
-                remember('video', job_id, directory=os.path.dirname(out_path), prompt=req.prompt,
-                         provider='freevideo', model=made["model"] + " · AI-generated")
-                _jobs[job_id].update(status="completed", result={"path": out_path, "model": made["model"],
-                                                                "where": "this PC", "ai_generated": True})
-            return
-        generated = cloud_media.generate_video(
-            req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
-            req.duration, pending_path, note, should_stop=stopping,
-            **({"source_image": source_image} if source_image else {}),
-            **({"resolution": req.resolution or "720p"} if req.provider == "gemini" else {}),
-        )
+        provider = req.provider
+        try:
+            generated = cloud_media.generate_video(
+                req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
+                req.duration, pending_path, note, should_stop=stopping,
+                **({"source_image": source_image} if source_image else {}),
+                **({"resolution": req.resolution or "720p"} if req.provider == "gemini" else {}),
+            )
+        except cloud_media.CloudMediaError:
+            # Hugging Face's free GPUs used up or busy: the video is still
+            # made, free, on any PC, instead of ending in an error.
+            if req.provider != "huggingface" or source_image or stopping():
+                raise
+            note("Hugging Face's free GPUs are busy - making it with Free · any PC instead.")
+            provider = "storyboard"
+            generated = cloud_media.generate_video("storyboard", "storyboard", req.prompt, req.aspect_ratio or "16:9",
+                                                   req.duration, pending_path, note, should_stop=stopping)
         used_model = (generated or {}).get("model", req.model)
         if stopping():
             return
-        if req.provider == "huggingface":
+        if provider == "huggingface":
             _lengthen(req, pending_path, note, stopping)
         sound = {}
         if not stopping() and req.provider != "gemini":
@@ -197,7 +186,7 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str, source_image: str 
             remember('video', job_id, directory=os.path.dirname(out_path), prompt=req.prompt, provider=getattr(req, 'provider', 'huggingface'),
                      model=used_model)
             _jobs[job_id].update(status="completed", result={"path": out_path, "model": used_model,
-                                                            "where": req.provider, **sound})
+                                                            "where": provider, **sound})
     except Exception as exc:  # noqa: BLE001 - the words are the point
         # Asked before taking the lock: stopping() takes it too, and the lock
         # is not re-entrant. Asked inside, every failed cloud video (a spent
@@ -339,7 +328,7 @@ async def cloud_generate(req: CloudRequest):
 
 async def _start_cloud(req: CloudRequest, source_image: str = ""):
     _refuse_if_not_allowed(req.prompt)
-    if req.provider not in ('gemini', 'freevideo') and req.resolution in ('1080p','4k'):
+    if req.provider != 'gemini' and req.resolution in ('1080p','4k'):
         raise HTTPException(400, 'The free motion model cannot provide the requested resolution. Choose Google native-audio video or change the requested size.')
     from app.config import settings
     job_id = uuid.uuid4().hex[:12]
