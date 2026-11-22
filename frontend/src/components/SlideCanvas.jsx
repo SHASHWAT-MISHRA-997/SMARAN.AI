@@ -2,6 +2,7 @@ import React from 'react';
 import MediaBlock from './MediaBlock';
 import PageInline from './PageInline';
 import { clampPos, readMedia } from '../utils/mediaAttrs';
+import MermaidDiagram from './MermaidDiagram';
 
 /**
  * One slide, drawn the same way everywhere: the thumbnail strip, the editor
@@ -105,6 +106,13 @@ export default function SlideCanvas({
       );
     }
     if (block.type === 'divider') return <hr key={block.key} className={itemClass} style={{ borderColor: theme.accent, opacity: 0.4, ...delay(i) }} />;
+    if (block.type === 'code' && block.language === 'mermaid') {
+      return (
+        <div key={block.key} className={`${itemClass} rounded-2xl bg-white/95 p-6`} style={delay(i)}>
+          <MermaidDiagram code={block.text} dark={false} className="[&_svg]:max-h-[520px]" />
+        </div>
+      );
+    }
     if (block.type === 'code') {
       return <pre key={block.key} className={`${itemClass} overflow-hidden whitespace-pre-wrap rounded-2xl bg-black/25 p-6 font-mono`} style={{ fontSize: size * 0.6, ...delay(i) }}>{block.text}</pre>;
     }

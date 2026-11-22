@@ -24,6 +24,7 @@ export const BLOCK_TYPES = [
   { type: 'code', label: 'Code', hint: '```' },
   { type: 'divider', label: 'Divider', hint: '---' },
   { type: 'table', label: 'Table', hint: '3 × 3 grid' },
+  { type: 'diagram', label: 'Diagram', hint: 'Flowchart, timeline…' },
   { type: 'media', label: 'Picture, GIF or video', hint: 'A link to the file' },
 ];
 
@@ -54,6 +55,10 @@ export function tableCells(line) {
   if (body.endsWith('|') && !body.endsWith('\\|')) body = body.slice(0, -1);
   return body.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
 }
+
+/** A diagram is a code block in Mermaid; this is what a new one starts as. */
+export const DIAGRAM_START = 'flowchart LR\n  Idea --> Draft --> Review --> Publish';
+export const newDiagram = () => newBlock('code', DIAGRAM_START, { language: 'mermaid' });
 
 /** A fresh table block: a header row and two empty rows. */
 export const newTable = (rows = 3, cols = 3) => newBlock('table', '', {

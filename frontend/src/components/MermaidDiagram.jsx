@@ -1,0 +1,70 @@
+import React, { useEffect, useState } from 'react';
+
+/**
+ * A ```mermaid block drawn as a diagram: flowcharts, sequence diagrams,
+ * timelines, mind maps, Gantt charts and the rest.
+ *
+ * Mermaid is loaded only when the first diagram appears (it is large), and runs
+ * in its "strict" security mode: no scripts, no click handlers, labels escaped -
+ * a diagram written by a model or pasted from a page cannot run code here.
+ * A diagram that does not parse shows its text and why, never a blank box.
+ */
+let loading;
+let renders = 0;
+const loadMermaid = () => {
+  loading = loading || import('mermaid').then((m) => m.default);
+  return loading;
+};
+
+const isDark = () => document.documentElement.classList.contains('dark')
+  || (!document.documentElement.classList.contains('light') && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+
+/** The diagram as SVG text, for showing and for downloads. Throws on a bad diagram. */
+export async function renderMermaid(code, { dark = isDark() } = {}) {
+  const mermaid = await loadMermaid();
+  // Labels as plain SVG text, not HTML inside <foreignObject>: the diagram then
+  // downloads as SVG and converts to PNG (a canvas will not draw foreignObject).
+  mermaid.initialize({
+    startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default',
+    fontFamily: 'Inter, "Segoe UI", system-ui, sans-serif',
+    htmlLabels: false, flowchart: { htmlLabels: false }, class: { htmlLabels: false },
+  });
+  renders += 1;
+  const { svg } = await mermaid.render(`smaran-mermaid-${renders}`, String(code || '').trim());
+  // Never shrunk below 60% of its drawn size, where labels stop being
+  // readable: a wide diagram in a narrow column scrolls sideways instead.
+  const width = Number(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/.exec(svg)?.[1]);
+  return width > 0 ? svg.replace(/style="max-width:\s*([\d.]+)px;?"/, (m, max) => `style="max-width: ${max}px; min-width: ${Math.round(width * 0.6)}px;"`) : svg;
+}
+
+export default function MermaidDiagram({ code, className = '', onSvg, dark }) {
+  const [state, setState] = useState({ svg: '', error: '', busy: true });
+
+  useEffect(() => {
+    let live = true;
+    setState((s) => ({ ...s, busy: true }));
+    renderMermaid(code, dark === undefined ? {} : { dark })
+      .then((svg) => { if (live) { setState({ svg, error: '', busy: false }); onSvg?.(svg); } })
+      .catch((err) => { if (live) setState({ svg: '', error: String(err?.message || err).split('\n')[0].slice(0, 200), busy: false }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, dark]);
+
+  if (state.error) {
+    return (
+      <div className={`rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs ${className}`} role="note">
+        <p className="mb-1 font-bold text-amber-700 dark:text-amber-300">This diagram could not be drawn: {state.error}</p>
+        <pre className="whitespace-pre-wrap font-mono text-zinc-800 dark:text-zinc-200">{code}</pre>
+      </div>
+    );
+  }
+  if (!state.svg) {
+    return <div className={`p-6 text-center text-xs text-zinc-600 dark:text-zinc-400 ${className}`} role="status">Drawing the diagram…</div>;
+  }
+  return (
+    <div className={`mermaid-diagram block w-full overflow-auto [&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full ${className}`}
+         role="img" aria-label="Diagram"
+         // Mermaid's own output, rendered with securityLevel "strict".
+         dangerouslySetInnerHTML={{ __html: state.svg }} />
+  );
+}
