@@ -113,3 +113,6 @@ installer/output/
 
 # CI build artifacts (too large for GitHub)
 ci-windows/installer/output/
+
+# Per-machine analytics id, never shared
+.install-id
