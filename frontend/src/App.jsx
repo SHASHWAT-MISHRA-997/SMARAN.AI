@@ -700,6 +700,16 @@ const App = () => {
 
   const handleNavigate = (view, format) => {
     if (view === 'pages' && ['word', 'excel', 'powerpoint'].includes(format)) setDocumentRequest({ format });
+    if (view === 'pages') {
+      /* The desktop Pages reads "open this page" / "start a new one" from
+         sessionStorage when it is told to look (smaran:navigate). Nothing
+         told it once it had been visited, so Second Brain's New Note and the
+         New Doc/Deck/Sheet cards opened Pages and created nothing
+         (2026-11-22). */
+      const action = { word: 'doc', powerpoint: 'deck', excel: 'sheet' }[format];
+      try { if (action) sessionStorage.setItem('sm_pages_initial_action', action); } catch { /* private mode */ }
+      setTimeout(() => window.dispatchEvent(new CustomEvent('smaran:navigate', { detail: { view: 'pages' } })), 60);
+    }
     if (view === 'live-vision') {
       setActiveView('chat');
       setLiveVisionRequested(true);
