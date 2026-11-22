@@ -829,6 +829,36 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
   if (!isOpen) return null;
 
+  /* Search finds a setting by what it does, not only by its section's name:
+     "font" found nothing though Appearance sets the font size (2026-11-22). */
+  const SETTING_WORDS = {
+    general: 'theme dark light mode system default model engine',
+    personalization: 'name call me job role about me instructions style tone',
+    account: 'email password sign out logout profile delete account user',
+    appearance: 'font size text code font motion animation sounds haptics vibrate zoom',
+    voice: 'speech voice speak microphone mic dictation tts language wake word call',
+    computer_use: 'computer use desktop control mouse keyboard screen automation self-test',
+    git: 'git commit branch approval agent safety code',
+    cowork: 'phone pair dispatch mobile',
+    desktop_general: 'startup start with windows tray hotkey shortcut ask out loud',
+    shortcuts: 'keyboard shortcuts hotkeys keys',
+    models: 'models ollama download delete llm gemma qwen',
+    analytics: 'cpu gpu ram telemetry performance',
+    updates: 'update version upgrade release',
+    developer: 'about creator',
+    memory: 'memory remember facts forget history search chats',
+    guardian: 'injection shield safety prompt attack',
+    gateway: 'api gateway telegram slack whatsapp integrations key',
+    sandbox: 'sandbox security commands checkpoints secrets',
+    connections: 'connectors devices pair network phone wifi',
+    pets: 'pet companion luna blaze fenn desktop pet',
+  };
+  const settingMatches = (t, query) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return `${t.label} ${t.id} ${SETTING_WORDS[t.id] || ''}`.toLowerCase().includes(q);
+  };
+
   // Handlers can stay below early return as they are not React hooks.
   const TABS = [
     // Settings Category
@@ -928,7 +958,13 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
               <input
                 type="text"
                 value={settingsSearch}
-                onChange={(e) => setSettingsSearch(e.target.value)}
+                onChange={(e) => {
+                  const query = e.target.value;
+                  setSettingsSearch(query);
+                  // Show the first section that matches, not whatever was open before.
+                  const matches = TABS.filter((t) => settingMatches(t, query));
+                  if (query.trim() && matches.length && !matches.some((t) => t.id === activeTab)) setActiveTab(matches[0].id);
+                }}
                 placeholder="Search"
                 className="w-full pl-8 pr-2.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none focus:border-indigo-500"
               />
@@ -940,9 +976,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
               const catTabs = TABS.filter(
                 (t) =>
                   t.category === cat &&
-                  (!settingsSearch.trim() ||
-                    t.label.toLowerCase().includes(settingsSearch.toLowerCase()) ||
-                    t.id.toLowerCase().includes(settingsSearch.toLowerCase()))
+                  settingMatches(t, settingsSearch)
               );
               if (!catTabs.length) return null;
               return (
