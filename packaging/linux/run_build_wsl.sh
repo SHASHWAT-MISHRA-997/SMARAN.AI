@@ -45,6 +45,15 @@ fi
 # directory holding the Windows build.
 export SMARAN_LINUX_BUILD_ROOT="${SMARAN_LINUX_BUILD_ROOT:-$REPO/build-linux}"
 
+# NLTK refuses to install into a folder other accounts could write to, and a
+# Windows drive mounted in WSL looks world-writable - so the shared
+# .cache/build-nltk the Windows build creates in the repo stopped this build
+# ("Refusing to install into .../.cache/build-nltk", 1.1.87). The corpus lives
+# in the Linux home instead, which only this account can write.
+export SMARAN_BUILD_NLTK_DIR="${SMARAN_BUILD_NLTK_DIR:-$HOME/smaran-build/nltk-data}"
+mkdir -p "$SMARAN_BUILD_NLTK_DIR"
+chmod 700 "$SMARAN_BUILD_NLTK_DIR"
+
 cd "$REPO"
 echo "[wsl] python3 -> $(command -v python3)"
 echo "[wsl] build root -> $SMARAN_LINUX_BUILD_ROOT"
