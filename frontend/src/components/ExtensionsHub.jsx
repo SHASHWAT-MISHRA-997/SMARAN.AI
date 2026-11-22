@@ -102,7 +102,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
 
   const loadCatalogue = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/mcp/catalogue`, { credentials: 'include' });
+      const res = await fetchWithAuth(`${API_BASE}/api/mcp/catalogue`, { credentials: 'include' });
       if (res.ok) setCatalogue((await res.json()).servers || []);
     } catch  { /* leave it empty rather than invent entries */ }
   }, []);
@@ -116,16 +116,16 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
   const [loadError, setLoadError] = useState('');
   const [showAddMenu, setShowAddMenu] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (retried = false) => {
     setLoading(true);
     setLoadError('');
     try {
       const [all, mine] = await Promise.all([
-        fetch(`${API_BASE}/api/plugins`, { credentials: 'include' }).then(async (r) => {
+        fetchWithAuth(`${API_BASE}/api/plugins`, { credentials: 'include' }).then(async (r) => {
           if (!r.ok) throw new Error(`Plugin registry failed (${r.status}).`);
           return r.json();
         }),
-        fetch(`${API_BASE}/api/mcp/servers`, { credentials: 'include' })
+        fetchWithAuth(`${API_BASE}/api/mcp/servers`, { credentials: 'include' })
           .then((r) => {
             if (!r.ok) throw new Error(`MCP registry failed (${r.status}).`);
             return r.json();
@@ -163,6 +163,10 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
       // An empty server list must clear stale locally cached registrations.
       setCustom(Array.isArray(mine) ? mine : []);
     } catch (err) {
+      // Opened straight after signing in, the first request could go out
+      // before the session existed and come back refused - the owner saw
+      // "0 plugins" until pressing Refresh (2026-11-22). One quiet retry.
+      if (!retried) { setTimeout(() => load(true), 1500); return; }
       // The backend could not be reached. That is not a reason to show a
       // list of extensions as though they were running.
       setRows([]);
@@ -173,7 +177,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
     }
   }, []);
 
-  useEffect(() => { if (isOpen) load(); }, [isOpen, load]);
+  useEffect(() => { if (isOpen) load(false); }, [isOpen, load]);
   useEffect(() => { if (isOpen) loadCatalogue(); }, [isOpen, loadCatalogue]);
 
   // Starting a server actually runs its package, which npx or uvx downloads on
@@ -183,7 +187,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
     setBusyServer(name);
     setServerNote(`Starting ${name}… the package is downloaded on first use, so this can take a minute.`);
     try {
-      const res = await fetch(`${API_BASE}/api/mcp/servers/${encodeURIComponent(name)}/probe`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/mcp/servers/${encodeURIComponent(name)}/probe`, {
         method: 'POST', credentials: 'include',
       });
       const data = await res.json().catch(() => null);
@@ -213,7 +217,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
     setSignIn((s) => ({ ...s, busy: true }));
     setServerNote(`Signing in to ${signIn.name}… finish it in the browser window that opened.`);
     try {
-      const res = await fetch(`${API_BASE}/api/mcp/servers/${encodeURIComponent(signIn.name)}/sign-in`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/mcp/servers/${encodeURIComponent(signIn.name)}/sign-in`, {
         method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ client_id: signIn.clientId.trim(), client_secret: signIn.secret.trim() }),
       });
@@ -241,7 +245,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
   const setServerEnabled = useCallback(async (name, enabled) => {
     setBusyServer(name);
     try {
-      const res = await fetch(`${API_BASE}/api/mcp/servers/${encodeURIComponent(name)}/enabled`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/mcp/servers/${encodeURIComponent(name)}/enabled`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -260,7 +264,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
   const addFromCatalogue = useCallback(async (entry) => {
     setBusyServer(entry.name);
     try {
-      await fetch(`${API_BASE}/api/mcp/servers`, {
+      await fetchWithAuth(`${API_BASE}/api/mcp/servers`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -300,7 +304,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
     }
 
     try {
-      await fetch(`${API_BASE}/api/plugins/${encodeURIComponent(identifier)}/${on ? 'disable' : 'enable'}`, {
+      await fetchWithAuth(`${API_BASE}/api/plugins/${encodeURIComponent(identifier)}/${on ? 'disable' : 'enable'}`, {
         method: 'POST',
         credentials: 'include',
       });
@@ -319,7 +323,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
     setBusy(row.name);
     setLoadError('');
     try {
-      const res = await fetch(`${API_BASE}/api/plugins/${encodeURIComponent(row.raw_name || row.name)}/install-program`, {
+      const res = await fetchWithAuth(`${API_BASE}/api/plugins/${encodeURIComponent(row.raw_name || row.name)}/install-program`, {
         method: 'POST', credentials: 'include',
       });
       const data = await res.json().catch(() => ({}));
@@ -340,7 +344,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
         setCustomSkills((prev) => prev.filter((item) => item.name !== id && item.id !== id));
         return;
       }
-      await fetch(`${API_BASE}/api/mcp/servers/${encodeURIComponent(id)}`, {
+      await fetchWithAuth(`${API_BASE}/api/mcp/servers/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         credentials: 'include',
       });
@@ -870,7 +874,7 @@ const CreateStudio = ({ onClose, onCreated }) => {
       if (extType === 'skill' && !instructions.trim()) throw new Error('Add the instructions this skill should apply.');
       if (extType === 'mcp') {
         if (!targetCmd.trim()) throw new Error('Provide the MCP server command or URL.');
-        await fetch(`${API_BASE}/api/mcp/servers`, {
+        await fetchWithAuth(`${API_BASE}/api/mcp/servers`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: name.trim(), target: targetCmd.trim() }),
         });
@@ -1139,7 +1143,7 @@ const AddFromRepo = ({ onClose, onSaved }) => {
     setError('');
     setDone('');
     try {
-      const response = await fetch(`${API_BASE}/api/plugins/install`, {
+      const response = await fetchWithAuth(`${API_BASE}/api/plugins/install`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -1229,7 +1233,7 @@ const AddServer = ({ onClose, onSaved }) => {
     setSaving(true);
     setError('');
     try {
-      const response = await fetch(`${API_BASE}/api/mcp/servers`, {
+      const response = await fetchWithAuth(`${API_BASE}/api/mcp/servers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
