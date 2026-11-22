@@ -3,8 +3,10 @@ import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, CalendarDays, CheckSquare, Code2, Copy,
   Eraser, FileDown, Film, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Printer, Quote, Redo2,
   Replace, Save, Search, SpellCheck, Table2, Workflow, Strikethrough, Subscript, Superscript, Underline, Undo2, Wand2,
+  BookOpen, ListTree, SeparatorHorizontal, Library, BookMarked,
 } from 'lucide-react';
 import { FONTS, SIZES } from '../utils/richText';
+import { STYLES as CITATION_STYLES } from '../utils/citations';
 
 /**
  * The document ribbon, laid out the way Word and Google Docs lay theirs out:
@@ -41,14 +43,14 @@ const selectCls = 'rounded-md border border-zinc-300 bg-white px-1.5 py-1 text-x
 export default function DocRibbon({
   status, blockType, align, docStyle, onDocStyle, onFormat, onClear, onBlockType, onAlign, onUndo, onRedo, canUndo, canRedo,
   onInsertMedia, onInsertLink, onInsertText, onInsertBlock, onSave, onSaveAs, onExport, exporting, words, chars,
-  onReplaceAll, onAskAi, selectionStyle,
+  onReplaceAll, onAskAi, selectionStyle, onReferences,
 }) {
   const [tab, setTab] = useState('home');
   const [find, setFind] = useState('');
   const [replaceWith, setReplaceWith] = useState('');
   const [found, setFound] = useState('');
 
-  const tabs = [['file', 'File'], ['home', 'Home'], ['insert', 'Insert'], ['layout', 'Layout'], ['review', 'Review']];
+  const tabs = [['file', 'File'], ['home', 'Home'], ['insert', 'Insert'], ['layout', 'Layout'], ['references', 'References'], ['review', 'Review']];
   return (
     <div className="sticky top-0 z-20 mb-6 rounded-xl border border-zinc-200 bg-white/95 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
       <div className="flex items-center gap-1 border-b border-zinc-200 px-2 pt-1 dark:border-zinc-800">
@@ -152,6 +154,10 @@ export default function DocRibbon({
               <Tool icon={Table2} label="Table" wide onClick={() => onInsertBlock('table')} />
               <Tool icon={Workflow} label="Diagram" wide onClick={() => onInsertBlock('diagram')} />
             </Group>
+            <Group label="Pages">
+              <Tool icon={ListTree} label="Table of contents" wide onClick={() => onInsertText('[[toc]]', true)} />
+              <Tool icon={SeparatorHorizontal} label="Page break" wide onClick={() => onInsertText('[[pagebreak]]', true)} />
+            </Group>
           </>
         )}
 
@@ -177,6 +183,47 @@ export default function DocRibbon({
               <select aria-label="Margins" className={`${selectCls} w-28`} value={docStyle.margins || 'normal'} onChange={(e) => onDocStyle({ margins: e.target.value })}>
                 <option value="narrow">Narrow margins</option><option value="normal">Normal margins</option><option value="wide">Wide margins</option>
               </select>
+              <select aria-label="Orientation" className={`${selectCls} w-28`} value={docStyle.orientation || 'portrait'} onChange={(e) => onDocStyle({ orientation: e.target.value })}>
+                <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+              </select>
+              <select aria-label="Columns" className={`${selectCls} w-28`} value={String(docStyle.columns || 1)} onChange={(e) => onDocStyle({ columns: Number(e.target.value) })}>
+                <option value="1">One column</option><option value="2">Two columns</option>
+              </select>
+            </Group>
+            <Group label="Paragraph spacing">
+              <select aria-label="Space after paragraphs" className={`${selectCls} w-28`} value={String(docStyle.para_spacing ?? 8)} onChange={(e) => onDocStyle({ para_spacing: Number(e.target.value) })}>
+                {[0, 4, 6, 8, 12, 18].map((n) => <option key={n} value={n}>{n} pt after</option>)}
+              </select>
+              <label className="flex items-center gap-1 text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                <input type="checkbox" checked={Boolean(docStyle.heading_numbers)} onChange={(e) => onDocStyle({ heading_numbers: e.target.checked })} /> Number headings
+              </label>
+            </Group>
+            <Group label="Header & footer">
+              <input aria-label="Header" placeholder="Header text" defaultValue={docStyle.header || ''} onBlur={(e) => onDocStyle({ header: e.target.value })} className={`${selectCls} w-36`} />
+              <input aria-label="Footer" placeholder="Footer text" defaultValue={docStyle.footer || ''} onBlur={(e) => onDocStyle({ footer: e.target.value })} className={`${selectCls} w-36`} />
+              <select aria-label="Page numbers" className={`${selectCls} w-32`} value={docStyle.page_numbers || 'none'} onChange={(e) => onDocStyle({ page_numbers: e.target.value })}>
+                <option value="none">No page numbers</option><option value="bottom-center">Page no. bottom centre</option>
+                <option value="bottom-right">Page no. bottom right</option><option value="top-right">Page no. top right</option>
+              </select>
+            </Group>
+          </>
+        )}
+
+        {tab === 'references' && (
+          <>
+            <Group label="Citations">
+              <select aria-label="Citation style" className={`${selectCls} w-40`} value={docStyle.citation_style || 'apa'} onChange={(e) => onDocStyle({ citation_style: e.target.value })}>
+                {CITATION_STYLES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+              <Tool icon={BookMarked} label="Insert citation" wide onClick={() => onReferences?.('library')} />
+            </Group>
+            <Group label="Library">
+              <Tool icon={Search} label="Find by DOI / title" wide onClick={() => onReferences?.('find')} />
+              <Tool icon={BookOpen} label="Add reference" wide onClick={() => onReferences?.('add')} />
+              <Tool icon={Library} label="Import Mendeley / Zotero" wide onClick={() => onReferences?.('import')} />
+            </Group>
+            <Group label="Bibliography">
+              <Tool icon={ListTree} label="Insert bibliography" wide onClick={() => onInsertText('[[bibliography]]', true)} />
             </Group>
           </>
         )}

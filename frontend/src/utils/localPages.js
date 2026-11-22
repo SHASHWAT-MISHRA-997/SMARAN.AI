@@ -231,6 +231,7 @@ export async function localPagesApi(path, options = {}) {
     return { deleted: true };
   }
   if (parts[0] === 'themes') return themesData;
+  if (parts[0] === 'references') return localReferences(parts.slice(1), method, body);
   if (parts[0] === 'recipes') {
     const saved = JSON.parse(localStorage.getItem('sm_office_recipes') || '[]');
     if (method === 'GET') return { recipes: saved };
@@ -269,6 +270,50 @@ export async function localPagesApi(path, options = {}) {
   if (parts[1] === 'deck-command') return deckCommand(page, body);
   if (parts[1] === 'send') throw fail('Sending to Telegram or Slack needs the computer app paired.');
   throw fail('This is not available on the phone yet.', 404);
+}
+
+/* ── the reference library, on the phone ──────────────────────────────────── */
+
+const REFS = 'sm_office_references';
+const loadRefs = () => { try { return JSON.parse(localStorage.getItem(REFS) || '[]'); } catch { return []; } };
+const saveRefs = (refs) => localStorage.setItem(REFS, JSON.stringify(refs));
+
+async function localReferences(parts, method, body) {
+  const { makeKey, fromCrossref } = await import('./citations.js');
+  const refs = loadRefs();
+  if (!parts.length && method === 'GET') return { references: refs };
+  if (!parts.length && method === 'POST') {
+    const ref = { ...body.reference };
+    const taken = new Set(refs.map((r) => r.key));
+    if (!ref.key || taken.has(ref.key)) ref.key = makeKey(ref, taken);
+    saveRefs([...refs, ref]);
+    return ref;
+  }
+  if (parts[0] === 'import') {
+    const incoming = JSON.parse(body.text || '[]');
+    const taken = new Set(refs.map((r) => r.key));
+    const added = [];
+    for (const r of incoming) {
+      if (!r.title || (r.doi && refs.some((x) => (x.doi || '').toLowerCase() === r.doi.toLowerCase()))) continue;
+      const ref = { ...r, key: !r.key || taken.has(r.key) ? makeKey(r, taken) : r.key };
+      taken.add(ref.key); added.push(ref);
+    }
+    saveRefs([...refs, ...added]);
+    return { added: added.length, references: [...refs, ...added] };
+  }
+  if (parts[0] === 'lookup') {
+    // Crossref answers a phone directly, as Mendeley's search does.
+    const doi = /10\.\d{4,9}\/\S+/.exec(body.query || '')?.[0];
+    const url = doi ? `https://api.crossref.org/works/${encodeURIComponent(doi.replace(/[.,;]$/, ''))}`
+      : `https://api.crossref.org/works?${new URLSearchParams({ 'query.bibliographic': String(body.query).slice(0, 200), rows: '6' })}`;
+    const res = await fetch(url);
+    if (!res.ok) throw fail('Crossref did not answer just now. Try again, or add it by hand.', 502);
+    const msg = (await res.json()).message || {};
+    return { results: (doi ? [msg] : msg.items || []).filter((w) => w.title).map(fromCrossref) };
+  }
+  if (method === 'DELETE') { saveRefs(refs.filter((r) => r.key !== parts[0])); return { removed: parts[0] }; }
+  if (method === 'PUT') { const next = refs.map((r) => (r.key === parts[0] ? { ...body.reference, key: parts[0] } : r)); saveRefs(next); return next.find((r) => r.key === parts[0]); }
+  throw fail('Not available.', 404);
 }
 
 /* ── files made on the phone ─────────────────────────────────────────────── */
@@ -377,7 +422,17 @@ export async function exportLocal(pageId, format) {
   }
 
   if (format === 'docx' || format === 'pdf' || format === 'html') {
-    const { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, AlignmentType } = await import('docx');
+    const { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType, AlignmentType,
+      Header, Footer, PageNumber, PageBreak, TableOfContents, PageOrientation } = await import('docx');
+    const style = page.doc_style || {};
+    const cites = await import('./citations.js');
+    const refs = loadRefs();
+    const citeStyle = style.citation_style || 'apa';
+    const allText = blocks.map((b) => b.text || '').join('\n');
+    const listed = cites.bibliography(allText, refs, citeStyle);
+    const order = cites.citationOrder(allText);
+    for (const b of blocks) if (b.text && b.text.includes('[@')) b.text = cites.renderCitations(b.text, refs, citeStyle, order);
+    const hn = [0, 0, 0];
     const runs = (text) => String(text || '').split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((part) => (/^\*\*[^*]+\*\*$/.test(part)
       ? new TextRun({ text: part.slice(2, -2), bold: true }) : new TextRun(plainText(part))));
     const children = [new Paragraph({ text: page.title, heading: HeadingLevel.TITLE })];
@@ -406,14 +461,50 @@ export async function exportLocal(pageId, format) {
       }
       if (b.type === 'divider') continue;
       if (b.type === 'code') { children.push(new Paragraph({ children: [new TextRun({ text: b.text, font: 'Consolas' })] })); continue; }
+      const marker = String(b.text || '').trim().toLowerCase();
+      if (b.type === 'paragraph' && marker === '[[pagebreak]]') { children.push(new Paragraph({ children: [new PageBreak()] })); continue; }
+      if (b.type === 'paragraph' && marker === '[[toc]]') { children.push(new TableOfContents('Contents', { hyperlink: true, headingStyleRange: '1-3' })); continue; }
+      if (b.type === 'paragraph' && marker === '[[bibliography]]') {
+        children.push(new Paragraph({ text: cites.BIB_HEADING[citeStyle] || 'References', heading: HeadingLevel.HEADING_1 }));
+        for (const entry of listed) children.push(new Paragraph({ text: entry, ...(cites.NUMERIC.has(citeStyle) ? {} : { indent: { left: 360, hanging: 360 } }) }));
+        continue;
+      }
       const heading = { h1: HeadingLevel.HEADING_1, h2: HeadingLevel.HEADING_2, h3: HeadingLevel.HEADING_3 }[b.type];
-      if (heading) { children.push(new Paragraph({ text: plainText(b.text), heading })); continue; }
+      if (heading) {
+        let prefix = '';
+        if (style.heading_numbers) {
+          const level = { h1: 0, h2: 1, h3: 2 }[b.type];
+          hn[level] += 1; for (let d = level + 1; d < 3; d += 1) hn[d] = 0;
+          prefix = `${hn.slice(0, level + 1).join('.')}${level === 0 ? '.' : ''} `;
+        }
+        children.push(new Paragraph({ text: prefix + plainText(b.text), heading })); continue;
+      }
       if (b.type === 'bullet' || b.type === 'todo') { children.push(new Paragraph({ children: runs(b.text), bullet: { level: 0 } })); continue; }
       if (b.type === 'numbered') { children.push(new Paragraph({ children: runs(b.text), numbering: undefined })); continue; }
       children.push(new Paragraph({ children: runs(b.text), ...(b.type === 'quote' ? { indent: { left: 400 } } : {}) }));
     }
     if (format !== 'docx') throw fail('On the phone, documents are saved as Word files - choose Word (.docx).');
-    return saveMediaFile(await Packer.toBlob(new Document({ sections: [{ children }] })), `${name}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    const inch = 1440;
+    const margin = { narrow: 0.5, normal: 1, wide: 1.5 }[style.margins || 'normal'] * inch;
+    const [w, h] = style.page_size === 'letter' ? [12240, 15840] : [11906, 16838];
+    const numbers = style.page_numbers && style.page_numbers !== 'none';
+    const numberRun = () => new Paragraph({ alignment: style.page_numbers === 'bottom-center' ? AlignmentType.CENTER : AlignmentType.RIGHT,
+      children: [new TextRun('Page '), new TextRun({ children: [PageNumber.CURRENT] })] });
+    const section = {
+      properties: {
+        page: { size: { width: w, height: h, orientation: style.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
+          margin: { top: margin, bottom: margin, left: margin, right: margin } },
+        ...(style.columns === 2 ? { column: { count: 2, space: 425 } } : {}),
+      },
+      headers: (style.header || style.page_numbers === 'top-right') ? { default: new Header({ children: [
+        ...(style.header ? [new Paragraph({ alignment: AlignmentType.CENTER, text: style.header })] : []),
+        ...(style.page_numbers === 'top-right' ? [numberRun()] : [])] }) } : undefined,
+      footers: (style.footer || (numbers && style.page_numbers !== 'top-right')) ? { default: new Footer({ children: [
+        ...(style.footer ? [new Paragraph({ alignment: AlignmentType.CENTER, text: style.footer })] : []),
+        ...(numbers && style.page_numbers !== 'top-right' ? [numberRun()] : [])] }) } : undefined,
+      children,
+    };
+    return saveMediaFile(await Packer.toBlob(new Document({ features: { updateFields: true }, sections: [section] })), `${name}.docx`, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   }
   throw fail('On the phone: Word (.docx), PowerPoint (.pptx), Excel (.xlsx) or Markdown.');
 }

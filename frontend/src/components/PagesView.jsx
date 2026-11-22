@@ -17,6 +17,8 @@ import { figureCaption, numberFigures } from './SlideCanvas';
 import DocRibbon from './DocRibbon';
 import OfficeHome from './OfficeHome';
 import WorkingBar from './WorkingBar';
+import ReferencesDialog from './ReferencesDialog';
+import { BIB_HEADING, bibliography, citationOrder, renderCitations } from '../utils/citations';
 import { applyFormat, clearFormat, plainText } from '../utils/richText';
 import { CROPS, readMedia, writeMedia } from '../utils/mediaAttrs';
 import MermaidDiagram from './MermaidDiagram';
@@ -176,7 +178,7 @@ function ImageTools({ block, onChange, onRemove, onMove }) {
   );
 }
 
-function Block({ block, number, figureLabel, focused, onFocus, onActivate, onChange, onKeyDown, onOpenPage, registerInput, titles, onRemove, onMove, onResize }) {
+function Block({ block, number, figureLabel, cite, headingNo, focused, onFocus, onActivate, onChange, onKeyDown, onOpenPage, registerInput, titles, onRemove, onMove, onResize }) {
   const [liveW, setLiveW] = useState(null);
   const node = useRef(null);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -313,7 +315,8 @@ function Block({ block, number, figureLabel, focused, onFocus, onActivate, onCha
           {block.type === 'code' && block.language === 'mermaid'
             ? <figure><MermaidDiagram code={block.text} className="whitespace-normal py-2" />
                 {figureLabel && <figcaption className="text-center text-xs text-zinc-600 dark:text-zinc-400"><b>{figureLabel}:</b> {figureCaption(block)}</figcaption>}</figure>
-            : block.type === 'code' ? block.text : <PageInline text={block.text} onOpenPage={onOpenPage} titles={titles} />}
+            : block.type === 'code' ? block.text
+              : cite?.special(block) || <>{headingNo && <span className="mr-2 opacity-70">{headingNo}</span>}<PageInline text={cite ? cite.text(block.text) : block.text} onOpenPage={onOpenPage} titles={titles} /></>}
         </div>
       )}
     </div>
@@ -447,6 +450,10 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   }, []);
   // Document layout (Layout tab): font, size, line spacing, page size, margins.
   const [docStyle, setDocStyle] = useState(() => page.doc_style || {});
+  // The reference library (Mendeley-style citing, owner 2026-11-23).
+  const [refs, setRefs] = useState([]);
+  const [refsTab, setRefsTab] = useState('');
+  useEffect(() => { pagesApi('/references').then((r) => setRefs(r.references || [])).catch(() => {}); }, []);
 
   // Where the caret goes next. The block is made the editing one first: a
   // block that is not being edited is drawn as text, and focusing that text
@@ -542,9 +549,9 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
     if (!focusedBlock) { setStatus('Click into a paragraph first.'); return; }
     change(focusedBlock.key, { align: align === 'left' ? undefined : align });
   };
-  const insertText = (words) => {
+  const insertText = (words, ownLine = false) => {
     const el = editingBox();
-    if (!el) { insertAfter(focusedKey || blocks[blocks.length - 1].key, newBlock('paragraph', words)); return; }
+    if (!el || ownLine) { insertAfter(focusedKey || blocks[blocks.length - 1].key, newBlock('paragraph', words)); return; }
     const at = el.selectionStart;
     change(focusedKey, { text: el.value.slice(0, at) + words + el.value.slice(el.selectionEnd) });
   };
@@ -817,6 +824,51 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   );
   let number = 0;
   const figureNumbers = numberFigures(blocks);
+  // Citations in the chosen style; the bibliography, table of contents and
+  // page breaks drawn where they are; numbered headings (Word's Layout tab).
+  const citeStyle = docStyle.citation_style || 'apa';
+  const allText = blocks.map((b) => b.text || '').join('\n');
+  const citeOrder = citationOrder(allText);
+  const headingNumbers = new Map();
+  if (docStyle.heading_numbers) {
+    const n = [0, 0, 0];
+    for (const b of blocks) {
+      const level = { h1: 0, h2: 1, h3: 2 }[b.type];
+      if (level === undefined) continue;
+      n[level] += 1;
+      for (let d = level + 1; d < 3; d += 1) n[d] = 0;
+      headingNumbers.set(b.key, n.slice(0, level + 1).join('.') + (level === 0 ? '.' : ''));
+    }
+  }
+  const cite = {
+    text: (t) => (String(t || '').includes('[@') ? renderCitations(t, refs, citeStyle, citeOrder) : t),
+    special: (b) => {
+      const marker = String(b.text || '').trim().toLowerCase();
+      if (b.type !== 'paragraph') return null;
+      if (marker === '[[pagebreak]]') return <div className="my-2 border-t-2 border-dashed border-zinc-300 pt-1 text-center text-[11px] text-zinc-500 dark:border-zinc-700">Page break</div>;
+      if (marker === '[[toc]]') {
+        return (
+          <div className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+            <p className="mb-1 font-bold">Contents</p>
+            {blocks.filter((h) => ['h1', 'h2', 'h3'].includes(h.type)).map((h) => (
+              <p key={h.key} className="text-sm" style={{ paddingLeft: { h1: 0, h2: 16, h3: 32 }[h.type] }}>{headingNumbers.get(h.key) ? `${headingNumbers.get(h.key)} ` : ''}{plainText(h.text)}</p>
+            ))}
+          </div>
+        );
+      }
+      if (marker === '[[bibliography]]') {
+        const list = bibliography(allText, refs, citeStyle);
+        return (
+          <div>
+            <p className="mb-2 text-xl font-bold">{BIB_HEADING[citeStyle] || 'References'}</p>
+            {!list.length && <p className="text-sm text-zinc-500">No references yet - References tab → Insert citation.</p>}
+            {list.map((entry, i) => <p key={i} className="mb-1.5 text-sm" style={citeStyle === 'apa' || citeStyle === 'mla' || citeStyle === 'chicago' || citeStyle === 'harvard' ? { paddingLeft: 24, textIndent: -24 } : undefined}>{entry}</p>)}
+          </div>
+        );
+      }
+      return null;
+    },
+  };
   const presentNow = async () => { await save(); setPresenting(true); };
   const deckOverlays = (
     <>
@@ -878,7 +930,10 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
                  onSave={async () => { const ok = await save(); setStatus(ok === false ? 'Not saved - see the message above.' : 'Saved'); }}
                  onSaveAs={saveAsCopy} onExport={exportAs} exporting={exporting}
                  words={wordCount} chars={plainWords.length} onReplaceAll={replaceAll}
-                 onAskAi={(instruction) => setAi({ blockKey: blocks[blocks.length - 1].key, selection: '', instruction, busy: false })} />
+                 onAskAi={(instruction) => setAi({ blockKey: blocks[blocks.length - 1].key, selection: '', instruction, busy: false })}
+                 onReferences={(tab) => setRefsTab(tab)} />
+      {refsTab && <ReferencesDialog refs={refs} style={docStyle.citation_style || 'apa'} startTab={refsTab} onClose={() => setRefsTab('')}
+                                    onChange={setRefs} onCite={(keys) => insertText(`[${keys.map((k) => `@${k}`).join('; ')}]`)} />}
     </div>
     <div style={{
            maxWidth: { a4: 794, letter: 816, wide: 1100 }[docStyle.page_size || 'a4'],
@@ -887,6 +942,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
            lineHeight: docStyle.line_spacing ? String(docStyle.line_spacing * 1.15) : '1.75',
            paddingLeft: { narrow: 36, normal: 72, wide: 108 }[docStyle.margins || 'normal'],
            paddingRight: { narrow: 36, normal: 72, wide: 108 }[docStyle.margins || 'normal'],
+           maxWidth: docStyle.orientation === 'landscape' ? 1123 : { a4: 794, letter: 816, wide: 1100 }[docStyle.page_size || 'a4'],
          }}
          className="doc-paper mx-auto rounded-md bg-white pb-24 pt-5 shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_40px_-12px_rgba(0,0,0,0.18)] ring-1 ring-zinc-200 sm:min-h-[1056px] sm:pt-8 dark:bg-zinc-900 dark:ring-zinc-800">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3 text-xs text-zinc-600 dark:text-zinc-400 dark:border-zinc-800">
@@ -930,7 +986,9 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
              onChange={(e) => { setTitle(e.target.value); onTitle(e.target.value); queue({ title: e.target.value }); }}
              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); moveTo({ key: blocks[0].key, at: 0 }); } }}
              className="mb-4 w-full bg-transparent text-4xl font-extrabold outline-none placeholder:text-zinc-300 dark:placeholder:text-zinc-500" />
-      <div className="space-y-1 flow-root" data-doc-column>
+      {docStyle.header && <p className="-mt-2 mb-4 border-b border-zinc-100 pb-1 text-center text-xs text-zinc-500 dark:border-zinc-800">{docStyle.header}</p>}
+      <div className="space-y-1 flow-root" data-doc-column
+           style={docStyle.columns === 2 ? { columnCount: 2, columnGap: 32 } : undefined}>
         {blocks.map((block, index) => {
           // "Table: AGV and AMR compared" right above a table is that table's
           // caption: shown once, as "Table 1: ..." (2026-11-23).
@@ -967,7 +1025,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
               {block.type === 'media' && block.url && (
                 <span className="absolute -left-6 top-2 hidden cursor-grab select-none text-zinc-500 group-hover/blk:block dark:text-zinc-400" title="Drag to move this picture">⠿</span>
               )}
-              <Block block={block} number={number} figureLabel={figureNumbers.get(block.key)} focused={focusedKey === block.key && rendered !== block.key}
+              <Block block={block} number={number} figureLabel={figureNumbers.get(block.key)} cite={cite} headingNo={headingNumbers.get(block.key)} focused={focusedKey === block.key && rendered !== block.key}
                      onRemove={() => { const next = blocks.filter((b) => b.key !== block.key); commit(next.length ? next : [newBlock()]); }}
                      onResize={(w) => setLiveWidths((m) => ({ ...m, [block.key]: w }))}
                      onMove={(step) => {

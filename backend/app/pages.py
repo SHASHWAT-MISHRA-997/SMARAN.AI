@@ -363,6 +363,27 @@ def clean_doc_style(style: Dict) -> Dict:
         out["page_size"] = style["page_size"]
     if style.get("margins") in ("narrow", "normal", "wide"):
         out["margins"] = style["margins"]
+    # Word's Layout and Insert > Header/Footer (owner, 2026-11-23): journals ask
+    # for one or two columns; resumes and papers for headers and page numbers.
+    if style.get("orientation") in ("portrait", "landscape"):
+        out["orientation"] = style["orientation"]
+    if style.get("columns") in (1, 2, "1", "2"):
+        out["columns"] = int(style["columns"])
+    try:
+        after = float(style.get("para_spacing") if style.get("para_spacing") is not None else -1)
+        if 0 <= after <= 24:
+            out["para_spacing"] = after
+    except (TypeError, ValueError):
+        pass
+    for key in ("header", "footer"):
+        if isinstance(style.get(key), str) and style[key].strip():
+            out[key] = style[key].strip()[:160]
+    if style.get("page_numbers") in ("none", "bottom-center", "bottom-right", "top-right"):
+        out["page_numbers"] = style["page_numbers"]
+    if style.get("heading_numbers") in (True, False):
+        out["heading_numbers"] = style["heading_numbers"]
+    if style.get("citation_style") in ("apa", "ieee", "harvard", "mla", "vancouver", "chicago"):
+        out["citation_style"] = style["citation_style"]
     return out
 
 
@@ -430,9 +451,23 @@ def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = Non
         normal.font.size = Pt(float(doc_style["font_size"]))
     if doc_style.get("line_spacing"):
         normal.paragraph_format.line_spacing = float(doc_style["line_spacing"])
+    if doc_style.get("para_spacing") is not None:
+        normal.paragraph_format.space_after = Pt(float(doc_style["para_spacing"]))
+    _page_setup(document, doc_style)
+    # Citations: "[@key]" written in the document's style, "[[bibliography]]"
+    # becomes the reference list (app/citations.py, as the editor shows them).
+    if "[@" in (text or "") or "[[bibliography]]" in (text or ""):
+        from app import citations
+        refs = citations.load(user_id) if user_id is not None else []
+        cite_style = doc_style.get("citation_style") or "apa"
+        listed = citations.entries(text, refs, cite_style) if refs else []
+        text = citations.render(text, refs, cite_style)
+        text = text.replace("[[bibliography]]", "# %s\n%s" % (citations.HEADING.get(cite_style, "References"),
+                                                                "\n".join(e.replace("*", "") for e in listed)))
     aligns = {"center": WD_ALIGN_PARAGRAPH.CENTER, "right": WD_ALIGN_PARAGRAPH.RIGHT,
               "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}
     document.add_heading(title or "Untitled", level=0)
+    numbering = [0, 0, 0]      # "1.", "1.1", "1.1.1" when headings are numbered
     styles = {"h1": "Heading 1", "h2": "Heading 2", "h3": "Heading 3", "bullet": "List Bullet",
               "numbered": "List Number", "quote": "Quote", "todo": "List Bullet"}
     # Numbered captions, as a report has (owner, 2026-11-23): "Figure 2: ...",
@@ -516,15 +551,92 @@ def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = Non
             run.font.name = "Consolas"
             run.font.size = Pt(9.5)
             continue
+        marker = (block.get("text") or "").strip().lower()
+        if kind == "paragraph" and marker == "[[pagebreak]]":
+            document.add_page_break()
+            continue
+        if kind == "paragraph" and marker == "[[toc]]":
+            _toc_field(document)
+            continue
         para = document.add_paragraph(style=styles.get(kind))
         if block.get("align") in aligns:
             para.alignment = aligns[block["align"]]
         if kind == "todo":
             para.add_run("☑ " if block.get("checked") else "☐ ")
+        if kind in ("h1", "h2", "h3") and doc_style.get("heading_numbers"):
+            level = int(kind[1]) - 1
+            numbering[level] += 1
+            for deeper in range(level + 1, 3):
+                numbering[deeper] = 0
+            para.add_run(".".join(str(n) for n in numbering[:level + 1]) + ("." if level == 0 else "") + " ")
         _docx_runs(para, block["text"])
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
+
+
+def _field(run, instruction: str, placeholder: str = "") -> None:
+    """A Word field (page number, table of contents) - Word fills it in."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    for kind, text in (("begin", None), ("instr", instruction), ("separate", None), ("text", placeholder), ("end", None)):
+        if kind == "instr":
+            el = OxmlElement("w:instrText")
+            el.set(qn("xml:space"), "preserve")
+            el.text = text
+        elif kind == "text":
+            el = OxmlElement("w:t")
+            el.text = text or ""
+        else:
+            el = OxmlElement("w:fldChar")
+            el.set(qn("w:fldCharType"), kind)
+        run._r.append(el)
+
+
+def _toc_field(document) -> None:
+    para = document.add_paragraph()
+    run = para.add_run()
+    _field(run, 'TOC \\o "1-3" \\h \\z \\u', "Table of contents - right-click and choose Update Field in Word.")
+
+
+def _page_setup(document, doc_style: Dict) -> None:
+    """Page size, orientation, margins, columns, header, footer and page
+    numbers, as set in the ribbon's Layout tab (owner, 2026-11-23)."""
+    from docx.enum.section import WD_ORIENT
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Inches
+    section = document.sections[0]
+    width, height = (Inches(8.5), Inches(11)) if doc_style.get("page_size") == "letter" else (Inches(8.27), Inches(11.69))
+    if doc_style.get("orientation") == "landscape":
+        section.orientation = WD_ORIENT.LANDSCAPE
+        width, height = height, width
+    section.page_width, section.page_height = width, height
+    margin = {"narrow": 0.5, "normal": 1.0, "wide": 1.5}.get(doc_style.get("margins") or "normal", 1.0)
+    section.left_margin = section.right_margin = section.top_margin = section.bottom_margin = Inches(margin)
+    if doc_style.get("columns") == 2:
+        cols = section._sectPr.find(qn("w:cols"))
+        if cols is None:
+            cols = OxmlElement("w:cols")
+            section._sectPr.append(cols)
+        cols.set(qn("w:num"), "2")
+        cols.set(qn("w:space"), "425")
+    if doc_style.get("header"):
+        section.header.paragraphs[0].text = doc_style["header"]
+    footer = section.footer.paragraphs[0]
+    if doc_style.get("footer"):
+        footer.text = doc_style["footer"]
+    where = doc_style.get("page_numbers") or "none"
+    if where != "none":
+        target = section.header.paragraphs[0] if where == "top-right" else footer
+        if where == "bottom-center" and not doc_style.get("footer"):
+            target.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        elif where in ("bottom-right", "top-right"):
+            target = target if not target.text else (section.header if where == "top-right" else section.footer).add_paragraph()
+            target.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        run = target.add_run(("  " if target.text else "") + "Page ")
+        _field(target.add_run(), "PAGE", "1")
 
 
 def _html_escape(text: str) -> str:
@@ -1139,6 +1251,105 @@ def list_themes(user=Depends(_user)):
 class Recipe(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
     instruction: str = Field(..., min_length=1, max_length=2000)
+
+
+# --- references: a Mendeley-style library for citing in documents --------------------
+
+class ReferenceBody(BaseModel):
+    reference: Dict
+
+
+class ReferenceImport(BaseModel):
+    text: str = Field(..., min_length=1, max_length=2_000_000)
+
+
+class ReferenceLookup(BaseModel):
+    query: str = Field(..., min_length=2, max_length=400)
+
+
+@router.get("/references")
+def list_references(user=Depends(_user)):
+    from app import citations
+    return {"references": citations.load(user.id), "styles": list(citations.STYLES)}
+
+
+@router.post("/references")
+def add_reference(body: ReferenceBody, user=Depends(_user)):
+    from app import citations
+    with _lock:
+        refs = citations.load(user.id)
+        ref = citations.clean(body.reference)
+        taken = {r.get("key") for r in refs}
+        if not ref.get("key") or ref["key"] in taken:
+            ref["key"] = citations.make_key(ref, taken)
+        refs.append(ref)
+        citations.save(user.id, refs)
+    return ref
+
+
+@router.put("/references/{key}")
+def edit_reference(key: str, body: ReferenceBody, user=Depends(_user)):
+    from app import citations
+    with _lock:
+        refs = citations.load(user.id)
+        for i, r in enumerate(refs):
+            if r.get("key") == key:
+                refs[i] = {**citations.clean(body.reference), "key": key}
+                citations.save(user.id, refs)
+                return refs[i]
+    raise HTTPException(status_code=404, detail="No such reference.")
+
+
+@router.delete("/references/{key}")
+def delete_reference(key: str, user=Depends(_user)):
+    from app import citations
+    with _lock:
+        refs = [r for r in citations.load(user.id) if r.get("key") != key]
+        citations.save(user.id, refs)
+    return {"removed": key}
+
+
+@router.post("/references/import")
+def import_references(body: ReferenceImport, user=Depends(_user)):
+    """BibTeX or RIS - what Mendeley, Zotero, EndNote and Google Scholar export.
+    The editor parses it (utils/citations.js) and sends the references; a
+    plain upload of the file text is parsed here the same way."""
+    from app import citations
+    import json as _json
+    try:
+        parsed = _json.loads(body.text)
+        incoming = parsed if isinstance(parsed, list) else []
+    except ValueError:
+        incoming = []
+    if not incoming:
+        raise HTTPException(status_code=400, detail="Send the references as parsed by the editor.")
+    with _lock:
+        refs = citations.load(user.id)
+        taken = {r.get("key") for r in refs}
+        added = []
+        for raw in incoming[:2000]:
+            ref = citations.clean(raw if isinstance(raw, dict) else {})
+            if not ref.get("title"):
+                continue
+            if ref.get("doi") and any(r.get("doi", "").lower() == ref["doi"].lower() for r in refs):
+                continue      # already in the library
+            if not ref.get("key") or ref["key"] in taken:
+                ref["key"] = citations.make_key(ref, taken)
+            taken.add(ref["key"])
+            refs.append(ref)
+            added.append(ref)
+        citations.save(user.id, refs)
+    return {"added": len(added), "references": refs}
+
+
+@router.post("/references/lookup")
+async def lookup_references(body: ReferenceLookup, user=Depends(_user)):
+    """A DOI or a title, found in Crossref."""
+    from app import citations
+    try:
+        return {"results": await asyncio.to_thread(citations.lookup, body.query)}
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="Crossref did not answer just now. Try again, or add it by hand.") from exc
 
 
 @router.get("/recipes")
