@@ -1,11 +1,14 @@
 import { downloadedPhoneModels, streamPhoneReply } from './phoneModels';
 import { getModel, getProvider } from './standalone';
 import { saveMediaFile } from './saveMedia';
+import { tidyDeck } from './deckTidy.js';
 
 const directives = {
   word: 'Write a complete document in Markdown. Use headings, paragraphs and short lists.',
   excel: 'Return only valid CSV. Put column headings in the first row and quote any cell containing commas.',
-  powerpoint: 'Write a slide deck. Start each slide with a Markdown # heading and use - bullet lines below it.',
+  powerpoint: 'Write a slide deck and nothing else. Each slide is one line "# Slide title" followed by 3 to 5 lines '
+    + 'starting with "- ", each under 15 words. If a number of slides is asked for, write exactly that many. No '
+    + 'introduction, no "Slide 1" labels, no "---", no bold, no notes about visuals.',
 };
 
 export async function draftOnPhone(format, prompt) {
@@ -20,7 +23,7 @@ export async function draftOnPhone(format, prompt) {
   ], signal: AbortSignal.timeout(180000), onToken: token => { content += token; } });
   content = content.trim().replace(/^```[^\n]*\n|\n```$/g, '').trim();
   if (!content) throw new Error('The phone model returned an empty draft.');
-  return content;
+  return format === 'powerpoint' ? tidyDeck(content) : content;
 }
 
 export async function exportOnPhone(format, title, content, slides, table) {

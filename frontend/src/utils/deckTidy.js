@@ -1,0 +1,57 @@
+/* A slide deck as "# Title" and "- point" lines (used by the phone's Office Suite). */
+
+const LABEL = /^\*{0,2}\s*(title|subtitle|visuals?|image|key (talking )?points|talking points|speaker notes|notes|content|bullets?)\s*:?\s*\*{0,2}\s*:?\s*/i;
+const SLIDE_MARK = /^(?:#{1,4}\s*)?\*{0,2}\s*slide\s*\d+\s*[:.\-–—]\s*(.+?)\s*\*{0,2}\s*$/i;
+const plain = (line) => line.replace(/\*\*|__/g, '').replace(/&#\d+;/g, '').replace(/^[#\s]+/, '').trim();
+
+/**
+ * A deck as "# Title" and "- point" lines, whatever shape the model wrote it
+ * in. Asked for 4 slides, the phone model wrote "Here is a 4-slide deck...",
+ * "### **Slide 1: Title & Introduction**", "**Title:** ...", "---", and every
+ * line became a slide: 28 of them (phone, 2026-11-22).
+ */
+export function tidyDeck(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  const marked = lines.some((line) => SLIDE_MARK.test(line.trim()));
+  const slides = [];
+  let current = null;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || /^(-{3,}|\*{3,}|_{3,})$/.test(line)) continue;
+    const mark = SLIDE_MARK.exec(line);
+    const heading = !marked && /^#{1,3}\s+/.test(line);
+    if (mark || heading) {
+      current = { title: plain(mark ? mark[1] : line), points: [] };
+      slides.push(current);
+      continue;
+    }
+    if (!current) continue;                       // an introduction before the first slide
+    if (line.startsWith('|')) {
+      // A Markdown table: the header and "| :--- |" go, each row becomes
+      // "Navigation: fixed paths vs free roaming".
+      const cells = line.split('|').map((c) => plain(c)).filter(Boolean);
+      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) { current.header = true; continue; }
+      if (!current.header) continue;             // the header row comes before its "---" line
+      if (cells.length >= 2 && current.points.length < 5) {
+        current.points.push(cells.length === 2 ? `${cells[0]}: ${cells[1]}` : `${cells[0]}: ${cells.slice(1).join(' vs ')}`);
+      }
+      continue;
+    }
+    const label = LABEL.exec(line.replace(/^[-*•]\s*/, ''));
+    let point = plain(line.replace(/^[-*•\d.)]+\s*/, ''));
+    if (label) {
+      point = plain(line.replace(/^[-*•]\s*/, '').slice(label[0].length));
+      if (/^title$/i.test(label[1]) && point) { current.title = point; continue; }
+      if (/^(visuals?|image)$/i.test(label[1])) { current.skipVisual = !point; continue; }   // a picture idea, not a point
+      if (!point) continue;                       // "**Key Talking Points:**" with nothing after it
+    }
+    if (current.skipVisual && !/^[-*•]/.test(line)) { current.skipVisual = false; continue; }
+    current.skipVisual = false;
+    // "Pros (Strengths):" - a heading inside the slide, not a point.
+    if (/:$/.test(point) && point.split(/\s+/).length <= 4) continue;
+    point = point.replace(/^[✅❌⚠️✔️•\s]+/u, '').trim();
+    if (point && current.points.length < 5) current.points.push(point.length > 140 ? `${point.slice(0, 137)}…` : point);
+  }
+  if (!slides.length) return String(text || '').trim();
+  return slides.map((slide) => [`# ${slide.title || 'Slide'}`, ...slide.points.map((p) => `- ${p}`)].join('\n')).join('\n\n');
+}

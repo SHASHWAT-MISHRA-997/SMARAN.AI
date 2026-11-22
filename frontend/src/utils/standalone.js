@@ -302,6 +302,8 @@ export async function listModels(provider, key) {
   return ((await res.json()).data || []).map((m) => ({ id: m.id }));
 }
 
+export const NOT_CHAT = /embed|bge-|rerank|moderation|whisper|transcribe|tts|orpheus|prompt-guard|safeguard|computer-use|nano-banana|imagen|veo-|lyria|-image|native-audio|-live-|playai|distil-whisper/i;
+
 /** Chat models first: nobody picking a model here wants an embedder. */
 export const usable = (models) => {
   const score = (id) => {
@@ -314,7 +316,10 @@ export const usable = (models) => {
     return 1;
   };
   return [...models]
-    .filter((m) => !/embed|bge-|rerank|moderation/i.test(m.id))
+    // Not chat models, so never in the chat list: speech in and out, image
+    // and video makers, safety classifiers, the computer-use preview. Groq
+    // and Gemini listed them beside the chat models (phone, 2026-11-22).
+    .filter((m) => !NOT_CHAT.test(m.id))
     .sort((a, b) => score(a.id) - score(b.id) || a.id.localeCompare(b.id));
 };
 
@@ -386,6 +391,10 @@ export async function pickDefaultModel(provider, key) {
  *  words - before the request is given up. A thinking model is quiet for a
  *  while first; nothing honest is quiet for this long. */
 export const SILENCE_LIMIT_MS = 45000;
+/** Before the first word: Google's free tier took 43-57 s to start even
+ *  "What is the capital of Japan?" (phone, 2026-11-22), so 45 s cut off
+ *  answers that were on their way. The screen counts the seconds meanwhile. */
+export const FIRST_WORD_LIMIT_MS = 120000;
 
 /**
  * One streamed reply, with a time limit on silence.
@@ -396,12 +405,27 @@ export const SILENCE_LIMIT_MS = 45000;
  * the answer had already arrived, that part is kept.
  */
 export async function streamReply(options) {
-  // A stalled request usually goes through when asked again: one more try,
-  // only when nothing at all had arrived, before saying it did not answer.
+  // A stalled request is not asked again: it has already waited two minutes
+  // for a first word, and twice that is longer than anyone waits.
   try {
     return await streamWithLimit(options);
   } catch (error) {
-    if (error?.stalled && !options.signal?.aborted) return streamWithLimit(options);
+    if (error?.gone && !options.signal?.aborted) {
+      // The chosen model was retired: the one Google names, then its
+      // always-current alias. The one that answers becomes the choice.
+      const tries = [error.suggested, 'gemini-flash-latest', 'gemini-flash-lite-latest']
+        .filter((m, i, all) => m && m !== options.model && all.indexOf(m) === i);
+      for (const model of tries) {
+        try {
+          const text = await streamWithLimit({ ...options, model });
+          setModel(model);
+          return text;
+        } catch (next) {
+          if (!next?.gone) throw next;
+        }
+      }
+      throw error;
+    }
     if (error?.overloaded && !options.signal?.aborted) {
       // "This model is currently experiencing high demand" ended the reply
       // (seen on a fresh install, 2026-11-17). Once more after a breath,
@@ -431,14 +455,14 @@ export async function streamReply(options) {
 }
 
 async function streamWithLimit(options) {
-  const { provider, signal, onToken, silenceMs = SILENCE_LIMIT_MS } = options;
+  const { provider, signal, onToken, silenceMs = SILENCE_LIMIT_MS, firstWordMs = options.silenceMs || FIRST_WORD_LIMIT_MS } = options;
   const watchdog = new AbortController();
   let timedOut = false;
   let timer = null;
   let got = '';
   const arm = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { timedOut = true; watchdog.abort(); }, silenceMs);
+    timer = setTimeout(() => { timedOut = true; watchdog.abort(); }, got ? silenceMs : firstWordMs);
   };
   const passAbort = () => watchdog.abort();
   if (signal?.aborted) watchdog.abort();
@@ -448,13 +472,13 @@ async function streamWithLimit(options) {
     return await streamReplyOnce({
       ...options,
       signal: watchdog.signal,
-      onToken: (text) => { arm(); got += text; onToken?.(text); },
+      onToken: (text) => { got += text; arm(); onToken?.(text); },
     });
   } catch (error) {
     if (timedOut && !signal?.aborted) {
       if (got) return got;
       const who = PROVIDERS.find((p) => p.id === provider)?.label || provider || 'The provider';
-      const stalled = new Error(`${who} did not answer for ${Math.round(silenceMs / 1000)} seconds, twice, so this was stopped. `
+      const stalled = new Error(`${who} did not answer for ${Math.round(firstWordMs / 1000)} seconds, so this was stopped. `
         + 'Try again, or pick another model in Settings → AI Provider.');
       stalled.stalled = true;
       throw stalled;
@@ -490,6 +514,13 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
       // 500/503 "high demand": Google's own capacity, not the key. Worth
       // another try, and another Gemini model is usually free at once.
       if (res.status === 503 || res.status === 500) err.overloaded = true;
+      // 404 "models/gemini-2.5-flash is no longer available to new users.
+      // Please update your code to use models/gemini-3.8-flash" - Google
+      // still lists the model, so it can be chosen (phone, 2026-11-22).
+      if (res.status === 404) {
+        err.gone = true;
+        err.suggested = (err.message.match(/use models\/([\w.-]+)/) || [])[1] || '';
+      }
       throw err;
     }
     recordPhoneProviderHealth('gemini', 'working');

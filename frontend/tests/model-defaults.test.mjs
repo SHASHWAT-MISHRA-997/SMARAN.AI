@@ -47,3 +47,11 @@ test('an ordinary chosen model is left alone', () => {
   store.sm_direct_model = 'gemma2-9b-it';
   assert.equal(standalone.getModel(), 'gemma2-9b-it');
 });
+
+test('models that cannot chat stay out of the chat list', async () => {
+  const { usable } = await import('../src/utils/standalone.js');
+  const ids = usable(['gemini-2.5-computer-use-preview-10-2025', 'gemini-3.5-transcribe', 'gemini-nano-banana-2.1',
+    'canopylabs/orpheus-v1-english', 'meta-llama/llama-prompt-guard-2-22m', 'whisper-large-v3', 'gemini-flash-latest',
+    'openai/gpt-oss-120b'].map((id) => ({ id }))).map((m) => m.id);
+  assert.deepEqual([...ids].sort(), ['gemini-flash-latest', 'openai/gpt-oss-120b']);
+});

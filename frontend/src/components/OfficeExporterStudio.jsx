@@ -114,6 +114,7 @@ export default function OfficeExporterStudio({
 }) {
   const [busy, setBusy] = useState(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
+  const [pane, setPane] = useState(() => (String(officeContent || '').trim() ? 'preview' : 'edit'));   // phone only
   const [lastCreatedId, setLastCreatedId] = useState('');
 
   const meta = FORMAT_META[officeKind] || FORMAT_META.powerpoint;
@@ -145,6 +146,7 @@ export default function OfficeExporterStudio({
       if (!officeTitle.trim()) setOfficeTitle(prompt.trim().slice(0, 80));
       setOfficeOut('');
       setActiveSlideIdx(0);
+      setPane('preview');
     } catch (error) {
       onError?.(error.message);
     } finally {
@@ -211,7 +213,18 @@ export default function OfficeExporterStudio({
 
   return (
     <div className="space-y-5">
-      <div className="space-y-3 rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4">
+      {/* On a phone the editor and the preview take turns, as in the Google
+          Docs / Slides apps: the preview sat under the prompt, the title and a
+          tall text box, so it took a long scroll to see (owner, 2026-11-22). */}
+      <div role="tablist" aria-label="Show" className="flex gap-1 rounded-full bg-zinc-200/70 p-1 dark:bg-zinc-800/70 lg:hidden">
+        {[['preview', 'Preview'], ['edit', 'Edit']].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={pane === id} onClick={() => setPane(id)}
+            className={`min-h-10 flex-1 rounded-full text-sm font-bold ${pane === id ? 'bg-white text-zinc-900 shadow dark:bg-zinc-950 dark:text-white' : 'text-zinc-600 dark:text-zinc-300'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className={`${pane === 'edit' ? 'block' : 'hidden'} space-y-3 rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 lg:block`}>
         <label className="block font-semibold" htmlFor={`office-prompt-${officeKind}`}>Describe what to create</label>
         <textarea id={`office-prompt-${officeKind}`} rows={3} maxLength={4000}
           className="w-full rounded-xl border border-zinc-500/40 bg-transparent p-3"
@@ -230,7 +243,7 @@ export default function OfficeExporterStudio({
       {/* Split Editor & Live Visual Preview */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Structured Authoring */}
-        <div className="min-w-0 lg:col-span-5 space-y-3 flex flex-col">
+        <div className={`${pane === 'edit' ? 'flex' : 'hidden'} min-w-0 lg:col-span-5 space-y-3 flex-col lg:flex`}>
           <div className="flex items-center justify-between gap-2">
             <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${meta.badge}`}>
               <ActiveIcon className="w-3 h-3" /> {meta.label}
@@ -279,7 +292,7 @@ export default function OfficeExporterStudio({
         </div>
 
         {/* Right: Ultrarealistic Visual Document Preview */}
-        <div className="lg:col-span-7 flex flex-col space-y-3">
+        <div className={`${pane === 'preview' ? 'flex' : 'hidden'} lg:col-span-7 flex-col space-y-3 lg:flex`}>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-indigo-400" /> Live {meta.shortLabel} Preview
@@ -294,7 +307,7 @@ export default function OfficeExporterStudio({
           {/* 16:9 Slide Deck Canvas */}
           {officeKind === 'powerpoint' && (
             <div className="space-y-3">
-              <div className="aspect-video w-full rounded-2xl border border-zinc-700/60 bg-gradient-to-br from-[#131728] via-[#181c33] to-[#0f1320] text-white p-6 sm:p-8 flex flex-col justify-between shadow-xl relative overflow-hidden">
+              <div className="min-h-[13rem] sm:min-h-0 sm:aspect-video w-full rounded-2xl border border-zinc-700/60 bg-gradient-to-br from-[#131728] via-[#181c33] to-[#0f1320] text-white p-4 sm:p-8 flex flex-col justify-between gap-3 shadow-xl relative overflow-hidden">
                 <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-orange-500/15 blur-2xl pointer-events-none" />
                 <div className="absolute -left-12 -bottom-12 w-48 h-48 rounded-full bg-indigo-500/15 blur-2xl pointer-events-none" />
                 <div className="relative space-y-4">
@@ -302,7 +315,7 @@ export default function OfficeExporterStudio({
                     <span>{effectiveTitle}</span>
                     <span>0{safeSlideIdx + 1}</span>
                   </div>
-                  <h3 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+                  <h3 className="text-lg sm:text-2xl font-black tracking-tight text-white break-words">
                     {currentSlide.title}
                   </h3>
                   <ul className="space-y-2.5 pt-2">

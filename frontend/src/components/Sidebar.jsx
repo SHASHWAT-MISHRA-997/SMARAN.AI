@@ -1169,6 +1169,9 @@ const Sidebar = ({
         {isNativeApp() && <nav aria-label="Creative tools" className="px-3 pb-3 grid grid-cols-2 gap-2 border-b border-zinc-200 dark:border-zinc-800">
           <button onClick={() => { onNavigate('images'); setMobileOpen(false); }} className="flex items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"><ImageIcon className="h-4 w-4"/> Images</button>
           <button onClick={() => { onNavigate('videos'); setMobileOpen(false); }} className="flex items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"><Film className="h-4 w-4"/> Video</button>
+          {/* Docs, slides and sheets work on the phone too; the menu had no
+              way to them, only a card on the empty chat (2026-11-22). */}
+          <button onClick={() => { onNavigate('pages'); setMobileOpen(false); }} className="col-span-2 flex items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"><FileText className="h-4 w-4"/> Office Suite</button>
         </nav>}
         {/* Sites and Plugins & Skills are not on the phone.
             Both are computer features: one has a local model write an HTML

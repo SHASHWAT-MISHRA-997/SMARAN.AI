@@ -46,7 +46,7 @@ function FileMenu({ page, onTrash, onClose }) {
   </div>;
 }
 
-export default function OfficeHome({ pages, starters = [], onOpen, onNew, onImport, onTrash, onStarter }) {
+export default function OfficeHome({ pages, starters = [], onOpen, onNew, onImport, onTrash, onStarter = () => {} }) {
   const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('sm_office_tab') || 'all'; } catch { return 'all'; } });
   const [find, setFind] = useState('');
   const [menu, setMenu] = useState('');
@@ -88,9 +88,9 @@ export default function OfficeHome({ pages, starters = [], onOpen, onNew, onImpo
         <div className="mb-2 flex items-center justify-between gap-2">
           <h1 className="hidden text-lg font-bold text-zinc-900 dark:text-white sm:block sm:text-xl">Office Suite</h1>
           <span className="text-sm font-semibold text-zinc-600 dark:text-zinc-400 sm:hidden">Your files</span>
-          <button type="button" onClick={onImport} className="flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-zinc-800">
+          {onImport && <button type="button" onClick={onImport} className="flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-zinc-800">
             <Upload className="h-4 w-4" /> <span>Open file</span>
-          </button>
+          </button>}
         </div>
         <label className="flex min-h-11 items-center gap-2 rounded-full bg-white px-4 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">
           <Search className="h-4 w-4 shrink-0 text-zinc-500" />

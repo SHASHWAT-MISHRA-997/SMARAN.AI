@@ -66,15 +66,13 @@ test('Stop still stops, as a stop and not as a time-out', async (t) => {
   );
 });
 
-test('a stalled request is asked once more before giving up', async (t) => {
+test('a stalled request is not asked again - it already waited for its first word', async (t) => {
   t.after(() => { globalThis.fetch = realFetch; });
   let calls = 0;
   const stall = stalledFetch();
-  const answer = sseFetch([chunk('Second time lucky')]);
-  globalThis.fetch = (url, init) => { calls += 1; return calls === 1 ? stall(url, init) : answer(url, init); };
-  const got = await streamReply({ provider: 'groq', model: 'm', key: 'k', messages: [], silenceMs: 50 });
-  assert.equal(got, 'Second time lucky');
-  assert.equal(calls, 2);
+  globalThis.fetch = (url, init) => { calls += 1; return stall(url, init); };
+  await assert.rejects(streamReply({ provider: 'groq', model: 'm', key: 'k', messages: [], silenceMs: 50 }), /did not answer/);
+  assert.equal(calls, 1);
 });
 
 test('Gemini 503 high demand retries and falls back across GEMINI_OVERLOAD_FALLBACKS', async (t) => {
