@@ -1364,7 +1364,7 @@ async def studio_draft(body: StudioDraft, user=Depends(_user)):
         reply = await _ask_model([
             {"role": "system", "content": "Create the requested editable office draft. Return its content only, without code fences. " + formats[body.format]},
             {"role": "user", "content": body.prompt.strip()},
-        ])
+        ], quick=True)
     except Exception as exc:
         raise HTTPException(503, "No configured model could generate the draft.") from exc
     content = re.sub(r"^```[^\n]*\n|\n```\s*$", "", (reply or "").strip()).strip()

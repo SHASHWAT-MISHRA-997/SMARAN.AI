@@ -89,6 +89,14 @@ const TerminalPanel = ({ isOpen, onClose }) => {
     inputRef.current?.focus();
   }, [isOpen, loadProfiles]);
 
+  // Escape closes it, as every other dialog in the app does (2026-11-22).
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [isOpen, onClose]);
+
   useEffect(() => {
     // Follow the output, the way a terminal does.
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });

@@ -699,6 +699,9 @@ const App = () => {
     ...(isHandheld() ? [] : ['scheduled', 'dots', 'team'])]);
 
   const handleNavigate = (view, format) => {
+    // The terminal floats over the page: going somewhere else puts it away,
+    // or the new page opens hidden behind it (2026-11-22).
+    if (view !== 'terminal') setIsTerminalOpen(false);
     if (view === 'pages' && ['word', 'excel', 'powerpoint'].includes(format)) setDocumentRequest({ format });
     if (view === 'pages') {
       /* The desktop Pages reads "open this page" / "start a new one" from

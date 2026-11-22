@@ -111,3 +111,12 @@ def test_reminders_stay_with_smaran(text):
 ])
 def test_which_device_is_not_part_of_the_task(text, task):
     assert classify(text)["task"] == task
+
+
+def test_a_date_inside_a_question_about_a_file_is_not_the_clock():
+    from app import act, pc_direct
+    assert act._classify("From the attached note: what is the launch date, who owns the budget?") is None
+    assert pc_direct.asked_facts("what is the release date of GTA 6") == []
+    assert pc_direct.asked_facts("what is the time complexity of quicksort") == []
+    assert pc_direct.asked_facts("aaj ki date aur time batao") == ["datetime"]
+    assert pc_direct.asked_facts("what time is it?") == ["datetime"]

@@ -192,3 +192,22 @@ def test_unmerge_leaves_ordinary_results_alone():
     rows = [{"title": "Python 3.13 release notes", "url": "https://a", "snippet": "What is new in Python 3.13"},
             {"title": "Python", "url": "https://b", "snippet": "Python is a language"}]
     assert ae.unmerge(rows) == rows
+
+
+def test_a_whole_question_falls_back_to_its_key_words(monkeypatch):
+    from app import answer_engine as ae
+    assert ae.keywords("Who won the 2024 ICC Men's T20 World Cup final, and against whom?") == "won 2024 ICC Men's T20 World Cup final"
+    asked = []
+
+    class Engine:
+        def __init__(self, timeout=None):
+            pass
+
+        def text(self, query, max_results=8, backend=None):
+            asked.append(query)
+            return [{"title": "2024 final", "href": "https://example.org/final", "body": "India won"}] if "?" not in query else []
+    import ddgs
+    monkeypatch.setattr(ddgs, "DDGS", Engine)
+    monkeypatch.setattr(ae, "gemini_search", lambda q, n: [])
+    rows = ae.search("Who won the 2024 T20 World Cup final?")
+    assert rows and rows[0]["url"] == "https://example.org/final" and "?" not in asked[-1]

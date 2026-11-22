@@ -1297,7 +1297,9 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
                 );
               })()}
 
-              {!msg.isLoading && msg.content && (() => {
+              {/* No stats card while the words are still arriving: it showed
+                  a row of dashes under a half-written answer (2026-11-22). */}
+              {!msg.isLoading && !msg.writing && msg.content && (() => {
                 const firstReportedNumber = (...values) => {
                   for (const value of values) {
                     if (value === null || value === undefined || value === '') continue;
@@ -3834,7 +3836,7 @@ const ChatArea = ({
                 update((m) => applyResearchEvent(m, ev));
               } else if (ev.token) {
                 text += ev.token;
-                update((m) => ({ ...m, content: text, isLoading: false }));
+                update((m) => ({ ...m, content: text, isLoading: false, writing: true }));
               } else {
                 // Measurements and the model's name, as the sending screen
                 // shows them. A reply joined here (the phone, a second
@@ -3848,6 +3850,7 @@ const ChatArea = ({
             }
           }
         } catch { /* the saved conversation below is the answer */ }
+        update((m) => ({ ...m, writing: false }));
         attachedJobsRef.current.delete(job.id);
         // Finished: what the server saved is the record.
         if (!streamingRef.current) fetchMessages();
@@ -5398,7 +5401,7 @@ const ChatArea = ({
                       setMessages((prev) =>
                         prev.map((msg) =>
                           msg.id === assistantMessage.id
-                            ? { ...msg, content: displayedResponse, isLoading: false }
+                            ? { ...msg, content: displayedResponse, isLoading: false, writing: true }
                             : msg
                         )
                       );
@@ -5457,7 +5460,7 @@ const ChatArea = ({
       setMessages((prev) =>
         prev.map((msg) =>
           msg.id === assistantMessage.id
-            ? { ...msg, content: finalResult || msg.content || fallbackNotice, isLoading: false }
+            ? { ...msg, content: finalResult || msg.content || fallbackNotice, isLoading: false, writing: false }
             : msg
         )
       );

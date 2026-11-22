@@ -267,6 +267,20 @@ def top_stories(query: str, max_results: int = 8) -> List[Dict]:
     return rows
 
 
+_QUESTION_WORDS = re.compile(
+    r"\b(who|what|when|where|which|why|how|whom|whose|is|are|was|were|did|does|do|can|could|would|should|"
+    r"please|tell|me|us|the|a|an|and|or|of|to|in|on|for|about|against|with|by|it|its|this|that|"
+    r"kya|kaun|kab|kahan|kaise|hai|tha|thi|ke|ki|ka)\b", re.I)
+
+
+def keywords(query: str) -> str:
+    """A question as the words a search engine needs: no question words or
+    punctuation ("2024 ICC Men's T20 World Cup final")."""
+    text = re.sub(r"[?!.,;:()\"“”]", " ", query or "")
+    text = _QUESTION_WORDS.sub(" ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def search(query: str, focus: str = "web", max_results: int = 8) -> List[Dict]:
     """Result list for one query: title, url, snippet, date if known."""
     from ddgs import DDGS
@@ -310,6 +324,12 @@ def search(query: str, focus: str = "web", max_results: int = 8) -> List[Dict]:
         if rows or focus == "news":
             break
     if not rows and focus != "news":
+        # A whole question with its punctuation found nothing on any engine:
+        # "Who won the 2024 ICC Men's T20 World Cup final, and against whom?"
+        # (2026-11-22). Its key words find it at once.
+        words = keywords(query)
+        if words and words.lower() != query.strip().lower():
+            return search(words, focus, max_results)
         rows = gemini_search(query, max_results)
     if not rows:
         logger.warning("search found nothing for %r", query)

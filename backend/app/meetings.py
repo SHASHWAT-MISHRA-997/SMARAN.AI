@@ -514,7 +514,7 @@ async def _ask(messages: List[Dict]) -> str:
     try:
         reply = await _ask_best_cloud(messages, task="chat", wait=20, tries=6)
         if reply is None:
-            reply = await _ask_model(messages)
+            reply = await _ask_model(messages, quick=True)
     except Exception as exc:  # noqa: BLE001 - said on the page
         raise HTTPException(status_code=503, detail=(
             "No model answered just now - the cloud models may be busy. Try again in a moment. (%s)" % exc)) from exc

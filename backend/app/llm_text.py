@@ -37,7 +37,9 @@ async def ask(system: str, prompt: str, task: str = "chat", *, local_only: bool 
         return await complete(messages, model=model, provider="ollama", quick=True)
     reply: Optional[str] = await _ask_best_cloud(messages, task=task)
     if reply is None:
-        reply = await _ask_model(messages)
+        # No hidden "thinking" pass on a local model: a one-line translation
+        # sat at "Translating..." for over a minute (2026-11-22).
+        reply = await _ask_model(messages, quick=True)
     return reply or ""
 
 

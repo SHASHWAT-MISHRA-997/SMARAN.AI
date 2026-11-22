@@ -266,7 +266,14 @@ FACT_QUESTIONS = [
     # From the clock and Windows' own network report - "aaj ki date aur time
     # batao" took 14 s through Settings, "Wi-Fi kis network se connected hai"
     # 20 s (owner's PC, 2026-10-11). Both have an exact answer here.
-    ("datetime", r"\b(date|time|tarikh|taarikh|tareekh|samay|kitne baje|kya din|which day|what day|day is it|day today)\b"),
+    # The date or time itself - not "the launch date", "due date" or "time
+    # complexity": "what is the launch date in the attached note" read the
+    # clock instead of the note (2026-11-22).
+    ("datetime", r"\b(tarikh|taarikh|tareekh|samay|kitne baje|kya din|which day|what day|day is it|day today)\b"
+                 r"|\b(today'?s|current|aaj ki|aaj ka|the)\s+(date|time)\b(?=\s*(\?|$|\.|,|today|now|right now|in\b|"
+                 r"please|here|abhi|batao|bata|kya|and\b|aur\b))"
+                 r"|\bwhat\s+(date|time)\s+is\s+it\b|\b(date|time)\s+(kya|today|now|right now|abhi|batao|bata)\b"
+                 r"|\bkya\s+(date|time)\b|^\W*(date|time)\W*$"),
     ("wifi", r"\b(wi-?fi|wifi|wireless|ssid)\b|\b(network|internet)\b.*\b(connected|kis|which|konsa|kaun ?sa|name)\b"),
 ]
 

@@ -199,6 +199,11 @@ def _classify(text: str) -> Optional[Dict[str, str]]:
     # this PC (pc_direct), not guessed by the chat model. RAM, CPU, Windows
     # only when it is about this machine - "what is RAM" is a question.
     from app import pc_direct
+    # A question about a file or note the person attached is for the chat,
+    # never for this PC's clock or settings (2026-11-22).
+    if re.search(r"\b(attached|attachment|this (file|note|document|pdf|report|sheet|text)|the (file|note|document|pdf|"
+                 r"report)|uploaded|from the (note|file|document|pdf|text))\b", t, re.I):
+        return None
     facts = pc_direct.asked_facts(t)
     if facts and (set(facts) <= {"battery", "wifi", "datetime"} or re.search(
             r"\b(my|mine|mera|meri|mere|this (pc|computer|laptop|machine|system)|is (pc|computer|laptop|system)|"
