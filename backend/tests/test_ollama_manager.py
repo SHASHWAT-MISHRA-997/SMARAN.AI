@@ -30,6 +30,14 @@ def fake_ollama(calls, models, delete_status=200):
     return _ollama
 
 
+@pytest.fixture(autouse=True)
+def _no_real_removed_list(monkeypatch):
+    """The owner's own "removed for good" list lives in the real data folder;
+    with qwen2.5-coder:7b on it these tests failed on that machine only."""
+    monkeypatch.setattr(om, "removed_models", lambda: set())
+    monkeypatch.setattr(om, "mark_removed", lambda *a, **k: None)
+
+
 MODELS = [
     {"name": "qwen2.5-coder:7b", "size": 4_683_087_561, "details": {"parameter_size": "7.6B", "family": "qwen2",
                                                                     "quantization_level": "Q4_K_M", "format": "gguf"}},
@@ -59,10 +67,13 @@ def test_delete_unloads_then_removes_and_reports_space(monkeypatch):
 
 
 def test_delete_refuses_what_is_not_installed_and_reports_failure(monkeypatch):
+    # A model Ollama does not list (a catalog entry) is remembered as removed so
+    # it stays gone - the v1.1.80 permanent-removal fix - and nothing is freed.
+    marked = []
+    monkeypatch.setattr(om, "mark_removed", lambda name: marked.append(name))
     monkeypatch.setattr(om, "_ollama", fake_ollama([], MODELS))
-    with pytest.raises(HTTPException) as missing:
-        asyncio.run(om.remove(name="llama3:8b", _user=None))
-    assert missing.value.status_code == 404
+    assert asyncio.run(om.remove(name="llama3:8b", _user=None)) == {"deleted": "llama3:8b", "freed_bytes": 0}
+    assert marked == ["llama3:8b"]
     monkeypatch.setattr(om, "_ollama", fake_ollama([], MODELS, delete_status=500))
     with pytest.raises(HTTPException) as failed:
         asyncio.run(om.remove(name="qwen2.5-coder:7b", _user=None))

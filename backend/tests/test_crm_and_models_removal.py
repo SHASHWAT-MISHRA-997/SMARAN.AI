@@ -20,28 +20,30 @@ def client(tmp_path, monkeypatch):
     return TestClient(app), tmp_path
 
 
-def test_overview_seeds_and_persists(client):
-    c, tmp = client
+def test_a_new_crm_starts_empty_with_its_stages(client):
+    """No made-up sample deals: a new CRM holds only what the owner adds
+    (sample data was removed - "only what is real")."""
+    c, _ = client
     r = c.get("/api/crm")
     assert r.status_code == 200
     body = r.json()
-    assert len(body["deals"]) == 3
+    assert body["deals"] == []
     assert [s["id"] for s in body["stages"]] == ["lead", "qualified", "proposal", "negotiation", "won", "lost"]
-    k = body["kpis"]
-    assert k["total_pipeline_value"] == 450000 + 280000
-    assert k["won_revenue"] == 165000
-    assert k["win_rate_pct"] == 100.0
-    assert (tmp / "crm_store.json").is_file()
+    assert body["kpis"]["total_pipeline_value"] == 0 and body["kpis"]["won_revenue"] == 0
 
 
 def test_deal_crud_updates_kpis_and_file(client):
     c, tmp = client
-    c.get("/api/crm")
+    won = c.post("/api/crm/deals", json={"title": "Pilot", "company": "Acme", "value": 165000, "stage": "won"})
+    assert won.status_code == 200 and won.json()["kpis"]["won_revenue"] == 165000
+    assert won.json()["kpis"]["win_rate_pct"] == 100.0
+    assert (tmp / "crm_store.json").is_file()
+
     r = c.post("/api/crm/deals", json={"title": "Global  License", "company": "Nebula", "value": 320000, "stage": "lead"})
     assert r.status_code == 200
     deal = r.json()["deal"]
     assert deal["title"] == "Global License"
-    assert r.json()["kpis"]["total_pipeline_value"] == 450000 + 280000 + 320000
+    assert r.json()["kpis"]["total_pipeline_value"] == 320000
 
     r = c.patch(f"/api/crm/deals/{deal['id']}", json={"stage": "lost"})
     assert r.status_code == 200

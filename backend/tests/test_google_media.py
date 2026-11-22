@@ -41,5 +41,6 @@ def test_unsupported_video_shape_is_rejected_before_spending(monkeypatch,tmp_pat
 
 def test_unknown_hf_error_is_not_called_definite_quota():
     error=media._space_error('LTX','null')
-    assert 'exact cause is unknown' in error
-    assert 'almost always' not in error
+    # Says it does not know why, and does not claim the quota is used up.
+    assert 'did not supply a reason' in error
+    assert 'used up' not in error and 'almost always' not in error
