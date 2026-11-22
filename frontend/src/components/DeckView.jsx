@@ -207,6 +207,23 @@ export default function DeckView({
     setAt(at + step);
   };
 
+  /* Drag a thumbnail to a new place, as in PowerPoint's slide sorter. The
+     cover stays first; a slide dropped on a thumbnail goes in front of it,
+     on the empty space below the last one it goes to the end. */
+  const [dragFrom, setDragFrom] = useState(null);
+  const [dropAt, setDropAt] = useState(null);
+  const moveTo = (from, to) => {
+    const slide = slides[from];
+    if (!slide || slide.cover || from === to || to === from + 1) return;
+    const [start, end] = spanOf(blocks, slide.headKey);
+    const mine = blocks.slice(start, end);
+    const rest = [...blocks.slice(0, start), ...blocks.slice(end)];
+    const target = slides[to];
+    const insertAt = target && !target.cover ? spanOf(rest, target.headKey)[0] : rest.length;
+    commit([...rest.slice(0, insertAt), ...mine, ...rest.slice(insertAt)]);
+    setAt(to > from ? to - 1 : to);
+  };
+
   const ribbonButton = 'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-40';
   return (
     <div className="flex h-full min-h-0 flex-col bg-zinc-100 dark:bg-[#0b0c10]">
@@ -315,13 +332,25 @@ export default function DeckView({
         <div className="w-[176px] shrink-0 space-y-3 overflow-y-auto border-r border-zinc-200 bg-white/60 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
           {slides.map((slide, i) => (
             <button key={slide.headKey || 'cover'} type="button" onClick={() => setAt(i)}
-                    className={`flex w-full items-start gap-1.5 text-left ${i === at ? '' : 'opacity-80 hover:opacity-100'}`}>
+                    draggable={!slide.cover}
+                    onDragStart={(e) => { setDragFrom(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}
+                    onDragOver={(e) => { if (dragFrom === null) return; e.preventDefault(); setDropAt(Math.max(1, i)); }}
+                    onDrop={(e) => { e.preventDefault(); if (dragFrom !== null) moveTo(dragFrom, Math.max(1, i)); setDragFrom(null); setDropAt(null); }}
+                    onDragEnd={() => { setDragFrom(null); setDropAt(null); }}
+                    title={slide.cover ? 'Cover slide' : 'Drag to move this slide'}
+                    className={`flex w-full items-start gap-1.5 text-left ${slide.cover ? '' : 'cursor-grab active:cursor-grabbing'} ${dragFrom === i ? 'opacity-40' : i === at ? '' : 'opacity-80 hover:opacity-100'} ${dropAt === i && dragFrom !== null && dragFrom !== i ? 'border-t-4 border-indigo-500 pt-1' : ''}`}>
               <span className={`w-4 shrink-0 pt-1 text-right text-[10px] font-bold ${i === at ? 'text-indigo-700 dark:text-indigo-300' : 'text-zinc-700 dark:text-zinc-300'}`}>{i + 1}</span>
               <span className={`block overflow-hidden rounded-md ${i === at ? 'ring-2 ring-indigo-500' : 'ring-1 ring-zinc-300 dark:ring-zinc-700'}`}>
                 <SlideCanvas slide={slide} theme={look} index={i} total={slides.length} width={136} titles={titles} background={background} />
               </span>
             </button>
           ))}
+          {dragFrom !== null && (
+            <div onDragOver={(e) => { e.preventDefault(); setDropAt(slides.length); }}
+                 onDrop={(e) => { e.preventDefault(); moveTo(dragFrom, slides.length); setDragFrom(null); setDropAt(null); }}
+                 className={`h-8 rounded-md border-2 border-dashed ${dropAt === slides.length ? 'border-indigo-500 bg-indigo-500/10' : 'border-zinc-300 dark:border-zinc-700'}`}
+                 aria-label="Drop here to move the slide to the end" />
+          )}
           <button type="button" onClick={addSlide}
                   className="flex h-[77px] w-[136px] translate-x-[22px] items-center justify-center rounded-md border-2 border-dashed border-zinc-300 text-zinc-600 dark:text-zinc-400 hover:border-indigo-400 hover:text-indigo-500 dark:border-zinc-700">
             <Plus className="h-5 w-5" />
