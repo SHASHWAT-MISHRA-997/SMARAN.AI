@@ -1166,7 +1166,7 @@ def empty_trash(user=Depends(_user)):
         return {"deleted": len(gone)}
 
 
-def _export(user_id: int, page_id: str, format: str):
+def _export(user_id: int, page_id: str, format: str, diagrams: str = ""):
     """(bytes, media type, file name) of a page in the asked format."""
     index = _load(user_id)
     page = _get(index, page_id)
@@ -1185,6 +1185,8 @@ def _export(user_id: int, page_id: str, format: str):
     # shows what they are called now, as the editor does.
     text = _PAGE_LINK.sub(lambda m: "[[page:%s|%s]]" % (m.group(1), (index.get(m.group(1)) or {}).get("title") or m.group(2)),
                           _read_text(user_id, page_id))
+    if format != "md":
+        text = with_diagram_pictures(text, diagrams)
     if format == "md":
         data, media, suffix = ("# %s\n\n%s" % (title, text)).encode("utf-8"), "text/markdown; charset=utf-8", ".md"
     elif format == "docx":
@@ -1206,12 +1208,44 @@ def _export(user_id: int, page_id: str, format: str):
     return data, media, _filename(title, suffix)
 
 
+_DIAGRAM_ASSET = re.compile(r"^[a-f0-9]{64}\.png$")
+
+
+def with_diagram_pictures(text: str, diagrams: str = "") -> str:
+    """Each ```mermaid block replaced, in order, by the picture the app drew of
+    it (utils/pagesApi.js diagramsFor): this backend cannot run Mermaid. A "-"
+    or a name that is not a page asset leaves that block as its text."""
+    names = [n.strip() for n in (diagrams or "").split(",")][:50]
+    if not any(_DIAGRAM_ASSET.match(n) for n in names):
+        return text
+    lines = (text or "").replace("\r\n", "\n").split("\n")
+    out, i, n = [], 0, 0
+    while i < len(lines):
+        line = lines[i]
+        if line.strip().lower() == "```mermaid":
+            end = i + 1
+            while end < len(lines) and not lines[end].startswith("```"):
+                end += 1
+            name = names[n] if n < len(names) else ""
+            n += 1
+            if _DIAGRAM_ASSET.match(name):
+                out.append("![photo: Diagram](/api/pages/assets/%s)" % name)
+                i = end + 1
+                continue
+            out.extend(lines[i:end + 1])
+            i = end + 1
+            continue
+        out.append(line)
+        i += 1
+    return "\n".join(out)
+
+
 @router.get("/{page_id}/export")
-def export_page(page_id: str, format: str = "md", user=Depends(_user)):
+def export_page(page_id: str, format: str = "md", diagrams: str = "", user=Depends(_user)):
     """The file itself - for a browser, which downloads it."""
     from urllib.parse import quote
 
-    data, media, name = _export(user.id, page_id, format)
+    data, media, name = _export(user.id, page_id, format, diagrams)
     # An ASCII name for old browsers, and the real one (Hindi too) as RFC 5987.
     plain = name.encode("ascii", "ignore").decode().strip() or "page" + os.path.splitext(name)[1]
     return Response(content=data, media_type=media, headers={
@@ -1219,14 +1253,14 @@ def export_page(page_id: str, format: str = "md", user=Depends(_user)):
 
 
 @router.post("/{page_id}/export")
-def save_export(page_id: str, format: str = "md", user=Depends(_user)):
+def save_export(page_id: str, format: str = "md", diagrams: str = "", user=Depends(_user)):
     """Saved into Documents/SMARAN.AI and shown in Explorer - for the desktop
     window, where a browser-style download goes nowhere. Never overwrites."""
     import subprocess
     import sys
     from app.office.documents import _unique
 
-    data, _media, name = _export(user.id, page_id, format)
+    data, _media, name = _export(user.id, page_id, format, diagrams)
     stem, suffix = os.path.splitext(name)
     path = _unique(stem, suffix)
     path.write_bytes(data)

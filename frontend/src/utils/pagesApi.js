@@ -106,8 +106,35 @@ export function usePageSave(page, onSaved) {
  * Documents\SMARAN.AI and shows it in Explorer (a browser-style download goes
  * nowhere there); in a browser it downloads. Returns what to tell the person.
  */
+/**
+ * Mermaid diagrams drawn as pictures for a Word, PDF, HTML or PowerPoint file.
+ * The backend cannot run Mermaid, so each ```mermaid block in the saved page
+ * is drawn here, uploaded as a page asset, and named in the export request in
+ * order; the backend puts each picture where its block was. A diagram that
+ * will not draw is left as its text ("-" keeps the order).
+ */
+async function diagramsFor(pageId, format) {
+  if (!['docx', 'pdf', 'html', 'pptx', 'slides'].includes(format)) return '';
+  let content = '';
+  try { content = (await pagesApi(`/${pageId}`)).content || ''; } catch { return ''; }
+  const { parseBlocks } = await import('./pageBlocks.js');
+  const codes = parseBlocks(content).filter((b) => b.type === 'code' && b.language === 'mermaid').map((b) => b.text);
+  if (!codes.length) return '';
+  const { mermaidPng } = await import('../components/MermaidDiagram.jsx');
+  const names = [];
+  for (const code of codes) {
+    try {
+      const form = new FormData();
+      form.append('file', new File([await mermaidPng(code)], 'diagram.png', { type: 'image/png' }));
+      const asset = await pagesApi('/assets', { method: 'POST', body: form });
+      names.push(/\/api\/pages\/assets\/([a-f0-9]{64}\.png)$/.exec(asset.url || '')?.[1] || '-');
+    } catch { names.push('-'); }
+  }
+  return names.some((n) => n !== '-') ? `&diagrams=${names.join(',')}` : '';
+}
+
 export async function exportPage(pageId, format) {
-  const res = await pagesApi(`/${pageId}/export?format=${format}`, { raw: true });
+  const res = await pagesApi(`/${pageId}/export?format=${format}${await diagramsFor(pageId, format)}`, { raw: true });
   const header = res.headers.get('content-disposition') || '';
   const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
   const name = (star && decodeURIComponent(star[1])) || /filename="([^"]+)"/.exec(header)?.[1] || `page.${format}`;

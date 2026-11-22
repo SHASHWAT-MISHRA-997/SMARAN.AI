@@ -37,6 +37,31 @@ export async function renderMermaid(code, { dark = isDark() } = {}) {
   return width > 0 ? svg.replace(/style="max-width:\s*([\d.]+)px;?"/, (m, max) => `style="max-width: ${max}px; min-width: ${Math.round(width * 0.6)}px;"`) : svg;
 }
 
+/** A diagram as a PNG picture, drawn light at twice its size - for exports. */
+export async function mermaidPng(code) {
+  const svg = await renderMermaid(code, { dark: false });
+  const box = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(svg);
+  const width = Math.max(1, Math.round(Number(box?.[1]) || 800));
+  const height = Math.max(1, Math.round(Number(box?.[2]) || 600));
+  const sized = svg.replace(/<svg([^>]*?)\swidth="[^"]*"/, '<svg$1').replace(/style="[^"]*"/, '')
+    .replace('<svg', `<svg width="${width}" height="${height}"`);
+  const url = URL.createObjectURL(new Blob([sized.includes('xmlns=') ? sized : sized.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')], { type: 'image/svg+xml' }));
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('The diagram could not be turned into a picture.'));
+      img.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = width * 2; canvas.height = height * 2;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No picture'))), 'image/png'));
+  } finally { URL.revokeObjectURL(url); }
+}
+
 export default function MermaidDiagram({ code, className = '', onSvg, dark }) {
   const [state, setState] = useState({ svg: '', error: '', busy: true });
 
