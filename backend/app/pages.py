@@ -1416,7 +1416,7 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
         # The subject is the deck's title and what was asked for: a picture
         # must be about one of them (media_subject.on_subject).
         topic=body.instruction[:160] if title.lower() in ('','untitled','new deck','new page','notes') else ('%s %s' % (title, body.instruction[:160]))
-        reply = await asyncio.to_thread(slide_media.resolve, reply, topic)
+        reply = await asyncio.to_thread(slide_media.resolve, reply, topic, user.id)
     if sheet:
         reply = sheets.only_new_rows(reply, text)
     return {"text": reply, "model": _ANSWERED_BY.get(""),
@@ -1534,7 +1534,7 @@ async def deck_command(page_id: str, body: DeckCommand, user=Depends(_user)):
     if notes:
         from app import slide_media
         joined = deck_edit.join_deck(cover, edited)
-        deck = await asyncio.to_thread(slide_media.resolve, joined, page.get("title") or command[:120])
+        deck = await asyncio.to_thread(slide_media.resolve, joined, page.get("title") or command[:120], user.id)
     say = str(plan.get("say") or "").strip()[:300] or ("Done: " + ", ".join(notes) if notes else "Nothing to change.")
     return {"look": merged, "deck": deck, "add": "", "say": say, "changes": notes, "model": _ANSWERED_BY.get("")}
 

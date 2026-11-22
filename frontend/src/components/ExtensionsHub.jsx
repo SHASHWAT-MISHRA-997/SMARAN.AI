@@ -133,7 +133,11 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
       ]);
 
       const rawPlugins = Array.isArray(all) ? all : Object.values(all?.plugins || all || {});
-      const normalizedPlugins = rawPlugins.filter(Boolean).map((item) => {
+      // The page reader (crawler) works in the background wherever SMARAN
+      // needs a web page - research, slides, agents - and is not something to
+      // switch or look at (owner, 2026-11-22). It stays registered, unlisted.
+      const BACKGROUND_ONLY = new Set(['web-page-reader']);
+      const normalizedPlugins = rawPlugins.filter((item) => item && !BACKGROUND_ONLY.has(item.name)).map((item) => {
         const itemType = item.type || item.plugin_type || 'plugin';
         return {
           id: item.name || item.id,

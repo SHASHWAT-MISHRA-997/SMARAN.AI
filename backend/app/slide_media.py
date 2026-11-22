@@ -21,6 +21,7 @@ picture. Each file found is credited in the page's text.
 from __future__ import annotations
 
 import json
+import os
 import logging
 import re
 import urllib.parse
@@ -145,9 +146,66 @@ def asked_for(markdown: str, instruction: str) -> str:
     return "\n".join(lines)
 
 
-def resolve(markdown: str, topic: str = "") -> str:
+MAX_EMBED = 25 * 1024 * 1024
+
+
+def _slide_clip(data: bytes) -> bytes:
+    """A video as a slide needs it: at most 20 s and 720p, no sound, MP4."""
+    import subprocess
+    import tempfile
+
+    from app.video.continuity import ffmpeg_path
+    ffmpeg = ffmpeg_path()
+    if not ffmpeg:
+        return b""
+    work = tempfile.mkdtemp(prefix="smaran-clip-")
+    source, target = os.path.join(work, "in.bin"), os.path.join(work, "out.mp4")
+    try:
+        with open(source, "wb") as handle:
+            handle.write(data)
+        done = subprocess.run([ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", source, "-t", "20",
+                               "-vf", "scale=-2:'min(720,ih)'", "-an", "-c:v", "libx264", "-preset", "veryfast",
+                               "-crf", "28", "-pix_fmt", "yuv420p", "-movflags", "+faststart", target],
+                              capture_output=True, timeout=300)
+        return open(target, "rb").read() if done.returncode == 0 and os.path.isfile(target) else b""
+    except Exception:  # noqa: BLE001 - the original file is used instead
+        return b""
+    finally:
+        import shutil
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def keep_copy(url: str, user_id) -> str:
+    """The found file, downloaded and kept with the person's pages: the slide
+    then shows its own copy, not a link to someone else's server, and still
+    works if that page changes or goes (owner, 2026-11-22). The web address
+    is kept if the download fails, so the slide still has its picture."""
+    if user_id is None or not url.startswith(("http://", "https://")):
+        return url
+    try:
+        from app.page_assets import store
+        from app.utils import _validate_public_url
+        _validate_public_url(url)
+        request = urllib.request.Request(url, headers=_AGENT)
+        is_video = urllib.parse.urlparse(url).path.lower().endswith((".webm", ".mp4", ".mov"))
+        with urllib.request.urlopen(request, timeout=60) as response:
+            data = response.read((80 if is_video else 25) * 1024 * 1024 + 1)
+        if is_video:
+            # A slide plays a short muted loop: keep a slide-sized copy (a
+            # 27 MB Commons clip did not fit the 25 MB limit, 2026-11-22).
+            data = _slide_clip(data) or data
+        if len(data) > MAX_EMBED:
+            return url
+        return store(user_id, data, os.path.basename(urllib.parse.urlparse(url).path) or "media")["url"]
+    except Exception as exc:  # noqa: BLE001 - a link is better than no picture
+        logger.info("could not keep a copy of %s: %s", url[:120], exc)
+        return url
+
+
+def resolve(markdown: str, topic: str = "", user_id=None) -> str:
     """Fill every empty media line with a real file, or drop it. The look-ups
-    run side by side: one after another took over a minute for a deck."""
+    run side by side: one after another took over a minute for a deck. With
+    a user, each file is downloaded and kept with their pages (keep_copy)."""
     import concurrent.futures
 
     lines = (markdown or "").split("\n")
@@ -161,6 +219,10 @@ def resolve(markdown: str, topic: str = "") -> str:
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         futures = {index: pool.submit(find, kind, what, topic) for index, (kind, what) in jobs.items()}
         found = {index: future.result() for index, future in futures.items()}
+        if user_id is not None:
+            copies = {index: pool.submit(keep_copy, hit["url"], user_id) for index, hit in found.items() if hit}
+            for index, future in copies.items():
+                found[index] = {**found[index], "remote": found[index]["url"], "url": future.result()}
     used: set = set()
     out: List[str] = []
     for index, line in enumerate(lines):
@@ -174,8 +236,11 @@ def resolve(markdown: str, topic: str = "") -> str:
             shown = hit.get("as") or ("photo" if kind in ("image", "picture") else kind)
             out.append("![%s: %s](%s)" % (shown, what, hit["url"]))
             if hit.get('page'):
+                # The credit a free licence asks for, as words - the file itself is kept here.
                 label=re.sub(r'[\[\]\r\n]',' ',hit.get('title') or 'Media source')[:100]
-                out.append('Source: [%s](%s)%s' % (label,hit['page'],(' · '+hit.get('license','')+' · '+hit.get('creator','')).rstrip(' ·')))
+                credit=(' · '+hit.get('license','')+' · '+hit.get('creator','')).rstrip(' ·')
+                out.append('Source: %s%s' % (label, credit) if hit["url"].startswith("/api/pages/assets/")
+                           else 'Source: [%s](%s)%s' % (label, hit['page'], credit))
         else:
             logger.info("no %s found for %r", kind, what)
             # Keep an editable upload target; do not silently erase the

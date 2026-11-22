@@ -165,5 +165,7 @@ def deck_prompt(title: str, slides: List[str], command: str, themes, transitions
         "additional slides (0 = before the first)\n"
         "Rules: change slides in place - never add a slide to stand in for one that should be changed or removed. "
         "Each slide has a '# Title', at most 5 bullets of under 15 words, and may have one picture line "
-        "'![photo: a specific, concrete description of what the picture shows]()'. Keep the person's language."
+        "'![photo: a specific, concrete description of what the picture shows]()' (or ![video: ...]() / ![gif: ...]() "
+        "when motion helps). A process, workflow, comparison flow or hierarchy is drawn as a diagram instead: a "
+        "```mermaid block (flowchart LR, short quoted labels) under the title. Keep the person's language."
         % (title, numbered(slides), command, list(themes), list(transitions), list(animations), list(backgrounds)))

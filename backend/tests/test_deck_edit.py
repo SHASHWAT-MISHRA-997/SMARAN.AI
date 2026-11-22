@@ -72,7 +72,7 @@ def as_user(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
     app.dependency_overrides[get_current_user_dep] = lambda: SimpleNamespace(id=1)
     from app import slide_media
-    monkeypatch.setattr(slide_media, "resolve", lambda markdown, topic="": markdown)
+    monkeypatch.setattr(slide_media, "resolve", lambda markdown, topic="", user_id=None: markdown)
     yield
     app.dependency_overrides.pop(get_current_user_dep, None)
 
