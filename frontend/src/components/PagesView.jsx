@@ -739,7 +739,8 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
 
   // A new deck opens with Ask AI ready, so it can be drafted in one line.
   useEffect(() => {
-    if (startWithAi) setAi({ blockKey: blocks[0].key, selection: '', instruction: 'Write a 6-slide deck about ', busy: false });
+    // A deck gets its one AI bar ready instead (DeckView startWithCommand).
+    if (startWithAi && view !== 'slides') setAi({ blockKey: blocks[0].key, selection: '', instruction: 'Write a 6-slide deck about ', busy: false });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -843,6 +844,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
                     return res.say || 'Done.';
                   }}
                   onPresent={presentNow} onOutline={() => setView('outline')}
+                  startWithCommand={startWithAi && blocks.length <= 1 && !blocks[0]?.text ? 'Make a 6-slide deck about ' : ''}
                   onAskAi={() => setAi({ blockKey: blocks[blocks.length - 1].key, selection: '', instruction: '', busy: false })} />
         {deckOverlays}
         {ai && aiPanel}
@@ -1164,7 +1166,7 @@ export default function PagesView() {
               <FileText className="h-4 w-4 text-indigo-500 dark:text-indigo-400" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Documents</h2>
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-white">Office Suite</h2>
               <p className="text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">Docs · Slide Decks · Sheets</p>
             </div>
             {current && (

@@ -48,7 +48,7 @@ export default function PhoneDocuments({ owner, request }) {
   return <main className="phone-document-workspace h-full overflow-y-auto bg-zinc-50 px-3 py-4 dark:bg-[#0e0f14] sm:p-6">
     <div className="mx-auto max-w-5xl space-y-4">
       <header className="agent-workspace-heading flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Documents</h1>
+        <h1 className="text-xl font-bold">Office Suite</h1>
         <button type="button" className="min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold" onClick={() => setLibrary(open => !open)}>
           {library ? 'Back to editor' : 'Library'}
         </button>

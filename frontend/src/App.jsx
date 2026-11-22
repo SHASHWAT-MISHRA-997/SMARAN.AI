@@ -827,7 +827,7 @@ const App = () => {
               {activeView === 'plugins' ? 'Plugins & Skills'
                 : activeView === 'collections' ? 'Collections'
                 : activeView === 'design' ? 'SMARAN Design'
-                : activeView === 'pages' ? 'Pages'
+                : activeView === 'pages' ? 'Office Suite'
                 : activeView === 'scheduled' || activeView === 'dots' ? 'Automation'
                 : activeView === 'drive' ? 'Drive'
                 : activeView === 'mail' ? 'Mail'

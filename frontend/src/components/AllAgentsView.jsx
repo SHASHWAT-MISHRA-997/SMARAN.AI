@@ -505,12 +505,12 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
       /* Pages, the same docs, decks and sheets as in the sidebar. The three
          separate generators here did what Pages does with fewer features, and
          looked like a second copy of it (owner, 2026-11-22). */
-      title: 'PAGES - DOCS, DECKS & SHEETS',
+      title: 'OFFICE SUITE - DOCS, SLIDES & SHEETS',
       cards: [
         { name: 'New Doc', output: '.docx / PDF', desc: 'Write with the Word-style ribbon, tables, pictures and diagrams.', icon: FileText, color: 'text-sky-400', onClick: () => onNavigate?.('pages', 'word') },
         { name: 'New Slide Deck', output: '.pptx', desc: 'Build slides with themes, transitions, animations and free-placed pictures.', icon: Presentation, color: 'text-amber-400', onClick: () => onNavigate?.('pages', 'powerpoint') },
         { name: 'New Sheet', output: '.xlsx', desc: 'Formulas, charts, number formats, sort and conditional formatting.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => onNavigate?.('pages', 'excel') },
-        { name: 'All Pages', output: 'Library', desc: 'Open your docs, decks and sheets.', icon: FileText, color: 'text-indigo-400', onClick: () => onNavigate?.('pages') },
+        { name: 'Open Office Suite', output: 'Library', desc: 'All your docs, slide decks and sheets.', icon: FileText, color: 'text-indigo-400', onClick: () => onNavigate?.('pages') },
       ],
     },
     {

@@ -40,13 +40,16 @@ const BACKGROUND_LABELS = { gradient: 'Gradient', solid: 'Solid', mesh: 'Mesh', 
 
 export default function DeckView({
   title, onTitle, blocks, commit, themes, theme, onTheme, transition, onTransition, animation, onAnimation,
-  onPresent, onOutline, onAskAi, titles, background = 'gradient', onBackground = () => {}, onCommand, onUploadMedia,
+  onPresent, onOutline, onAskAi, titles, startWithCommand = '', background = 'gradient', onBackground = () => {}, onCommand, onUploadMedia,
 }) {
   // Insert > Picture / Video / GIF from this computer, onto the current slide.
   const mediaInput = useRef(null);
   const [mediaNote, setMediaNote] = useState('');
   // "Ask SMARAN to change this deck" - typed or spoken (onCommand -> pages.deck_command).
-  const [command, setCommand] = useState('');
+  // One AI for a deck: this bar. It edits, deletes, moves and adds slides
+  // (pages.deck_command); a second Ask AI panel that could only append slides
+  // sat beside it (owner, 2026-11-22).
+  const [command, setCommand] = useState(startWithCommand);
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandSaid, setCommandSaid] = useState('');
   const [listening, setListening] = useState(false);
@@ -289,7 +292,6 @@ export default function DeckView({
           </select>
         </label>
         <span className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-700" />
-        <button type="button" onClick={onAskAi} className={ribbonButton}><Sparkles className="h-4 w-4 text-indigo-500" /> Ask AI</button>
         <button type="button" onClick={onOutline} className={ribbonButton} title="Edit as an outline"><LayoutList className="h-4 w-4" /> Outline</button>
         <button type="button" onClick={onPresent} className="ml-auto flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500">
           <Play className="h-3.5 w-3.5" /> Present
@@ -314,6 +316,7 @@ export default function DeckView({
               className="flex shrink-0 items-center gap-2 border-b border-zinc-200 bg-gradient-to-r from-indigo-500/5 to-fuchsia-500/5 px-3 py-2 dark:border-zinc-800">
           <Sparkles className="h-4 w-4 shrink-0 text-indigo-500" />
           <input value={command} onChange={(e) => setCommand(e.target.value)} disabled={commandBusy}
+                 autoFocus={Boolean(startWithCommand)} aria-label="Tell SMARAN what to change in this deck"
                  placeholder="Tell SMARAN what to change - “dark professional look with flip transitions”, “add 2 slides about pricing”…"
                  className="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-500 dark:text-zinc-100 dark:placeholder:text-zinc-400" />
           <button type="button" onClick={listen} disabled={commandBusy || listening} title="Say it"
