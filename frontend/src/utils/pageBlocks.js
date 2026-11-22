@@ -1,3 +1,4 @@
+import { splitAlign, withAlign } from './richText.js';
 /**
  * A page's text as blocks and back: the Markdown subset Pages stores, one
  * block per line. The same rules as blocks() in backend/app/pages.py, which
@@ -22,6 +23,7 @@ export const BLOCK_TYPES = [
   { type: 'quote', label: 'Quote', hint: '>' },
   { type: 'code', label: 'Code', hint: '```' },
   { type: 'divider', label: 'Divider', hint: '---' },
+  { type: 'table', label: 'Table', hint: '3 × 3 grid' },
   { type: 'media', label: 'Picture, GIF or video', hint: 'A link to the file' },
 ];
 
@@ -30,19 +32,50 @@ const MEDIA_LINE = /^!\[([^\]]*)\]\((https?:\/\/[^)\s]+|\/api\/pages\/assets\/[a
 /** photo, gif or video: what the line says, else what the file is. Same as media_kind() in pages.py. */
 export function mediaKind(alt, url) {
   const said = String(alt || '').split(':', 1)[0].trim().toLowerCase();
-  if (said === 'gif' || said === 'video') return said;
   const path = String(url || '').split('?', 1)[0].toLowerCase();
+  // The file wins over the words: a .jpg labelled "video" was put in a
+  // <video> player, which cannot play a picture, and the slide showed
+  // "Media preview unavailable" instead of the photo.
+  if (/\.(jpe?g|png|webp|svg|avif)$/.test(path)) return 'photo';
+  if (path.endsWith('.gif')) return 'gif';
+  if (said === 'gif' || said === 'video') return said;
   return /\.(mp4|webm|ogv|mov)$/.test(path) ? 'video' : path.endsWith('.gif') ? 'gif' : 'photo';
 }
 
 let nextKey = 0;
 export const newBlock = (type = 'paragraph', text = '', extra = {}) => ({ key: `b${nextKey++}`, type, text, ...extra });
 
+const TABLE_RULE = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+
+/** One Markdown table row as its cells (a pipe inside a cell is written \\|). Same as pages.py table_cells. */
+export function tableCells(line) {
+  let body = line.trim();
+  if (body.startsWith('|')) body = body.slice(1);
+  if (body.endsWith('|') && !body.endsWith('\\|')) body = body.slice(0, -1);
+  return body.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+}
+
+/** A fresh table block: a header row and two empty rows. */
+export const newTable = (rows = 3, cols = 3) => newBlock('table', '', {
+  rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => (r === 0 ? `Column ${c + 1}` : ''))),
+});
+
 export function parseBlocks(text) {
   const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n');
   const out = [];
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+    // A paragraph's alignment rides at the end of its line (richText.js).
+    const { text: line, align } = lines[i].startsWith('```') ? { text: lines[i], align: '' } : splitAlign(lines[i]);
+    const before = out.length;
+    if (line.trimStart().startsWith('|') && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1].trim())) {
+      const rows = [tableCells(line)];
+      i += 2;
+      while (i < lines.length && lines[i].trimStart().startsWith('|')) { rows.push(tableCells(lines[i])); i += 1; }
+      i -= 1;
+      const width = Math.max(...rows.map((r) => r.length));
+      out.push(newBlock('table', '', { rows: rows.map((r) => [...r, ...Array(width - r.length).fill('')]) }));
+      continue;
+    }
     if (line.startsWith('```')) {
       const body = [];
       i += 1;
@@ -61,6 +94,7 @@ export function parseBlocks(text) {
     else if (line.startsWith('> ')) out.push(newBlock('quote', line.slice(2)));
     else if (line.trim() === '---') out.push(newBlock('divider', ''));
     else out.push(newBlock('paragraph', line));
+    if (align && out.length > before) out[out.length - 1].align = align;
   }
   return out.length ? out : [newBlock()];
 }
@@ -72,6 +106,11 @@ export function serializeBlocks(blocks) {
     // split it into two blocks on the next load.
     const text = b.type === 'code' ? b.text : String(b.text ?? '').replace(/\n/g, ' ');
     number = b.type === 'numbered' ? number + 1 : 0;
+    return withAlign(lineFor(b, text, number), ['code', 'media', 'divider', 'table'].includes(b.type) ? '' : b.align);
+  }).join('\n');
+}
+
+function lineFor(b, text, number) {
     switch (b.type) {
       case 'h1': return `# ${text}`;
       case 'h2': return `## ${text}`;
@@ -81,6 +120,12 @@ export function serializeBlocks(blocks) {
       case 'todo': return `- [${b.checked ? 'x' : ' '}] ${text}`;
       case 'quote': return `> ${text}`;
       case 'divider': return '---';
+      case 'table': {
+        const rows = b.rows?.length ? b.rows : [['']];
+        const cell = (v) => String(v ?? '').replace(/\n/g, ' ').replace(/\|/g, '\\|') || ' ';
+        const line = (r) => `| ${r.map(cell).join(' | ')} |`;
+        return [line(rows[0]), `|${rows[0].map(() => ' --- ').join('|')}|`, ...rows.slice(1).map(line)].join('\n');
+      }
       case 'media': return b.url ? `![${text.replace(/[[\]]/g, '')}](${b.url})` : '';
       case 'code': return `\`\`\`${b.language || ''}\n${text}\n\`\`\``;
       default:
@@ -88,7 +133,6 @@ export function serializeBlocks(blocks) {
         // paragraph: escaped with a zero-width space, which reads the same.
         return /^(#{1,3} |- |\d+\. |> |---$|```)/.test(text) ? `​${text}` : text;
     }
-  }).join('\n');
 }
 
 /**

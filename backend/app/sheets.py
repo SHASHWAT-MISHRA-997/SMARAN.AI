@@ -71,6 +71,38 @@ def load(text: str) -> Dict:
     return data if isinstance(data, dict) else empty()
 
 
+RULE_KINDS = ("negative", "above", "scale", "bars")
+NUMBER_FORMATS = ("number", "inr", "usd", "percent", "date")
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def clean_format(f) -> Dict:
+    """A cell's look - frontend utils/sheetFormats.js (cleanFormat)."""
+    out = {}
+    if not isinstance(f, dict):
+        return out
+    for k in ("b", "i", "u", "s"):
+        if f.get(k) is True:
+            out[k] = True
+    for k in ("color", "fill"):
+        if isinstance(f.get(k), str) and _HEX.match(f[k]):
+            out[k] = f[k]
+    if f.get("align") in ("left", "center", "right"):
+        out["align"] = f["align"]
+    if f.get("num") in NUMBER_FORMATS:
+        out["num"] = f["num"]
+    if isinstance(f.get("dec"), int) and not isinstance(f.get("dec"), bool) and 0 <= f["dec"] <= 4:
+        out["dec"] = f["dec"]
+    return out
+
+
+def _excel_number(f: Dict):
+    dec = f.get("dec", 0 if f.get("num") == "percent" else 2)
+    tail = ("." + "0" * dec) if dec else ""
+    return {"number": "#,##0" + tail, "inr": '"₹"#,##,##0' + tail, "usd": '"$"#,##0' + tail,
+            "percent": "0" + tail + "%", "date": "dd mmm yyyy"}.get(f.get("num"))
+
+
 def clean(text: str) -> str:
     """A sheet as saved: only real cell names, values of plain types, sizes
     within limits. Anything else is refused rather than stored."""
@@ -94,12 +126,28 @@ def clean(text: str) -> str:
     for chart in (data.get("charts") or [])[:MAX_CHARTS]:
         if isinstance(chart, dict) and chart.get("type") in CHART_TYPES and _RANGE.match(str(chart.get("range", ""))):
             charts.append({"type": chart["type"], "range": chart["range"], "title": str(chart.get("title", ""))[:100]})
+    formats = {}
+    raw_formats = data.get("formats") if isinstance(data.get("formats"), dict) else {}
+    for key, f in list(raw_formats.items())[:MAX_ROWS * MAX_COLS]:
+        if _position(key) is not None:
+            f = clean_format(f)
+            if f:
+                formats[key] = f
+    freeze = data.get("freeze") is True
+    rules = [{"range": r["range"], "kind": r["kind"]} for r in (data.get("rules") or [])[:50]
+             if isinstance(r, dict) and r.get("kind") in RULE_KINDS and _RANGE.match(str(r.get("range", "")))]
     used_rows = max([_position(k)[0] + 1 for k in cells] or [0])
     used_cols = max([_position(k)[1] + 1 for k in cells] or [0])
     rows = min(MAX_ROWS, max(int(data.get("rows") or 50), used_rows, 1))
     cols = min(MAX_COLS, max(int(data.get("cols") or 12), used_cols, 1))
-    return json.dumps({"cells": cells, "values": values, "cols": cols, "rows": rows, "charts": charts},
-                      ensure_ascii=False, separators=(",", ":"))
+    out = {"cells": cells, "values": values, "cols": cols, "rows": rows, "charts": charts}
+    if formats:
+        out["formats"] = formats
+    if freeze:
+        out["freeze"] = True
+    if rules:
+        out["rules"] = rules
+    return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
 
 
 def shown(sheet: Dict) -> List[List]:
@@ -188,6 +236,50 @@ def _dress(ws, cells: Dict) -> None:
                 row.height = min(409, max(row.height or 15, 15 * lines))
 
 
+def _apply_formats(ws, formats: Dict) -> None:
+    """The ribbon's bold, colours, fill, alignment and number formats, as Excel styles."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+    for key, f in formats.items():
+        if _position(key) is None:
+            continue
+        f = clean_format(f)
+        if not f:
+            continue
+        cell = ws[key]
+        if any(k in f for k in ("b", "i", "u", "s", "color")):
+            cell.font = Font(bold=f.get("b", bool(cell.font and cell.font.bold)), italic=f.get("i", False),
+                             underline="single" if f.get("u") else None, strike=f.get("s", False),
+                             color=f["color"][1:].upper() if f.get("color") else None)
+        if f.get("fill"):
+            cell.fill = PatternFill("solid", fgColor=f["fill"][1:].upper())
+        if f.get("align"):
+            cell.alignment = Alignment(horizontal=f["align"], wrap_text=cell.alignment.wrap_text, vertical="top")
+        if _excel_number(f):
+            cell.number_format = _excel_number(f)
+
+
+def _apply_rules(ws, rules: List) -> None:
+    """Conditional formatting as Excel's own rules, so they keep working in Excel."""
+    from openpyxl.formatting.rule import CellIsRule, ColorScaleRule, DataBarRule, FormulaRule
+    from openpyxl.styles import Font, PatternFill
+    for rule in rules:
+        if not isinstance(rule, dict) or rule.get("kind") not in RULE_KINDS or not _RANGE.match(str(rule.get("range", ""))):
+            continue
+        area, kind = rule["range"], rule["kind"]
+        if kind == "negative":
+            ws.conditional_formatting.add(area, CellIsRule(operator="lessThan", formula=["0"], font=Font(color="DC2626")))
+        elif kind == "above":
+            first = area.split(":")[0]
+            absolute = re.sub(r"([A-Z]+)(\d+)", r"$\1$\2", area)
+            ws.conditional_formatting.add(area, FormulaRule(formula=["AND(ISNUMBER(%s),%s>AVERAGE(%s))" % (first, first, absolute)],
+                                                            fill=PatternFill("solid", fgColor="BBF7D0")))
+        elif kind == "scale":
+            ws.conditional_formatting.add(area, ColorScaleRule(start_type="min", start_color="F87171", mid_type="percentile",
+                                                               mid_value=50, mid_color="FDE047", end_type="max", end_color="4ADE80"))
+        elif kind == "bars":
+            ws.conditional_formatting.add(area, DataBarRule(start_type="min", end_type="max", color="818CF8"))
+
+
 def to_xlsx(title: str, text: str) -> bytes:
     from openpyxl import Workbook
     from openpyxl.chart import BarChart, LineChart, PieChart, Reference
@@ -207,6 +299,8 @@ def to_xlsx(title: str, text: str) -> bytes:
         if raw.startswith("=") and _EXTERNAL_FORMULA.search(raw):
             ws[key].data_type = "s"
     _dress(ws, sheet.get("cells") or {})
+    _apply_formats(ws, sheet.get("formats") if isinstance(sheet.get("formats"), dict) else {})
+    _apply_rules(ws, sheet.get("rules") if isinstance(sheet.get("rules"), list) else [])
     for i, chart in enumerate(sheet.get("charts") or []):
         first, last = chart["range"].split(":")
         start, end = _position(first), _position(last)

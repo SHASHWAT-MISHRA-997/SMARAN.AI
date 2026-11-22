@@ -1,20 +1,36 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import PageInline from './PageInline';
-import MediaBlock from './MediaBlock';
+import SlideCanvas, { STAGE_H, STAGE_W } from './SlideCanvas';
 
 /**
  * Present mode: a page shown as slides, full screen. Each "# " heading is a
  * slide (splitSlides). Arrow keys, Space or a click move on; Esc leaves.
- * Colours come from the page's theme, the same ones PowerPoint and the slide
- * PDF use (THEMES in backend/app/pages.py).
+ *
+ * Drawn by SlideCanvas, the same renderer as the slide editor and its
+ * thumbnails, so what was designed is what is shown. Colours come from the
+ * page's theme, the same ones PowerPoint and the slide PDF use (THEMES in
+ * backend/app/pages.py); the deck's transition and animation play here.
  */
-export default function SlideShow({ slides, theme, titles, onClose }) {
+export default function SlideShow({ slides, theme, titles, onClose, transition = 'fade', animation = 'rise', background = 'gradient' }) {
   const [at, setAt] = useState(0);
+  const [size, setSize] = useState(() => fit());
   const root = useRef(null);
   const last = slides.length - 1;
   const go = useCallback((step) => setAt((i) => Math.min(last, Math.max(0, i + step))), [last]);
+
+  function fit() {
+    if (typeof window === 'undefined') return 960;
+    const w = window.innerWidth;
+    const h = window.innerHeight - 64;          // the controls underneath
+    return Math.max(320, Math.min(w, h * STAGE_W / STAGE_H));
+  }
+
+  useEffect(() => {
+    const onResize = () => setSize(fit());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     const keys = (e) => {
@@ -42,10 +58,6 @@ export default function SlideShow({ slides, theme, titles, onClose }) {
   }, [onClose]);
 
   const slide = slides[at];
-  // A picture, GIF or clip sits beside the words; the first one on a slide.
-  const media = slide.blocks.find((block) => block.type === 'media');
-  const words = slide.blocks.filter((block) => block.type !== 'media');
-  let number = 0;
   // Into <body>, above everything: inside the app a parent's stacking made
   // "fixed" cover only part of the window, and the header and Smaru's bubble
   // showed over the slide (found testing).
@@ -53,40 +65,15 @@ export default function SlideShow({ slides, theme, titles, onClose }) {
     <div ref={root} role="dialog" aria-label="Presentation" style={{ background: theme.bg, color: theme.fg }}
          className="fixed inset-0 z-[2147483000] flex select-none flex-col"
          onClick={(e) => go(e.clientX > window.innerWidth / 3 ? 1 : -1)}>
-      {/* Keyed by the slide: each one enters with its own transition, and its
-          points follow one after another. */}
-      <div key={at} className={`slide-enter flex min-h-0 flex-1 gap-[4vw] overflow-y-auto px-[7vw] ${media && !slide.cover ? 'flex-row items-center' : 'flex-col'} ${slide.cover ? 'items-center justify-center text-center' : 'justify-start pt-[8vh]'}`}>
-        <div className={media && !slide.cover ? 'min-w-0 flex-1' : ''}>
-        <h1 style={{ color: slide.cover ? theme.accent : theme.fg }}
-            className={`font-extrabold leading-tight ${slide.cover ? 'text-[clamp(2rem,6vw,5rem)]' : 'mb-[4vh] text-[clamp(1.6rem,4vw,3.4rem)]'}`}>
-          <PageInline text={slide.title} titles={titles} accent={theme.accent} />
-        </h1>
-        <div className={`space-y-[1.6vh] text-[clamp(1rem,2.3vw,2rem)] leading-snug ${slide.cover ? 'mt-[3vh] opacity-90' : ''}`}>
-          {words.map((block, index) => {
-            number = block.type === 'numbered' ? number + 1 : 0;
-            const enter = { animationDelay: `${180 + index * 140}ms` };
-            if (block.type === 'divider') return <hr key={block.key} style={{ borderColor: theme.accent, ...enter }} className="slide-item opacity-40" />;
-            if (block.type === 'code') {
-              return <pre key={block.key} style={enter} className="slide-item overflow-hidden whitespace-pre-wrap rounded-xl bg-black/25 p-4 font-mono text-[0.7em]">{block.text}</pre>;
-            }
-            const marker = block.type === 'bullet' ? '•' : block.type === 'numbered' ? `${number}.`
-              : block.type === 'todo' ? (block.checked ? '☑' : '☐') : '';
-            return (
-              <div key={block.key} className={`slide-item flex gap-[0.6em] ${block.type === 'quote' ? 'border-l-4 pl-[0.8em] italic opacity-90' : ''} ${block.type === 'h2' || block.type === 'h3' ? 'font-bold' : ''}`}
-                   style={block.type === 'quote' ? { borderColor: theme.accent, ...enter } : enter}>
-                {marker && <span style={{ color: theme.accent }} className="shrink-0">{marker}</span>}
-                <span><PageInline text={block.text} titles={titles} accent={theme.accent} /></span>
-              </div>
-            );
-          })}
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        {/* Keyed by the slide: each one enters with the deck's transition,
+            and its points arrive with the deck's animation. */}
+        <div key={at} className={`deck-transition-${transition}`}>
+          <SlideCanvas slide={slide} theme={theme} index={at} total={slides.length} width={size} titles={titles}
+                       animate animation={animation} background={background} />
         </div>
-        </div>
-        {media && (
-          <MediaBlock block={media} slide
-                      className={`slide-media shrink-0 ${slide.cover ? 'mt-[4vh] h-[38vh] w-[min(60vw,900px)]' : 'h-[62vh] w-[42vw]'}`} />
-        )}
       </div>
-      <div className="flex items-center justify-between px-6 py-4 text-sm opacity-70" onClick={(e) => e.stopPropagation()}>
+      <div className="flex h-16 items-center justify-between px-6 text-sm opacity-70" onClick={(e) => e.stopPropagation()}>
         <button type="button" aria-label="Leave presentation" onClick={onClose} className="rounded-lg p-2 hover:bg-white/10"><X className="h-5 w-5" /></button>
         <div className="flex items-center gap-2">
           <button type="button" aria-label="Previous slide" disabled={at === 0} onClick={() => go(-1)} className="rounded-lg p-2 hover:bg-white/10 disabled:opacity-30"><ChevronLeft className="h-5 w-5" /></button>

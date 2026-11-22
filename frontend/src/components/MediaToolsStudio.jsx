@@ -32,7 +32,19 @@ function PodcastLibrary({ generating }) {
       .then(async response => {
         if (!response.ok) throw new Error('Could not load your episodes.');
         const data = await response.json();
-        setEpisodes(data.items || []);
+        const items = data.items || [];
+        setEpisodes(items);
+        // Episodes made before covers were automatic get one now, one at a
+        // time so a long list does not fire a burst of photo searches.
+        for (const episode of items.filter(item => !item.meta?.cover).slice(0, 12)) {
+          if (controller.signal.aborted) break;
+          try {
+            const made = await fetchWithAuth(`${API_BASE}/api/drive/${encodeURIComponent(episode.id)}/cover/auto`, { method: 'POST', signal: controller.signal });
+            if (!made.ok) continue;
+            const { item } = await made.json();
+            if (item) setEpisodes(current => current.map(old => old.id === item.id ? item : old));
+          } catch { if (controller.signal.aborted) break; }
+        }
       }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();
   }, [generating]);
@@ -61,7 +73,7 @@ function PodcastLibrary({ generating }) {
   return <section className="mt-6 space-y-3 border-t border-zinc-500/30 pt-5">
     <h2 className="text-lg font-semibold">Your episodes</h2>
     {error && <p role="alert" className="text-sm text-rose-500">{error}</p>}
-    {!episodes.length && !error && <p className="text-sm text-zinc-500">Episodes you create appear here.</p>}
+    {!episodes.length && !error && <p className="text-sm text-zinc-600 dark:text-zinc-400">Episodes you create appear here.</p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {episodes.map(episode => <article key={episode.id} className="min-w-0 rounded-2xl border border-zinc-500/30 p-3">
         <button type="button" aria-label={`Play ${episode.meta?.title || episode.name}`}
@@ -79,7 +91,7 @@ function PodcastLibrary({ generating }) {
         </label>
         {episodeId === episode.id && (audio
           ? <audio autoPlay controls src={audio} className="mt-2 w-full" />
-          : <p className="text-xs text-zinc-500">Loading audio…</p>)}
+          : <p className="text-xs text-zinc-600 dark:text-zinc-400">Loading audio…</p>)}
       </article>)}
     </div>
   </section>;
@@ -198,7 +210,7 @@ export default function MediaToolsStudio({
             <option value={0.85}>Relaxed</option><option value={1}>Standard</option><option value={1.15}>Faster</option>
           </select></label>}
           {studioKind === 'audio' && voiceLanguage === 'en' && <label><input type="checkbox" checked={onlineVoice} onChange={e => setOnlineVoice(e.target.checked)} /> Use online neural voice</label>}
-          <span className="text-zinc-500">Online neural voices send the script to Microsoft. Offline voiceover supports English.</span>
+          <span className="text-zinc-600 dark:text-zinc-400">Online neural voices send the script to Microsoft. Offline voiceover supports English.</span>
         </div>}
 
         {/* Top Media Lab Studio Switcher */}
@@ -224,7 +236,7 @@ export default function MediaToolsStudio({
               );
             })}
           </div>
-          <span className="text-[11px] text-zinc-500">
+          <span className="text-[11px] text-zinc-600 dark:text-zinc-400">
             Output saves automatically inside <strong className="text-zinc-700 dark:text-zinc-300">Drive</strong>
           </span>
         </div>
@@ -234,7 +246,7 @@ export default function MediaToolsStudio({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-8 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-zinc-500">Narration Script</span>
+                <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Narration Script</span>
                 <div className="flex flex-wrap gap-1.5">
                   {SCRIPT_STARTERS.map(([name, txt]) => (
                     <button
@@ -255,7 +267,7 @@ export default function MediaToolsStudio({
                 placeholder="Paste your narration script, video voiceover, or announcement text..."
                 className="w-full rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 p-4 text-sm leading-relaxed outline-none focus:border-indigo-500"
               />
-              <div className="flex items-center justify-between text-[11px] text-zinc-500">
+              <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">
                 <span>{wordCount} words · Estimated duration ~{wordCount ? Math.round(estSeconds / voiceSpeed) : 0}s</span>
                 <span>Saved as playable audio in Drive</span>
               </div>
@@ -263,7 +275,7 @@ export default function MediaToolsStudio({
 
             <div className="lg:col-span-4 space-y-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#13151d] p-4 flex flex-col justify-between">
               <div className="space-y-3">
-                <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Choose Voice Persona</p>
+                <p className="text-[11px] font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Choose Voice Persona</p>
                 {[
                   ['female', 'Asha', 'Warm, articulate female narrator'],
                   ['male', 'Dev', 'Clear, grounded male narrator'],
@@ -285,7 +297,7 @@ export default function MediaToolsStudio({
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs font-black">{name}</p>
-                      <p className="text-[11px] text-zinc-500 truncate">{sub}</p>
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">{sub}</p>
                     </div>
                   </button>
                 ))}
@@ -307,7 +319,7 @@ export default function MediaToolsStudio({
         {studioKind === 'music' && (
           <div className="space-y-4">
             <div className="space-y-2">
-              <span className="text-xs font-bold text-zinc-500 flex items-center gap-1.5">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-fuchsia-400" /> Click a Mood Preset or Write Your Own Prompt
               </span>
               <div className="flex flex-wrap gap-2">
@@ -331,7 +343,7 @@ export default function MediaToolsStudio({
               className="w-full rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 p-4 text-sm outline-none focus:border-fuchsia-500"
             />
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-zinc-500">Uses cloud Lyria/MusicGen or built-in local synthesizer fallback.</span>
+              <span className="text-xs text-zinc-600 dark:text-zinc-400">Uses cloud Lyria/MusicGen or built-in local synthesizer fallback.</span>
               <button
                 type="button"
                 disabled={jobBusy || !mediaPrompt.trim()}
@@ -349,7 +361,7 @@ export default function MediaToolsStudio({
         {studioKind === 'podcast' && (
           <div className="space-y-4">
             <div className="space-y-2">
-              <span className="text-xs font-bold text-zinc-500 flex items-center gap-1.5">
+              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
                 <Headphones className="w-3.5 h-3.5 text-pink-400" /> Topic Starters or Article URL
               </span>
               <div className="flex flex-wrap gap-2">
@@ -373,7 +385,7 @@ export default function MediaToolsStudio({
               className="w-full rounded-2xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 p-4 text-sm outline-none focus:border-pink-500"
             />
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-zinc-500">Generates natural back-and-forth dialogue and saves audio in Drive.</span>
+              <span className="text-xs text-zinc-600 dark:text-zinc-400">Generates natural back-and-forth dialogue and saves audio in Drive.</span>
               <button
                 type="button"
                 disabled={jobBusy || !mediaPrompt.trim()}
@@ -398,7 +410,7 @@ export default function MediaToolsStudio({
             </div>
             <label className="block space-y-2 rounded-2xl border border-dashed border-sky-500/40 bg-sky-500/5 p-4">
               <span className="block font-semibold">Upload a video</span>
-              <span className="block text-xs text-zinc-500">MP4, MOV, M4V, MKV or WebM up to 100 MB. Processed on the connected SMARAN computer.</span>
+              <span className="block text-xs text-zinc-600 dark:text-zinc-400">MP4, MOV, M4V, MKV or WebM up to 100 MB. Processed on the connected SMARAN computer.</span>
               <input type="file" accept=".mp4,.mov,.m4v,.mkv,.webm" disabled={jobBusy}
                 className="block w-full text-sm" onChange={event => {
                   const file = event.target.files?.[0];
@@ -414,7 +426,7 @@ export default function MediaToolsStudio({
             </label>
             {clipPreview && <video controls playsInline preload="metadata" src={clipPreview} className="max-h-72 w-full rounded-xl bg-black" />}
             <div className="space-y-1.5">
-              <label htmlFor="highlight-source" className="block text-[11px] font-bold text-zinc-500">Local video file path</label>
+              <label htmlFor="highlight-source" className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-400">Local video file path</label>
               <input
                 id="highlight-source"
                 value={clipPath}
@@ -425,16 +437,16 @@ export default function MediaToolsStudio({
               />
             </div>
             {clipFile && <label className="block space-y-2 text-sm">
-              <span className="font-semibold">Find a highlight by prompt <span className="text-zinc-500">(optional)</span></span>
+              <span className="font-semibold">Find a highlight by prompt <span className="text-zinc-600 dark:text-zinc-400">(optional)</span></span>
               <textarea rows={2} maxLength={500} disabled={jobBusy} value={clipInstruction}
                 onChange={event => setClipInstruction(event.target.value)}
                 placeholder="Find where the speaker explains the next steps."
                 className="block w-full rounded-xl border border-zinc-500/40 bg-transparent p-3" />
-              <span className="block text-xs text-zinc-500">Searches spoken content in the first 15 minutes. Your configured AI model reads the transcript.</span>
+              <span className="block text-xs text-zinc-600 dark:text-zinc-400">Searches spoken content in the first 15 minutes. Your configured AI model reads the transcript.</span>
             </label>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label htmlFor="highlight-start" className="block text-[11px] font-bold text-zinc-500">Start time (seconds)</label>
+                <label htmlFor="highlight-start" className="block text-[11px] font-bold text-zinc-600 dark:text-zinc-400">Start time (seconds)</label>
                 <input
                   id="highlight-start"
                   type="number" min="0" max="86400" step="0.1"
@@ -447,7 +459,7 @@ export default function MediaToolsStudio({
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="highlight-duration" className="text-[11px] font-bold text-zinc-500">Clip duration (seconds)</label>
+                  <label htmlFor="highlight-duration" className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">Clip duration (seconds)</label>
                   <div className="flex gap-1">
                     {['15', '30', '60'].map((sec) => (
                       <button
@@ -509,7 +521,7 @@ export default function MediaToolsStudio({
           <span>Multi-source investigation: gathers sources, compares evidence, and saves a cited dossier inside <strong>Drive</strong>.</span>
         </div>
         <div className="space-y-1.5">
-          <span className="text-[11px] font-bold text-zinc-500">Quick Investigation Starters</span>
+          <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">Quick Investigation Starters</span>
           <div className="flex flex-wrap gap-1.5">
             {RESEARCH_STARTERS.map((q) => (
               <button
@@ -549,7 +561,7 @@ export default function MediaToolsStudio({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold text-zinc-500">Target:</span>
+            <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">Target:</span>
             <select
               value={trTarget}
               onChange={(e) => setTrTarget(e.target.value)}
@@ -588,7 +600,7 @@ export default function MediaToolsStudio({
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-[11px] text-zinc-500">
+            <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">
               <span className="font-bold">Source Text</span>
               <span className="font-mono">{srcWords} words</span>
             </div>
@@ -602,7 +614,7 @@ export default function MediaToolsStudio({
           </div>
 
           <div className="space-y-2 flex flex-col">
-            <div className="flex items-center justify-between text-[11px] text-zinc-500">
+            <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">
               <span className="font-bold">Translated Output ({LANG_OPTIONS.find((l) => l[0] === trTarget)?.[1]})</span>
               {trOutput && (
                 <button
@@ -622,7 +634,7 @@ export default function MediaToolsStudio({
               )}
             </div>
             <div className="flex-1 min-h-44 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#13151d] p-4 text-sm whitespace-pre-wrap">
-              {trOutput || <span className="text-zinc-400">Your translated output will appear here…</span>}
+              {trOutput || <span className="text-zinc-600 dark:text-zinc-400">Your translated output will appear here…</span>}
             </div>
           </div>
         </div>
@@ -660,7 +672,7 @@ export default function MediaToolsStudio({
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-zinc-500">Breaks text into atomic factual claims and cross-checks live web citations.</span>
+          <span className="text-xs text-zinc-600 dark:text-zinc-400">Breaks text into atomic factual claims and cross-checks live web citations.</span>
           <div className="flex flex-wrap gap-1.5">
             {FACT_STARTERS.map((sample, i) => (
               <button
@@ -721,7 +733,7 @@ export default function MediaToolsStudio({
                       : c.verdict === 'contradicted' ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500'
                   }`}>{c.verdict}</span>
                 </div>
-                <p className="text-zinc-500 leading-relaxed">{c.why}</p>
+                <p className="text-zinc-600 dark:text-zinc-400 leading-relaxed">{c.why}</p>
                 {c.source?.url && (
                   <a href={c.source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-indigo-400 hover:underline font-semibold">
                     <span>{c.source.title || c.source.url}</span>
@@ -740,7 +752,7 @@ export default function MediaToolsStudio({
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-bold text-zinc-500 mr-1">Try searching:</span>
+          <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 mr-1">Try searching:</span>
           {DOWNLOAD_STARTERS.map((q) => (
             <button
               key={q}
@@ -769,7 +781,7 @@ export default function MediaToolsStudio({
           finally { setJobBusy(false); }
         }}>
           <div className="flex-1 flex items-center gap-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/70 px-3.5 py-2.5">
-            <Search className="w-4 h-4 text-zinc-400 shrink-0" />
+            <Search className="w-4 h-4 text-zinc-600 dark:text-zinc-400 shrink-0" />
             <input
               aria-label="File URL or search terms"
               value={dlQuery}
@@ -793,7 +805,7 @@ export default function MediaToolsStudio({
             <div key={c.url} className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#13151d] p-3.5 text-xs">
               <div className="min-w-0">
                 <p className="font-bold truncate">{c.name}</p>
-                <p className="text-zinc-500 truncate font-mono text-[11px]">{c.site} · {c.url}</p>
+                <p className="text-zinc-600 dark:text-zinc-400 truncate font-mono text-[11px]">{c.site} · {c.url}</p>
               </div>
               {c.web_page ? (
                 <a href={c.url} target="_blank" rel="noopener noreferrer" className="rounded-xl border px-3.5 py-2 font-semibold">Open source</a>

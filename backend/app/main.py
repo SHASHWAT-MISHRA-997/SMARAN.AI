@@ -50,7 +50,7 @@ from datetime import datetime, timedelta
 # price of reaching glibc 2.28 - and died on startup with "The local engine
 # could not start: name Tuple is not defined". The bug was always there; one
 # interpreter was hiding it.
-from typing import Generator, List, Optional, Tuple
+from typing import Dict, Generator, List, Optional, Tuple
 from pydantic import BaseModel as PydanticBaseModel, BaseModel, EmailStr, field_validator
 import requests
 import httpx
@@ -530,6 +530,12 @@ from app.model_info import router as model_info_router
 app.include_router(model_info_router)
 from app.ollama_manager import router as ollama_manager_router
 app.include_router(ollama_manager_router)
+from app.prompt_enhance import router as prompt_enhance_router
+app.include_router(prompt_enhance_router)
+from app.smaran_gateway import router as smaran_gateway_router
+app.include_router(smaran_gateway_router)
+from app.guardian import router as guardian_router
+app.include_router(guardian_router)
 
 class ClientLog(BaseModel):
     """Something that went wrong in the page, written where it can be read.
@@ -2060,6 +2066,46 @@ def list_sessions(section: Optional[str] = None, db: Session = Depends(get_db), 
         for row in rows
     ]
 
+@app.get("/api/chat/search")
+def search_chats(q: str = "", section: Optional[str] = None, db: Session = Depends(get_db),
+                 current_user: User = Depends(get_current_user)):
+    """Conversations whose title or messages contain `q`, newest first, each
+    with the line that matched. Only this person's chats; temporary chats are
+    not history and are never found."""
+    words = (q or "").strip()[:200]
+    if len(words) < 2:
+        return []
+    from app import temporary_chats
+    pattern = "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    base = db.query(ChatSession).filter(ChatSession.user_id == current_user.id)
+    hidden = temporary_chats.ids()
+    if hidden:
+        base = base.filter(~ChatSession.id.in_(hidden))
+    if section in CHAT_SECTIONS:
+        base = base.filter(ChatSession.section == section)
+    by_title = base.filter(ChatSession.title.ilike(pattern, escape="\\")).order_by(ChatSession.updated_at.desc()).limit(30).all()
+    hits = (db.query(ChatMessage.session_id, ChatMessage.content)
+            .join(ChatSession, ChatSession.id == ChatMessage.session_id)
+            .filter(ChatSession.user_id == current_user.id, ChatMessage.content.ilike(pattern, escape="\\"))
+            .order_by(ChatMessage.created_at.desc()).limit(200).all())
+    snippets: Dict[str, str] = {}
+    for session_id, content in hits:
+        if session_id in snippets:
+            continue
+        text = re.sub(r"\s+", " ", str(content or ""))
+        at = text.lower().find(words.lower())
+        start = max(0, at - 50)
+        snippets[session_id] = ("…" if start else "") + text[start:start + 160] + ("…" if len(text) > start + 160 else "")
+    rows = {row.id: row for row in by_title}
+    if snippets:
+        for row in base.filter(ChatSession.id.in_(list(snippets))).all():
+            rows.setdefault(row.id, row)
+    ordered = sorted(rows.values(), key=lambda row: row.updated_at, reverse=True)[:30]
+    return [{"id": row.id, "title": row.title, "section": getattr(row, "section", "chat") or "chat",
+             "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+             "snippet": snippets.get(row.id, "")} for row in ordered]
+
+
 @app.put("/api/chat/sessions/{session_id}/section")
 def update_session_section(session_id: str, payload: dict, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Move a conversation between SMARAN Chat and SMARAN Code sections."""
@@ -3297,6 +3343,8 @@ _CLOUD_PROVIDER_ENDPOINTS = {
     "huggingface": "https://router.huggingface.co/v1",
     "deepseek": "https://api.deepseek.com/v1",
     "sambanova": "https://api.sambanova.ai/v1",
+    # AI Fiesta's Mesh API: OpenAI-compatible gateway, paid per token (meshapi.ai).
+    "mesh": "https://api.meshapi.ai/v1",
     "nvidia": "https://integrate.api.nvidia.com/v1",
     "openai": "https://api.openai.com/v1",
     "anthropic": "https://api.anthropic.com/v1",
@@ -3310,6 +3358,7 @@ _CLOUD_PROVIDER_ENV_VARS = {
     "gemini": "GEMINI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
     "sambanova": "SAMBANOVA_API_KEY",
+    "mesh": "MESH_API_KEY",
     "nvidia": "NVIDIA_API_KEY",
     "openai": "OPENAI_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
@@ -3412,6 +3461,12 @@ async def _fetch_cloud_provider_models(provider: str, api_key: str) -> tuple[lis
         elif provider == "cohere":
             raw_models = [{"id": m["name"]} for m in response.json().get("models", [])
                           if m.get("name") and not m.get("is_deprecated") and "chat" in (m.get("endpoints") or [])]
+        elif provider == "mesh":
+            listed = response.json()
+            listed = listed if isinstance(listed, list) else (listed.get("data") or listed.get("items") or [])
+            # Text models only; "auto" is Mesh's own router and is offered too.
+            raw_models = [m for m in listed if isinstance(m, dict) and m.get("id")
+                          and str(m.get("model_type") or "text") == "text"] + [{"id": "auto"}]
         else:
             raw_models = [m for m in response.json().get("data", []) if m.get("id")]
         if provider == "openai":
@@ -3801,7 +3856,8 @@ async def _run_research(plan: dict, question: str, messages_payload: list, retri
     sources = result["sources"]
     plan["sources"] = sources
     if sources:
-        evidence = answer_engine.evidence_block(sources)
+        from app import guardian as _guardian_mod
+        evidence = _guardian_mod.shield_untrusted(answer_engine.evidence_block(sources), "research")
     else:
         evidence = ("(The search returned nothing usable%s. Say that current information could "
                     "not be found; do not invent sources or facts.)"
@@ -3987,7 +4043,7 @@ def _cloud_body(model: str, messages: list, temperature: float, section: str, pr
 _NO_STREAM_USAGE = {"huggingface"}
 
 
-_CLOUD_AUTO_PROVIDER_ORDER = ("gemini", "groq", "openrouter", "cohere", "deepseek", "nvidia", "sambanova", "openai", "anthropic", "huggingface")
+_CLOUD_AUTO_PROVIDER_ORDER = ("gemini", "groq", "openrouter", "cohere", "deepseek", "nvidia", "sambanova", "openai", "anthropic", "huggingface", "mesh")
 _CLOUD_AUTO_MODEL_PREFERENCES = {
     # Concrete versions before the "-latest" aliases. The aliases have been
     # answering 503 while the versioned models they stand for reply in about
@@ -4443,6 +4499,12 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     if _refused:
         # "refusal" lets the chat show this as a reply, not as a failure.
         return JSONResponse(status_code=400, content={"detail": _refused, "refusal": True})
+    # Guardian safety rules (app/guardian.py): weapons that hurt many people
+    # are refused; self-harm gets a caring reply with helplines, not a refusal.
+    from app import guardian as _guardian
+    _guardian_refusal, _guardian_rule = _guardian.check_request(chat_req.prompt or "")
+    if _guardian_refusal:
+        return JSONResponse(status_code=400, content={"detail": _guardian_refusal, "refusal": True})
 
     # Web Search and strict uploaded-file RAG are intentionally separate modes.
     # If an older frontend sends both flags, explicit Web ON wins so the live
@@ -4615,7 +4677,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             part = f"{header}{text_part}\n"
             context_parts.append(part)
             context_chars += len(part)
-        context_str = "\n".join(context_parts)
+        context_str = _guardian.shield_untrusted("\n".join(context_parts), "documents")
         if len(context_parts) < len(retrieved_chunks):
             context_str += f"\n\n[COVERAGE NOTICE: {len(context_parts)} of {len(retrieved_chunks)} chunks fit in this model context. Continue in the next response from chunk {len(context_parts) + 1}; do not claim full coverage yet.]"
 
@@ -4976,7 +5038,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                         "url": item["url"],
                         "score": 1.0
                     })
-                web_context_formatted = "\n\n".join(web_str_lines)[:3000]
+                web_context_formatted = _guardian.shield_untrusted("\n\n".join(web_str_lines)[:3000], "web")
                 user_content += (
                     f"\n\n LIVE WEB SEARCH RESULTS (REAL-TIME DATA YOU MUST USE THESE)\n"
                     f"{web_context_formatted}\n"
@@ -5064,6 +5126,10 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             "until they ask for something else. Never reply in a language they neither used nor asked for."
         )
     
+    if (context_str or web_references or research_plan) and _guardian.prefs()["injection_shield"]:
+        user_content += "\n\n" + _guardian.UNTRUSTED_NOTE + "\n\n"
+    if _guardian_rule:
+        user_content += "\n\n" + _guardian_rule + "\n\n"
     # Use processing_prompt for all internal logic
     user_content += f"USER PROMPT:\n{original_prompt}"
     
@@ -5092,7 +5158,21 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             "```\n"
             "Use plain text labels only; never use LaTex or backslashes. Do not include any extra text inside the markdown code block. Rest of the response can be regular text analysis.)"
         )
-        
+    # A flowchart or block diagram is drawn as a picture the chat can show and
+    # the person can download (SVG / PNG buttons on the block), not as Mermaid
+    # code they would have to paste somewhere else to see.
+    wants_diagram = req_section not in ("design", "code") and re.search(
+        r"\b(flow ?chart|block diagram|diagram|flow diagram|mind ?map|org(anisation|anization)? chart|"
+        r"process flow|architecture diagram|sequence diagram)\b", prompt_lower)
+    if wants_diagram and not wants_chart:
+        user_content += (
+            "\n\n(Instruction: Draw the diagram as ONE self-contained SVG inside a ```svg code block: "
+            "a viewBox, a white or very light background rect, rounded boxes with readable 14-16px labels, "
+            "arrows with arrowhead markers, a consistent left-to-right or top-to-bottom layout, and no "
+            "scripts, external images, fonts or links. Keep every label inside its box. Explain the "
+            "diagram in normal text outside the code block.)"
+        )
+
     # If user sent a greeting, the system prompt already handles greeting behavior.
     # Do not inject user-facing instructions into the prompt content.
     is_greeting = processing_prompt.lower().strip() in ["hello", "hi", "hey", "namaste", "good morning", "good evening", "good afternoon", "hlo", "hii", "test"]
@@ -5412,6 +5492,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             and not chat_req.cloud_provider
         )
 
+        cloud_already_tried = False
         if chat_req.cloud_provider or (auto_candidates and not chose_local_model):
             endpoints = {
                 'groq': 'https://api.groq.com/openai/v1',
@@ -5420,6 +5501,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 'huggingface': 'https://router.huggingface.co/v1',
                 'deepseek': 'https://api.deepseek.com/v1',
                 'sambanova': 'https://api.sambanova.ai/v1',
+                'mesh': 'https://api.meshapi.ai/v1',
                 'nvidia': 'https://integrate.api.nvidia.com/v1',
                 'openai': 'https://api.openai.com/v1',
                 'anthropic': 'https://api.anthropic.com/v1',
@@ -5465,6 +5547,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             from app import model_router
             route_task = model_router.classify(processing_prompt, req_section,
                                                web=bool(getattr(chat_req, 'web_search', False)))
+            if getattr(chat_req, 'voice_mode', False) and route_task == 'chat':
+                route_task = 'voice'   # spoken: the quickest first word wins
             picked = (str(chat_req.cloud_provider or '').lower().strip(), str(chat_req.cloud_model or '').strip())
             pinned = [c for c in normalized_candidates[:1] if picked[0] and c[:2] == picked]
             ranked, skipped = model_router.rank(
@@ -5475,7 +5559,13 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 ranked_routes.insert(0, pinned[0])
             pinned_skipped = [note for note in skipped if pinned and note.startswith('%s/%s ' % pinned[0][:2])]
             normalized_candidates = ranked_routes
-            if not normalized_candidates:
+            if not normalized_candidates and available_models:
+                # Seamless failover: every cloud route is down or refused, but
+                # this computer has a model. The loop below is skipped and the
+                # code after it answers locally - the person sees an answer,
+                # not an outage notice.
+                pass
+            elif not normalized_candidates:
                 reason = '; '.join(skipped[:3])
                 yield json.dumps({'error': ('Every configured cloud model is unavailable right now (%s). Fix the key or '
                                             'billing in Model Catalog & Matrix, or run a local model.' % reason) if reason
@@ -5489,6 +5579,9 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             # this reply. Four Gemini models in a row answered "exceeded your
             # quota" one after another, and the reply ended with nothing.
             dead_providers: dict = {}
+            cloud_already_tried = bool(normalized_candidates)
+            # Guardian: the copy that goes off this computer; the local model keeps messages_payload.
+            cloud_messages_payload = _guardian.for_cloud(messages_payload, "chat")
             routing_started = time.time()
             attempts = 0
             previous = None
@@ -5514,8 +5607,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 usage_tokens = None
                 try:
                     if provider == 'anthropic':
-                        system_text = "\n\n".join(str(m.get('content', '')) for m in messages_payload if m.get('role') == 'system')
-                        anthropic_messages = [{'role': m.get('role'), 'content': str(m.get('content', ''))} for m in messages_payload if m.get('role') in ('user', 'assistant')]
+                        system_text = "\n\n".join(str(m.get('content', '')) for m in cloud_messages_payload if m.get('role') == 'system')
+                        anthropic_messages = [{'role': m.get('role'), 'content': str(m.get('content', ''))} for m in cloud_messages_payload if m.get('role') in ('user', 'assistant')]
                         headers = {'x-api-key': api_key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json'}
                         payload = {'model': model, 'messages': anthropic_messages, 'stream': True, 'temperature': answer_temperature, 'max_tokens': 16384 if req_section in ('design', 'code') else 4096}
                         if system_text:
@@ -5545,8 +5638,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                         accumulated_response += token
                                         yield json.dumps({'token': token}) + '\n'
                     elif provider == 'gemini':
-                        system_text = "\n\n".join(str(m.get('content', '')) for m in messages_payload if m.get('role') == 'system')
-                        contents = [{'role': 'model' if m.get('role') == 'assistant' else 'user', 'parts': [{'text': str(m.get('content', ''))}]} for m in messages_payload if m.get('role') in ('user', 'assistant')]
+                        system_text = "\n\n".join(str(m.get('content', '')) for m in cloud_messages_payload if m.get('role') == 'system')
+                        contents = [{'role': 'model' if m.get('role') == 'assistant' else 'user', 'parts': [{'text': str(m.get('content', ''))}]} for m in cloud_messages_payload if m.get('role') in ('user', 'assistant')]
                         payload = {'contents': contents, 'generationConfig': _gemini_generation_config(model, req_section, route_task)}
                         if system_text:
                             payload['system_instruction'] = {'parts': [{'text': system_text}]}
@@ -5590,7 +5683,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                     why = said or "the answer stopped mid-way"
                                     _note_route_failure(provider, model, 503, why, kind='server')
                                     rest = [c for c in normalized_candidates if (c[0], c[1]) != (provider, model)]
-                                    finished = await _finish_cut_reply(messages_payload, accumulated_response, rest)
+                                    finished = await _finish_cut_reply(cloud_messages_payload, accumulated_response, rest)
                                     if finished:
                                         more, who = finished
                                         accumulated_response += more
@@ -5625,7 +5718,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                             from huggingface_hub import InferenceClient
                             hf_client = InferenceClient(api_key=api_key)
                             yield _routed_event(model, source, failures, route_task)
-                            for chunk in hf_client.chat.completions.create(model=model, messages=messages_payload, stream=True, max_tokens=4096):
+                            for chunk in hf_client.chat.completions.create(model=model, messages=cloud_messages_payload, stream=True, max_tokens=4096):
                                 if chunk.choices and len(chunk.choices) > 0 and chunk.choices[0].delta:
                                     token = chunk.choices[0].delta.content or ''
                                     if token:
@@ -5642,7 +5735,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                         if provider == 'openrouter':
                             headers.update({'HTTP-Referer': 'http://localhost:3003', 'X-Title': 'SMARAN.AI'})
                         _route_begin(provider)
-                        body = _cloud_body(model, messages_payload, answer_temperature, req_section, provider)
+                        body = _cloud_body(model, cloud_messages_payload, answer_temperature, req_section, provider)
                         if route_task in _QUICK_TASKS and 'gpt-oss' in model.lower():
                             body['reasoning_effort'] = 'low'
                         refused = False
@@ -5687,7 +5780,7 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                                             continue
                             if refused or finish != 'length' or not accumulated_response:
                                 break
-                            body = _cloud_body(model, messages_payload + [
+                            body = _cloud_body(model, cloud_messages_payload + [
                                 {'role': 'assistant', 'content': accumulated_response},
                                 {'role': 'user', 'content': _CONTINUE_PROMPT},
                             ], answer_temperature, req_section, provider)
@@ -5792,6 +5885,8 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                     failures.append(f'{provider}/{model}: {"timed out" if timed_out else "connection error"}')
             # Record why every route was rejected; without this the user only
             # ever sees "unavailable" and the cause cannot be diagnosed.
+            # The local model on this computer gets the unmasked conversation.
+            # (the local fallback below uses messages_payload, unmasked)
             logger.warning("Cloud routing failed for all candidates: " + "; ".join(failures))
             # Tell the user what the log already knows. A bare "unavailable"
             # gave no way to tell an expired key from a rate limit from an
@@ -6162,8 +6257,39 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
                 # list of page snippets nobody had read (seen 2026-11-14: "reply
                 # with two words" got Wikipedia's entry on OK). What was found is
                 # still shown, named as sources that were found and not as an answer.
+                if not inference_success and not cloud_already_tried and auto_candidates:
+                    # Seamless failover the other way: Ollama is not running,
+                    # the model timed out or answered nothing. The best cloud
+                    # model that answers takes the turn (app.agent.loop picks
+                    # it by task and skips providers that refuse), so the
+                    # person gets a reply instead of a "service down" note.
+                    try:
+                        from app.agent.loop import _ask_best_cloud
+                        from app import model_router as _mr
+                        rescue = await _ask_best_cloud(
+                            messages_payload,
+                            task=_mr.classify(processing_prompt, req_section,
+                                              web=bool(getattr(chat_req, 'web_search', False))),
+                            wait=45, tries=4)
+                    except Exception as rescue_error:  # noqa: BLE001
+                        logger.info("Cloud rescue after local failure did not answer: %s", rescue_error)
+                        rescue = None
+                    if rescue and rescue.strip():
+                        logger.info("Local route failed (%s); answered by cloud failover.", local_reason or 'no reply')
+                        yield json.dumps({'model_routed': 'Auto failover (cloud)', 'execution_source': 'Cloud API - failover',
+                                          **({'fallback_reason': local_reason} if local_reason else {})}) + '\n'
+                        accumulated_response = rescue
+                        for start in range(0, len(rescue), 24):
+                            yield json.dumps({"token": rescue[start:start + 24]}) + "\n"
+                            await asyncio.sleep(0)
+                        inference_success = True
                 if not inference_success:
                     accumulated_response = _nothing_answered(raw_model, available_models, installed_models, local_reason=local_reason)
+                    if _guardian_rule:
+                        # Someone who may be in crisis never gets only an error.
+                        accumulated_response = ("I'm really glad you told me. You don't have to go through this alone, "
+                                                "and talking to someone right now can help. " + _guardian.HELPLINES
+                                                + " If you can, reach out to someone you trust and let them know how you feel.")
                     found = _sources_as_found(web_references + retrieved_chunks)
                     if found:
                         accumulated_response += "\n\n" + found
@@ -7481,7 +7607,7 @@ def model_status(model: Optional[str] = None):
         "groq": "GROQ_API_KEY", "cohere": "COHERE_API_KEY", "openrouter": "OPENROUTER_API_KEY",
         "huggingface": "HUGGINGFACE_API_KEY", "gemini": "GEMINI_API_KEY",
         "deepseek": "DEEPSEEK_API_KEY", "sambanova": "SAMBANOVA_API_KEY",
-        "nvidia": "NVIDIA_API_KEY",
+        "nvidia": "NVIDIA_API_KEY", "mesh": "MESH_API_KEY",
         "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
     }
     active_cloud = [provider for provider, env_name in cloud_key_env.items() if os.getenv(env_name, "").strip()]
@@ -8689,6 +8815,9 @@ async def compare_models_endpoint(
         "huggingface": "https://router.huggingface.co/v1",
         "deepseek": "https://api.deepseek.com/v1",
         "sambanova": "https://api.sambanova.ai/v1",
+        "mesh": "https://api.meshapi.ai/v1",
+    # AI Fiesta's Mesh API: OpenAI-compatible gateway, paid per token (meshapi.ai).
+    "mesh": "https://api.meshapi.ai/v1",
         "nvidia": "https://integrate.api.nvidia.com/v1",
         "openai": "https://api.openai.com/v1",
         "anthropic": "https://api.anthropic.com/v1",

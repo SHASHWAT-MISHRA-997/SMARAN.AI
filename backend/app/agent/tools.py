@@ -100,10 +100,17 @@ def list_files(workspace, path: str = "") -> str:
     """Everything in the workspace, or under one directory of it."""
     tree = workspace.tree()
     entries = tree.get("entries") or tree.get("tree") or []
-    if path:
-        wanted = path.strip("/\\")
+    # ".", "./" and "" all mean the whole project. "." was taken as a prefix,
+    # so listing the root said "Nothing found" with files right there.
+    wanted = (path or "").replace("\\", "/").strip()
+    while wanted.startswith("./"):
+        wanted = wanted[2:]
+    wanted = wanted.strip("/")
+    if wanted in ("", "."):
+        wanted = ""
+    if wanted:
         entries = [e for e in entries
-                   if str(e.get("path", "")).replace("\\", "/").startswith(wanted)]
+                   if (lambda p: p == wanted or p.startswith(wanted + "/"))(str(e.get("path", "")).replace("\\", "/"))]
     if not entries:
         return "Nothing found under %r." % (path or ".")
     lines = ["%s%s" % (e.get("path"), "/" if e.get("type") == "dir" else "")
@@ -160,6 +167,24 @@ def write_file(workspace, path: str, content: str) -> str:
     return "Wrote %s (%d lines).%s" % (path, lines, _verify_syntax(path, content))
 
 
+def create_folder(workspace, path: str) -> str:
+    """Make a folder (and any parents) inside the project.
+
+    Models reach for this first when asked to "make a folder for ..."; without
+    it the first step of such a task was "There is no tool called
+    'create_folder'" (found 2026-11-21). Inside the open folder only, like
+    every other change.
+    """
+    if not (path or "").strip():
+        raise ToolError("Give the folder's path inside the project.")
+    target = workspace.resolve(path.strip())
+    if target.exists() and not target.is_dir():
+        return "%s already exists and is a file, not a folder." % path
+    existed = target.is_dir()
+    target.mkdir(parents=True, exist_ok=True)
+    return ("%s already exists." if existed else "Created folder %s.") % path
+
+
 def edit_file(workspace, path: str, find: str, replace: str, replace_all: str = "") -> str:
     """Replace an exact piece of text in a file.
 
@@ -208,12 +233,24 @@ def search(workspace, query: str, path: str = "") -> str:
     return _clip("\n".join(found)) if found else "No file contains %r." % query
 
 
+def _windows_python(command: str) -> str:
+    """On Windows "python3" is the Microsoft Store's placeholder, not Python:
+    it prints "Python was not found" with exit code 9009, and a run spent a
+    step finding that out (2026-11-21). The real interpreter is "python"."""
+    import sys
+    if sys.platform != "win32":
+        return command
+    import re
+    return re.sub(r"(^|[;&|]\s*)python3(\.\d+)?(?=\s|$)", r"\1python", command)
+
+
 def run_command(workspace, command: str) -> str:
     """Run a shell command in the workspace and return what it printed.
 
     Routed through NemoClaw-style process sandbox enforcing timeout,
     restricted commands, and environment isolation.
     """
+    command = _windows_python(command)
     root = str(workspace.root)
     # The owner's Git rules, for git typed here as much as for the git tool.
     from app.agent import git_policy
@@ -234,6 +271,7 @@ def run_command(workspace, command: str) -> str:
 
 def start_process(workspace, command: str) -> str:
     """Start a server, watcher or anything that keeps running, in the background."""
+    command = _windows_python(command)
     from app.agent import git_policy, processes
     from app.agent.safety import refusal
     why = refusal(command)
@@ -584,7 +622,10 @@ TOOLS: Dict[str, tuple] = {
     "read_file":        (read_file,        ["path"],
                          "Read a file. Returns it with line numbers."),
     "write_file":       (write_file,       ["path", "content"],
-                         "Create or completely replace a file."),
+                         "Create or completely replace a file. Missing parent folders are created. "
+                         "Write the file's text exactly as it should be on disk, not XML-escaped."),
+    "create_folder":    (create_folder,    ["path"],
+                         "Create a folder (and any missing parent folders) inside the project."),
     "edit_file":        (edit_file,        ["path", "find", "replace"],
                          "Replace an exact piece of text in a file. The text must "
                          "appear exactly once, unless you add replace_all \"true\" - "

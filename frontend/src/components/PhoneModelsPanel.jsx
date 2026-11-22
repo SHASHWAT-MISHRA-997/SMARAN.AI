@@ -76,7 +76,7 @@ export default function PhoneModelsPanel({ onChosen }) {
   }, []);
 
   if (state.unavailable) {
-    return <p className="mt-2 text-xs text-zinc-500">On-device models need the SMARAN.AI Android app.</p>;
+    return <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">On-device models need the SMARAN.AI Android app.</p>;
   }
 
   const use = (id) => {
@@ -88,7 +88,7 @@ export default function PhoneModelsPanel({ onChosen }) {
 
   return (
     <div className="mt-3 space-y-2.5">
-      <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+      <p className="text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
         Download one once (Wi-Fi recommended). Downloads continue in the background while you switch tabs or other apps, and are kept across app updates.
         Free space on this phone: <b>{formatBytes(state.freeBytes || 0)}</b>.
       </p>
@@ -100,10 +100,10 @@ export default function PhoneModelsPanel({ onChosen }) {
           <div key={m.id} className={`rounded-xl border p-3 ${chosen === m.id ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30' : 'border-zinc-200 dark:border-zinc-800'}`}>
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="text-sm font-black text-zinc-900 dark:text-white">{m.name}</span>
-              <span className="text-[11px] font-semibold text-zinc-500">{m.maker} · {formatBytes(m.bytes)}</span>
+              <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">{m.maker} · {formatBytes(m.bytes)}</span>
               {m.vision && <span className="rounded-full bg-sky-100 dark:bg-sky-900/40 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">Images</span>}
             </div>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{m.strengths}</p>
+            <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">{m.strengths}</p>
             {partial && (
               <p className="mt-1 text-[11px] font-semibold text-indigo-500">{formatBytes(m.partialBytes)} of {formatBytes(m.bytes)} saved — ready to resume</p>
             )}
@@ -112,7 +112,7 @@ export default function PhoneModelsPanel({ onChosen }) {
                 <div className="h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
                   <div className="h-full bg-indigo-500 transition-all" style={{ width: `${pct}%` }} />
                 </div>
-                <p className="mt-1 text-[11px] text-zinc-500">{formatBytes(p.done)} of {formatBytes(p.total)} · {pct}%</p>
+                <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">{formatBytes(p.done)} of {formatBytes(p.total)} · {pct}%</p>
               </div>
             )}
             {errors[m.id] && <p className="mt-1 text-[11px] text-rose-500">{errors[m.id]}</p>}

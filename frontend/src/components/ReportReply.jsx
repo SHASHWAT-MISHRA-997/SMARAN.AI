@@ -24,7 +24,7 @@ export default function ReportReply({ reply = '', model = '', editableReply = fa
     }
   };
 
-  const chip = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200 dark:hover:border-rose-800/60 transition-all cursor-pointer select-none';
+  const chip = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200 dark:hover:border-rose-800/60 transition-all cursor-pointer select-none';
 
   return (
     <span className="relative inline-flex">
@@ -54,7 +54,7 @@ export default function ReportReply({ reply = '', model = '', editableReply = fa
               <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2}
                 placeholder="Anything to add (optional)"
                 className="mt-2 w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-2 py-1.5 text-xs" />
-              <p className="mt-1 text-[10px] text-zinc-500">Only the content and note shown here are sent to the developer. Your chat history is not included.</p>
+              <p className="mt-1 text-[10px] text-zinc-600 dark:text-zinc-400">Only the content and note shown here are sent to the developer. Your chat history is not included.</p>
               {state === 'failed' && <p className="mt-1 text-[11px] text-rose-600">Could not send - check the connection and try again.</p>}
               <div className="mt-2 flex justify-end gap-2">
                 <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-2.5 py-1 text-xs font-bold text-zinc-600 dark:text-zinc-300">Cancel</button>

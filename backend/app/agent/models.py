@@ -69,6 +69,7 @@ OPENAI_COMPATIBLE = {
     "deepseek": "https://api.deepseek.com/v1",
     "nvidia": "https://integrate.api.nvidia.com/v1",
     "sambanova": "https://api.sambanova.ai/v1",
+    "mesh": "https://api.meshapi.ai/v1",
     "huggingface": "https://router.huggingface.co/v1",
 }
 
@@ -78,7 +79,7 @@ OPENAI_COMPATIBLE = {
 KEY_ENV = {
     "cohere": "COHERE_API_KEY",
     "openai": "OPENAI_API_KEY", "groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY",
-    "deepseek": "DEEPSEEK_API_KEY", "nvidia": "NVIDIA_API_KEY", "sambanova": "SAMBANOVA_API_KEY", "huggingface": "HUGGINGFACE_API_KEY", "gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY", "nvidia": "NVIDIA_API_KEY", "sambanova": "SAMBANOVA_API_KEY", "mesh": "MESH_API_KEY", "huggingface": "HUGGINGFACE_API_KEY", "gemini": "GEMINI_API_KEY", "anthropic": "ANTHROPIC_API_KEY",
 }
 
 
@@ -199,7 +200,7 @@ def _ollama(model: str, messages: List[Dict], stop: Optional[threading.Event] = 
 
 async def complete(messages: List[Dict], model: str = "",
                    provider: str = "", api_key: str = "",
-                   attempts: int = 2, quick: bool = False) -> str:
+                   attempts: int = 2, quick: bool = False, guard: bool = True) -> str:
     """One reply. Raises with a readable reason rather than returning nothing.
 
     `attempts` is here for the orchestrator, which schedules its own backoff
@@ -214,6 +215,13 @@ async def complete(messages: List[Dict], model: str = "",
         if not api_key:
             raise ProviderError("No %s key is saved on this computer. Add one in Model Hub -> Cloud Provider Keys."
                                 % provider, kind="http")
+
+    # Guardian (app/guardian.py): secrets never leave this computer. Off for
+    # the code-writing agents (guard=False), where a key in a file being
+    # edited must reach the file unchanged.
+    if guard and provider and provider not in ("ollama", "local"):
+        from app import guardian
+        messages = guardian.for_cloud(messages, "agents")
 
     # Set when the run is stopped: the request runs on a worker thread that
     # cancelling the run cannot reach, and Ollama kept generating for a run

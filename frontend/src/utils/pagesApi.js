@@ -1,6 +1,6 @@
+import { saveBlob } from './saveFile';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
-import { inDesktopWindow } from './device';
 
 import { isNativeApp, loadLink } from './hostLink';
 
@@ -107,25 +107,13 @@ export function usePageSave(page, onSaved) {
  * nowhere there); in a browser it downloads. Returns what to tell the person.
  */
 export async function exportPage(pageId, format) {
-  try {
-    const res = await pagesApi(`/${pageId}/export?format=${format}`, { raw: true });
-    const header = res.headers.get('content-disposition') || '';
-    const name = (/filename\*=UTF-8''([^;]+)/i.exec(header) && decodeURIComponent(/filename\*=UTF-8''([^;]+)/i.exec(header)[1]))
-      || /filename="([^"]+)"/.exec(header)?.[1] || `page.${format}`;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    if (inDesktopWindow()) {
-      pagesApi(`/${pageId}/export?format=${format}`, { method: 'POST' }).catch(() => {});
-    }
-    return `Downloaded ${name}`;
-  } catch (err) {
-    if (inDesktopWindow()) {
-      await pagesApi(`/${pageId}/export?format=${format}`, { method: 'POST' });
-      return 'Saved to Documents\\SMARAN.AI';
-    }
-    throw err;
-  }
+  const res = await pagesApi(`/${pageId}/export?format=${format}`, { raw: true });
+  const header = res.headers.get('content-disposition') || '';
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  const name = (star && decodeURIComponent(star[1])) || /filename="([^"]+)"/.exec(header)?.[1] || `page.${format}`;
+  // Save dialog in the desktop window, Downloads on a phone, and a notice
+  // either way (utils/saveFile). It used to save twice in the desktop window
+  // (a download that went nowhere, then a silent copy in Documents).
+  const where = await saveBlob(await res.blob(), name);
+  return where ? `Saved ${name}` : 'Save cancelled';
 }

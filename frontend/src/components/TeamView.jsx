@@ -46,7 +46,7 @@ function TeamSpace({ space, onChange }) {
         <div className="max-h-[45vh] space-y-2 overflow-y-auto">
           {space.board.slice().reverse().map((p) => (
             <div key={p.id} className="rounded-xl bg-zinc-50 p-2.5 text-sm dark:bg-zinc-900/60">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
                 <span><b>{p.name}</b> · {new Date(p.ts * 1000).toLocaleString()}</span>
                 {(owner || p.user_id === space.me.id) && (
                   <button type="button" aria-label="Remove post" onClick={() => act(p.id, () => api(`/api/team/board/${p.id}`, { method: 'DELETE' }))}
@@ -56,7 +56,7 @@ function TeamSpace({ space, onChange }) {
               <p className="whitespace-pre-wrap break-words">{p.text}</p>
             </div>
           ))}
-          {!space.board.length && <p className="text-xs text-zinc-500">Nothing on the board yet.</p>}
+          {!space.board.length && <p className="text-xs text-zinc-600 dark:text-zinc-400">Nothing on the board yet.</p>}
         </div>
         {space.me.can_post ? (
           <div className="flex gap-2">
@@ -66,7 +66,7 @@ function TeamSpace({ space, onChange }) {
               <Send className="h-4 w-4" />
             </button>
           </div>
-        ) : <p className="text-[11px] text-zinc-500">You can read the board; your role does not post.</p>}
+        ) : <p className="text-[11px] text-zinc-600 dark:text-zinc-400">You can read the board; your role does not post.</p>}
       </div>
 
       <div className="space-y-2 rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
@@ -94,8 +94,8 @@ function TeamSpace({ space, onChange }) {
             <a href={`${API_BASE}/api/team/files/${f.id}?download=true`} className={ghost}><Download className="h-3.5 w-3.5" /></a>
           </div>
         ))}
-        {!space.files.length && <p className="text-xs text-zinc-500">{owner ? 'Share a file from the Drive (the people button on a file) and it appears here.' : 'No shared files yet.'}</p>}
-        <p className="text-[11px] text-zinc-500">Files up to 100 MB.</p>
+        {!space.files.length && <p className="text-xs text-zinc-600 dark:text-zinc-400">{owner ? 'Share a file from the Drive (the people button on a file) and it appears here.' : 'No shared files yet.'}</p>}
+        <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Files up to 100 MB.</p>
       </div>
       {error && <p className="text-xs text-rose-500">{error}</p>}
     </div>
@@ -111,7 +111,7 @@ function Admin({ admin, onChange }) {
   return (
     <div className="space-y-3 rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
       <p className="flex items-center gap-1.5 text-sm font-bold"><UserPlus className="h-4 w-4" /> Invite someone</p>
-      <p className="text-xs text-zinc-500">They must be on the same Wi-Fi as this computer. The code works once, for 24 hours. A team account sees this Team space only - never your chats, files, settings or computer.</p>
+      <p className="text-xs text-zinc-600 dark:text-zinc-400">They must be on the same Wi-Fi as this computer. The code works once, for 24 hours. A team account sees this Team space only - never your chats, files, settings or computer.</p>
       <div className="flex flex-wrap gap-2">
         <select className={`${field} w-auto`} value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="member">Member - reads, posts, adds files</option>
@@ -130,7 +130,7 @@ function Admin({ admin, onChange }) {
         </div>
       )}
       {admin.invites.filter((i) => i.code !== made?.code).map((i) => (
-        <div key={i.code} className="flex items-center justify-between text-xs text-zinc-500">
+        <div key={i.code} className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
           <span>Open invite <span className="font-mono">{i.code}</span> ({i.role}), until {new Date(i.expires * 1000).toLocaleString()}</span>
           <button type="button" className="underline" onClick={() => act(() => api(`/api/team/invites/${i.code}`, { method: 'DELETE' }))}>Cancel</button>
         </div>
@@ -151,7 +151,7 @@ function Admin({ admin, onChange }) {
           </span>
         </div>
       ))}
-      {!admin.members.length && <p className="text-xs text-zinc-500">No one yet.</p>}
+      {!admin.members.length && <p className="text-xs text-zinc-600 dark:text-zinc-400">No one yet.</p>}
       {error && <p className="text-xs text-rose-500">{error}</p>}
     </div>
   );
@@ -253,7 +253,7 @@ export function TeamPortal() {
         )}
         {mode === 'space' && space && (
           <>
-            <p className="text-sm text-zinc-500">Signed in as <b>{space.me.name}</b> ({space.me.role}). Team: {space.members.map((m) => m.name).join(', ')}.</p>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">Signed in as <b>{space.me.name}</b> ({space.me.role}). Team: {space.members.map((m) => m.name).join(', ')}.</p>
             <TeamSpace space={space} onChange={load} />
             <button type="button" className="text-xs underline"
                     onClick={() => api('/api/auth/logout', { method: 'POST' }).finally(() => { setSpace(null); setMode('signin'); })}>Sign out</button>

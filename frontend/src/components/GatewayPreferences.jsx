@@ -95,7 +95,7 @@ export default function GatewayPreferences() {
         <code className="select-all rounded bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5 font-mono text-[12px] font-bold">{info.pair_code}</code>
         {' '}(or <span className="font-mono">{command} {info.pair_code}</span>) — it works once and changes after use.
       </p>
-      <p className="text-zinc-500 dark:text-zinc-400">
+      <p className="text-zinc-600 dark:text-zinc-400">
         It stays connected: SMARAN reconnects it when it starts. It answers only while SMARAN is running on this computer.
       </p>
       {info.owners > 0 && (
@@ -241,7 +241,7 @@ export default function GatewayPreferences() {
           <Globe className="w-5 h-5 text-indigo-500" />
           Integrations &amp; Gateways
         </h3>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
           Connect WhatsApp, Telegram, and Slack to chat with SMARAN.AI, run autonomous tasks, and receive live replies from anywhere.
         </p>
       </div>
@@ -264,7 +264,7 @@ export default function GatewayPreferences() {
                   {waStatusBadge.label}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                 Link WhatsApp via official Linked Devices QR inside SMARAN.AI for real 2-way AI replies and /task execution.
               </p>
             </div>
@@ -323,7 +323,7 @@ export default function GatewayPreferences() {
             <Loader2 className="w-5 h-5 text-indigo-400 animate-spin shrink-0" />
             <div>
               <p className="font-bold text-zinc-900 dark:text-white">Starting WhatsApp Web session…</p>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                 Fetching official Linked Devices QR code (takes 2–5 seconds).
               </p>
             </div>
@@ -350,7 +350,7 @@ export default function GatewayPreferences() {
                 <li>Tap <strong>Menu (⋮)</strong> or <strong>Settings</strong> → <strong>Linked devices</strong> → <strong>Link a device</strong>.</li>
                 <li>Point your phone at this QR code. SMARAN.AI connects automatically and stays linked across restarts.</li>
               </ol>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                 QR refreshes automatically if it expires. Your session stays 100% local on this computer.
               </p>
             </div>
@@ -377,7 +377,7 @@ export default function GatewayPreferences() {
               <code className="px-1 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 font-mono">/status</code>.
             </p>
             {wa.last_message?.preview && (
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
                 Last handled ({wa.last_message.from}): &ldquo;{wa.last_message.preview}&rdquo;
               </p>
             )}
@@ -388,7 +388,7 @@ export default function GatewayPreferences() {
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white/60 dark:bg-zinc-950/60 px-3 py-2 text-xs">
           <div>
             <p className="font-bold text-[11px] text-zinc-800 dark:text-zinc-200">Auto-Reply Scope</p>
-            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+            <p className="text-[10px] text-zinc-600 dark:text-zinc-400">
               Choose which WhatsApp messages SMARAN.AI automatically answers.
             </p>
           </div>
@@ -405,7 +405,7 @@ export default function GatewayPreferences() {
         {/* Direct Send / Fallback Draft */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <div>
-            <label className="text-[11px] font-semibold text-zinc-500">WhatsApp Number (with country code)</label>
+            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">WhatsApp Number (with country code)</label>
             <input
               type="text"
               placeholder="e.g. 919876543210"
@@ -418,7 +418,7 @@ export default function GatewayPreferences() {
             />
           </div>
           <div>
-            <label className="text-[11px] font-semibold text-zinc-500">
+            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
               {wa.connected ? 'Direct WhatsApp Message' : 'Message Draft (wa.me fallback)'}
             </label>
             <input
@@ -461,7 +461,7 @@ export default function GatewayPreferences() {
                   {loading ? 'Checking…' : !status.telegram ? 'Unavailable' : status.telegram.running ? 'Connected' : 'Stopped'}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                 Run tasks in the background and receive answers straight in Telegram.
               </p>
             </div>
@@ -482,7 +482,7 @@ export default function GatewayPreferences() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <div>
-            <label className="text-[11px] font-semibold text-zinc-500">Bot Token (from @BotFather)</label>
+            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Bot Token (from @BotFather)</label>
             <input
               type="password"
               placeholder="123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
@@ -493,7 +493,7 @@ export default function GatewayPreferences() {
             />
           </div>
           <div>
-            <label className="text-[11px] font-semibold text-zinc-500">Default Chat ID (optional)</label>
+            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Default Chat ID (optional)</label>
             <input
               type="text"
               placeholder="e.g. 987654321"
@@ -506,7 +506,7 @@ export default function GatewayPreferences() {
         </div>
         <Pairing platform="telegram" info={status.telegram} command="/pair" />
         {!status.telegram?.running && (
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
             Get the token from <b>@BotFather</b> in Telegram: send <code>/newbot</code>, choose a name, and copy the token it gives
             (it looks like <code>123456789:AAE…</code>).
           </p>
@@ -529,7 +529,7 @@ export default function GatewayPreferences() {
                   {loading ? 'Checking…' : !status.slack ? 'Unavailable' : status.slack.running ? 'Connected' : 'Stopped'}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                 @mention SMARAN.AI in a team channel and the work runs on this workstation.
               </p>
             </div>
@@ -561,23 +561,23 @@ export default function GatewayPreferences() {
               <li>Install App → Install to your workspace, then copy the Bot User OAuth Token: that is the <code>xoxb-</code> token.</li>
             </ol>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <label className="text-[11px] font-semibold text-zinc-500">Bot token (xoxb-)
+              <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Bot token (xoxb-)
                 <input type="password" placeholder="xoxb-…" value={slBot} onChange={(e) => setSlBot(e.target.value)}
                        className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono" />
               </label>
-              <label className="text-[11px] font-semibold text-zinc-500">App-level token (xapp-)
+              <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">App-level token (xapp-)
                 <input type="password" placeholder="xapp-…" value={slApp} onChange={(e) => setSlApp(e.target.value)}
                        className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono" />
               </label>
             </div>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
               SMARAN connects out to Slack from this computer (Socket Mode) - no public address or open port. Both tokens are kept encrypted on this PC.
             </p>
           </>
         )}
         <Pairing platform="slack" info={status.slack} command="pair" />
         {status.slack?.running && (
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
             In Slack, message the app directly or @mention it in a channel (it answers in the thread). Commands are plain
             words - <code>dots</code>, <code>dot News: what changed?</code>, <code>approve &lt;id&gt;</code>, <code>task …</code>.
           </p>

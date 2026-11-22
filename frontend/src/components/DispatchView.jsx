@@ -149,7 +149,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
           {onNavigate && (
             <button
               onClick={() => onNavigate('chat')}
-              className="p-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 transition cursor-pointer md:hidden"
+              className="p-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 transition cursor-pointer md:hidden"
               title="Back"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -165,7 +165,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
                 Companion Link
               </span>
             </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
               Dispatch tasks, coding sessions, and system notifications to linked companion phones.
             </p>
           </div>
@@ -273,11 +273,11 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
         {deviceError && <p role="alert">{deviceError}</p>}
         {!loading && !deviceError && devices.length === 0 && (
           <div className="p-8 text-center rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 bg-white dark:bg-zinc-900/40">
-            <Smartphone className="w-10 h-10 text-zinc-400 mx-auto mb-2 opacity-60" />
+            <Smartphone className="w-10 h-10 text-zinc-600 dark:text-zinc-400 mx-auto mb-2 opacity-60" />
             <p className="text-sm font-bold text-zinc-800 dark:text-zinc-200">
               {unlinkedPhone ? 'This phone is not linked to a PC' : 'No paired devices found'}
             </p>
-            <p className="text-xs text-zinc-500 mt-1 max-w-sm mx-auto">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
               {unlinkedPhone
                 ? 'Running standalone on this phone right now. Link this phone to your PC to send tasks between devices.'
                 : 'Pair a phone or a second computer to dispatch work to it.'}
@@ -294,7 +294,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
         {/* Dispatch Activity Logs */}
         <div className="p-5 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h3 className="text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
               Dispatch Activity History
             </h3>
             {dispatchLogs.length > 0 && (
@@ -303,7 +303,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
                   setDispatchLogs([]);
                   localStorage.removeItem('sm_dispatch_logs');
                 }}
-                className="text-[11px] text-zinc-400 hover:text-rose-500 transition cursor-pointer"
+                className="text-[11px] text-zinc-600 dark:text-zinc-400 hover:text-rose-500 transition cursor-pointer"
               >
                 Clear History
               </button>
@@ -311,7 +311,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
           </div>
 
           {dispatchLogs.length === 0 ? (
-            <p className="text-xs text-zinc-500 italic py-3 text-center">No dispatch actions yet.</p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 italic py-3 text-center">No dispatch actions yet.</p>
           ) : (
             <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
               {dispatchLogs.map((log) => (
@@ -324,7 +324,7 @@ export default function DispatchView({ onNavigate, onOpenPairing }) {
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0 text-zinc-400 text-[11px]">
+                  <div className="flex items-center gap-2 shrink-0 text-zinc-600 dark:text-zinc-400 text-[11px]">
                     <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{log.status}</span>
                     <span>{log.time}</span>
                   </div>

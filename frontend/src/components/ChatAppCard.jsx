@@ -90,7 +90,7 @@ export default function ChatAppCard({ appId, instance }) {
           className="block w-full border-0 bg-zinc-950 transition-[height] duration-200"
         />
       ) : (
-        <p className="p-3 text-xs text-zinc-500">Opening the app…</p>
+        <p className="p-3 text-xs text-zinc-600 dark:text-zinc-400">Opening the app…</p>
       )}
     </div>
   );

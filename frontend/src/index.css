@@ -452,10 +452,27 @@ html.theme-system .settings-modal-panel > div:nth-child(2) {
 
 
 @layer base {
+  /* Readable by default, in every theme. Nothing set a text colour for the
+     page, so any element without a colour class of its own was black - on a
+     dark surface, invisible (the page list in Documents, menu items, labels;
+     owner: "font colour saaf dikhna chahiye", 2026-11-21). The theme's ink and
+     surface are the default now; colour classes still win. color-scheme makes
+     dropdown lists, scrollbars and date pickers follow the theme too. */
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
   body {
     @apply transition-colors duration-300 antialiased selection:bg-indigo-500/30 selection:text-indigo-200;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: var(--color-ink);
+    background-color: var(--color-surface);
   }
+  ::placeholder { color: var(--color-ink-faint); opacity: 1; }
+  /* A dropdown's open list is drawn by the system in the page's theme, but
+     its options took the select's own colour: white text from a dark panel
+     on a white list was invisible ("drop down mai font colour nahi dikh raha",
+     2026-11-22). Options always use the theme's ink on the theme's surface. */
+  select option, select optgroup { color: var(--color-ink); background-color: var(--color-raised); }
+  select option:disabled { color: var(--color-ink-faint); }
 }
 
 /* Floating Mesh Background Circles */
@@ -2978,6 +2995,53 @@ html.is-handheld .animate-ping {
 .slide-kenburns { animation: slide-kenburns 14s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) {
   .slide-enter, .slide-item, .slide-media, .slide-kenburns { animation: none; }
+}
+
+/* Deck transitions and animations (DeckView / SlideShow / SlideCanvas),
+   chosen per deck - by hand, or picked from the topic (pages.deck_style). */
+@keyframes deck-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes deck-slide { from { opacity: 0; transform: translateX(8%); } to { opacity: 1; transform: none; } }
+@keyframes deck-push { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes deck-zoom { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
+@keyframes deck-flip { from { opacity: 0; transform: perspective(1600px) rotateY(-70deg); } to { opacity: 1; transform: none; } }
+.deck-transition-fade { animation: deck-fade .6s ease both; }
+.deck-transition-slide { animation: deck-slide .6s cubic-bezier(.2, .7, .2, 1) both; }
+.deck-transition-push { animation: deck-push .55s cubic-bezier(.3, .7, .2, 1) both; }
+.deck-transition-zoom { animation: deck-zoom .6s cubic-bezier(.2, .8, .2, 1) both; }
+.deck-transition-flip { animation: deck-flip .75s cubic-bezier(.2, .7, .2, 1) both; transform-origin: left center; }
+@keyframes deck-rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes deck-pop { 0% { opacity: 0; transform: scale(.7); } 70% { opacity: 1; transform: scale(1.04); } 100% { transform: none; } }
+@keyframes deck-title { from { opacity: 0; transform: translateY(-18px); letter-spacing: .02em; } to { opacity: 1; transform: none; } }
+.deck-anim-rise { animation: deck-rise .55s ease-out both; }
+.deck-anim-stagger { animation: deck-rise .5s ease-out both; }
+.deck-anim-pop { animation: deck-pop .55s cubic-bezier(.2, .8, .2, 1.2) both; }
+.deck-anim-title { animation: deck-title .6s cubic-bezier(.2, .7, .2, 1) both; }
+.deck-anim-media { animation: slide-media .8s .3s cubic-bezier(.2, .7, .2, 1) both; }
+/* PowerPoint-style transitions added 2026-11-21. */
+@keyframes deck-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes deck-cover { from { transform: translateY(-100%); } to { transform: none; } }
+@keyframes deck-uncover { from { opacity: .2; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+@keyframes deck-rotate { from { opacity: 0; transform: rotate(-8deg) scale(.8); } to { opacity: 1; transform: none; } }
+@keyframes deck-dissolve { 0% { opacity: 0; filter: blur(14px) saturate(.4); } 100% { opacity: 1; filter: none; } }
+@keyframes deck-morph { 0% { opacity: 0; transform: scale(1.12); filter: blur(8px); } 100% { opacity: 1; transform: none; filter: none; } }
+.deck-transition-wipe { animation: deck-wipe .7s cubic-bezier(.4, 0, .2, 1) both; }
+.deck-transition-cover { animation: deck-cover .6s cubic-bezier(.2, .8, .2, 1) both; }
+.deck-transition-uncover { animation: deck-uncover .7s ease both; }
+.deck-transition-rotate { animation: deck-rotate .7s cubic-bezier(.2, .8, .2, 1) both; }
+.deck-transition-dissolve { animation: deck-dissolve .8s ease both; }
+.deck-transition-morph { animation: deck-morph .8s cubic-bezier(.2, .7, .2, 1) both; }
+/* How each slide's points arrive. */
+@keyframes deck-fly { from { opacity: 0; transform: translateX(-120px); } to { opacity: 1; transform: none; } }
+@keyframes deck-zoomin { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes deck-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes deck-bounce { 0% { opacity: 0; transform: translateY(-60px); } 60% { opacity: 1; transform: translateY(10px); } 80% { transform: translateY(-4px); } 100% { transform: none; } }
+.deck-anim-fly { animation: deck-fly .6s cubic-bezier(.2, .8, .2, 1) both; }
+.deck-anim-zoomin { animation: deck-zoomin .55s cubic-bezier(.2, .8, .2, 1.1) both; }
+.deck-anim-typewriter { animation: deck-type .9s steps(28, end) both; }
+.deck-anim-bounce { animation: deck-bounce .8s ease-out both; }
+.deck-anim-fadein { animation: deck-fade .8s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  [class*="deck-transition-"], [class*="deck-anim-"] { animation: none !important; }
 }
 
 /* ── Ultra-Futuristic Neural OS Glassmorphism & HUD Utilities ─────────────── */

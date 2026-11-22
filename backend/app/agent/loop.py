@@ -181,7 +181,7 @@ def parse_tool_call(text: str) -> Optional[Dict]:
     name = match.group(1).lower()
     arguments = {key.lower(): value for key, value in _ARGUMENT.findall(match.group(2))}
     for key in list(arguments):
-        arguments[key] = _unwrap_cdata(arguments[key])
+        arguments[key] = _unescape_xml(_unwrap_cdata(arguments[key]))
         if key in _EXACT_ARGUMENTS:
             # Code: indentation is meaning. Only the line breaks the model put
             # around the tag are layout. Stripping all whitespace here moved an
@@ -232,6 +232,24 @@ def _unwrap_cdata(value: str) -> str:
     return match.group(1) if match else value
 
 
+_ENTITY = re.compile(r"&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-fA-F]+);")
+
+
+def _unescape_xml(value: str) -> str:
+    """Text a model XML-escaped because it sat inside a tag.
+
+    Asked for an index.html, qwen2.5-coder wrote "&lt;!DOCTYPE html&gt;" into
+    the tag, and the file was saved like that - every HTML, JSX or XML file
+    the agent made was broken (found 2026-11-21). Decoded only when nothing
+    in the value is a real "<": then all of it was escaped on purpose. A file
+    that has real tags and also shows "&lt;" to its reader is left alone.
+    """
+    if "<" in value or not _ENTITY.search(value):
+        return value
+    import html
+    return html.unescape(value)
+
+
 def _trim_newlines(value: str) -> str:
     if value.startswith("\r\n"):
         value = value[2:]
@@ -256,7 +274,7 @@ def _attribute_call(text: str) -> Optional[Dict]:
         if name not in toolbox.TOOLS:
             continue
         # findall gives (name, double-quoted value, single-quoted value).
-        arguments = {key.lower(): double or single
+        arguments = {key.lower(): _unescape_xml(double or single)
                      for key, double, single in _ATTR.findall(match.group(2))}
         return {"name": name, "arguments": arguments, "raw": match.group(0)}
     # <integrations/> or <integrations></integrations>: a tool that needs no
@@ -319,7 +337,8 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code",
             # next is only tried after: a scheduled "Reply READY" took 233 s
             # waiting on one slow provider. Past this, the next one is asked.
             reply = await asyncio.wait_for(
-                backends.complete(messages, route["model"], prov, route["api_key"], attempts=1),
+                backends.complete(messages, route["model"], prov, route["api_key"], attempts=1,
+                                  **({"guard": False} if task == "code" else {})),
                 timeout=wait or BEST_CLOUD_WAIT)
         except asyncio.TimeoutError:
             model_router.record_failure(prov, route["model"], None,
@@ -382,7 +401,7 @@ async def _ask_model(messages: List[Dict], model: str = "",
                 "a provider and key.")
 
     _ANSWERED_BY.set("%s · %s" % (provider, chosen) if provider else "this computer · %s" % chosen)
-    return await backends.complete(messages, chosen, provider, api_key)
+    return await backends.complete(messages, chosen, provider, api_key, guard=False)
 
 
 async def plan(task: str, model: str = "", provider: str = "",
@@ -643,7 +662,8 @@ async def run(task: str, model: str = "",
                 try:
                     target = workspace.resolve(str(call["arguments"].get("path", "")))
                     first = not checkpoints.changes(run_id)["exists"]
-                    checkpoints.remember(run_id, str(workspace.root), str(target))
+                    checkpoints.remember(run_id, str(workspace.root), str(target),
+                                         is_folder=call["name"] == "create_folder")
                     if first:
                         yield {"type": "checkpoint", "run_id": run_id}
                 except Exception:  # noqa: BLE001 - the tool reports a bad path itself

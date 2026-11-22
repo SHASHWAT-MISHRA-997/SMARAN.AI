@@ -82,6 +82,27 @@ const App = () => {
   useEffect(() => {
     setVisitedViews((prev) => (prev.has(activeView) ? prev : new Set(prev).add(activeView)));
   }, [activeView]);
+  // From the tray icon (desktop_app.py): Quick ask focuses the message box
+  // in Chat; the settings item opens the shortcuts and background options.
+  useEffect(() => {
+    const quick = () => {
+      setActiveView('chat');
+      setTimeout(() => window.dispatchEvent(new CustomEvent('smaran:focus-composer')), 120);
+    };
+    const settings = () => { setSettingsTab('desktop_general'); setIsSettingsOpen(true); };
+    window.addEventListener('smaran:quick-entry', quick);
+    window.addEventListener('smaran:open-settings-desktop', settings);
+    return () => {
+      window.removeEventListener('smaran:quick-entry', quick);
+      window.removeEventListener('smaran:open-settings-desktop', settings);
+    };
+  }, []);
+  const [agentsStudioOpen, setAgentsStudioOpen] = useState(false);
+  useEffect(() => {
+    const onTab = (event) => setAgentsStudioOpen(Boolean(event.detail?.studio));
+    window.addEventListener('smaran:all-agents-tab', onTab);
+    return () => window.removeEventListener('smaran:all-agents-tab', onTab);
+  }, []);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isModelHubOpen, setIsModelHubOpen] = useState(false);
   const [isWorkspaceOpen, setIsWorkspaceOpen] = useState(false);
@@ -642,8 +663,18 @@ const App = () => {
     { open: isDirectorOpen, close: () => setIsDirectorOpen(false) },
     { open: isTerminalOpen, close: () => setIsTerminalOpen(false) },
     { open: isSettingsOpen, close: () => setIsSettingsOpen(false) },
+    // Inside a studio of All Agents, Back returns to the agents list rather
+    // than throwing the person out to the chat (and losing their place).
+    { open: activeView === 'agents' && agentsStudioOpen, close: () => window.dispatchEvent(new Event('smaran:all-agents-directory')) },
     { open: activeView !== 'chat', close: () => setActiveView('chat') },
   ]);
+  const goBackFromView = () => {
+    if (activeView === 'agents' && agentsStudioOpen) {
+      window.dispatchEvent(new Event('smaran:all-agents-directory'));
+      return;
+    }
+    setActiveView('chat');
+  };
 
   const [settingsTab, setSettingsTab] = useState('general');
 
@@ -776,13 +807,13 @@ const App = () => {
           <div className="md:hidden shrink-0 flex items-center gap-2 px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-950/70 backdrop-blur">
             <button
               type="button"
-              onClick={() => setActiveView('chat')}
+              onClick={goBackFromView}
               className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70"
               aria-label="Back to chat"
             >
               <span aria-hidden="true">←</span> Back
             </button>
-            <span className="text-xs uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+            <span className="text-xs uppercase tracking-widest text-zinc-600 dark:text-zinc-400">
               {activeView === 'plugins' ? 'Plugins & Skills'
                 : activeView === 'collections' ? 'Collections'
                 : activeView === 'design' ? 'SMARAN Design'
@@ -801,6 +832,12 @@ const App = () => {
           </div>
         )}
 
+        {/* The views get their own box under the phone's Back bar. They are
+            sized h-full; as direct children of <main> that was 100% of main
+            *plus* the bar, so every section on a phone lost its bottom strip
+            (the Photo Analysis run button, the last settings row) under the
+            overflow-hidden edge and could not be scrolled to. */}
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Views with work that runs for a while - a conversation, a design,
             an image or a video - stay mounted once opened and are only hidden
             when you move elsewhere. Unmounting them threw away whatever they
@@ -882,6 +919,7 @@ const App = () => {
             onOpenPairing={() => setIsPairingOpen(true)}
           />
         )}
+        </div>
       </main>
 
       {/* Right side Task Manager / Brand panel — desktop only */}

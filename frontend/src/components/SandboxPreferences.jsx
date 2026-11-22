@@ -50,7 +50,7 @@ function AgentRuns() {
     <div className="space-y-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4">
       <h4 className="text-xs font-bold">SMARAN Code safety</h4>
       {safety && (
-        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+        <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
           Approval mode: <b className="text-zinc-800 dark:text-zinc-200">{{ manual: 'Manual', smart: 'Smart', off: 'Off' }[safety.approval_mode]}</b> (switch it with the Approval button in Code).
           Secrets hidden from the model: <b className="text-zinc-800 dark:text-zinc-200">{safety.redact_secrets ? 'yes' : 'no'}</b>.
           Refused in every mode: wiping a drive, formatting, deleting system folders, shutting down, and commands
@@ -64,9 +64,9 @@ function AgentRuns() {
         </p>
       )}
       <h4 className="pt-1 text-xs font-bold">Recent runs that changed files</h4>
-      {runs === null && <p className="text-[11px] text-zinc-500">Loading…</p>}
-      {runs?.length === 0 && <p className="text-[11px] text-zinc-500">None yet. Each SMARAN Code run keeps the originals of the files it edits, so it can be undone here.</p>}
-      {runs?.length > 0 && <p className="text-[11px] text-zinc-500">Undo puts the files back as they were before that run. If you changed them since, your later version is kept, not lost.</p>}
+      {runs === null && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Loading…</p>}
+      {runs?.length === 0 && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">None yet. Each SMARAN Code run keeps the originals of the files it edits, so it can be undone here.</p>}
+      {runs?.length > 0 && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Undo puts the files back as they were before that run. If you changed them since, your later version is kept, not lost.</p>}
       {runs?.map((run) => (
         <div key={run.run_id} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 px-3 py-2 text-[11px]">
           <span className="min-w-0 truncate">
@@ -186,7 +186,7 @@ export default function SandboxPreferences() {
           <Shield className="w-4 h-4 text-emerald-500" />
           Execution Controls & Checkpoints
         </h3>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
           Command filters, execution timeouts, and saved-file restore. These controls do not provide OS-level filesystem or network isolation.
         </p>
       </div>
@@ -202,7 +202,7 @@ export default function SandboxPreferences() {
       {/* Sandbox Policy Controls */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-1.5">
-          <label htmlFor="sm-sandbox-mode" className="text-[11px] font-semibold text-zinc-500 block">Sandbox Mode</label>
+          <label htmlFor="sm-sandbox-mode" className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 block">Sandbox Mode</label>
           <select
             id="sm-sandbox-mode"
             value={sandboxInfo?.mode || 'permissive'}
@@ -214,10 +214,10 @@ export default function SandboxPreferences() {
             <option value="permissive">PERMISSIVE</option>
             <option value="off">OFF</option>
           </select>
-          {sandboxInfo?.mode && <p className="text-[10px] leading-snug text-zinc-500">{MODE_TEXT[sandboxInfo.mode]}</p>}
+          {sandboxInfo?.mode && <p className="text-[10px] leading-snug text-zinc-600 dark:text-zinc-400">{MODE_TEXT[sandboxInfo.mode]}</p>}
         </div>
         <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-1.5">
-          <label htmlFor="sm-sandbox-timeout" className="text-[11px] font-semibold text-zinc-500 block">Execution Timeout</label>
+          <label htmlFor="sm-sandbox-timeout" className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 block">Execution Timeout</label>
           <select
             id="sm-sandbox-timeout"
             value={sandboxInfo?.timeout_seconds || 120}
@@ -230,14 +230,14 @@ export default function SandboxPreferences() {
             <option value={120}>120s limit</option>
             <option value={300}>300s limit</option>
           </select>
-          <p className="text-[10px] leading-snug text-zinc-500">Kills runaway commands and child process trees after timeout.</p>
+          <p className="text-[10px] leading-snug text-zinc-600 dark:text-zinc-400">Kills runaway commands and child process trees after timeout.</p>
         </div>
         <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50">
-          <span className="text-[11px] font-semibold text-zinc-500">Extra snapshots</span>
+          <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Extra snapshots</span>
           <p className="text-sm font-bold mt-1">
             {snapshots.length} saved
           </p>
-          <p className="mt-1 text-[10px] leading-snug text-zinc-500">Separate from the runs above, which are always undoable.</p>
+          <p className="mt-1 text-[10px] leading-snug text-zinc-600 dark:text-zinc-400">Separate from the runs above, which are always undoable.</p>
         </div>
       </div>
 
@@ -264,21 +264,21 @@ export default function SandboxPreferences() {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold flex items-center gap-1.5">
-            <Camera className="w-3.5 h-3.5 text-zinc-400" />
+            <Camera className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400" />
             Extra snapshots saved by SMARAN Code
           </span>
           <button
             onClick={fetchSandboxData}
             disabled={loading}
             aria-label="Refresh checkpoints"
-            className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
         {snapshots.length === 0 ? (
-          <div className="p-4 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-400">
+          <div className="p-4 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-600 dark:text-zinc-400">
             {loading ? 'Loading checkpoints…' : !sandboxInfo ? 'Checkpoint data is unavailable.' : 'None. SMARAN Code saves one only when it chooses to before something risky; every run above can already be undone on its own. Restoring a snapshot does not remove files created after it.'}
           </div>
         ) : (
@@ -291,11 +291,11 @@ export default function SandboxPreferences() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold">{snap.id}</span>
-                    <span className="text-[10px] text-zinc-400">
+                    <span className="text-[10px] text-zinc-600 dark:text-zinc-400">
                       {new Date(snap.created_at * 1000).toLocaleString()}
                     </span>
                   </div>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
                     {snap.description || `${snap.file_count || Object.keys(snap.file_checksums || {}).length} files captured`}
                   </p>
                 </div>

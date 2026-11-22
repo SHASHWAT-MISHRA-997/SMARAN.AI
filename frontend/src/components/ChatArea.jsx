@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
-import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield } from 'lucide-react';
+import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2 } from 'lucide-react';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -26,6 +26,7 @@ import { useBackClose } from '../utils/backStack';
 import { parseCodeFence } from '../utils/codeFence';
 import { mediaIsRemote, useAuthedSrc } from '../utils/authedSrc';
 import { saveMediaFile } from '../utils/saveMedia';
+import { saveBlob, shareBlob } from '../utils/saveFile';
 
 /* How often dictation reads back what has been said so far.
  *
@@ -303,6 +304,7 @@ const MarkdownText = ({ text }) => {
       if (currentTable) {
         elements.push(
           <div key={`table-${key}`} className="overflow-x-auto my-4 border border-zinc-200 dark:border-zinc-800/60 rounded-xl shadow-md">
+            <TableTools headers={currentTable.headers} rows={currentTable.rows} />
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-zinc-100 dark:bg-zinc-900/80 font-bold border-b border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-300">
@@ -636,6 +638,75 @@ const parseInlineFormatting = (text) => {
   });
 };
 
+
+/* Downloading what an answer drew: a table as Excel / CSV, a diagram as
+ * SVG / PNG. Saved through saveBlob, so the desktop app asks where and every
+ * download says that it happened. */
+const plainCell = (text) => String(text || '').replace(/\*\*|__|`|~~/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim();
+
+const TableTools = ({ headers, rows }) => {
+  const [done, setDone] = useState('');
+  const data = [headers.map(plainCell), ...rows.map((row) => row.map(plainCell))];
+  const flash = (text) => { setDone(text); setTimeout(() => setDone(''), 1800); };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(data.map((r) => r.join('\t')).join('\n')); flash('Copied - paste into Excel or Sheets'); } catch { flash('Copy failed'); }
+  };
+  const csv = () => {
+    const quote = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const text = '\ufeff' + data.map((r) => r.map(quote).join(',')).join('\r\n');
+    saveBlob(new Blob([text], { type: 'text/csv;charset=utf-8' }), 'SMARAN table.csv').catch(() => {});
+  };
+  const excel = async () => {
+    try {
+      const XLSX = await import('xlsx');
+      // Numbers as numbers, so the sheet can sum them.
+      const typed = data.map((r, i) => r.map((v) => (i > 0 && /^-?[\d,]+(\.\d+)?$/.test(v) ? Number(v.replace(/,/g, '')) : v)));
+      const sheet = XLSX.utils.aoa_to_sheet(typed);
+      sheet['!cols'] = headers.map((_, c) => ({ wch: Math.min(48, Math.max(10, ...typed.map((r) => String(r[c] ?? '').length + 2))) }));
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, 'Table');
+      const bytes = XLSX.write(book, { bookType: 'xlsx', type: 'array' });
+      await saveBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'SMARAN table.xlsx');
+    } catch (error) { flash(`Excel failed: ${error?.message || error}`); }
+  };
+  const button = 'rounded-md px-2 py-0.5 text-[10px] font-bold text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white';
+  return (
+    <div className="flex items-center justify-end gap-1 border-b border-zinc-200 bg-zinc-50 px-2 py-1 dark:border-zinc-800 dark:bg-zinc-900/60">
+      {done && <span className="mr-auto text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">{done}</span>}
+      <button type="button" onClick={copy} className={button} title="Copy as a table for Excel or Google Sheets">Copy</button>
+      <button type="button" onClick={csv} className={button} title="Download as CSV">CSV</button>
+      <button type="button" onClick={excel} className={button} title="Download as an Excel workbook">Excel</button>
+    </div>
+  );
+};
+
+const svgFile = (code) => {
+  const text = String(code || '').trim();
+  return /^<svg[\s>]/i.test(text) && !/<script|on\w+\s*=|<foreignObject/i.test(text) ? text : '';
+};
+
+const downloadSvg = async (code, format) => {
+  const svg = svgFile(code);
+  if (!svg) return;
+  const svgBlob = new Blob([svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')], { type: 'image/svg+xml' });
+  if (format === 'svg') { await saveBlob(svgBlob, 'SMARAN diagram.svg'); return; }
+  const url = URL.createObjectURL(svgBlob);
+  try {
+    const image = await new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('The diagram could not be drawn.')); img.src = url; });
+    const box = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(svg);
+    const width = Number(box?.[1]) || image.naturalWidth || 1200;
+    const height = Number(box?.[2]) || image.naturalHeight || 800;
+    const scale = Math.max(1, Math.min(4, 2400 / width));          // sharp enough for slides and print
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (png) await saveBlob(png, 'SMARAN diagram.png');
+  } finally { URL.revokeObjectURL(url); }
+};
+
 const CodeBlock = ({ code, language }) => {
   const [copied, setCopied] = useState(false);
   const langLower = (language || '').toLowerCase();
@@ -714,10 +785,24 @@ const CodeBlock = ({ code, language }) => {
             <button
               onClick={() => setIframeKey((k) => k + 1)}
               title="Reload preview"
-              className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+              className="p-1 rounded-md text-zinc-600 dark:text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
+          )}
+
+          {/* A drawn diagram: as a picture to keep or share */}
+          {svgFile(code) && (
+            <>
+              <button type="button" onClick={() => downloadSvg(code, 'png')} title="Download the diagram as a PNG picture"
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition-all cursor-pointer">
+                PNG
+              </button>
+              <button type="button" onClick={() => downloadSvg(code, 'svg')} title="Download the diagram as SVG (sharp at any size)"
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-[10px] font-bold transition-all cursor-pointer border border-zinc-700">
+                SVG
+              </button>
+            </>
           )}
 
           {/* Open In New Tab */}
@@ -954,8 +1039,39 @@ const extractBackendMeasurements = (payload = {}) => {
 };
 
 // Per-message row with Gemini-style copy / re-use / delete actions 
-const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, speakText, onConfirmDesktopAction, onCancelDesktopAction, audioEnabled, selectedLanguage }) => {
+/** An answer as a file, laid out the way the chat shows it (headings, lists,
+ * tables, code). The rendered HTML goes to the backend, which keeps only
+ * document tags and makes the PDF. */
+async function answerFile(msg, bodyEl, format = 'pdf') {
+  const firstLine = String(msg.content || '').split('\n').map((line) => line.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) || 'SMARAN.AI answer';
+  const title = firstLine.replace(/[*_`[\]]/g, '').slice(0, 80);
+  const response = await fetchWithAuth(`${API_BASE}/api/pages/answer-export`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, format, text: msg.content || '', html: bodyEl?.innerHTML || '' }),
+  });
+  if (!response.ok) throw new Error(`Export failed (HTTP ${response.status})`);
+  const header = response.headers.get('content-disposition') || '';
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  const name = (star && decodeURIComponent(star[1])) || /filename="([^"]+)"/.exec(header)?.[1] || `SMARAN answer.${format}`;
+  return { blob: await response.blob(), name, title };
+}
+
+const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAudio, stopSpeaking, speakText, onConfirmDesktopAction, onCancelDesktopAction, audioEnabled, selectedLanguage }) => {
   const [copied, setCopied] = React.useState(false);
+  const [exporting, setExporting] = React.useState('');
+  const bodyRef = React.useRef(null);
+  const exportAnswer = async (mode) => {
+    if (exporting) return;
+    setExporting(mode);
+    try {
+      const { blob, name, title } = await answerFile(msg, bodyRef.current, 'pdf');
+      if (mode === 'share') await shareBlob(blob, name, title);
+      else await saveBlob(blob, name);
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Could not make the PDF: ${error?.message || error}` } }));
+    } finally { setExporting(''); }
+  };
   const [isEditing, setIsEditing] = React.useState(false);
   const [editText, setEditText] = React.useState(msg.content);
 
@@ -1002,7 +1118,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
         msg.role === 'user' ? 'items-end max-w-[90%] sm:max-w-[620px]' : 'items-start w-full'
       }`}>
         {/* Bubble */}
-        <div className={`p-4 ${
+        <div ref={bodyRef} className={`p-4 ${
           msg.role === 'user'
             ? 'bg-[#f0f4f9] dark:bg-[#2f2f30] text-[#1f1f1f] dark:text-[#e3e3e3] rounded-[24px] font-semibold text-left shadow-xs border border-zinc-200/40 dark:border-zinc-800/60 hover:shadow-[0_0_14px_rgba(99,102,241,0.06)] dark:hover:shadow-[0_0_16px_rgba(99,102,241,0.09)] transition-shadow duration-300'
             : `bg-transparent text-[#1f1f1f] dark:text-[#e3e3e3] text-left w-full ${msg.isLoading ? 'border-l-2 border-indigo-400/40 dark:border-indigo-500/40 pl-3' : ''}`
@@ -1058,7 +1174,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                   <div className="flex gap-2 justify-end">
                     <button
                       onClick={handleCancel}
-                      className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-150 dark:hover:bg-zinc-800 text-[10px] font-bold text-zinc-500 dark:text-zinc-400 transition-all cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-150 dark:hover:bg-zinc-800 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 transition-all cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -1086,7 +1202,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
               {/* What the web research is doing, while it does it - searching,
                   which pages are being read - instead of a silent wait. */}
               {msg.isLoading && !msg.content && msg.researchSteps?.length > 0 && (
-                <ul className="mb-2 space-y-1 text-[11px] text-zinc-500 dark:text-zinc-400" aria-label="Research steps">
+                <ul className="mb-2 space-y-1 text-[11px] text-zinc-600 dark:text-zinc-400" aria-label="Research steps">
                   {msg.researchSteps.map((step) => (
                     <li key={`${step.stage}-${step.round || 1}`} className="flex flex-wrap items-center gap-1.5">
                       <span className={`h-1.5 w-1.5 rounded-full ${step.stage === 'done' ? 'bg-emerald-500' : 'animate-pulse bg-indigo-500'}`} />
@@ -1112,7 +1228,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                 return (
                   <CitationContext.Provider value={webSources}>
                     {msg.research && (
-                      <p className="mb-2 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                      <p className="mb-2 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                         Searched {msg.research.queries?.length || 1} {msg.research.queries?.length === 1 ? 'query' : 'queries'} · {msg.research.sources} sources · read {msg.research.read} {msg.research.read === 1 ? 'page' : 'pages'}
                       </p>
                     )}
@@ -1141,7 +1257,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                         how many sentences carry one, and how many of those the
                         cited pages actually support. Measured, not assumed. */}
                     {msg.verification && msg.verification.cited_sentences > 0 && (
-                      <p className="mt-2 text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                      <p className="mt-2 text-[10px] font-mono text-zinc-600 dark:text-zinc-400">
                         Citations checked: {msg.verification.cited_sentences} of {msg.verification.sentences} sentences cited
                         {msg.verification.citation_support !== null && msg.verification.citation_support !== undefined
                           ? ` · ${Math.round(msg.verification.citation_support * 100)}% match their sources` : ''}
@@ -1150,7 +1266,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                     )}
                     {related.length > 0 && (
                       <div className="mt-3 space-y-1" aria-label="Related questions">
-                        <p className="text-[11px] font-black uppercase tracking-wider text-zinc-500">Related</p>
+                        <p className="text-[11px] font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Related</p>
                         {related.map((q) => (
                           <button key={q} type="button" onClick={() => window.dispatchEvent(new CustomEvent('smaran:send-prompt', { detail: { prompt: q } }))}
                                   className="block w-full rounded-lg border border-zinc-200 px-3 py-1.5 text-left text-xs text-zinc-700 hover:border-indigo-400 hover:text-indigo-600 dark:border-zinc-800 dark:text-zinc-300 dark:hover:text-indigo-300">
@@ -1216,7 +1332,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                 if (msg.onDevice) {
                   const label = PROVIDER_LABEL[msg.onDevice.provider] || msg.onDevice.provider;
                   return (
-                    <p className="mt-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                    <p className="mt-2 text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
                       Answered on this phone · {label} · {msg.onDevice.model}
                       {Number.isFinite(msg.onDevice.seconds) ? ` · ${safeToFixed(msg.onDevice.seconds, 1)} s` : ''}
                     </p>
@@ -1233,7 +1349,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                 if (msg.saved && tokensPerSecond === null && firstTokenMs === null
                     && executionSeconds === null && responseMilliseconds === null && tokenCount === null) {
                   return (
-                    <p className="mt-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                    <p className="mt-2 text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
                       {modelName ? `${modelName.split('/').pop()} · ` : ''}no measurements were recorded for this reply
                     </p>
                   );
@@ -1246,14 +1362,14 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                         <span className={`h-2 w-2 rounded-full ${hasVerifiedSource ? 'bg-emerald-500' : 'bg-zinc-500'}`} />
                         Response stats
                       </div>
-                      <span className="text-[9px] font-mono text-zinc-500 dark:text-zinc-400 font-bold">
+                      <span className="text-[9px] font-mono text-zinc-600 dark:text-zinc-400 font-bold">
                         Missing values are shown as —; estimates say so
                       </span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[10px] font-mono">
                       {measurements.map(([label, value]) => (
                         <div key={label} className="min-w-0 p-2 rounded-xl bg-white/60 dark:bg-zinc-900/60 border border-zinc-200/60 dark:border-zinc-800/80">
-                          <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-wider block">{label}</span>
+                          <span className="text-[8px] text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider block">{label}</span>
                           <span className="font-extrabold text-zinc-900 dark:text-zinc-100 truncate block mt-0.5" title={value}>{value}</span>
                         </div>
                       ))}
@@ -1261,15 +1377,13 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
                     {/* Why this model: what the request was taken to be, and -
                         when the one picked did not answer - what happened to it. */}
                     {routeTask && (
-                      <p className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+                      <p className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400" title={fallbackReason ? `Switched automatically: ${fallbackReason}` : undefined}>
                         Routed for {routeTask} → <span className="font-bold text-zinc-700 dark:text-zinc-200">{modelName ? modelName.split('/').pop() : 'model'}</span>
                       </p>
                     )}
-                    {fallbackReason && (
-                      <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-700 dark:text-amber-300">
-                        Answered by another model because: {fallbackReason}
-                      </p>
-                    )}
+                    {/* Seamless failover: a model or provider that was down is
+                        switched in silence (owner's request, 2026-11-21). The
+                        reason stays on the line above as a hover tip only. */}
                   </div>
                 );
               })()}
@@ -1318,7 +1432,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
             <button
               onClick={handleCopy}
               title="Copy message"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-transparent hover:border-zinc-200 dark:hover:border-zinc-800 transition-all cursor-pointer select-none"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-transparent hover:border-zinc-200 dark:hover:border-zinc-800 transition-all cursor-pointer select-none"
             >
               {copied
                 ? <><Check className="w-3.5 h-3.5 text-emerald-500" /><span className="text-emerald-500">Copied!</span></>
@@ -1331,11 +1445,42 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
               <button
                 onClick={() => isSpeakingAudio ? stopSpeaking() : speakText(msg.content, selectedLanguage)}
                 title={isSpeakingAudio ? "Stop speaking" : "Listen / Read Aloud"}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800/60 transition-all cursor-pointer select-none"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800/60 transition-all cursor-pointer select-none"
               >
                 {isSpeakingAudio ? <VolumeX className="w-3.5 h-3.5 text-rose-500 animate-pulse" /> : <Volume2 className="w-3.5 h-3.5" />}
                 <span>{isSpeakingAudio ? "Stop" : "Speak"}</span>
               </button>
+            )}
+
+            {/* Save the answer as a PDF laid out as shown, share it, or ask other models */}
+            {msg.role === 'assistant' && (
+              <>
+                <button
+                  onClick={() => exportAnswer('save')}
+                  disabled={Boolean(exporting)}
+                  title="Save this answer as a PDF - you choose the folder"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800/60 transition-all cursor-pointer select-none disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" /><span>{exporting === 'save' ? 'Saving…' : 'PDF'}</span>
+                </button>
+                <button
+                  onClick={() => exportAnswer('share')}
+                  disabled={Boolean(exporting)}
+                  title="Share this answer as a PDF"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800/60 transition-all cursor-pointer select-none disabled:opacity-50"
+                >
+                  <Share2 className="w-3.5 h-3.5" /><span>{exporting === 'share' ? 'Preparing…' : 'Share'}</span>
+                </button>
+                {onTryAnotherModel && (
+                  <button
+                    onClick={() => onTryAnotherModel(msg.id)}
+                    title="Not happy with this answer? Ask the same question to other models side by side"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 border border-transparent hover:border-indigo-200 dark:hover:border-indigo-800/60 transition-all cursor-pointer select-none disabled:opacity-50"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" /><span>Try another model</span>
+                  </button>
+                )}
+              </>
             )}
 
             {/* Edit (user messages only) */}
@@ -1343,7 +1488,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
               <button
                 onClick={() => setIsEditing(true)}
                 title="Edit message"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-transparent hover:border-zinc-200 dark:hover:border-zinc-800 transition-all cursor-pointer select-none"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-transparent hover:border-zinc-200 dark:hover:border-zinc-800 transition-all cursor-pointer select-none"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                 <span>Edit</span>
@@ -1354,7 +1499,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, isSpeakingAudio, stopSpeaking, 
             <button
               onClick={() => onDelete && onDelete(msg.id)}
               title="Delete this message"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200 dark:hover:border-rose-800 transition-all cursor-pointer select-none"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-transparent hover:border-rose-200 dark:hover:border-rose-800 transition-all cursor-pointer select-none"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete</span>
@@ -1625,6 +1770,49 @@ const ChatArea = ({
   // Model Comparison Matrix Modal
   const [isModelCompareOpen, setIsModelCompareOpen] = useState(false);
   const [comparePrompt, setComparePrompt] = useState('');
+  // Drag and drop: files dropped anywhere on the chat are uploaded the same
+  // way as the Attach button (handleDirectFileUpload), several at once.
+  const [dropping, setDropping] = useState(false);
+  const dragDepth = useRef(0);
+  const hasFiles = (event) => Array.from(event.dataTransfer?.types || []).includes('Files');
+  const uploadDropped = (files) => {
+    const list = Array.from(files || []).filter((file) => file && file.size >= 0);
+    if (!list.length) return;
+    handleDirectFileUpload({ target: { files: list, value: '' } });
+  };
+  useEffect(() => {
+    const focus = () => composerRef.current?.focus?.();
+    window.addEventListener('smaran:focus-composer', focus);
+    return () => window.removeEventListener('smaran:focus-composer', focus);
+  }, []);
+  // Prompt Enhancer (backend app/prompt_enhance.py). Enhance rewrites the
+  // request in the box; Auto-correct fixes typos and dictation slips just
+  // before a typed message is sent, and sends the original if it is slow.
+  const [enhancing, setEnhancing] = useState(false);
+  const [autoCorrect, setAutoCorrect] = useState(() => {
+    try { return localStorage.getItem('sm_auto_correct') === '1'; } catch { return false; }
+  });
+  const toggleAutoCorrect = () => setAutoCorrect((on) => {
+    try { localStorage.setItem('sm_auto_correct', on ? '0' : '1'); } catch { /* private window */ }
+    return !on;
+  });
+  const enhancePrompt = async () => {
+    const text = (input || '').trim();
+    if (!text || enhancing) return;
+    setEnhancing(true);
+    try {
+      const response = await fetchWithAuth(`${API_BASE}/api/prompt/enhance`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, mode: 'enhance' }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || 'Could not enhance the prompt.');
+      if (data.text) setInput(data.text);
+      if (!data.changed) notify('Your prompt is already clear.');
+    } catch (error) {
+      notify(error?.message || 'Could not enhance the prompt.');
+    } finally { setEnhancing(false); }
+  };
 
   // Auto-speak toggle and audio settings
   const [autoSpeakEnabled, setAutoSpeakEnabled] = useState(() => {
@@ -2257,6 +2445,112 @@ const ChatArea = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const fetchSpeechPiece = async (text, langCode = selectedLanguage) => {
+    return fetchLocalSpeech({
+      text,
+      language: langCode,
+      speed: 0.95,
+      // The character on screen decides the voice. Without this every
+      // character read aloud in the same woman's voice, which is what a
+      // male character speaking as a woman was.
+      gender: assistantGender(),
+      // Settings -> Voice -> Read-aloud voice. "gemini" reads every
+      // model's reply in Google's voice; the backend falls back to the
+      // usual voices if it cannot.
+      engine: localStorage.getItem('sm_read_voice') === 'gemini' ? 'gemini' : undefined,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  };
+  // One piece played to its end; rejects if the audio element refuses it.
+  const playSpeechBlob = (blob) => new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    generatedAudioUrlRef.current = url;
+    const audio = new Audio(url);
+    audio.volume = 1.0;
+    audio.muted = false;
+    generatedAudioRef.current = audio;
+    trackVoice(audio, blob);
+    const release = () => {
+      URL.revokeObjectURL(url);
+      if (generatedAudioUrlRef.current === url) generatedAudioUrlRef.current = '';
+      if (generatedAudioRef.current === audio) generatedAudioRef.current = null;
+    };
+    audio.onplay = () => {
+      setIsSpeakingAudio(true);
+      if (isVoiceModeOpenRef.current) setVoiceState('speaking');
+    };
+    audio.onended = () => { release(); resolve(); };
+    audio.onerror = () => { release(); reject(new Error('the audio element rejected the file')); };
+    audio.play().then(() => {
+      noteForLog(`play() resolved: ${blob.size} bytes, duration=${audio.duration}, `
+        + `muted=${audio.muted}, volume=${audio.volume}, paused=${audio.paused}`);
+    }, (playErr) => {
+      // Superseded or paused on purpose: the next piece is not wanted either.
+      if (playErr?.name === 'AbortError') { release(); resolve(); return; }
+      release();
+      reject(new Error(`audio.play() error: ${playErr?.message || playErr}`));
+    });
+  });
+
+
+  /* Speaking while the reply is still being written (voice turns).
+   *
+   * The voice used to wait for the whole answer: every token streamed, then
+   * the first sentence was synthesised, then it played - several silent
+   * seconds on a long reply, which is the "it replies late" report. Now each
+   * finished sentence is handed over as it arrives and plays while the next
+   * is written. push() takes raw reply text; end() says nothing more comes. */
+  const createSpeechStream = (langCode = selectedLanguage) => {
+    if (!audioEnabled || noBackend()) return null;
+    stopSpeaking();
+    const epoch = speechEpochRef.current;
+    const pieces = [];
+    const pending = [];
+    let ended = false;
+    let running = false;
+    let wake = null;
+    const ahead = localStorage.getItem('sm_read_voice') === 'gemini' ? 2 : 1;
+    const ask = (i) => {
+      if (i >= pieces.length || pending[i]) return;
+      pending[i] = fetchSpeechPiece(pieces[i], langCode);
+      pending[i].catch(() => {});
+    };
+    const nudge = () => { const resume = wake; wake = null; resume?.(); };
+    const run = async () => {
+      running = true;
+      try {
+        for (let i = 0; ; i += 1) {
+          while (i >= pieces.length) {
+            if (ended) { if (epoch === speechEpochRef.current) setIsSpeakingAudio(false); return; }
+            await new Promise((resolve) => { wake = resolve; });
+            if (epoch !== speechEpochRef.current) return;
+          }
+          ask(i);
+          for (let k = 1; k <= ahead; k += 1) ask(i + k);
+          const blob = await pending[i];
+          if (epoch !== speechEpochRef.current) return;
+          await playSpeechBlob(blob);
+          if (epoch !== speechEpochRef.current) return;
+        }
+      } catch (error) {
+        if (epoch !== speechEpochRef.current) return;
+        reportSpeechFailure(`${error?.name || 'Error'}: ${error?.message || error}`, pieces.join(' '), langCode);
+      }
+    };
+    return {
+      push(raw) {
+        if (epoch !== speechEpochRef.current) return;
+        const clean = speakableText(raw);
+        if (!clean) return;
+        for (const piece of speechChunks(clean)) pieces.push(piece);
+        ask(pieces.length - 1);
+        if (!running) run();
+        nudge();
+      },
+      end() { ended = true; nudge(); },
+    };
+  };
+
   const speakText = async (text, langCode = selectedLanguage) => {
     if (!audioEnabled || !text?.trim()) {
       noteForLog(`speak skipped: audioEnabled=${audioEnabled} textLength=${(text || '').trim().length}`);
@@ -2285,52 +2579,8 @@ const ChatArea = ({
          about 20 s to start (Kokoro on the computer). Now the first sentence
          is asked for alone and plays while the next piece is being made. */
       const pieces = speechChunks(clean);
-      const fetchPiece = async (text) => {
-        return fetchLocalSpeech({
-          text,
-          language: langCode,
-          speed: 0.95,
-          // The character on screen decides the voice. Without this every
-          // character read aloud in the same woman's voice, which is what a
-          // male character speaking as a woman was.
-          gender: assistantGender(),
-          // Settings -> Voice -> Read-aloud voice. "gemini" reads every
-          // model's reply in Google's voice; the backend falls back to the
-          // usual voices if it cannot.
-          engine: localStorage.getItem('sm_read_voice') === 'gemini' ? 'gemini' : undefined,
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      };
-      // One piece played to its end; rejects if the audio element refuses it.
-      const playPiece = (blob) => new Promise((resolve, reject) => {
-        const url = URL.createObjectURL(blob);
-        generatedAudioUrlRef.current = url;
-        const audio = new Audio(url);
-        audio.volume = 1.0;
-        audio.muted = false;
-        generatedAudioRef.current = audio;
-        trackVoice(audio, blob);
-        const release = () => {
-          URL.revokeObjectURL(url);
-          if (generatedAudioUrlRef.current === url) generatedAudioUrlRef.current = '';
-          if (generatedAudioRef.current === audio) generatedAudioRef.current = null;
-        };
-        audio.onplay = () => {
-          setIsSpeakingAudio(true);
-          if (isVoiceModeOpenRef.current) setVoiceState('speaking');
-        };
-        audio.onended = () => { release(); resolve(); };
-        audio.onerror = () => { release(); reject(new Error('the audio element rejected the file')); };
-        audio.play().then(() => {
-          noteForLog(`play() resolved: ${blob.size} bytes, duration=${audio.duration}, `
-            + `muted=${audio.muted}, volume=${audio.volume}, paused=${audio.paused}`);
-        }, (playErr) => {
-          // Superseded or paused on purpose: the next piece is not wanted either.
-          if (playErr?.name === 'AbortError') { release(); resolve(); return; }
-          release();
-          reject(new Error(`audio.play() error: ${playErr?.message || playErr}`));
-        });
-      });
+      const fetchPiece = (text) => fetchSpeechPiece(text, langCode);
+      const playPiece = playSpeechBlob;
 
       /* Pieces are asked for ahead of playback. One ahead is enough for the
          standard voices (about a second each); the Gemini voice takes about
@@ -4253,6 +4503,13 @@ const ChatArea = ({
     handleCancelDesktopAction,
     speakText,
     stopSpeaking,
+    tryAnotherModel: (messageId) => {
+      // The question this answer replied to, sent to models of the person's choosing.
+      const at = messages.findIndex((item) => item.id === messageId);
+      const question = messages.slice(0, at < 0 ? messages.length : at).reverse().find((item) => item.role === 'user');
+      setComparePrompt(question?.content || '');
+      setIsModelCompareOpen(true);
+    },
   };
 
   const rowHandlers = useMemo(() => ({
@@ -4263,6 +4520,7 @@ const ChatArea = ({
     onCancelDesktopAction: (...args) => rowHandlersRef.current.handleCancelDesktopAction(...args),
     speakText: (...args) => rowHandlersRef.current.speakText(...args),
     stopSpeaking: (...args) => rowHandlersRef.current.stopSpeaking(...args),
+    onTryAnotherModel: (...args) => rowHandlersRef.current.tryAnotherModel(...args),
   }), []);
 
   /**
@@ -4640,7 +4898,7 @@ const ChatArea = ({
   const handleSend = async (e, directPrompt = null, isVoicePrompt = false) => {
     const voiceSession = voiceSessionRef.current;
     if (e && e.preventDefault) e.preventDefault();
-    const userPrompt = (directPrompt || input || '').trim();
+    let userPrompt = (directPrompt || input || '').trim();
     /* A spoken turn must never end in silence.
      *
      * Everything that fills the voice bubble and speaks the reply lives
@@ -4664,6 +4922,22 @@ const ChatArea = ({
         }));
       }
       return;
+    }
+    // Auto-correct (Prompt Enhancer): typed messages only, never voice, and
+    // never slower than a few seconds - on any failure the original is sent.
+    if (autoCorrect && !directPrompt && !isVoicePrompt && userPrompt.length >= 3 && userPrompt.length <= 4000
+        && !userPrompt.startsWith('/') && !/```/.test(userPrompt)) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 9000);
+        const response = await fetchWithAuth(`${API_BASE}/api/prompt/enhance`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+          body: JSON.stringify({ text: userPrompt, mode: 'correct' }),
+        });
+        clearTimeout(timer);
+        const data = response.ok ? await response.json() : null;
+        if (data?.text && data.changed) userPrompt = data.text.trim();
+      } catch { /* send what was typed */ }
     }
     // On the phone, do it on the phone - from here too, not only from a call.
     //
@@ -4904,6 +5178,22 @@ const ChatArea = ({
     }
 
     let fullResponseText = '';
+    // Voice turns speak each sentence as it is written (createSpeechStream).
+    let voiceStream = null;
+    let spokenUpto = 0;
+    const streamVoice = () => {
+      if (!isVoiceTurn || !autoSpeakEnabled || !audioEnabled || !isVoiceModeOpenRef.current
+          || voiceSession !== voiceSessionRef.current) return;
+      const rest = fullResponseText.slice(spokenUpto);
+      // Up to the last finished sentence; the first one may be short so the
+      // voice starts at once, later ones wait for a fuller piece.
+      const done = /^[\s\S]*[.!?।](?=\s)/.exec(rest);
+      if (!done || done[0].trim().length < (spokenUpto ? 60 : 12)) return;
+      voiceStream = voiceStream || createSpeechStream(selectedLanguage);
+      if (!voiceStream) return;
+      voiceStream.push(done[0]);
+      spokenUpto += done[0].length;
+    };
     let displayedResponse = '';
     try {
       const res = await fetch(`${API_BASE}/api/chat`, {
@@ -5027,6 +5317,7 @@ const ChatArea = ({
               if (parsed.token) {
                 if (!fullResponseText) window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'review', message: 'Answering…' } }));
                 fullResponseText += parsed.token;
+                streamVoice();
                 incomingQueueRef.current.push(parsed.token);
                 if (!typewriterTimerRef.current) {
                   typewriterTimerRef.current = setInterval(() => {
@@ -5111,7 +5402,11 @@ const ChatArea = ({
       if (isVoiceModeOpenRef.current && voiceSession === voiceSessionRef.current) {
         const finalVoiceReply = finalResult || (selectedLanguage === 'hi' ? "मॉडल से कोई उत्तर नहीं मिला। कृपया मॉडल या API स्थिति जाँचें।" : "The selected model returned no answer. Please check its runtime or API status.");
         setVoiceAiResponse(finalVoiceReply);
-        if (autoSpeakEnabled && audioEnabled) {
+        if (voiceStream && finalResult) {
+          // Most of it is already playing; hand over the rest.
+          voiceStream.push(fullResponseText.slice(spokenUpto));
+          voiceStream.end();
+        } else if (autoSpeakEnabled && audioEnabled) {
           speakText(finalVoiceReply, selectedLanguage);
         }
       }
@@ -5591,7 +5886,19 @@ const ChatArea = ({
   const reportedDevice = clientDevice?.deviceName || clientDevice?.deviceType || 'Browser client';
 
   return (
-    <div className="chat-workspace flex flex-col h-full min-w-0 min-h-0 bg-zinc-50/50 dark:bg-[#0c0c0e]/40 relative overflow-hidden transition-colors duration-300">
+    <div className="chat-workspace flex flex-col h-full min-w-0 min-h-0 bg-zinc-50/50 dark:bg-[#0c0c0e]/40 relative overflow-hidden transition-colors duration-300"
+         onDragEnter={(e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth.current += 1; setDropping(true); }}
+         onDragOver={(e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+         onDragLeave={(e) => { if (!hasFiles(e)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDropping(false); }}
+         onDrop={(e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth.current = 0; setDropping(false); uploadDropped(e.dataTransfer.files); }}>
+      {dropping && (
+        <div className="pointer-events-none absolute inset-3 z-[60] flex items-center justify-center rounded-3xl border-2 border-dashed border-indigo-400 bg-indigo-500/10 backdrop-blur-sm">
+          <div className="rounded-2xl bg-white/90 px-6 py-4 text-center shadow-xl dark:bg-zinc-900/90">
+            <p className="text-sm font-black text-indigo-600 dark:text-indigo-300">Drop files to add them to this chat</p>
+            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">Documents, code, pictures, audio and video - several at once</p>
+          </div>
+        </div>
+      )}
       {/* Background glows  clamped so they never cause horizontal scroll */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
         <div className="absolute top-[45%] left-[55%] -translate-x-1/2 -translate-y-1/2 w-[400px] sm:w-[700px] h-[400px] sm:h-[700px] rounded-full blur-[120px] sm:blur-[160px] animate-drift-1 bg-[radial-gradient(circle,rgba(99,102,241,0.12)_0%,rgba(139,92,246,0.18)_40%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(79,70,229,0.2)_0%,rgba(139,92,246,0.3)_40%,transparent_70%)]" />
@@ -5618,7 +5925,7 @@ const ChatArea = ({
             <Sparkles className="relative w-4 h-4 text-indigo-600 dark:text-indigo-400 filter drop-shadow-[0_0_8px_rgba(99,102,241,0.8)]" />
           </div>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="hidden sm:inline shrink-0 text-zinc-500 dark:text-zinc-400 font-mono text-[10px] sm:text-xs uppercase tracking-wider">AI Engine:</span>
+            <span className="hidden sm:inline shrink-0 text-zinc-600 dark:text-zinc-400 font-mono text-[10px] sm:text-xs uppercase tracking-wider">AI Engine:</span>
             {/* On the phone this said "LOCAL · Auto Router" no matter what was
                 answering, which is neither local nor a router - the request
                 goes straight to one provider and one model. It says which,
@@ -5838,11 +6145,11 @@ const ChatArea = ({
               <Boxes className="w-5 h-5 text-indigo-500" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-black text-zinc-900 dark:text-white">Where answers come from</p>
-                <p className="text-xs text-zinc-500">{providerLabel(deviceChoice.provider)}</p>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">{providerLabel(deviceChoice.provider)}</p>
                 {deviceChoice.model && <p className="break-all text-xs font-semibold">{deviceChoice.model}</p>}
               </div>
               <button type="button" aria-label="Close model picker" onClick={() => setModelSheetOpen(false)}
-                      className="p-2 rounded-xl text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900">
+                      className="p-2 rounded-xl text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -5854,7 +6161,7 @@ const ChatArea = ({
                 const withKeys = standalone.PROVIDERS.filter((p) => keys[p.id] || (p.noKey && isNativeApp()));
                 if (!withKeys.length) {
                   return (
-                    <p className="px-4 py-6 text-xs text-zinc-500 leading-relaxed">
+                    <p className="px-4 py-6 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                       No provider has a key yet. Settings → AI Provider, paste one, and
                       it appears here. Gemini, Groq, OpenRouter and Cohere all have a
                       free tier.
@@ -5866,7 +6173,7 @@ const ChatArea = ({
                 const shown = sheetModels.filter((m) => (!mixed || !sheetFreeOnly) ? true : m.free);
                 return (
                   <>
-                    <p className="px-4 pt-3 pb-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">Provider</p>
+                    <p className="px-4 pt-3 pb-1 text-[10px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400">Provider</p>
                     {withKeys.map((p) => (
                       <button
                         key={p.id}
@@ -5890,7 +6197,7 @@ const ChatArea = ({
                     ))}
 
                     <div className="flex items-center gap-2 px-4 pt-4 pb-1">
-                      <p className="flex-1 text-[10px] font-black uppercase tracking-widest text-zinc-400">Model</p>
+                      <p className="flex-1 text-[10px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400">Model</p>
                       {/* Only where the catalogue actually mixes the two.
                           Elsewhere the host never marks a model free, so this
                           switch would empty the list. */}
@@ -5916,12 +6223,12 @@ const ChatArea = ({
                         {current.label} bills every one of these.
                       </p>
                     )}
-                    {current?.id === 'cohere' && <p className="px-4 pb-2 text-[11px] text-zinc-500">Trial limits or production API billing depend on your Cohere key.</p>}
+                    {current?.id === 'cohere' && <p className="px-4 pb-2 text-[11px] text-zinc-600 dark:text-zinc-400">Trial limits or production API billing depend on your Cohere key.</p>}
 
-                    {sheetBusy && <p className="px-4 py-3 text-xs text-zinc-500">Asking {providerLabel(deviceChoice.provider)} what your key can run…</p>}
+                    {sheetBusy && <p className="px-4 py-3 text-xs text-zinc-600 dark:text-zinc-400">Asking {providerLabel(deviceChoice.provider)} what your key can run…</p>}
                     {!sheetBusy && sheetError && <p className="px-4 py-3 text-xs text-rose-500">{sheetError}</p>}
                     {!sheetBusy && !sheetError && shown.length === 0 && (
-                      <p className="px-4 py-3 text-xs text-zinc-500">Nothing to show.</p>
+                      <p className="px-4 py-3 text-xs text-zinc-600 dark:text-zinc-400">Nothing to show.</p>
                     )}
 
                     {!sheetBusy && shown.slice(0, 200).map((m) => (
@@ -5975,6 +6282,7 @@ const ChatArea = ({
                   onRefClick={rowHandlers.onRefClick}
                   onEdit={rowHandlers.onEdit}
                   onDelete={rowHandlers.onDelete}
+                  onTryAnotherModel={rowHandlers.onTryAnotherModel}
                   isSpeakingAudio={isSpeakingAudio}
                   stopSpeaking={rowHandlers.stopSpeaking}
                   speakText={rowHandlers.speakText}
@@ -6017,7 +6325,7 @@ const ChatArea = ({
       {uploadedFiles.length > 0 && (
         <div className="max-w-4xl mx-auto px-3 sm:px-6 py-2 select-none animate-in fade-in slide-in-from-bottom-1 duration-200 text-left relative z-20">
           <div className="flex items-center justify-between mb-1.5 px-1">
-            <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+            <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
               <FileText className="w-3.5 h-3.5 text-indigo-500" />
               📎 Active Session Files ({uploadedFiles.length})
             </span>
@@ -6048,7 +6356,7 @@ const ChatArea = ({
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); handleDeleteUploadedFile(f.id); }}
-                  className="p-0.5 hover:bg-rose-100 dark:hover:bg-rose-500/20 rounded-full text-zinc-400 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
+                  className="p-0.5 hover:bg-rose-100 dark:hover:bg-rose-500/20 rounded-full text-zinc-600 dark:text-zinc-400 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
                   title="Remove file"
                 >
                   <X className="w-3 h-3" />
@@ -6221,7 +6529,7 @@ const ChatArea = ({
                     <button key={id} type="button" onClick={() => openChatApp(id)}
                             className="block w-full rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800">
                       <span className="block text-xs font-bold text-zinc-900 dark:text-white">{label}</span>
-                      <span className="block text-[11px] text-zinc-500">{hint}</span>
+                      <span className="block text-[11px] text-zinc-600 dark:text-zinc-400">{hint}</span>
                     </button>
                   ))}
                 </div>
@@ -6286,7 +6594,13 @@ const ChatArea = ({
                 }
                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(e); }
               }}
-              onPaste={(e) => { e.stopPropagation(); }}
+              onPaste={(e) => {
+                e.stopPropagation();
+                // A copied file or a screenshot (Win+Shift+S, then Ctrl+V) is attached,
+                // not pasted as nothing; plain text pastes as usual.
+                const pasted = Array.from(e.clipboardData?.files || []);
+                if (pasted.length) { e.preventDefault(); uploadDropped(pasted); }
+              }}
               onCopy={(e) => e.stopPropagation()}
               onCut={(e) => e.stopPropagation()}
               placeholder={
@@ -6367,7 +6681,7 @@ const ChatArea = ({
                   >
                     <Volume2 className="w-4 h-4 text-violet-500 shrink-0" />
                     <span className="flex-1">Speak</span>
-                    <span className="text-[11px] font-semibold text-zinc-400">Voice conversation</span>
+                    <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Voice conversation</span>
                   </button>
 
                   <button
@@ -6436,7 +6750,7 @@ const ChatArea = ({
               className={`h-8 px-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-35 shrink-0 flex items-center gap-1 text-xs font-bold ${
                 isRagEnabled
                   ? 'bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
               }`}
               title={isRagEnabled ? 'RAG Document Grounding ON' : 'Direct AI Mode'}
             >
@@ -6452,7 +6766,7 @@ const ChatArea = ({
               className={`h-8 px-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-35 shrink-0 flex items-center gap-1 text-xs font-bold ${
                 isWebSearchEnabled
                   ? 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
               }`}
               title={isWebSearchEnabled ? 'Web search is on - how deep to search and where (news, papers, forums) is chosen from your question' : 'Web search is off'}
             >
@@ -6466,6 +6780,20 @@ const ChatArea = ({
                 every session - which is the opposite of what a wake phrase
                 is for. Listening is on by default now and switchable in
                 settings, so the composer does not need a control for it. */}
+
+            {/* Prompt Enhancer: rewrite what is in the box; right-click (or long-press) toggles auto-correct */}
+            <button
+              type="button"
+              onClick={enhancePrompt}
+              onContextMenu={(event) => { event.preventDefault(); toggleAutoCorrect(); notify(autoCorrect ? 'Auto-correct before sending is off.' : 'Auto-correct before sending is on.'); }}
+              disabled={enhancing || !(input || '').trim()}
+              className={`h-8 px-2.5 rounded-xl transition-all cursor-pointer shrink-0 flex items-center gap-1 text-xs font-bold border disabled:opacity-40 ${autoCorrect ? 'text-emerald-500 dark:text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/10' : 'text-fuchsia-500 dark:text-fuchsia-400 border-fuchsia-500/30 hover:bg-fuchsia-500/10'}`}
+              title={`Enhance: make this prompt clearer and fix mistakes. Right-click to turn auto-correct before sending ${autoCorrect ? 'off' : 'on'} (now ${autoCorrect ? 'on' : 'off'}).`}
+              aria-label="Enhance prompt"
+            >
+              {enhancing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+              <span>{enhancing ? 'Enhancing…' : autoCorrect ? 'Enhance · AC' : 'Enhance'}</span>
+            </button>
 
             {/* Compare */}
             <button
@@ -6529,7 +6857,7 @@ const ChatArea = ({
               </h3>
               <button
                 onClick={() => setSelectedRef(null)}
-                className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-zinc-200 dark:border-transparent hover:border-zinc-300 dark:hover:border-zinc-800 transition-all cursor-pointer"
+                className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white rounded-lg p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-900 border border-zinc-200 dark:border-transparent hover:border-zinc-300 dark:hover:border-zinc-800 transition-all cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -6574,19 +6902,19 @@ const ChatArea = ({
                       INGESTED PREVIEW
                     </span>
                   </h3>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">Ingested Document Content & Vector Indexing Details</p>
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">Ingested Document Content & Vector Indexing Details</p>
                 </div>
               </div>
               <button
                 onClick={() => setSelectedFilePreview(null)}
-                className="p-1.5 text-zinc-400 hover:text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl border border-zinc-800 transition-colors cursor-pointer"
+                className="p-1.5 text-zinc-600 dark:text-zinc-400 hover:text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl border border-zinc-800 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="p-6 overflow-y-auto space-y-3 font-semibold text-xs flex-1">
-              <div className="flex items-center justify-between text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+              <div className="flex items-center justify-between text-[10px] text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">
                 <span>Extracted Text Content</span>
                 <span>Type: {selectedFilePreview.file_type || 'Text/Document'}</span>
               </div>

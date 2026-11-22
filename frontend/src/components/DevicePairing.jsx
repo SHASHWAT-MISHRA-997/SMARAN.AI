@@ -126,7 +126,7 @@ const DesktopPairing = () => {
               />
             )}
             {!busy && !pairing && (
-              <div className="flex h-[168px] w-[168px] items-center justify-center text-center text-[11px] text-zinc-500">
+              <div className="flex h-[168px] w-[168px] items-center justify-center text-center text-[11px] text-zinc-600 dark:text-zinc-400">
                 No code
               </div>
             )}
@@ -145,7 +145,7 @@ const DesktopPairing = () => {
                   URL to this machine, so a camera app opens it in the phone's
                   browser and nothing is installed. Saying otherwise sent
                   people looking for an install that the code never performs. */}
-              <p className="mt-1 text-[11px] leading-5 text-zinc-400">
+              <p className="mt-1 text-[11px] leading-5 text-zinc-600 dark:text-zinc-400">
                 Scan with the phone's camera. It opens SMARAN.AI in the phone's
                 browser with this code already filled in — nothing is installed.
                 Both devices must be on the same Wi-Fi.
@@ -155,8 +155,8 @@ const DesktopPairing = () => {
             {pairing && (
               <div className="space-y-1.5">
                 <p className="font-mono text-2xl font-black tracking-[0.3em] text-cyan-200">{pairing.code}</p>
-                <p className="font-mono text-[10px] text-zinc-500" title="The address is in the QR code; it is not shown here.">{displayName(pairing.url)}</p>
-                <p className="text-[10px] text-zinc-500">
+                <p className="font-mono text-[10px] text-zinc-600 dark:text-zinc-400" title="The address is in the QR code; it is not shown here.">{displayName(pairing.url)}</p>
+                <p className="text-[10px] text-zinc-600 dark:text-zinc-400">
                   {expired
                     ? 'This code has lapsed.'
                     : `Valid for ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`}
@@ -193,14 +193,14 @@ const DesktopPairing = () => {
                 <Smartphone className={`h-4 w-4 shrink-0 ${device.online ? 'text-emerald-400' : 'text-zinc-600'}`} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[11px] font-black text-zinc-100">{device.name}</p>
-                  <p className="text-[10px] text-zinc-500">
+                  <p className="text-[10px] text-zinc-600 dark:text-zinc-400">
                     {device.online ? 'Online now' : `Last seen ${device.last_seen ? new Date(device.last_seen).toLocaleString() : 'never'}`}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => unpair(device.id)}
-                  className="shrink-0 rounded-lg border border-zinc-700 p-1.5 text-zinc-500 transition hover:border-rose-500/40 hover:text-rose-300"
+                  className="shrink-0 rounded-lg border border-zinc-700 p-1.5 text-zinc-600 dark:text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
                   title={`Unlink ${device.name}`}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -360,8 +360,8 @@ const PhonePairing = ({ onPaired }) => {
               : unknown ? 'Your computer no longer recognises this phone'
                 : away ? 'Linked - the computer is not answering right now' : 'Linked to your computer'}
           </p>
-          <p className="mt-1 font-mono text-[11px] text-zinc-400">{displayName(link.url)}</p>
-          <p className="mt-3 text-[11px] leading-5 text-zinc-400">
+          <p className="mt-1 font-mono text-[11px] text-zinc-600 dark:text-zinc-400">{displayName(link.url)}</p>
+          <p className="mt-3 text-[11px] leading-5 text-zinc-600 dark:text-zinc-400">
             {unknown
               ? "Unlink it below, then link it again with the code from the computer's Settings -> Connectors & Devices."
               : 'Conversations sync both ways. When the computer is off this app keeps working on its own, '
@@ -371,7 +371,7 @@ const PhonePairing = ({ onPaired }) => {
         <button
           type="button"
           onClick={unlink}
-          className="w-full rounded-xl border border-zinc-700 px-4 py-2.5 text-[11px] font-black text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
+          className="w-full rounded-xl border border-zinc-700 px-4 py-2.5 text-[11px] font-black text-zinc-600 dark:text-zinc-400 transition hover:border-rose-500/40 hover:text-rose-300"
         >
           Unlink this computer
         </button>
@@ -400,7 +400,7 @@ const PhonePairing = ({ onPaired }) => {
           {!scanning && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
               <QrCode className="h-8 w-8 text-cyan-300/70" />
-              <p className="px-6 text-[11px] leading-5 text-zinc-400">
+              <p className="px-6 text-[11px] leading-5 text-zinc-600 dark:text-zinc-400">
                 On your computer open Settings and choose Link your phone, then scan the code shown there.
               </p>
             </div>
@@ -513,7 +513,7 @@ const DevicePairing = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-800 hover:text-white"
+            className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>

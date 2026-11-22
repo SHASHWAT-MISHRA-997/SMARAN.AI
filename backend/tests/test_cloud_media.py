@@ -147,11 +147,16 @@ def test_images_work_with_no_key_at_all_and_nvidia_leads_when_saved(monkeypatch)
     assert nvidia["ready"] and nvidia["cost"] == "free" and ids.index("nvidia") < ids.index("huggingface")
 
 
-def test_video_is_free_with_no_key_on_hugging_face_only(monkeypatch):
-    listed = cloud_media.providers("video")
-    assert listed[0]["id"] == "huggingface" and listed[0]["ready"] and listed[0]["cost"] == "free"
-    assert [m["id"] for m in listed[0]["models"]] == ["wan-2.2", "ltx-video"]
-    assert {p["id"] for p in cloud_media.providers("video")} == {"huggingface"}
+def test_video_is_free_with_no_key_on_hugging_face_or_this_pc(monkeypatch, tmp_path):
+    # FreeVideo (MiniMax H3 on this PC, app/freevideo.py) is the other free
+    # way; here it is not installed, so it is listed but not ready.
+    monkeypatch.setenv("FREEVIDEO_HOME", str(tmp_path / "none"))
+    listed = {p["id"]: p for p in cloud_media.providers("video")}
+    assert set(listed) == {"freevideo", "huggingface"}
+    hf = listed["huggingface"]
+    assert hf["ready"] and hf["cost"] == "free"
+    assert [m["id"] for m in hf["models"]] == ["wan-2.2", "ltx-video"]
+    assert not listed["freevideo"]["ready"] and listed["freevideo"]["cost"].startswith("free")
 
 
 def _flux_answers(monkeypatch, tmp_path, answer):

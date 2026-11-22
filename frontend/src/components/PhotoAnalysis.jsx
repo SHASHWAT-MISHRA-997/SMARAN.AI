@@ -100,7 +100,7 @@ export default function PhotoAnalysis() {
         {models.map(name => <option key={name} value={name}>{name}</option>)}
       </select>
     </label>
-    {unpaired && !models.length && <p className="text-sm text-zinc-500">Download a vision model in Settings → AI Provider → On this phone.</p>}
+    {unpaired && !models.length && <p className="text-sm text-zinc-600 dark:text-zinc-400">Download a vision model in Settings → AI Provider → On this phone.</p>}
     <label className="block text-sm">What should SMARAN look for?
       <textarea className="mt-1 block w-full rounded-lg border border-zinc-500/40 bg-transparent p-2" rows={3} value={prompt} maxLength={1000} onChange={event => setPrompt(event.target.value)} disabled={busy} />
     </label>

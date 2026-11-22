@@ -84,6 +84,30 @@ def _candidates(choices: List[ModelChoice]) -> List[Candidate]:
             for entry in local_chat_models() if entry.get("model")]
 
 
+async def _with_backups(candidates: List[Candidate]) -> List[Candidate]:
+    """The run's models plus free cloud stand-ins from saved keys.
+
+    A run with one local model failed outright when that model timed out
+    ("No model completed this task after 3 attempts. local/gemma4:12b timed
+    out", 2026-11-21). With a saved key, the Router now moves on to a working
+    model instead and the person never sees the outage."""
+    try:
+        from app.main import _auto_cloud_candidates
+        routes = await _auto_cloud_candidates("code")
+    except Exception:  # noqa: BLE001 - no keys: the run keeps what it had
+        return candidates
+    have = {(c.provider or "ollama", c.model) for c in candidates}
+    extra = []
+    for route in routes[:6]:
+        provider, model = route.get("provider", ""), route.get("model", "")
+        if (provider, model) in have or not route.get("api_key"):
+            continue
+        if provider == "openrouter" and model != "openrouter/free" and not model.endswith(":free"):
+            continue
+        extra.append(Candidate(provider=provider, model=model, api_key=route["api_key"], backup=True))
+    return list(candidates) + extra
+
+
 def _remember(run: Run) -> None:
     _runs[run.id] = run
     while len(_runs) > MAX_REMEMBERED_RUNS:
@@ -133,7 +157,7 @@ async def models():
 async def plan(request: RunRequest):
     """What the Director intends. Nothing is written by this."""
     try:
-        candidates = select_candidates(_candidates(request.models),
+        candidates = select_candidates(await _with_backups(_candidates(request.models)),
                                        allow_paid=request.allow_paid)
     except NoProviderAvailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -159,7 +183,7 @@ async def start(request: RunRequest):
         raise HTTPException(status_code=400,
                             detail="A project folder is required before anything is written.")
     try:
-        candidates = select_candidates(_candidates(request.models),
+        candidates = select_candidates(await _with_backups(_candidates(request.models)),
                                        allow_paid=request.allow_paid)
     except NoProviderAvailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

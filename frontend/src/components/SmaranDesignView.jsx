@@ -762,7 +762,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
 
       {/* Hero Center Section */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 flex flex-col items-center justify-start">
-        <div className="w-full mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="w-full mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
           <span role="status">{library.status}</span>
           <button type="button" onClick={()=>setActiveTab('projects')} className="text-indigo-500 dark:text-indigo-300">Open my library</button>
           {library.error&&<p role="alert" className="w-full text-rose-500">{library.error} <button type="button" className="underline" onClick={()=>library.refresh().catch(()=>{})}>Retry</button></p>}
@@ -774,7 +774,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         {/* Sites was removed: it turned a brief into a page exactly as this
             does, and two screens for one job read as the same feature twice.
             What Sites added - keeping the result - is kept here instead. */}
-        <p className="-mt-3 mb-6 max-w-xl text-center text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+        <p className="-mt-3 mb-6 max-w-xl text-center text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
           Describe a website, app screen, slide deck or document. SMARAN builds it here - preview it, copy it,
           or download it as an HTML file. Your last design stays here when you come back.
         </p>
@@ -810,14 +810,14 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     className="w-3.5 h-3.5 rounded-full border border-black/10 dark:border-white/20 shadow-xs"
                     style={{ backgroundColor: selectedSystem.colors[2] || '#6366f1' }}
                   />
-                  <span className="text-[11px] text-zinc-400 hidden sm:inline">Design system:</span>
+                  <span className="text-[11px] text-zinc-600 dark:text-zinc-400 hidden sm:inline">Design system:</span>
                   <span className="font-semibold text-zinc-900 dark:text-white">{selectedSystem.name}</span>
-                  <ChevronDown className="w-3 h-3 text-zinc-400" />
+                  <ChevronDown className="w-3 h-3 text-zinc-600 dark:text-zinc-400" />
                 </button>
 
                 {isSystemOpen && (
                   <div className="absolute top-full mt-1.5 left-0 w-72 bg-white dark:bg-[#1a1b1e] border border-zinc-200 dark:border-zinc-700 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 max-h-72 overflow-y-auto overscroll-contain">
-                    <div className="px-2 py-1 text-[10px] font-black uppercase text-zinc-400">
+                    <div className="px-2 py-1 text-[10px] font-black uppercase text-zinc-600 dark:text-zinc-400">
                       Select Design System
                     </div>
                     {DESIGN_SYSTEMS.map((sys) => (
@@ -847,7 +847,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                             <span>{sys.name}</span>
                             {selectedSystem.id === sys.id && <Check className="w-3 h-3 text-indigo-500" />}
                           </div>
-                          <p className="text-[10px] text-zinc-500 truncate mt-0.5">{sys.description}</p>
+                          <p className="text-[10px] text-zinc-600 dark:text-zinc-400 truncate mt-0.5">{sys.description}</p>
                         </div>
                       </button>
                     ))}
@@ -879,14 +879,14 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                   onClick={() => setIsModelOpen(!isModelOpen)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-800/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 transition cursor-pointer"
                 >
-                  <span className="text-[10px] text-zinc-400">Model:</span>
+                  <span className="text-[10px] text-zinc-600 dark:text-zinc-400">Model:</span>
                   {/* The entry's name, not its id: a cloud id reads
                       "cloud:gemini:gemini-3.5-flash", which is routing detail
                       rather than something to show on a button. */}
                   <span className="font-semibold text-zinc-900 dark:text-white">
                     {models.find((m) => m.id === selectedModel)?.name || selectedModel}
                   </span>
-                  <ChevronDown className="w-3 h-3 text-zinc-400" />
+                  <ChevronDown className="w-3 h-3 text-zinc-600 dark:text-zinc-400" />
                 </button>
 
                 {isModelOpen && (
@@ -898,7 +898,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     {/* The list scrolls by itself; the page behind it stays put.
                         With every provider's models it ran off the screen and
                         scrolling moved the whole page instead. */}
-                    <div className="sticky -top-1.5 z-10 bg-white px-2 py-1 text-[10px] font-black uppercase text-zinc-400 dark:bg-[#1a1b1e]">
+                    <div className="sticky -top-1.5 z-10 bg-white px-2 py-1 text-[10px] font-black uppercase text-zinc-600 dark:text-zinc-400 dark:bg-[#1a1b1e]">
                       Select Generation Model
                     </div>
                     {models.map((m) => (
@@ -1032,7 +1032,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                     setFacts(null);
                   }}
                   aria-label="Close result"
-                  className="p-1 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
+                  className="p-1 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1050,10 +1050,10 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                 <div className="flex items-center justify-between">
                   <p className="font-black text-zinc-800 dark:text-zinc-100">Fact check</p>
                   <button type="button" onClick={() => setFacts(null)} aria-label="Close fact check"
-                          className="p-1 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white"><X className="w-3.5 h-3.5" /></button>
+                          className="p-1 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"><X className="w-3.5 h-3.5" /></button>
                 </div>
                 {facts.error && <p className="mt-1 text-rose-500">{facts.error}</p>}
-                {facts.note && <p className="mt-1 text-zinc-500">{facts.note}</p>}
+                {facts.note && <p className="mt-1 text-zinc-600 dark:text-zinc-400">{facts.note}</p>}
                 <ul className="mt-1.5 space-y-1.5">
                   {(facts.claims || []).map((c, i) => (
                     <li key={i} className="flex gap-2">
@@ -1063,7 +1063,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                           : 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-300'}`}>{c.verdict}</span>
                       <span className="min-w-0 text-zinc-700 dark:text-zinc-300">
                         {c.claim}
-                        {c.why && <span className="text-zinc-500"> — {c.why}</span>}
+                        {c.why && <span className="text-zinc-600 dark:text-zinc-400"> — {c.why}</span>}
                         {c.source?.url?.startsWith('http') && (
                           <a href={c.source.url} target="_blank" rel="noopener noreferrer" className="ml-1 text-indigo-500 underline">source</a>
                         )}
@@ -1126,7 +1126,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         {activeTab === 'templates' && (
           <div className="w-full mb-6">
             <div className="flex items-center justify-between mb-3 px-1 flex-wrap gap-2">
-              <span className="text-[11px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+              <span className="text-[11px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400">
                 Choose a template
               </span>
 
@@ -1163,13 +1163,13 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                         : 'border-zinc-200 dark:border-zinc-800/80 bg-white dark:bg-[#1b1c20] hover:bg-zinc-50 dark:hover:bg-zinc-800/60 hover:border-zinc-300 dark:hover:border-zinc-700'
                     }`}
                   >
-                    <div className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 flex items-center justify-center text-zinc-500 dark:text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:scale-110 transition mb-2">
+                    <div className="w-8 h-8 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 flex items-center justify-center text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 group-hover:scale-110 transition mb-2">
                       <Icon className="w-4 h-4" />
                     </div>
                     <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 group-hover:text-zinc-900 dark:group-hover:text-white leading-tight">
                       {t.name}
                     </span>
-                    <span className="text-[9px] text-zinc-400 mt-1 uppercase font-bold">
+                    <span className="text-[9px] text-zinc-600 dark:text-zinc-400 mt-1 uppercase font-bold">
                       {t.category}
                     </span>
                   </button>
@@ -1183,7 +1183,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         {activeTab === 'systems' && (
           <div className="w-full mb-6 animate-in fade-in duration-200">
             <div className="flex items-center justify-between mb-3 px-1">
-              <span className="text-[11px] font-black uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
+              <span className="text-[11px] font-black uppercase tracking-widest text-zinc-600 dark:text-zinc-400">
                 Design System Library
               </span>
               <span className="text-xs text-indigo-500 font-bold">
@@ -1209,7 +1209,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
                         {sys.name}
                         {isSelected && <Check className="w-4 h-4 text-indigo-500" />}
                       </span>
-                      <span className="text-[10px] font-mono text-zinc-400">{sys.font}</span>
+                      <span className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400">{sys.font}</span>
                     </div>
 
                     <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-3 leading-relaxed">
@@ -1279,7 +1279,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
         <div className="flex items-center gap-2">
           {/* Search bar */}
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600 dark:text-zinc-400" />
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -1300,7 +1300,7 @@ export default function SmaranDesignView({ onEnsureSession, onOpenTerminal }) {
               </h3>
               <button
                 onClick={() => setShowTutorial(false)}
-                className="text-zinc-400 hover:text-zinc-900 dark:hover:text-white p-1 rounded-lg"
+                className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white p-1 rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -108,7 +108,9 @@ export default function CodeBrowserDrawer({ open, onClose }) {
       const res = await fetchWithAuth(`${API_BASE}/api/browse`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: taskInput.trim() }),
+        // Its own browser (localhost allowed, kept open, shown here), not
+        // the Live Browser's separate window.
+        body: JSON.stringify({ task: taskInput.trim(), target: 'code' }),
       });
       if (!res.ok || !res.body) {
         const d = await res.json().catch(() => ({}));

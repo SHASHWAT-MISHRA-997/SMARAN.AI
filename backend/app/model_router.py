@@ -31,6 +31,7 @@ TASK_LABEL = {
     "chat": "conversation", "code": "coding", "reasoning": "reasoning",
     "writing": "long writing", "design": "a designed page", "vision": "reading an image",
     "search": "web research",
+    "voice": "a spoken reply",
 }
 
 # Words that only come up when code is the work.
@@ -101,6 +102,11 @@ PREFERENCES: Dict[str, Tuple[str, ...]] = {
                r"gpt-oss-120b", r"llama.*(70b|405b)", r"deepseek.*chat", r"gpt-oss", r"claude", r"mistral"),
     "vision": (r"gemini", r"gpt-4o|gpt-4\.1|gpt-5", r"claude", r"llama.*(vision|scout|maverick)",
                r"qwen.*vl", r"pixtral"),
+    # A spoken turn: the first word as soon as possible, so the fastest
+    # serving providers and small models lead, and thinking models trail.
+    "voice": (r"llama.*(8b|instant)", r"gemini-\d.*flash-lite", r"llama.*70b", r"nemotron.*(lightning|bolt)",
+              r"gpt-oss-20b", r"mistral.*small", r"gemini-\d.*flash(?!-lite)", r"gpt-(4o|4\.1|5)-mini",
+              r"claude.*haiku", r"gpt-oss-120b", r"qwen"),
     "chat": (r"gemini-\d.*flash(?!-lite)", r"llama.*70b", r"mistral.*large", r"nemotron.*(lightning|bolt)",
              r"gpt-oss-120b", r"deepseek.*chat", r"claude.*(haiku|sonnet)", r"gpt-(4o|4\.1|5)-mini",
              r"mistral", r"llama.*8b", r"gemini-\d.*flash-lite", r"qwen"),
@@ -326,9 +332,17 @@ def score(provider: str, model: str, task: str) -> float:
         value += min(health.first_token_ms / 1000.0, 10.0)  # slow to start
     if task == "chat" and health.tokens_per_sec:
         value -= min(health.tokens_per_sec / 50.0, 3.0)     # fast matters most for chat
+    if task == "voice":
+        # Speaking: time to the first word outweighs everything but fit.
+        if health.first_token_ms:
+            value += min(health.first_token_ms / 1000.0 * 3.0, 30.0)
+        if health.tokens_per_sec:
+            value -= min(health.tokens_per_sec / 25.0, 6.0)
+        if re.search(r"(reason|thinking|r1\b|qwq|\bo\d)", model or "", re.I):
+            value += 25.0                                   # thinks before it speaks
     if task not in ("code", "design") and _CODE_ONLY.search(model or ""):
         value += 30.0                                       # a code model answering a question
-    if task in ("chat", "search", "writing", "vision"):
+    if task in ("chat", "search", "writing", "vision", "voice"):
         # For a quick answer, newer is not better: newer Gemini Flash thinks
         # before every reply and cannot be told not to. What it has measured
         # here (first_token_ms, above) decides between equals instead.

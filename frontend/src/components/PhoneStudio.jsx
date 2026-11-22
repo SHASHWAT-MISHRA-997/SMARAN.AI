@@ -86,7 +86,7 @@ export default function PhoneStudio({ kind }) {
       {incompatibleSize && <div className="studio-compatibility" role="status"><strong>This free model cannot provide your requested output.</strong>Phone video supports clips up to 15 seconds at native size.<div><button type="button" onClick={()=>setNativeOutput(true)}>Use supported output</button></div></div>}
       {hasGoogleKey && (
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-zinc-400">Engine</span>
+          <span className="font-bold text-zinc-600 dark:text-zinc-400">Engine</span>
           <div className="flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
             <button
               type="button"
@@ -110,7 +110,7 @@ export default function PhoneStudio({ kind }) {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2 text-xs font-bold text-zinc-500">
+      <div className="grid grid-cols-2 gap-2 text-xs font-bold text-zinc-600 dark:text-zinc-400">
         {video ? (
           <label>Length
             <select value={requested.duration || seconds} onChange={(e) => setSeconds(Number(e.target.value))} disabled={busy || Boolean(requested.duration)} className={`${field} mt-1`}>
@@ -140,7 +140,7 @@ export default function PhoneStudio({ kind }) {
           <Play className="h-4 w-4" /> Make {video ? 'the video' : count > 1 ? `${count} pictures` : 'the picture'}
         </button>
       )}
-      {note && <p className="flex items-center gap-2 text-xs text-zinc-500">{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{note}</p>}
+      {note && <p className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">{busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{note}</p>}
       {error && <div role="alert" className="media-library-error">{error}</div>}
       {made.length > 0 && (
         <div className={video ? '' : 'grid grid-cols-2 gap-2'}>
@@ -181,7 +181,7 @@ export default function PhoneStudio({ kind }) {
           ))}
         </div>
       )}
-      <p className="text-[11px] text-zinc-500">
+      <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
         Free, no API key, no watermark - made by free public AI services, which are sometimes busy. Finished files are saved in the library on this phone.
       </p>
       {confirmPaid && <div role="dialog" aria-label="Confirm paid generation" className="space-y-2 rounded-xl border border-zinc-300 p-3 text-sm dark:border-zinc-700">

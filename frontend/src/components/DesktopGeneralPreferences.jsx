@@ -25,7 +25,7 @@ function Row({ title, children, note, control }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">{title}</p>
         {/* A div: some rows hold an input or a list, which a <p> may not. */}
-        <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{children}</div>
+        <div className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">{children}</div>
         {note && <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-300">{note}</p>}
       </div>
       {control}
@@ -94,7 +94,7 @@ function DictationWords({ s, update, disabled }) {
                         onChange={(e) => edit(i, { text: e.target.value })} onBlur={() => saveSnippets(snippets)} className={`flex-1 ${box}`} />
               <button type="button" aria-label="Remove snippet" disabled={disabled}
                       onClick={() => { const next = snippets.filter((_, j) => j !== i); setSnippets(next); saveSnippets(next); }}
-                      className="px-1 text-zinc-400 hover:text-rose-500">×</button>
+                      className="px-1 text-zinc-600 dark:text-zinc-400 hover:text-rose-500">×</button>
             </div>
           ))}
           <button type="button" disabled={disabled} onClick={() => setSnippets((list) => [...list, { say: '', text: '' }])}
@@ -125,7 +125,7 @@ function AppStyles({ s, update, disabled, box }) {
             </select>
             <button type="button" aria-label={`Remove ${app}`} disabled={disabled}
                     onClick={() => { const next = { ...byApp }; delete next[app]; set(next); }}
-                    className="px-1 text-zinc-400 hover:text-rose-500">×</button>
+                    className="px-1 text-zinc-600 dark:text-zinc-400 hover:text-rose-500">×</button>
           </div>
         ))}
         {last && !byApp[last] ? (
@@ -134,7 +134,7 @@ function AppStyles({ s, update, disabled, box }) {
             + Add {last} (the app you last dictated into)
           </button>
         ) : !Object.keys(byApp).length && (
-          <p className="text-[11px] text-zinc-500">Dictate once into the app you want, then come back here to add it.</p>
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Dictate once into the app you want, then come back here to add it.</p>
         )}
       </div>
     </Row>
@@ -175,7 +175,7 @@ function ClipboardHistory() {
       </div>
       {note && <p className="text-[11px] text-emerald-500">{note}</p>}
       <ul className="max-h-72 space-y-1 overflow-y-auto">
-        {items.length === 0 && <li className="text-xs text-zinc-500">Nothing copied yet{query ? ' matches that' : ''}.</li>}
+        {items.length === 0 && <li className="text-xs text-zinc-600 dark:text-zinc-400">Nothing copied yet{query ? ' matches that' : ''}.</li>}
         {items.map((item) => (
           <li key={item.id} className="flex items-start gap-2 rounded-xl border border-zinc-200 p-2 dark:border-zinc-800">
             <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs line-clamp-3">{item.text}</p>
@@ -258,7 +258,7 @@ const DesktopGeneralPreferences = () => {
     }
   };
 
-  if (!s) return <div className="text-sm text-zinc-500">{error || 'Loading…'}</div>;
+  if (!s) return <div className="text-sm text-zinc-600 dark:text-zinc-400">{error || 'Loading…'}</div>;
   const sup = s.supports || {};
   const onlyInstalled = 'Works in the installed SMARAN.AI app.';
 
@@ -267,14 +267,14 @@ const DesktopGeneralPreferences = () => {
       <div className="flex items-center justify-between pb-2">
         <div>
           <h3 className="flex items-center gap-2 text-lg font-black"><Laptop className="h-5 w-5 text-indigo-500" /> General desktop settings</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Starting with the computer, the Quick Entry shortcut, and staying awake for scheduled jobs.</p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Starting with the computer, the Quick Entry shortcut, and staying awake for scheduled jobs.</p>
         </div>
         {saved && <span className="flex items-center gap-1 text-xs font-bold text-emerald-500"><Check className="h-4 w-4" /> Saved</span>}
       </div>
 
       <div className="flex items-center justify-between border-t border-zinc-200 py-3 dark:border-zinc-800/80">
         <span className="text-sm font-bold">Desktop app version</span>
-        <span className="font-mono text-sm text-zinc-400">{s.version}</span>
+        <span className="font-mono text-sm text-zinc-600 dark:text-zinc-400">{s.version}</span>
       </div>
 
       <Row title="Run on startup" note={!sup.run_on_startup ? onlyInstalled : (s.run_on_startup && s.startup_registered ? 'Active in Windows Startup.' : (s.run_on_startup && !s.startup_registered ? 'Saved, but the startup entry is missing — toggle it off and on again.' : ''))}

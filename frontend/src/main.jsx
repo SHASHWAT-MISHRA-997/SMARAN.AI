@@ -10,6 +10,8 @@ import { installCompanionFetch } from './utils/companionAuth';
 import { installHaptics } from './utils/haptics';
 import { installSessionWatch } from './utils/sessionExpired';
 import { removeRetiredProviderSettings } from './utils/providerMigration.js';
+import { installDownloadInterceptor } from './utils/saveFile';
+import { fetchWithAuth } from './context/AuthContext.jsx';
 
 removeRetiredProviderSettings();
 
@@ -23,6 +25,10 @@ installSessionWatch(() => import('./components/GoogleAuthGate.jsx').then((m) => 
 // Every control answers a press with a small sound and, on a phone, a tick
 // (utils/haptics; Settings -> Appearance turns it off).
 installHaptics();
+
+// Every download button: a Save dialog in the desktop window, and a notice
+// everywhere saying it happened (utils/saveFile).
+installDownloadInterceptor((url) => fetchWithAuth(url));
 
 // Phones and tablets get the still versions of the decorations (index.css,
 // `html.is-handheld`). Set by device, before the first render, rather than

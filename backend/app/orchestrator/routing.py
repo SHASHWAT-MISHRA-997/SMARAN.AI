@@ -38,7 +38,7 @@ logger = logging.getLogger("orchestrator.routing")
 #: Providers that bill per token. Ollama is absent because it runs on the
 #: machine doing the asking, which is the whole reason it is the default.
 PAID_PROVIDERS = frozenset({
-    "openai", "anthropic", "gemini", "groq", "openrouter", "deepseek", "nvidia",
+    "openai", "anthropic", "gemini", "groq", "openrouter", "deepseek", "nvidia", "mesh",
 })
 
 #: What each role wants from a model. Used to order candidates, never to
@@ -117,6 +117,11 @@ class Candidate:
     api_key: str = ""
     capabilities: Sequence[str] = ()
     label: str = ""
+    #: Added automatically from a key the person already saved, as a stand-in
+    #: when the chosen model is down or too slow. Only free routes (the same
+    #: ones chat uses on its own in Auto) are added this way, so it is not
+    #: "paid" for this run's allow_paid rule.
+    backup: bool = False
 
     def __post_init__(self) -> None:
         if not self.label:
@@ -124,7 +129,7 @@ class Candidate:
 
     @property
     def paid(self) -> bool:
-        return self.provider in PAID_PROVIDERS
+        return self.provider in PAID_PROVIDERS and not self.backup
 
     def as_dict(self) -> dict:
         # Deliberately no api_key. This is serialised into run events, which
@@ -213,6 +218,7 @@ def order_for_role(candidates: Sequence[Candidate], role: str) -> List[Candidate
 
     def rank(candidate: Candidate) -> tuple:
         return (
+            1 if candidate.backup else 0,     # stand-ins only after the chosen ones
             0 if wanted in candidate.capabilities else 1,
             1 if candidate.paid else 0,       # free first, always
             candidate.label,
@@ -259,7 +265,7 @@ class Router:
         return await asyncio.wait_for(
             complete(messages, model=candidate.model,
                      provider=candidate.provider, api_key=candidate.api_key,
-                     attempts=1),
+                     attempts=1, guard=False),
             timeout=timeout)
 
     def health_report(self) -> dict:

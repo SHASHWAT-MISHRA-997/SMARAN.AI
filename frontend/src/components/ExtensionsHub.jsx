@@ -459,7 +459,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
           <header className="flex items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 px-3 sm:px-5 py-3 bg-zinc-50 dark:bg-zinc-950">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
               <button type="button" onClick={load} title="Refresh runtime state"
-                className="shrink-0 rounded-lg p-2 text-zinc-500 dark:text-zinc-400 transition hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white border border-zinc-200 dark:border-zinc-800 cursor-pointer">
+                className="shrink-0 rounded-lg p-2 text-zinc-600 dark:text-zinc-400 transition hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white border border-zinc-200 dark:border-zinc-800 cursor-pointer">
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
               </button>
 
@@ -514,7 +514,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">{title}</h2>
                   <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{subtitle}</p>
                   {section !== 'skill' && (
-                    <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400 max-w-2xl">
+                    <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400 max-w-2xl">
                       Where these work: <b>SMARAN Code</b>, scheduled jobs and Telegram <code>/task</code> can use what is
                       switched on here. Anything that can change or send something (a Notion page, a message) asks you
                       first, every time. Plain chat cannot use them.
@@ -580,7 +580,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                   <h3 className="text-sm font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
                     {title}
                   </h3>
-                  <span className="text-xs text-zinc-500 font-medium">
+                  <span className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">
                     {visible.length} available · {running} active
                   </span>
                 </div>
@@ -591,13 +591,13 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                     <p className="text-xs text-zinc-600 dark:text-zinc-400">
                       Nothing connected yet. These start with one press (each is downloaded on first use):
                     </p>
-                    {catalogue.length === 0 && <p className="text-[11px] text-zinc-500">The list could not be loaded - check the connection and press refresh.</p>}
+                    {catalogue.length === 0 && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">The list could not be loaded - check the connection and press refresh.</p>}
                     {catalogue.map((entry) => (
                       <div key={entry.name} className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
                         <span className="min-w-0">
                           <span className="block text-sm font-bold text-zinc-900 dark:text-zinc-100">{entry.title}</span>
                           <span className="block text-[11px] text-zinc-600 dark:text-zinc-400">{entry.description}</span>
-                          {entry.needs && <span className="block text-[10px] text-zinc-500">Needs {entry.needs}</span>}
+                          {entry.needs && <span className="block text-[10px] text-zinc-600 dark:text-zinc-400">Needs {entry.needs}</span>}
                         </span>
                         <button type="button" disabled={busyServer === entry.name || entry.already_added}
                                 onClick={() => { setShowCatalogue(true); addFromCatalogue(entry); }}
@@ -650,7 +650,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                               </span>
                             )}
                             {row.runtime_status === 'setup_required' && row.install && (
-                              <span className="mt-1.5 block text-[11px] leading-relaxed text-zinc-500">
+                              <span className="mt-1.5 block text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                                 Uses {row.install.program}, a free open-source program that is not installed yet.
                                 {row.install.runner_found
                                   ? ' Install adds it and turns this on.'
@@ -705,7 +705,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                               type="button"
                               onClick={() => removeCustom(row.id || row.name)}
                               disabled={busy === (row.id || row.name)}
-                              className="rounded-lg p-2 text-zinc-500 transition hover:bg-rose-500/10 hover:text-rose-500 border border-zinc-200 dark:border-zinc-800 cursor-pointer"
+                              className="rounded-lg p-2 text-zinc-600 dark:text-zinc-400 transition hover:bg-rose-500/10 hover:text-rose-500 border border-zinc-200 dark:border-zinc-800 cursor-pointer"
                               aria-label={`Remove ${row.name}`}
                               title="Delete custom extension"
                             >
@@ -738,7 +738,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
             </div>
           </div>
 
-          <footer className="flex items-center justify-between border-t border-zinc-200 dark:border-zinc-800 px-5 py-3 text-[11px] text-zinc-500 bg-zinc-50 dark:bg-zinc-950">
+          <footer className="flex items-center justify-between border-t border-zinc-200 dark:border-zinc-800 px-5 py-3 text-[11px] text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-950">
             <span>
               {running} of {visible.length} running
             </span>
@@ -752,8 +752,8 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
               const ready = visible.filter((r) => r.runtime_status === 'not_connected').length;
               if (broken) return <span className="font-semibold text-rose-500 dark:text-rose-400">● {broken} failed</span>;
               if (waiting) return <span className="font-semibold text-amber-500 dark:text-amber-400">● {waiting} need setup</span>;
-              if (installable) return <span className="font-semibold text-zinc-500">● {installable} can be installed</span>;
-              if (ready) return <span className="font-semibold text-zinc-500 dark:text-zinc-400">● {ready} ready</span>;
+              if (installable) return <span className="font-semibold text-zinc-600 dark:text-zinc-400">● {installable} can be installed</span>;
+              if (ready) return <span className="font-semibold text-zinc-600 dark:text-zinc-400">● {ready} ready</span>;
               if (running !== visible.length) return <span>{visible.length - running} not running</span>;
               return <span className="font-semibold text-emerald-500 dark:text-emerald-400">● all running</span>;
             })()}
@@ -778,7 +778,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                   network. Nothing here is bundled with SMARAN.AI.
                 </p>
               </div>
-              <button type="button" onClick={() => { setShowCatalogue(false); setServerNote(''); }} className="p-1.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
+              <button type="button" onClick={() => { setShowCatalogue(false); setServerNote(''); }} className="p-1.5 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -799,7 +799,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                     <input className="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1.5"
                            type="password" autoComplete="off" placeholder="Client secret - leave empty if the app uses PKCE"
                            value={signIn.secret} onChange={(e) => setSignIn({ ...signIn, secret: e.target.value })} />
-                    <p className="text-zinc-500">Kept only on this computer, with the sign-in it produces.</p>
+                    <p className="text-zinc-600 dark:text-zinc-400">Kept only on this computer, with the sign-in it produces.</p>
                   </>
                 )}
                 <button type="button" disabled={signIn.busy || (signIn.needsId && !signIn.clientId.trim())} onClick={runSignIn}
@@ -811,7 +811,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
               {catalogue.length === 0 && (
-                <p className="text-[11px] text-zinc-500">The catalogue could not be loaded.</p>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400">The catalogue could not be loaded.</p>
               )}
               {catalogue.map((entry) => (
                 <div key={entry.name} className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 p-3.5 shadow-xs">
@@ -819,7 +819,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                     <div className="min-w-0">
                       <span className="block text-xs font-extrabold text-zinc-900 dark:text-white">{entry.title}</span>
                       <span className="mt-0.5 block text-[11px] leading-5 text-zinc-600 dark:text-zinc-400">{entry.description}</span>
-                      <code className="mt-1.5 block truncate text-[10px] text-zinc-500 font-mono">{entry.target}</code>
+                      <code className="mt-1.5 block truncate text-[10px] text-zinc-600 dark:text-zinc-400 font-mono">{entry.target}</code>
                       {entry.needs && (
                         <span className="mt-1 block text-[10px] font-semibold text-amber-600 dark:text-amber-400">Needs {entry.needs}</span>
                       )}
@@ -916,7 +916,7 @@ const CreateStudio = ({ onClose, onCreated }) => {
               Build your own custom agent skills, MCP tools, and plugin connectors.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -1083,10 +1083,10 @@ const DetailPanel = ({ row, onClose }) => {
         <div className="flex items-start gap-3 border-b border-zinc-200 dark:border-zinc-800 px-5 py-4">
           <div className="min-w-0 flex-1">
             <h3 className="font-black text-zinc-900 dark:text-white">{row.name}</h3>
-            <p className="mt-0.5 text-[11px] text-zinc-500">{row.description || row.target || '—'}</p>
+            <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">{row.description || row.target || '—'}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
+                  className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -1105,7 +1105,7 @@ const DetailPanel = ({ row, onClose }) => {
 
           {row.capabilities?.length > 0 && (
             <div>
-              <p className="mb-1.5 text-[10px] font-black uppercase tracking-wider text-zinc-500">
+              <p className="mb-1.5 text-[10px] font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
                 Capabilities & Tools
               </p>
               <ul className="flex flex-wrap gap-1.5">
@@ -1167,7 +1167,7 @@ const AddFromRepo = ({ onClose, onSaved }) => {
         className="w-full max-w-lg rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 shadow-2xl text-zinc-900 dark:text-zinc-100"
       >
         <h3 className="text-sm font-black text-zinc-900 dark:text-white">Add from a repository</h3>
-        <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+        <p className="mt-1 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
           The repository is cloned and registered into SMARAN.AI.
         </p>
 
@@ -1265,7 +1265,7 @@ const AddServer = ({ onClose, onSaved }) => {
         <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 px-5 py-4">
           <h3 className="font-black text-zinc-900 dark:text-white">Add an MCP server</h3>
           <button type="button" onClick={onClose} aria-label="Close"
-                  className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
+                  className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -1284,7 +1284,7 @@ const AddServer = ({ onClose, onSaved }) => {
                 placeholder={f.placeholder}
                 onChange={(e) => f.set(e.target.value)}
                 className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-black/40 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100
-                           outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:border-indigo-400/60 font-mono text-xs"
+                           outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-indigo-400/60 font-mono text-xs"
               />
             </label>
           ))}

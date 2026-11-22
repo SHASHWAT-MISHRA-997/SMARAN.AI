@@ -225,7 +225,7 @@ const DesktopPet = () => {
           <button
             type="button"
             onClick={() => setShowMessage(false)}
-            className="text-zinc-400 hover:text-white p-0.5"
+            className="text-zinc-600 dark:text-zinc-400 hover:text-white p-0.5"
           >
             <X className="w-3 h-3" />
           </button>
@@ -237,7 +237,7 @@ const DesktopPet = () => {
         <div className="pointer-events-auto mb-2 p-2 rounded-2xl border border-zinc-700/80 bg-zinc-950/95 backdrop-blur-xl shadow-2xl w-56 flex flex-col gap-1 z-50">
           <div className="flex items-center justify-between px-2 py-1 text-[11px] font-black text-indigo-400 uppercase tracking-wider">
             <span>Choose Companion</span>
-            <button onClick={() => setShowPicker(false)} className="text-zinc-400 hover:text-white">
+            <button onClick={() => setShowPicker(false)} className="text-zinc-600 dark:text-zinc-400 hover:text-white">
               <X className="w-3 h-3" />
             </button>
           </div>

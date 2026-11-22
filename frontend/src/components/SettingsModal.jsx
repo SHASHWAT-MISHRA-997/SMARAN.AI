@@ -18,6 +18,8 @@ import CoworkPreferences from './CoworkPreferences';
 import DesktopGeneralPreferences from './DesktopGeneralPreferences';
 import MemoryPreferences from './MemoryPreferences';
 import GatewayPreferences from './GatewayPreferences';
+import ApiGatewayPreferences from './ApiGatewayPreferences';
+import GuardianPreferences from './GuardianPreferences';
 import SandboxPreferences from './SandboxPreferences';
 import PersonalizationPreferences from './PersonalizationPreferences';
 
@@ -67,7 +69,7 @@ const ResourceBar = ({ percent, colour, label }) => {
     >
       {unknown ? (
         // Hatched and faint: visibly not a measurement.
-        <div className="h-full w-full opacity-40 bg-[repeating-linear-gradient(45deg,currentColor_0_4px,transparent_4px_8px)] text-zinc-400" />
+        <div className="h-full w-full opacity-40 bg-[repeating-linear-gradient(45deg,currentColor_0_4px,transparent_4px_8px)] text-zinc-600 dark:text-zinc-400" />
       ) : (
         <div className={`h-full ${colour} transition-all duration-500`} style={{ width: `${percent}%` }} />
       )}
@@ -850,6 +852,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     // Customize Category (Screenshot 4)
     ...(noBackend() ? [{ id: "provider", label: "AI Provider", category: "Customize", icon: Boxes }] : []),
     { id: "memory", label: "Memory", category: "Customize", icon: Brain },
+    // Guardian runs where the backend runs: this computer, or the PC a phone is paired with.
+    ...(noBackend() ? [] : [{ id: "guardian", label: "Guardian", category: "Customize", icon: Lock }]),
     // Cron, the gateway and the sandbox all drive the machine running SMARAN
     // as a server. A phone or tablet is a client of that machine, so these
     // three opened there and did nothing at all; they are gone rather than
@@ -872,13 +876,13 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
             </div>
             <div>
               <h2 className="text-base font-black text-zinc-900 dark:text-white">Settings & Preferences</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Manage appearance, AI models, memory, and devices</p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">Manage appearance, AI models, memory, and devices</p>
             </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Close settings"
-            className="shrink-0 p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition"
+            className="shrink-0 p-2 rounded-xl text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition"
           >
             <X className="w-4 h-4" />
           </button>
@@ -928,7 +932,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 placeholder="Search"
                 className="w-full pl-8 pr-2.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none focus:border-indigo-500"
               />
-              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-2.5" />
+              <Search className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400 absolute left-2.5 top-2.5" />
             </div>
 
             {/* Categorized groups */}
@@ -983,7 +987,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
             {activeTab === 'cowork' && <CoworkPreferences />}
             {activeTab === 'desktop_general' && <DesktopGeneralPreferences />}
             {activeTab === 'memory' && <MemoryPreferences />}
-            {activeTab === 'gateway' && !onHandheld && <GatewayPreferences />}
+            {activeTab === 'guardian' && !noBackend() && <GuardianPreferences />}
+            {activeTab === 'gateway' && !onHandheld && (<div className="space-y-10"><ApiGatewayPreferences /><GatewayPreferences /></div>)}
             {activeTab === 'sandbox' && !onHandheld && <SandboxPreferences />}
             {activeTab === "general" && (
               <div className="space-y-6">
@@ -991,7 +996,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                     <Sparkles className="w-5 h-5 text-indigo-500" /> Appearance & Theme
                   </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     Customize color themes and interface layout.
                   </p>
                 </div>
@@ -1029,7 +1034,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                           </div>
                           <div className="mt-3">
                             <span className="block text-xs font-extrabold">{mode.label}</span>
-                            <span className="block text-[10px] text-zinc-400">{mode.desc}</span>
+                            <span className="block text-[10px] text-zinc-600 dark:text-zinc-400">{mode.desc}</span>
                           </div>
                         </button>
                       );
@@ -1062,7 +1067,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       .map((m) => <option key={m} value={m}>{m} (local)</option>)}
                   </select>
                   {isMobile && (
-                    <p className="mt-1.5 text-[10px] text-zinc-500">
+                    <p className="mt-1.5 text-[10px] text-zinc-600 dark:text-zinc-400">
                       Auto routes to the cloud models you have keys for, or to your
                       paired computer. To answer with no internet, download a model
                       under AI Provider → On this phone (offline).
@@ -1108,7 +1113,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       <Lock className={`w-5 h-5 ${lockState.enabled ? "text-emerald-500" : "text-zinc-500"}`} />
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-black text-zinc-900 dark:text-white">Screen lock</p>
-                        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
                           {lockState.enabled
                             ? "A PIN is asked for every time the app starts."
                             : `Ask for a PIN when the app starts. ${lockState.min_length}–${lockState.max_length} digits.`}
@@ -1163,7 +1168,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
                     {/* What a PIN does and does not do. It keeps someone out of
                         the interface; it does not encrypt anything on the disk. */}
-                    <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
+                    <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                       This locks the app, not the files. Your chats and documents sit on
                       this machine exactly as before, and anyone who can read its storage
                       can read them whether or not a PIN is set.
@@ -1185,7 +1190,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       <Cpu className={`w-5 h-5 ${gpu.in_use ? "text-emerald-500" : "text-zinc-500"}`} />
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-black text-zinc-900 dark:text-white">Speech on the graphics card</p>
-                        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{gpu.detail}</p>
+                        <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">{gpu.detail}</p>
                       </div>
 
                       {/* Offered only when it would change something. A machine
@@ -1206,7 +1211,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         what it leaves on the disk are not the same figure, and
                         the second is the one somebody with a full drive needs. */}
                     {gpu.has_card && !gpu.in_use && (!gpu.installed || gpu.status === "failed") && gpu.status !== "installing" && (
-                      <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-500">
+                      <p className="mt-2.5 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                         Downloads about {gpu.approx_mb} MB and uses about
                         {" "}{(gpu.approx_disk_mb / 1000).toFixed(1)} GB on disk. Speech works
                         without it, on the processor, just more slowly.
@@ -1272,7 +1277,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
               <div className="space-y-5">
                 <div>
                   <h3 className="text-base font-black text-zinc-900 dark:text-white">Where the model runs</h3>
-                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                  <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                     This phone talks to the provider directly. Your key is kept on this
                     device and sent to the provider you pick and nowhere else — there is no
                     server of ours in between. Several have a free tier.
@@ -1316,7 +1321,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                           )}
                           {chosen && <span className="ml-auto text-indigo-500">✓</span>}
                         </span>
-                        <span className="mt-1 block text-xs text-zinc-500 dark:text-zinc-400">
+                        <span className="mt-1 block text-xs text-zinc-600 dark:text-zinc-400">
                           {pHealth?.detail || p.unavailable || p.hint}
                         </span>
                       </button>
@@ -1403,7 +1408,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
                 <div>
                   <h3 className="text-base font-black text-zinc-900 dark:text-white">Model</h3>
-                  <p className="mt-1 mb-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-1 mb-2 text-xs text-zinc-600 dark:text-zinc-400">
                     Asked for from the provider, so this is what your key can actually run.
                   </p>
 
@@ -1414,7 +1419,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   )}
 
                   {directModelsLoading && (
-                    <p className="text-xs text-zinc-500">Asking the provider what it has…</p>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400">Asking the provider what it has…</p>
                   )}
 
                   {!directModelsLoading && directModels.length > 0 && (
@@ -1438,12 +1443,12 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     </div>
                   )}
 
-                  <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
                     Chosen: <strong>{directModel || "nothing yet"}</strong>
                   </p>
                 </div>
 
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                   Documents, models running on your own hardware, and controlling a computer
                   do need one — pair it under Device Connections. Everything else works here.
                 </p>
@@ -1457,7 +1462,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                     <UserRound className="w-5 h-5 text-indigo-500" /> Account & Developer Profile
                   </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     User identity, authentication gate, and session management.
                   </p>
                 </div>
@@ -1520,7 +1525,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         <button
                           type="button"
                           onClick={() => { clearAvatar(); setChosenAvatar(activeUser?.avatar || null); setAvatarError(''); }}
-                          className="mt-1 w-14 text-[10px] font-semibold text-zinc-500 underline hover:text-zinc-800 dark:hover:text-zinc-200"
+                          className="mt-1 w-14 text-[10px] font-semibold text-zinc-600 dark:text-zinc-400 underline hover:text-zinc-800 dark:hover:text-zinc-200"
                         >
                           Remove
                         </button>
@@ -1547,7 +1552,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                           Authenticated
                         </span>
                       </div>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
                         {/* "Signed in locally" read as a statement about where
                             the account lives. It was only ever shown when the
                             email was missing, so it described a gap as though
@@ -1594,7 +1599,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-zinc-900 dark:text-white">Delete account</p>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                           Removes this account with its chats, documents and memory. It cannot be undone.
                         </p>
                       </div>
@@ -1679,7 +1684,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                       <Boxes className="w-5 h-5 text-indigo-500" /> AI Model Catalog & Matrix
                     </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                       Local LLMs running on Ollama/vLLM & Cloud API connectors.
                     </p>
                   </div>
@@ -1704,10 +1709,10 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     /api/models/local-status actually reports. */}
                 <div className="space-y-2.5">
                   {localModels === null && (
-                    <p className="text-[11px] text-zinc-500">Checking which models are on this machine…</p>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Checking which models are on this machine…</p>
                   )}
                   {localModels?.length === 0 && (
-                    <p className="text-[11px] text-zinc-500">
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
                       {localState?.detail || 'No local models are installed.'}
                       {localState?.fix ? ` ${localState.fix}` : ''}
                     </p>
@@ -1729,7 +1734,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               </span>
                             )}
                           </div>
-                          <span className="block text-[10px] text-zinc-500">Local · served by Ollama</span>
+                          <span className="block text-[10px] text-zinc-600 dark:text-zinc-400">Local · served by Ollama</span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
@@ -1774,7 +1779,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     <div key={m} className="flex items-center justify-between p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
                       <div className="min-w-0 pr-3">
                         <span className="block text-xs font-extrabold text-zinc-900 dark:text-white truncate">{m}</span>
-                        <span className="block text-[10px] text-zinc-500">
+                        <span className="block text-[10px] text-zinc-600 dark:text-zinc-400">
                           Local vector model · used for memory search & documents
                         </span>
                       </div>
@@ -1815,7 +1820,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               </span>
                             )}
                           </div>
-                          <span className="block text-[10px] text-zinc-500">
+                          <span className="block text-[10px] text-zinc-600 dark:text-zinc-400">
                             Downloaded{m.publisher ? ` · ${m.publisher}` : ''} · cannot answer here: it needs the vLLM engine, which does not run on Windows. Remove it to free the space.
                           </span>
                         </div>
@@ -1885,7 +1890,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               <span className="text-xs font-extrabold text-zinc-900 dark:text-white truncate capitalize">{p}</span>
                               {health?.free_tier && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-600 dark:text-violet-300">Free tier · No card</span>}
                             </div>
-                            <span className="block text-[10px] text-zinc-500 mt-0.5">Cloud provider · {health?.media_detail || health?.words || 'key saved'}</span>
+                            <span className="block text-[10px] text-zinc-600 dark:text-zinc-400 mt-0.5">Cloud provider · {health?.media_detail || health?.words || 'key saved'}</span>
                             {needsAttention && health?.billing_url && (
                               <a href={health.billing_url} target="_blank" rel="noopener noreferrer"
                                  className="mt-1 inline-block text-[10px] font-bold text-indigo-500 underline">
@@ -1922,7 +1927,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                       <ChartNoAxesCombined className="w-5 h-5 text-indigo-500" /> System Telemetry & Performance
                     </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                       Live hardware resource utilization and inference speed.
                     </p>
                   </div>
@@ -1939,7 +1944,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
-                    <span className="text-[11px] font-bold text-zinc-500">GPU VRAM</span>
+                    <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">GPU VRAM</span>
                     <div className="text-xl font-black text-zinc-900 dark:text-white mt-1">
                       {deviceSpecs.gpu_vram_used ?? 'Not reported'} / {deviceSpecs.gpu_vram_total ?? 'Not reported'} GB
                     </div>
@@ -1951,7 +1956,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   </div>
 
                   <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60">
-                    <span className="text-[11px] font-bold text-zinc-500">System RAM</span>
+                    <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">System RAM</span>
                     <div className="text-xl font-black text-zinc-900 dark:text-white mt-1">
                       {deviceSpecs.memory_used_gb ?? 'Not reported'} / {deviceSpecs.memory_total_gb ?? 'Not reported'} GB
                     </div>
@@ -1965,15 +1970,15 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
 
                 <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 space-y-2 text-xs">
                   <div className="flex justify-between py-1 border-b border-zinc-200 dark:border-zinc-800">
-                    <span className="text-zinc-500">GPU Device:</span>
+                    <span className="text-zinc-600 dark:text-zinc-400">GPU Device:</span>
                     <span className="font-bold text-zinc-800 dark:text-zinc-200">{deviceSpecs.gpu_name}</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-zinc-200 dark:border-zinc-800">
-                    <span className="text-zinc-500">Operating System:</span>
+                    <span className="text-zinc-600 dark:text-zinc-400">Operating System:</span>
                     <span className="font-bold text-zinc-800 dark:text-zinc-200">{deviceSpecs.client_os}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-zinc-500">CPU Architecture:</span>
+                    <span className="text-zinc-600 dark:text-zinc-400">CPU Architecture:</span>
                     <span className="font-bold text-zinc-800 dark:text-zinc-200">{deviceSpecs.cpu_name} ({deviceSpecs.cpu_threads} Threads)</span>
                   </div>
                 </div>
@@ -1988,7 +1993,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     <h3 className="text-base sm:text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                       <Wifi className="w-5 h-5 shrink-0 text-indigo-500" /> {isNativeApp() ? 'Linked PC' : 'Local Network & Remote Pairing'}
                     </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                       {isNativeApp() ? 'Manage the PC linked to this phone. Keep the PC running and both devices on the same network.' : 'Connect your mobile phone or tablet to this workstation.'}
                     </p>
                   </div>
@@ -2029,7 +2034,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
                       {isNativeApp()
                         ? (hostLink
                           ? `Synced with ${hostLink.url?.match(/:(\d+)/) ? `SMARAN.AI:${hostLink.url.match(/:(\d+)/)[1]}` : 'your PC'}. Unlink to switch back to standalone phone mode.`
@@ -2059,12 +2064,12 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 {/* Paired Devices List (hidden on unlinked phone so it never shows confusing PC empty-state) */}
                 {(!isNativeApp() || hostLink) && (
                 <div className="space-y-3">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
                     Paired Devices{loadingDevices || devicesError ? '' : ` (${pairedDevices.length})`}
                   </h4>
 
                   {loadingDevices && (
-                    <div role="status" className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 flex items-center justify-center gap-2">
+                    <div role="status" className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 flex items-center justify-center gap-2">
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> Checking linked devices…
                     </div>
                   )}
@@ -2073,7 +2078,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   {!loadingDevices && !devicesError && pairedDevices.length === 0 && (
                     <div className="p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 text-center space-y-1">
                       <p className="text-xs font-bold text-zinc-700 dark:text-zinc-300">No companion devices paired</p>
-                      <p className="text-[11px] text-zinc-500">{isNativeApp() ? 'Tap “Open Device Connections” above to link this phone.' : 'Click “Show Pairing QR Code” above to link your phone.'}</p>
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{isNativeApp() ? 'Tap “Open Device Connections” above to link this phone.' : 'Click “Show Pairing QR Code” above to link your phone.'}</p>
                     </div>
                   )}
 
@@ -2102,7 +2107,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                                 {dev.online ? 'Online' : 'Offline'}
                               </span>
                             </div>
-                            <span className="text-[10px] font-mono text-zinc-400 block truncate">
+                            <span className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400 block truncate">
                               ID: {dev.id} · Kind: {dev.kind || 'phone'}
                             </span>
                           </div>
@@ -2143,7 +2148,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                     <PawPrint className="w-5 h-5 text-indigo-500" /> {isMobile ? "Mobile AI Companion" : "Desktop AI Companion"}
                   </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     Select your companion character, adjust animation and size.
                   </p>
                 </div>
@@ -2151,7 +2156,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 <div className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 overflow-hidden">
                   <div className="min-w-0 flex-1">
                     <span className="block text-xs font-extrabold text-zinc-900 dark:text-white">Show {isMobile ? "Mobile" : "Desktop"} Pet</span>
-                    <span className="block text-[11px] text-zinc-500">A 3D companion in the corner that reacts to what the app is doing</span>
+                    <span className="block text-[11px] text-zinc-600 dark:text-zinc-400">A 3D companion in the corner that reacts to what the app is doing</span>
                   </div>
                   <button
                     onClick={() => {
@@ -2191,7 +2196,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       <PetAvatar pet={id} size={36} />
                       <div className="min-w-0 flex-1">
                         <span className="block text-xs font-black truncate">{form.name}</span>
-                        <span className="block text-[10px] text-zinc-400 truncate">{form.description}</span>
+                        <span className="block text-[10px] text-zinc-600 dark:text-zinc-400 truncate">{form.description}</span>
                       </div>
                     </button>
                   ))}
@@ -2206,7 +2211,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                     <ArrowDownToLine className="w-5 h-5 text-red-500" /> Software Updates
                   </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     Check whether an update is available for this installation.
                   </p>
                 </div>
@@ -2257,7 +2262,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                       {/* One line that says what is actually happening right
                           now, rather than a timestamp while 267 MB arrives
                           with no sign of it. */}
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                         {downloading
                           ? (downloadProgress?.total
                               ? `Downloading v${updateInfo?.latest_version} — ${(downloadProgress.written / 1048576).toFixed(0)} of ${(downloadProgress.total / 1048576).toFixed(0)} MB`
@@ -2368,7 +2373,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                         }}
                       />
                     </div>
-                    <p className="mt-2 text-[11px] text-zinc-500">
+                    <p className="mt-2 text-[11px] text-zinc-600 dark:text-zinc-400">
                       {downloadProgress?.total
                         ? `${((downloadProgress.written / downloadProgress.total) * 100).toFixed(0)}% — you can keep working; it downloads in the background.`
                         : "The server did not say how large the file is, so there is no percentage to show."}
@@ -2390,7 +2395,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     to take it. */}
                 {updateInfo?.update_available && updateInfo?.notes && (
                   <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 p-4">
-                    <h4 className="text-[11px] font-black uppercase tracking-wider text-zinc-500">
+                    <h4 className="text-[11px] font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
                       What&apos;s new in v{updateInfo.latest_version}
                     </h4>
                     {/* break-words, because release notes carry things that
@@ -2400,7 +2405,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     <p className="mt-2 max-h-40 overflow-y-auto overflow-x-hidden break-words whitespace-pre-wrap text-[11px] leading-5 text-zinc-600 dark:text-zinc-400">
                       {String(updateInfo.notes).replace(/[*#`]/g, '').trim().slice(0, 1200)}
                     </p>
-                    <p className="mt-2.5 text-[10px] text-zinc-500">
+                    <p className="mt-2.5 text-[10px] text-zinc-600 dark:text-zinc-400">
                       Installing replaces this version. Your chats, documents and
                       settings stay where they are.
                     </p>
@@ -2417,7 +2422,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
                     <UserCheck className="w-5 h-5 text-indigo-500" /> About Developer
                   </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     Lead creator and architect of SMARAN.AI. {MAKER_TITLE}.
                   </p>
                 </div>

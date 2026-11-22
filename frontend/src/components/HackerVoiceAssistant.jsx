@@ -1142,6 +1142,10 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
       formData.append('file', audioBlob, `voice_query.${extension}`);
       // Detect speech independently of the desired reply language.
       formData.append('language', 'auto');
+      // A spoken turn: greedy decoding and no second VAD pass. Several times
+      // quicker than the finished-recording settings, and a conversation
+      // turn is short enough that beam search buys almost nothing.
+      formData.append('live', '1');
       formData.append('request_id', window.crypto?.randomUUID?.() || `${Date.now()}`);
       const res = await fetch(`${API_BASE}/api/voice/transcribe`, {
         method: 'POST',
@@ -1186,7 +1190,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
    * The watchdog has already waited 850 ms, so this is on top of that. It is
    * an upper bound and is usually not reached: the recogniser commits as soon
    * as it is sure, and this returns the moment it does. */
-  const FINAL_TRANSCRIPT_GRACE_MS = 900;
+  const FINAL_TRANSCRIPT_GRACE_MS = 600;
 
   useEffect(() => { isOpenRef.current = isOpen; }, [isOpen]);
 

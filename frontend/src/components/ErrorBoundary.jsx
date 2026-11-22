@@ -46,7 +46,7 @@ class ErrorBoundary extends React.Component {
             {import.meta.env.DEV && this.state.error && (
               <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-left overflow-x-auto max-h-32 text-[11px] font-mono text-rose-400">
                 <span className="font-bold text-rose-300 block mb-1">{String(this.state.error?.message || this.state.error)}</span>
-                <span className="text-[10px] text-zinc-400 block whitespace-pre-wrap">{this.state.error?.stack}</span>
+                <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block whitespace-pre-wrap">{this.state.error?.stack}</span>
               </div>
             )}
 

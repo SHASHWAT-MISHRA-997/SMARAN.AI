@@ -49,7 +49,7 @@ export default function ChatWelcome({ code, workspace, onPrompt, onResearch, onN
               <span className="block text-sm font-semibold text-zinc-900 dark:text-white">{label}</span>
               <span className="mt-0.5 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">{detail}</span>
             </span>
-            <ArrowUpRight size={14} className="shrink-0 text-zinc-500 group-hover:text-indigo-500" aria-hidden="true" />
+            <ArrowUpRight size={14} className="shrink-0 text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-500" aria-hidden="true" />
           </button>
         ))}
       </div>

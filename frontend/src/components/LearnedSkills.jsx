@@ -31,10 +31,10 @@ function Draft({ draft, onDone }) {
     <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-bold">{draft.name}</span>
-        <span className="text-[11px] text-zinc-500">{draft.drafted_at ? new Date(draft.drafted_at * 1000).toLocaleString() : ''}</span>
+        <span className="text-[11px] text-zinc-600 dark:text-zinc-400">{draft.drafted_at ? new Date(draft.drafted_at * 1000).toLocaleString() : ''}</span>
       </div>
       {draft.description && <p className="text-xs text-zinc-600 dark:text-zinc-400">{draft.description}</p>}
-      <label className="block text-[11px] font-semibold text-zinc-500">
+      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
         Steps (one a line - remove anything you would not want an agent to do every time)
         <textarea value={steps} onChange={(e) => setSteps(e.target.value)} rows={Math.min(8, Math.max(3, steps.split('\n').length))}
                   className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-2 py-1 font-mono text-xs dark:border-zinc-700 dark:bg-zinc-900" />
@@ -67,7 +67,7 @@ export default function LearnedSkills() {
   return (
     <section className="mt-6 space-y-3 rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800">
       <h3 className="flex items-center gap-2 text-sm font-extrabold"><GraduationCap className="h-4 w-4 text-indigo-500" /> Skills your agents learned</h3>
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-zinc-600 dark:text-zinc-400">
         SMARAN Code and dots save what worked as skills. A new one waits here and is not used until you publish it.
       </p>
       {data.drafts?.length > 0 && (
@@ -82,7 +82,7 @@ export default function LearnedSkills() {
           <ul className="mt-1 space-y-1 text-xs">
             {data.skills.map((s) => <li key={s.name}><b>{s.name}</b>{s.description ? ` - ${s.description}` : ''}</li>)}
           </ul>
-        ) : <p className="mt-1 text-xs text-zinc-500">None yet.</p>}
+        ) : <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">None yet.</p>}
       </div>
     </section>
   );

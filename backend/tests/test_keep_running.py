@@ -49,8 +49,9 @@ def test_on_hides_to_the_tray_and_its_menu_works(win, monkeypatch):
     made = []
 
     class FakeTray:
-        def __init__(self, on_open, on_quit):
+        def __init__(self, on_open, on_quit, tip="", extras=None):
             self.on_open, self.on_quit = on_open, on_quit
+            self.extras = extras or []
             made.append(self)
         def show(self, notice=""):
             self.notice = notice
@@ -60,6 +61,9 @@ def test_on_hides_to_the_tray_and_its_menu_works(win, monkeypatch):
     monkeypatch.setattr(desktop_prefs, "load", lambda: {"keep_running": True})
     assert win.handlers[0]() is False and win.calls == ["hide"]
     assert "Dots, Telegram and scheduled jobs keep working" in made[0].notice
+    # Its menu offers voice, quick ask, dictation and the settings.
+    labels = [label() if callable(label) else label for label, _ in made[0].extras]
+    assert any("voice" in l.lower() for l in labels) and any("Dictate" in l for l in labels)
     made[0].on_open()
     assert win.calls[-2:] == ["show", "restore"]
     made[0].on_quit()

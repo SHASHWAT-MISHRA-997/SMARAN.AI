@@ -58,7 +58,10 @@ export function voiceOutcomeKind({
  * @param {{spokenChars?: number, base?: number, max?: number}} input
  * @returns {number} milliseconds of silence that end the turn
  */
-export function silenceWindowMs({ spokenChars = 0, base = 850, max = 2200 } = {}) {
+// 650/1500 ms (was 850/2200): the owner found voice slow to notice the end
+// of a sentence. Short replies are answered sooner; a long thought still gets
+// room to pause.
+export function silenceWindowMs({ spokenChars = 0, base = 650, max = 1500 } = {}) {
   const chars = Math.max(0, Number(spokenChars) || 0);
   // Below this it is a reply; above it, a dictation. Between them it eases.
   const SHORT = 40;

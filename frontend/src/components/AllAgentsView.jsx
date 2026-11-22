@@ -47,7 +47,7 @@ function MeetingNotes({ page, onNavigate }) {
           className="block w-full rounded-2xl border border-zinc-300 bg-zinc-50 p-4 font-normal dark:border-zinc-700 dark:bg-zinc-900" />
       </label>
       <div className="flex items-center justify-between gap-3 text-sm">
-        <span role="status" className="text-zinc-500">{status}</span>
+        <span role="status" className="text-zinc-600 dark:text-zinc-400">{status}</span>
         <button type="button" className="rounded-xl border px-3 py-2 font-semibold" onClick={async () => {
           if (await save() === false) return;
           sessionStorage.setItem('sm_pages_open_id', page.id);
@@ -71,6 +71,14 @@ export default function AllAgentsView(props) {
       ? previous : [...previous, { key, kind, title, format }]);
     setActiveKey(key);
     setTab('studio');
+  }, []);
+  // Tells the app shell whether a studio is open, so the phone's Back button
+  // (on screen and hardware) returns to this list first.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('smaran:all-agents-tab', { detail: { studio: tab === 'studio' } }));
+  }, [tab]);
+  useEffect(() => () => {
+    window.dispatchEvent(new CustomEvent('smaran:all-agents-tab', { detail: { studio: false } }));
   }, []);
   useEffect(() => {
     const resetDir = () => setTab('directory');
@@ -545,7 +553,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
             <h1 className="text-xl sm:text-2xl font-black tracking-tight">
               {tab === 'store' ? 'Specialist Library' : tab === 'studio' ? studioTitle : 'All Agents'}
             </h1>
-            {subtitle && <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-0.5">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
             {tab !== 'directory' && (
@@ -582,10 +590,10 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
               <input type="search" aria-label="Search agents" placeholder="Search agents and studios" value={directoryQuery}
                 onChange={event => setDirectoryQuery(event.target.value)} />
             </label>
-            {!visibleSections.length && <p className="text-sm text-zinc-500" role="status">No matching agents.</p>}
+            {!visibleSections.length && <p className="text-sm text-zinc-600 dark:text-zinc-400" role="status">No matching agents.</p>}
             {visibleSections.map((sec) => (
               <section key={sec.title} className="space-y-3">
-                <h2 className="text-[11px] font-black uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400">
+                <h2 className="text-[11px] font-black uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
                   {sec.title}
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -603,7 +611,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
                             <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-800/90 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
                               <Icon className={`w-4 h-4 ${card.color}`} />
                             </div>
-                            <span className="agent-card-format rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2 py-0.5 text-[10px] font-bold text-zinc-500 shrink-0">
+                            <span className="agent-card-format rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 shrink-0">
                               {card.output}
                             </span>
                           </div>
@@ -617,7 +625,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
                             {phoneOnly && COMPUTER_STUDIOS.has(card.name) && <span className="mt-1 block text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">Linked PC required</span>}
                           </div>
                         </div>
-                        <div className="agent-card-action flex items-center justify-end text-zinc-400 group-hover:text-indigo-400 transition" aria-hidden="true">
+                        <div className="agent-card-action flex items-center justify-end text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-400 transition" aria-hidden="true">
                           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
                         </div>
                       </button>
@@ -634,7 +642,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex-1 min-w-0 flex items-center gap-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#191a21] px-4 py-2.5 text-sm">
-                <Search className="w-4 h-4 text-zinc-400" />
+                <Search className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
                 <input
                   value={agentQuery}
                   onChange={(e) => setAgentQuery(e.target.value)}
@@ -671,11 +679,11 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
 
             <div>
               <h2 className="text-sm font-black">Featured Specialists</h2>
-              <p className="text-xs text-zinc-500">Launch with pre-tuned instructions or customize your own above.</p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">Launch with pre-tuned instructions or customize your own above.</p>
             </div>
 
             {agentsBusy ? (
-              <p className="flex items-center gap-2 text-xs text-zinc-500">
+              <p className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
                 <Loader2 className="w-4 h-4 animate-spin" /> Loading agents…
               </p>
             ) : (
@@ -698,8 +706,8 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-zinc-500 line-clamp-2">{a.description}</p>
-                        <p className="text-[11px] text-zinc-400">by {a.author} · {a.category}</p>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">{a.description}</p>
+                        <p className="text-[11px] text-zinc-600 dark:text-zinc-400">by {a.author} · {a.category}</p>
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
@@ -714,7 +722,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
                         <button
                           type="button"
                           onClick={() => { setPublishNotice(''); setPublishAgent(a); }}
-                          className="rounded-lg border border-zinc-300 dark:border-zinc-700 p-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+                          className="rounded-lg border border-zinc-300 dark:border-zinc-700 p-1.5 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
                           title="Export to Messaging Gateways"
                         >
                           <Share2 className="w-3 h-3" />
@@ -761,7 +769,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
             {studioKind === 'dashboard' && (
               <section className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm text-zinc-500">{phoneOnly ? 'CRM data on this phone' : 'CRM pipeline and follow-ups'}</p>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400">{phoneOnly ? 'CRM data on this phone' : 'CRM pipeline and follow-ups'}</p>
                   <button type="button" onClick={loadCrm} className="rounded-xl border px-3 py-2 text-sm" disabled={crmBusy}>{crmBusy ? 'Loading metrics…' : 'Refresh metrics'}</button>
                 </div>
                 {crmError && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-sm">{crmError}</p>}
@@ -778,7 +786,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
                     ['Deals won', crmData.kpis.won_deals_count],
                     ['Open follow-ups', crmData.kpis.open_tasks_count],
                   ].map(([label, value]) => <div key={label} className="min-w-0 rounded-2xl border border-zinc-500/30 p-3 sm:p-5">
-                    <dt className="text-sm text-zinc-500">{label}</dt><dd className="mt-2 break-words text-xl font-bold sm:text-3xl">{value}</dd>
+                    <dt className="text-sm text-zinc-600 dark:text-zinc-400">{label}</dt><dd className="mt-2 break-words text-xl font-bold sm:text-3xl">{value}</dd>
                   </div>)}
                 </dl>}
               </section>
@@ -851,7 +859,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
             {/* Shared Stream Progress / Result */}
             {jobSteps.length > 0 && (
               <div className="space-y-1 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 p-3.5 text-xs">
-                {jobSteps.map((s, i) => <p key={i} className="text-zinc-500">{s}</p>)}
+                {jobSteps.map((s, i) => <p key={i} className="text-zinc-600 dark:text-zinc-400">{s}</p>)}
               </div>
             )}
             {jobError && <p className="text-xs font-bold text-rose-500">{jobError}</p>}
@@ -897,12 +905,12 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
           >
             <div className="flex justify-end">
               <button type="button" onClick={() => setPublishAgent(null)} aria-label="Close">
-                <X className="w-4 h-4 text-zinc-400 hover:text-white" />
+                <X className="w-4 h-4 text-zinc-600 dark:text-zinc-400 hover:text-white" />
               </button>
             </div>
             <div className="space-y-2">
               <h3 className="text-xl font-black">Connect Specialist to Gateways</h3>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Copy <strong>{publishAgent.name}</strong> prompt configuration for your Messaging Gateways.
               </p>
             </div>

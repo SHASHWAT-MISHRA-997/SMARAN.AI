@@ -50,7 +50,7 @@ function ToolPicker({ catalogue, value, onChange }) {
           {Object.entries(catalogue.roles).map(([id, r]) => <option key={id} value={id}>{r.label}</option>)}
         </select>
       </label>
-      {catalogue.roles[value.role]?.brief && <p className="text-[11px] text-zinc-500">{catalogue.roles[value.role].brief}</p>}
+      {catalogue.roles[value.role]?.brief && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{catalogue.roles[value.role].brief}</p>}
       <fieldset>
         <legend className="mb-1 text-xs font-semibold">It may use (reading its own folder always):</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -97,7 +97,7 @@ function DotTriggers({ dot, act, busy }) {
           </button>
         )}
       </div>
-      {dot.hook_url && <p className="text-[11px] text-zinc-500">POST JSON or text to it, from this PC or your network. Keep it secret: anyone with it can wake this dot.</p>}
+      {dot.hook_url && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">POST JSON or text to it, from this PC or your network. Keep it secret: anyone with it can wake this dot.</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Mail className="h-3.5 w-3.5 text-indigo-500" />
         {dot.email ? (
@@ -110,7 +110,7 @@ function DotTriggers({ dot, act, busy }) {
         )}
       </div>
       {dot.email?.error && <p className="text-[11px] text-rose-500">{dot.email.error}</p>}
-      {dot.email?.last_check > 0 && !dot.email.error && <p className="text-[11px] text-zinc-500">Last checked {when(dot.email.last_check)}.</p>}
+      {dot.email?.last_check > 0 && !dot.email.error && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Last checked {when(dot.email.last_check)}.</p>}
       {mailForm && (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
@@ -122,7 +122,7 @@ function DotTriggers({ dot, act, busy }) {
             <input className={field} placeholder="Only from (optional)" value={mailForm.from_filter} onChange={set('from_filter')} aria-label="Only from" />
             <input className={field} placeholder="Subject contains (optional)" value={mailForm.subject_filter} onChange={set('subject_filter')} aria-label="Subject contains" />
           </div>
-          <p className="text-[11px] text-zinc-500">Use an app password (Gmail, Outlook: Security → App passwords). It is kept encrypted on this PC. SMARAN only reads: nothing is marked read, moved, deleted or sent, and mail already there is not reported.</p>
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Use an app password (Gmail, Outlook: Security → App passwords). It is kept encrypted on this PC. SMARAN only reads: nothing is marked read, moved, deleted or sent, and mail already there is not reported.</p>
           <div className="flex gap-2">
             <button type="button" disabled={!!busy || !mailForm.host || !mailForm.user || !mailForm.password}
                     onClick={() => act('mail', async () => { await api(`/${dot.id}/email`, { method: 'PUT', body: JSON.stringify(mailForm) }); setMailForm(null); })}
@@ -236,21 +236,21 @@ function DotComputer({ dot }) {
     <div className={`rounded-xl border p-3 text-xs ${taken ? 'border-amber-500/60 bg-amber-500/5' : 'border-zinc-200 dark:border-zinc-800'}`}>
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-2 font-bold">
         <span className="flex items-center gap-1.5"><Monitor className="h-3.5 w-3.5" /> Its computer
-          <span className="font-normal text-zinc-500">
+          <span className="font-normal text-zinc-600 dark:text-zinc-400">
             {taken ? '· you have it - the dot is paused' : state?.open ? `· ${state.action || 'browsing'}` : dot.running ? '· working' : ''}
           </span>
         </span>
-        <span className="text-zinc-500">{open ? 'Hide' : 'Show'}</span>
+        <span className="text-zinc-600 dark:text-zinc-400">{open ? 'Hide' : 'Show'}</span>
       </button>
       {(open || taken) && (
         <div className="mt-2 space-y-2">
           {state?.screenshot ? (
             <div>
               <img src={state.screenshot} alt={`What ${dot.name}'s browser shows`} className="w-full rounded-lg border border-zinc-200 dark:border-zinc-800" />
-              <p className="mt-1 truncate text-[11px] text-zinc-500" title={state.url}>{state.title || state.url}</p>
+              <p className="mt-1 truncate text-[11px] text-zinc-600 dark:text-zinc-400" title={state.url}>{state.title || state.url}</p>
             </div>
           ) : (
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
               Its browser is closed. It opens, with no window, when the dot browses - or in a window when you take over.
             </p>
           )}
@@ -282,7 +282,7 @@ function DotComputer({ dot }) {
                       className="rounded-lg border border-zinc-300 dark:border-zinc-700 px-2.5 py-1.5 hover:text-rose-500 disabled:opacity-40">Forget sign-ins</button>
             )}
           </div>
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
             {taken
               ? 'The browser window is yours. Sign in, pay, or press what the dot left for you - it waits and carries on when you hand back.'
               : `A browser of its own: sign in to a site there once and ${dot.name} stays signed in - your own browser and other dots are out of its reach. It never types passwords or card details and never presses pay, send or delete.`}
@@ -330,17 +330,17 @@ function Dot({ dot, onChange, catalogue }) {
           <div className="flex items-center gap-2">
             <CircleDot className={`h-4 w-4 ${dot.enabled ? 'text-emerald-500' : 'text-zinc-400'}`} />
             <span className="font-bold">{dot.name}</span>
-            <span className="text-[11px] text-zinc-500">
+            <span className="text-[11px] text-zinc-600 dark:text-zinc-400">
               {dot.running ? 'checking in now…' : dot.enabled ? `next check-in ${when(dot.next_run)}` : 'off'}
             </span>
           </div>
           <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{dot.goal}</p>
-          {dot.rules && <p className="mt-1 text-[11px] text-zinc-500">Your rules: {dot.rules}</p>}
-          <p className="mt-1 text-[11px] text-zinc-500">
+          {dot.rules && <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">Your rules: {dot.rules}</p>}
+          <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
             {(EVERY.find(([v]) => v === dot.every_minutes) || [0, `Every ${dot.every_minutes} minutes`])[1]} · reports to {CHANNEL[dot.channel]}
           </p>
           {catalogue && (
-            <p className="mt-1 text-[11px] text-zinc-500">
+            <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
               {catalogue.roles[dot.role || 'general']?.label || 'General'} · may use: {(dot.tools ?? Object.keys(catalogue.tools)).map((g) => catalogue.tools[g]).filter(Boolean).join(', ') || 'only its own folder'}
               {' '}<button type="button" className="font-semibold text-indigo-600 underline dark:text-indigo-300"
                            onClick={() => setEditingTools(editingTools ? null : { role: dot.role || 'general', tools: dot.tools ?? Object.keys(catalogue.tools) })}>
@@ -379,7 +379,7 @@ function Dot({ dot, onChange, catalogue }) {
               </span>
             </div>
           ))}
-          <p className="text-[11px] text-zinc-500">Allow once lets the next check-in do exactly that, one time.</p>
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Allow once lets the next check-in do exactly that, one time.</p>
         </div>
       )}
 
@@ -387,7 +387,7 @@ function Dot({ dot, onChange, catalogue }) {
 
       {last && (
         <div className="rounded-xl bg-zinc-50 dark:bg-zinc-900/60 p-3 text-xs">
-          <p className="mb-1 text-[11px] text-zinc-500">Last report · {when(last.ts)} · {last.seconds}s{last.status === 'error' ? ' · failed' : ''}</p>
+          <p className="mb-1 text-[11px] text-zinc-600 dark:text-zinc-400">Last report · {when(last.ts)} · {last.seconds}s{last.status === 'error' ? ' · failed' : ''}</p>
           <ReplyText text={last.report} />
         </div>
       )}
@@ -455,10 +455,10 @@ export default function DotsView() {
           waits here for you.
         </p>
         {error && <p className="text-sm text-rose-500">{error}</p>}
-        {dots === null && <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
+        {dots === null && <p className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
         {dots?.length === 0 && (
           <div className="space-y-3">
-            <p className="text-sm font-bold text-zinc-500">No dots yet. Make one with a single clear goal — or deploy a 1-click autonomous template below:</p>
+            <p className="text-sm font-bold text-zinc-600 dark:text-zinc-400">No dots yet. Make one with a single clear goal — or deploy a 1-click autonomous template below:</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
                 {
@@ -506,7 +506,7 @@ export default function DotsView() {
                     <span className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white group-hover:text-emerald-400 transition">{preset.name}</span>
                     <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30">{preset.badge}</span>
                   </div>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2">{preset.goal}</p>
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 line-clamp-2">{preset.goal}</p>
                 </button>
               ))}
             </div>

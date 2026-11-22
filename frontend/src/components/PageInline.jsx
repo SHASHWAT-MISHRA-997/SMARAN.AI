@@ -1,6 +1,7 @@
 import React from 'react';
 import { FileText } from 'lucide-react';
 import { inlineTokens } from '../utils/pageBlocks';
+import { parseRich } from '../utils/richText';
 
 /**
  * One line of a page with its inline formatting: bold, italic, strike, code,
@@ -8,6 +9,32 @@ import { inlineTokens } from '../utils/pageBlocks';
  * mode. `accent` colours links (a slide theme); without it the app's own.
  */
 export default function PageInline({ text, onOpenPage, titles, accent }) {
+  // Word-style formatting (utils/richText.js) as a tree, then the Markdown
+  // in each piece of text.
+  const draw = (nodes, prefix) => nodes.map((node, n) => {
+    const key = `${prefix}${n}`;
+    if (!node.children) return <Runs key={key} text={node.text} onOpenPage={onOpenPage} titles={titles} accent={accent} />;
+    const inner = draw(node.children, `${key}.`);
+    const s = node.style || {};
+    switch (node.tag) {
+      case 'b': return <strong key={key}>{inner}</strong>;
+      case 'i': return <em key={key}>{inner}</em>;
+      case 's': return <s key={key}>{inner}</s>;
+      case 'u': return <u key={key}>{inner}</u>;
+      case 'mark': return <mark key={key} className="rounded-sm bg-yellow-200 px-0.5 text-zinc-900 dark:bg-yellow-400/80">{inner}</mark>;
+      case 'sup': return <sup key={key}>{inner}</sup>;
+      case 'sub': return <sub key={key}>{inner}</sub>;
+      default: return (
+        <span key={key} style={{
+          ...(s.color ? { color: s.color } : {}), ...(s.background ? { backgroundColor: s.background, borderRadius: 2 } : {}),
+          ...(s.size ? { fontSize: `${s.size}px` } : {}), ...(s.font ? { fontFamily: s.font } : {}),
+        }}>{inner}</span>);
+    }
+  });
+  return draw(parseRich(text), '');
+}
+
+function Runs({ text, onOpenPage, titles, accent }) {
   const linkStyle = accent ? { color: accent } : undefined;
   return inlineTokens(text).map((t, i) => {
     switch (t.kind) {

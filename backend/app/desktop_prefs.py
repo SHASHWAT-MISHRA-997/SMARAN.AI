@@ -32,12 +32,18 @@ logger = logging.getLogger(__name__)
 DEFAULTS = {"run_on_startup": False, "quick_entry_shortcut": "Ctrl+Alt+J", "keep_awake": False,
             # Closing the window hides it to the tray instead of quitting, so
             # Dots, Telegram and scheduled jobs keep going (app/tray_icon.py).
-            "keep_running": False,
+            # On by default (2026-11-21), as ChatGPT and Claude do: closing
+            # leaves SMARAN in the tray. Settings -> General turns it off.
+            "keep_running": True,
             # With keep_running: open as a tray icon, no window (desktop_app).
             "start_in_tray": False,
             # Dictate into any app (app/dictation.py). Off until chosen: it
             # opens the microphone, and that is the owner's decision.
-            "dictate_shortcut": "",
+            # Ctrl+Alt+D by default (2026-11-21, the owner's request): the
+            # microphone opens only when it is pressed to start, and closes
+            # when pressed again. Not Ctrl+Alt+Space, which the Claude app
+            # takes (see _RETIRED_SHORTCUTS). Settings -> General clears it.
+            "dictate_shortcut": "Ctrl+Alt+D",
             # Dictation's shaping (dictation.shape): tidy on this computer by
             # default; the AI styles send the words to the cloud model.
             "dictation_style": "tidy",
