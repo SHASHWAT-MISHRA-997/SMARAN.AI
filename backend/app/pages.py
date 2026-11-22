@@ -1477,26 +1477,39 @@ class DeckCommand(BaseModel):
 
 @router.post("/{page_id}/deck-command")
 async def deck_command(page_id: str, body: DeckCommand, user=Depends(_user)):
-    """What to change in a deck, from words: {"look": {...}, "add": "markdown slides", "say": "..."}."""
+    """A deck changed from words: {"look": {...}, "deck": the whole new deck or "", "say": "..."}.
+
+    It edits the slides that are there - change, delete, move - and adds
+    slides only when the words ask for new ones (app/deck_edit.py). It used to
+    be able only to append, so "delete the duplicates" or "update slide 3"
+    piled new slides under the old ones (2026-11-22).
+    """
+    from app import deck_edit
     from app.agent.loop import _ANSWERED_BY, _ask_best_cloud, _ask_model
 
     index = _load(user.id)
     page = _get(index, page_id)
-    look = read_look(body.command)
-    wants_slides = re.search(r"\b(add|create|make|write|insert|more)\b.{0,40}\b(slides?|pages?)\b", body.command, re.I)
-    if not wants_slides and look:
-        return {"look": look, "add": "", "say": "Done: " + ", ".join("%s %s" % (v, k) for k, v in look.items())}
+    command = body.command
+    look = read_look(command)
     text = _read_text(user.id, page_id)
-    titles = [line[2:].strip() for line in text.split("\n") if line.startswith("# ")]
-    prompt = (
-        "A slide deck titled %s has these slides: %s.\n\nThe person asked: %s\n\n"
-        "Answer with JSON only, no other text: {\"look\": {\"theme\": one of %s or omit, \"transition\": one of %s or "
-        "omit, \"animation\": one of %s or omit, \"background\": one of %s or omit}, \"add\": new slides as Markdown "
-        "(each starts '# Title', at most 5 bullets of under 15 words, an optional line '![photo: what it shows]()') or "
-        "\"\" when no slides are asked for, \"say\": one short sentence saying what you changed}."
-        % (json.dumps(page.get("title") or "Untitled"), json.dumps(titles[:30]), json.dumps(body.command),
-           list(THEMES), list(TRANSITIONS), list(ANIMATIONS), list(BACKGROUNDS)))
-    messages = [{"role": "system", "content": "You edit slide decks. You reply with one JSON object."},
+    cover, slides = deck_edit.split_deck(text)
+
+    # "Remove the duplicate slides": done exactly, with no model to get it wrong.
+    if deck_edit.WANTS_DEDUPE.search(command) and deck_edit.WANTS_REMOVE.search(command):
+        kept, removed = deck_edit.remove_duplicates(slides)
+        say = ("Removed %d duplicate slide%s." % (removed, "" if removed == 1 else "s")) if removed else "There were no duplicate slides."
+        return {"look": look, "deck": deck_edit.join_deck(cover, kept) if removed else "", "add": "", "say": say}
+
+    allow_new = bool(deck_edit.WANTS_NEW.search(command))
+    content_words = re.search(r"\b(slides?|deck|points?|bullets?|title|picture|image|photo|video|text|content|"
+                              r"delete|remove|move|replace|rewrite|update|change|fix|improve|translate|shorten|expand)\b",
+                              command, re.I)
+    if look and not content_words:
+        return {"look": look, "deck": "", "add": "", "say": "Done: " + ", ".join("%s %s" % (v, k) for k, v in look.items())}
+
+    prompt = deck_edit.deck_prompt(json.dumps(page.get("title") or "Untitled"), slides, json.dumps(command),
+                                   THEMES, TRANSITIONS, ANIMATIONS, BACKGROUNDS)
+    messages = [{"role": "system", "content": "You edit slide decks in place. You reply with one JSON object."},
                 {"role": "user", "content": prompt}]
     try:
         reply = await _ask_best_cloud(messages, task="writing", wait=25, tries=4)
@@ -1504,7 +1517,7 @@ async def deck_command(page_id: str, body: DeckCommand, user=Depends(_user)):
             reply = await _ask_model(messages)
     except Exception as exc:  # noqa: BLE001
         if look:
-            return {"look": look, "add": "", "say": "Changed the look; no model was free to write slides."}
+            return {"look": look, "deck": "", "add": "", "say": "Changed the look; no model was free to edit the slides."}
         raise HTTPException(status_code=503, detail="No model answered just now. Try again in a moment. (%s)" % exc) from exc
     match = re.search(r"\{[\s\S]*\}", reply or "")
     try:
@@ -1515,12 +1528,15 @@ async def deck_command(page_id: str, body: DeckCommand, user=Depends(_user)):
     allowed = {"theme": THEMES, "transition": TRANSITIONS, "animation": ANIMATIONS, "background": BACKGROUNDS}
     merged = {k: v for k, v in asked.items() if k in allowed and v in allowed[k]}
     merged.update(look)                     # the person's own words win over the model's reading
-    add = str(plan.get("add") or "").strip()
-    if add:
-        add = as_deck(add)
+    # An empty deck gets its slides from an insert even when the words were "make a deck about...".
+    edited, notes = deck_edit.apply_ops(slides, plan.get("ops") or [], allow_new or not slides)
+    deck = ""
+    if notes:
         from app import slide_media
-        add = await asyncio.to_thread(slide_media.resolve, add, page.get("title") or body.command[:120])
-    return {"look": merged, "add": add, "say": str(plan.get("say") or "Done.")[:300], "model": _ANSWERED_BY.get("")}
+        joined = deck_edit.join_deck(cover, edited)
+        deck = await asyncio.to_thread(slide_media.resolve, joined, page.get("title") or command[:120])
+    say = str(plan.get("say") or "").strip()[:300] or ("Done: " + ", ".join(notes) if notes else "Nothing to change.")
+    return {"look": merged, "deck": deck, "add": "", "say": say, "changes": notes, "model": _ANSWERED_BY.get("")}
 
 
 # --- one chat answer as a file ----------------------------------------------------

@@ -834,7 +834,11 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
                     if (look.transition) { setTransition(look.transition); patch.transition = look.transition; }
                     if (look.animation) { setAnimation(look.animation); patch.animation = look.animation; }
                     if (look.background) { setBackground(look.background); patch.background = look.background; }
-                    if (res.add) commit([...blocks, ...parseBlocks(res.add)]);
+                    // The whole deck as edited (slides changed, deleted or moved in
+                    // place; added only when asked) - one undo step. Older servers
+                    // could only append, which is what "add" is.
+                    if (res.deck) commit(parseBlocks(res.deck));
+                    else if (res.add) commit([...blocks, ...parseBlocks(res.add)]);
                     if (Object.keys(patch).length) queue(patch);
                     return res.say || 'Done.';
                   }}

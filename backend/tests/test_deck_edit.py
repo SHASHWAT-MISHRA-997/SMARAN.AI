@@ -1,0 +1,108 @@
+"""Deck edits change slides in place; new slides only when asked."""
+from app import deck_edit as de
+
+DECK = ("Intro line\n\n# AGV\n- Follows fixed paths\n\n# AMR\n- Navigates freely\n\n"
+        "# AGV\n- Follows fixed paths\n\n# Safety\n- Both stop for people\n\n# AMR\n- Navigates freely")
+
+
+def test_split_and_join_round_trip():
+    cover, slides = de.split_deck(DECK)
+    assert cover == "Intro line" and [s.split("\n")[0] for s in slides] == ["# AGV", "# AMR", "# AGV", "# Safety", "# AMR"]
+    again_cover, again = de.split_deck(de.join_deck(cover, slides))
+    assert again_cover == cover and again == slides
+
+
+def test_duplicates_go_and_the_first_copy_stays_in_place():
+    _, slides = de.split_deck(DECK)
+    kept, removed = de.remove_duplicates(slides)
+    assert removed == 2 and [s.split("\n")[0] for s in kept] == ["# AGV", "# AMR", "# Safety"]
+
+
+def test_same_title_with_new_content_is_not_a_duplicate():
+    kept, removed = de.remove_duplicates(["# Costs\n- AGV is cheaper", "# Costs\n- AMR needs no floor markers, lidar, mapping software"])
+    assert removed == 0 and len(kept) == 2
+
+
+def test_replace_delete_move_use_the_numbers_shown():
+    _, slides = de.split_deck(DECK)
+    result, notes = de.apply_ops(slides, [
+        {"op": "replace", "slide": 2, "markdown": "# AMR\n- Plans its own route with lidar"},
+        {"op": "delete", "slides": [3, 5]},
+        {"op": "move", "slide": 4, "to": 1},
+    ], allow_new=False)
+    assert [s.split("\n")[0] for s in result] == ["# Safety", "# AGV", "# AMR"]
+    assert "lidar" in result[2] and len(notes) == 4
+
+
+def test_inserts_are_refused_unless_new_slides_were_asked_for():
+    slides = ["# One\n- a", "# Two\n- b"]
+    ops = [{"op": "insert", "after": 1, "markdown": "# Extra\n- c"}]
+    assert de.apply_ops(slides, ops, allow_new=False)[0] == slides
+    added, _ = de.apply_ops(slides, ops, allow_new=True)
+    assert [s.split("\n")[0] for s in added] == ["# One", "# Extra", "# Two"]
+
+
+def test_bad_operations_are_ignored():
+    slides = ["# One\n- a"]
+    result, notes = de.apply_ops(slides, [{"op": "delete", "slide": 9}, {"op": "replace", "slide": "1"}, "junk", {"op": "fly"}], allow_new=True)
+    assert result == slides and notes == []
+
+
+def test_wording_tells_new_from_change():
+    assert de.WANTS_NEW.search("add 2 slides about costs")
+    assert not de.WANTS_NEW.search("update the AMR slide with better points")
+    assert de.WANTS_DEDUPE.search("delete the duplicate slides") and de.WANTS_REMOVE.search("delete the duplicate slides")
+
+
+# --- through the route -------------------------------------------------------
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.companion import get_current_user_dep
+from app.config import settings
+from app.main import app
+
+client = TestClient(app, client=("127.0.0.1", 50000))
+
+
+@pytest.fixture
+def as_user(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_DIR", str(tmp_path))
+    app.dependency_overrides[get_current_user_dep] = lambda: SimpleNamespace(id=1)
+    from app import slide_media
+    monkeypatch.setattr(slide_media, "resolve", lambda markdown, topic="": markdown)
+    yield
+    app.dependency_overrides.pop(get_current_user_dep, None)
+
+
+def _deck():
+    return client.post("/api/pages", json={"title": "AGV vs AMR", "content": DECK}).json()["id"]
+
+
+def test_route_removes_duplicates_without_a_model(as_user, monkeypatch):
+    import app.agent.loop as loop
+
+    async def no_model(*a, **k):
+        raise AssertionError("no model should be asked")
+    monkeypatch.setattr(loop, "_ask_best_cloud", no_model)
+    res = client.post("/api/pages/%s/deck-command" % _deck(), json={"command": "delete the duplicate slides"}).json()
+    assert "Removed 2" in res["say"]
+    assert [s.split("\n")[0] for s in de.split_deck(res["deck"])[1]] == ["# AGV", "# AMR", "# Safety"]
+
+
+def test_route_updates_a_slide_in_place_and_refuses_extra_slides(as_user, monkeypatch):
+    import json as _json
+    import app.agent.loop as loop
+
+    async def model(messages, **k):
+        return _json.dumps({"ops": [
+            {"op": "replace", "slide": 2, "markdown": "# AMR\n- Maps the floor with lidar"},
+            {"op": "insert", "after": 5, "markdown": "# Unasked\n- should not appear"}],
+            "say": "Updated the AMR slide."})
+    monkeypatch.setattr(loop, "_ask_best_cloud", model)
+    res = client.post("/api/pages/%s/deck-command" % _deck(), json={"command": "update the AMR slide with how it navigates"}).json()
+    titles = [s.split("\n")[0] for s in de.split_deck(res["deck"])[1]]
+    assert titles == ["# AGV", "# AMR", "# AGV", "# Safety", "# AMR"]      # same count, nothing appended
+    assert "lidar" in de.split_deck(res["deck"])[1][1]
