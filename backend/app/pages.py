@@ -366,6 +366,36 @@ def clean_doc_style(style: Dict) -> Dict:
     return out
 
 
+def _float_picture(run, side: str, caption: str = "") -> None:
+    """Turn the run's inline picture into one that floats at the left or right
+    margin with text wrapping round it (Word's "Square" layout)."""
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
+    inline = run._r.find(".//" + qn("wp:inline"))  # noqa: SLF001
+    if inline is None:
+        return
+    anchor = parse_xml(
+        '<wp:anchor %s distT="0" distB="91440" distL="%d" distR="%d" simplePos="0" relativeHeight="1" '
+        'behindDoc="0" locked="0" layoutInCell="1" allowOverlap="0">'
+        '<wp:simplePos x="0" y="0"/>'
+        '<wp:positionH relativeFrom="margin"><wp:align>%s</wp:align></wp:positionH>'
+        '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>'
+        '</wp:anchor>' % (nsdecls("wp"), 0 if side == "left" else 182880, 182880 if side == "left" else 0,
+                          "left" if side == "left" else "right"))
+    for tag in ("wp:extent", "wp:effectExtent"):
+        part = inline.find(qn(tag))
+        if part is not None:
+            anchor.append(part)
+    anchor.append(parse_xml('<wp:wrapSquare %s wrapText="bothSides"/>' % nsdecls("wp")))
+    for tag in ("wp:docPr", "wp:cNvGraphicFramePr", "a:graphic"):
+        part = inline.find(qn(tag))
+        if part is not None:
+            if tag == "wp:docPr" and caption:
+                part.set("descr", caption)
+            anchor.append(part)
+    inline.getparent().replace(inline, anchor)
+
+
 def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = None) -> bytes:
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -396,8 +426,15 @@ def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = Non
                     from PIL import Image
                     image=Image.open(io.BytesIO(data))
                     caption, attrs = media_attrs(block['text'])
-                    share = attrs.get('w', 100) / 100
+                    share = attrs.get('w', 40 if attrs.get('wrap') else 100) / 100
                     scale = min(6 * share / image.width, 8 * share / image.height)
+                    if attrs.get('wrap'):
+                        # Words flow around it in Word too: a floating picture
+                        # with square wrapping, anchored to the next paragraph.
+                        run = document.add_paragraph().add_run()
+                        run.add_picture(io.BytesIO(data), width=Inches(image.width*scale), height=Inches(image.height*scale))
+                        _float_picture(run, attrs['wrap'], caption)
+                        continue
                     document.add_picture(io.BytesIO(data), width=Inches(image.width*scale), height=Inches(image.height*scale))
                     from docx.enum.text import WD_ALIGN_PARAGRAPH
                     document.paragraphs[-1].alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT, "right": WD_ALIGN_PARAGRAPH.RIGHT}.get(
