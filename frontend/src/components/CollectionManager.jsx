@@ -407,7 +407,7 @@ const CollectionManager = () => {
                 <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-indigo-500/10 dark:bg-indigo-500/20 border-2 border-dashed border-indigo-500 rounded-3xl backdrop-blur-sm pointer-events-none animate-in fade-in duration-150">
                   <Upload className="w-10 h-10 text-indigo-500 animate-bounce mb-3" />
                   <p className="text-sm font-black text-indigo-600 dark:text-indigo-300">Drop files or folders here</p>
-                  <p className="text-[11px] font-bold text-zinc-500 mt-1">Release to index into "{activeCol.name}"</p>
+                  <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 mt-1">Release to index into "{activeCol.name}"</p>
                 </div>
               )}
 
@@ -453,7 +453,7 @@ const CollectionManager = () => {
                   <span className="w-4.5 h-4.5 border-2 border-indigo-500 dark:border-indigo-400/20 border-t-indigo-600 dark:border-t-transparent rounded-full animate-spin shrink-0" />
                   <div className="flex-1">
                     <p className="font-bold">{uploadProgress || 'Processing document...'}</p>
-                    <p className="text-[10px] text-zinc-500 mt-0.5 leading-normal">Running text splitting (1000 size), compiling local vector embeddings, and updating Chroma + SQLite database structures...</p>
+                    <p className="text-[10px] text-zinc-600 dark:text-zinc-400 mt-0.5 leading-normal">Running text splitting (1000 size), compiling local vector embeddings, and updating Chroma + SQLite database structures...</p>
                   </div>
                 </div>
               )}
@@ -467,7 +467,7 @@ const CollectionManager = () => {
                   <div className="flex flex-col items-center justify-center p-12 border border-dashed border-zinc-200 dark:border-zinc-850 rounded-3xl text-center bg-zinc-50/50 dark:bg-zinc-950/40 select-none">
                     <Database className="w-10 h-10 text-zinc-400 dark:text-zinc-650 mb-3 animate-pulse" />
                     <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">Workspace collection is empty</p>
-                    <p className="text-xs text-zinc-500 mt-1 max-w-xs leading-relaxed">
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-xs leading-relaxed">
                       Upload PDF, Excel, Word, PowerPoint, CSV, TXT, JSON, Markdown, or source files to create shared semantic indexes.
                     </p>
                   </div>
@@ -523,7 +523,7 @@ const CollectionManager = () => {
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center p-12 border border-dashed border-zinc-200 dark:border-zinc-850 rounded-3xl text-center bg-white dark:bg-zinc-900/10 backdrop-blur-md h-[400px] select-none shadow-sm transition-colors duration-300">
-              <ChevronRight className="w-12 h-12 text-zinc-400 dark:text-zinc-700 transform rotate-90 lg:rotate-0 mb-4" />
+              <ChevronRight className="w-12 h-12 text-zinc-400 dark:text-zinc-400 transform rotate-90 lg:rotate-0 mb-4" />
               <p className="text-sm font-bold text-zinc-700 dark:text-zinc-350">No collection selected</p>
               <p className="text-xs text-zinc-500 dark:text-zinc-500 max-w-sm mt-1.5 leading-relaxed">
                 Select a collection database from the sidebar checklist to inspect files, view size metrics, or trigger file uploads.

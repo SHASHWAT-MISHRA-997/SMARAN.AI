@@ -243,7 +243,7 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
             {typeof item.url === 'string' && /^https?:\/\//i.test(item.url) && <a href={item.url} target="_blank" rel="noopener noreferrer"
               className="mr-3 text-xs text-indigo-500 underline">Source</a>}
             <button type="button" className="text-xs text-rose-500" onClick={() => saveLibrary(library.filter(row => row.id !== item.id), 'Result removed.')}>Remove result</button>
-          </details>) : <p className="text-sm text-zinc-500">No saved browser results yet.</p>)}
+          </details>) : <p className="text-sm text-zinc-600 dark:text-zinc-400">No saved browser results yet.</p>)}
         </section>
 
         {statusError && (
@@ -287,7 +287,7 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
               ))}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              <p className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
                 {computer
                   ? 'It uses your mouse and keyboard - hands off while it works, or press Stop. It never types passwords or OTPs, and asks you before anything about money, buying, sending or the power button.'
@@ -319,9 +319,9 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
                 <p className="flex items-center gap-2 text-xs font-bold text-zinc-900 dark:text-white">
                   <span className={`h-2 w-2 rounded-full ${running ? 'animate-pulse bg-rose-500' : 'bg-zinc-400'}`} />
                   {running ? 'Live' : 'Finished'} · step {done.length || 0}
-                  {last && <span className="font-normal text-zinc-500">- {ACTION_LABEL[last.action] || last.action}</span>}
+                  {last && <span className="font-normal text-zinc-600 dark:text-zinc-400">- {ACTION_LABEL[last.action] || last.action}</span>}
                 </p>
-                <span className="font-mono text-[11px] text-zinc-500">{mins}:{String(elapsed % 60).padStart(2, '0')}</span>
+                <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400">{mins}:{String(elapsed % 60).padStart(2, '0')}</span>
               </div>
               {latest ? (
                 <button type="button" onClick={() => setEnlarged(latest.screenshot)} className="block w-full bg-black"
@@ -329,7 +329,7 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
                   <img src={latest.screenshot} alt="What the agent sees now" className="mx-auto max-h-[420px] w-full object-contain" />
                 </button>
               ) : (
-                <p className="flex items-center gap-2 px-4 py-6 text-xs text-zinc-500">
+                <p className="flex items-center gap-2 px-4 py-6 text-xs text-zinc-600 dark:text-zinc-400">
                   <Loader2 className="h-4 w-4 animate-spin" /> {note || 'Starting…'}
                 </p>
               )}
@@ -344,7 +344,7 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
                   </button>
                 </form>
               )}
-              {steerNote && <p className="px-4 pb-2 text-[11px] text-zinc-500">{steerNote}</p>}
+              {steerNote && <p className="px-4 pb-2 text-[11px] text-zinc-600 dark:text-zinc-400">{steerNote}</p>}
             </section>
           );
         })()}
@@ -364,9 +364,9 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
                 <div className="min-w-0 flex-1">
                   <p className={`text-sm font-bold ${step.failed ? 'text-rose-600 dark:text-rose-300' : 'text-zinc-900 dark:text-white'}`}>
                     {ACTION_LABEL[step.action] || step.action}
-                    <span className="ml-2 font-normal text-zinc-500 dark:text-zinc-400">{step.result}</span>
+                    <span className="ml-2 font-normal text-zinc-600 dark:text-zinc-400">{step.result}</span>
                   </p>
-                  {step.thought && <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{step.thought}</p>}
+                  {step.thought && <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">{step.thought}</p>}
                   {step.url && (
                     <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-indigo-600 dark:text-indigo-300">
                       <ExternalLink className="h-3 w-3 shrink-0" /> <span className="truncate">{step.url}</span>
@@ -383,7 +383,7 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
               </li>
             )))}
             {running && (
-              <li className="flex items-center gap-2 px-1 text-xs text-zinc-500 dark:text-zinc-400">
+              <li className="flex items-center gap-2 px-1 text-xs text-zinc-600 dark:text-zinc-400">
                 <Loader2 className="h-4 w-4 animate-spin" /> {note || 'Working on the next step…'}
               </li>
             )}

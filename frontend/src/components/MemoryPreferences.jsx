@@ -290,7 +290,7 @@ const MemoryPreferences = () => {
         <h3 className="text-lg font-black flex items-center gap-2">
           <Brain className="w-5 h-5 text-indigo-500" /> Memory
         </h3>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">
           Configure how SMARAN retrieves and updates memory across conversations.
         </p>
       </div>
@@ -299,7 +299,7 @@ const MemoryPreferences = () => {
       {!noBackend() && (
         <div className="py-2">
           <p className="text-sm font-bold">Custom instructions</p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
             What SMARAN should know about you, and how it should reply. Used in every chat, on every device linked to this computer.
           </p>
           <textarea
@@ -311,7 +311,7 @@ const MemoryPreferences = () => {
             placeholder="e.g. I am an AI engineer in India. Reply in short, clear points; answer in Hinglish when I write Hinglish; show code in Python."
             className="mt-2 w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
           />
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
             <span>{instructions.length} / 2000{instructionsNote ? ` · ${instructionsNote}` : ''}</span>
             <button type="button" onClick={saveInstructions} disabled={instructions === savedInstructions}
                     className="rounded-lg bg-indigo-600 px-3 py-1 font-bold text-white disabled:opacity-40">
@@ -325,7 +325,7 @@ const MemoryPreferences = () => {
       <div className="flex items-start justify-between gap-4 py-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">Search and reference chats</p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
             Allow SMARAN to search for relevant details in past chats.{' '}
             <button type="button" onClick={() => setHelpTopic('search')} className="text-indigo-500 hover:underline">Learn more ↗</button>
           </p>
@@ -352,7 +352,7 @@ const MemoryPreferences = () => {
       <div className="flex items-start justify-between gap-4 py-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">Generate memory from chats</p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
             Allow SMARAN to generate memory from your chats.
           </p>
         </div>
@@ -380,7 +380,7 @@ const MemoryPreferences = () => {
       <div className="flex items-start justify-between gap-4 py-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">Include sensitive topics in memory</p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
             Allow SMARAN to save details about sensitive topics like health conditions or religious beliefs to memory.{' '}
             <button type="button" onClick={() => setHelpTopic('sensitive')} className="text-indigo-500 hover:underline">Learn more ↗</button>
           </p>
@@ -407,7 +407,7 @@ const MemoryPreferences = () => {
       <div className="flex items-start justify-between gap-4 py-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">Import memory from other AI providers</p>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
             Bring relevant context and data from another AI provider to SMARAN. We&rsquo;ll provide a prompt you can use to fetch the memory from your other account.{' '}
             <button type="button" onClick={() => setHelpTopic('import')} className="text-indigo-500 hover:underline">Learn more ↗</button>
           </p>
@@ -426,7 +426,7 @@ const MemoryPreferences = () => {
       {/* Memory Items List */}
       <div className="flex-1 min-h-[140px] max-h-72 overflow-y-auto space-y-2 py-2">
         {facts.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-xs text-zinc-500 italic py-8">
+          <div className="h-full flex items-center justify-center text-xs text-zinc-600 dark:text-zinc-400 italic py-8">
             No files yet
           </div>
         ) : (
@@ -454,7 +454,7 @@ const MemoryPreferences = () => {
                   <button
                     type="button"
                     onClick={() => setEditingId(null)}
-                    className="text-zinc-400 hover:underline"
+                    className="text-zinc-600 dark:text-zinc-400 hover:underline"
                   >
                     Cancel
                   </button>
@@ -469,7 +469,7 @@ const MemoryPreferences = () => {
                         setEditingId(f.id);
                         setEditingText(f.fact || f.content || '');
                       }}
-                      className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                      className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
                       title="Edit fact"
                     >
                       <Pencil className="w-3.5 h-3.5" />
@@ -477,7 +477,7 @@ const MemoryPreferences = () => {
                     <button
                       type="button"
                       onClick={() => handleDeleteFact(f.id)}
-                      className="p-1 text-zinc-400 hover:text-rose-500 cursor-pointer"
+                      className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-rose-500 cursor-pointer"
                       title="Delete fact"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -524,7 +524,7 @@ const MemoryPreferences = () => {
           <div className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <h4 id="memory-help-title" className="text-base font-black">{helpText[helpTopic].title}</h4>
-              <button type="button" onClick={() => setHelpTopic('')} className="rounded-lg p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white" aria-label="Close help">
+              <button type="button" onClick={() => setHelpTopic('')} className="rounded-lg p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white" aria-label="Close help">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -545,7 +545,7 @@ const MemoryPreferences = () => {
               <button
                 type="button"
                 onClick={() => setImportModalOpen(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-white"
+                className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -557,7 +557,7 @@ const MemoryPreferences = () => {
                 edge of the dialog. The label gets its own line, and the
                 buttons share the full width equally, so all three always fit. */}
             <div className="space-y-2" role="radiogroup" aria-label="Source provider">
-              <span className="block text-xs font-bold text-zinc-400">Source provider</span>
+              <span className="block text-xs font-bold text-zinc-600 dark:text-zinc-400">Source provider</span>
               <div className="grid grid-cols-3 gap-2">
                 {[['chatgpt', 'ChatGPT'], ['claude', 'Claude'], ['gemini', 'Gemini']].map(([p, label]) => (
                   <button
@@ -569,7 +569,7 @@ const MemoryPreferences = () => {
                     className={`min-w-0 px-2 py-2 rounded-xl text-sm font-bold transition ${
                       importProvider === p
                         ? 'bg-indigo-600 text-white'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
                     }`}
                   >
                     {label}
@@ -595,7 +595,7 @@ const MemoryPreferences = () => {
                 readOnly
                 value={EXPORT_PROMPT}
                 rows={4}
-                className="w-full text-[11px] font-mono p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-400 select-all outline-none"
+                className="w-full text-[11px] font-mono p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 select-all outline-none"
               />
             </div>
 

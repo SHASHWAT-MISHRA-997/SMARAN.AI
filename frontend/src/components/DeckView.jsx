@@ -1,0 +1,326 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Copy, ImagePlus, LayoutList, Loader2, Mic, Palette, Play, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import SlideCanvas from './SlideCanvas';
+import { CROPS, clampPos, readMedia, writeMedia } from '../utils/mediaAttrs';
+import { newBlock } from '../utils/pageBlocks';
+
+/**
+ * A deck edited as slides - the PowerPoint / Google Slides way: a strip of
+ * thumbnails on the left, the slide itself in the middle, and a ribbon for
+ * the look (theme, transition, animation). The words are still the page's
+ * blocks underneath, so Outline view, Ask AI, export and Present all keep
+ * working on the same deck.
+ *
+ * Slides are found the same way everywhere (splitSlides, pages.slides):
+ * the title slide, then one for each "# " heading.
+ */
+export function groupSlides(title, blocks) {
+  const groups = [{ title: title || 'Untitled', cover: true, headKey: null, blocks: [] }];
+  for (const block of blocks) {
+    if (block.type === 'h1') groups.push({ title: block.text, cover: false, headKey: block.key, blocks: [] });
+    else if (block.type !== 'paragraph' || String(block.text).trim()) groups[groups.length - 1].blocks.push(block);
+  }
+  return groups;
+}
+
+// The blocks of slide i (its heading first), as positions in `blocks`.
+function spanOf(blocks, headKey) {
+  const start = blocks.findIndex((b) => b.key === headKey);
+  if (start < 0) return [0, 0];
+  let end = start + 1;
+  while (end < blocks.length && blocks[end].type !== 'h1') end += 1;
+  return [start, end];
+}
+
+const TRANSITION_LABELS = { fade: 'Fade', slide: 'Slide', zoom: 'Zoom', flip: 'Flip', push: 'Push', wipe: 'Wipe', cover: 'Cover',
+  uncover: 'Uncover', rotate: 'Rotate', dissolve: 'Dissolve', morph: 'Morph', none: 'None' };
+const ANIMATION_LABELS = { rise: 'Rise in', pop: 'Pop', stagger: 'One by one', fly: 'Fly in', zoomin: 'Zoom in', typewriter: 'Typewriter',
+  bounce: 'Bounce', fadein: 'Fade in', none: 'None' };
+const BACKGROUND_LABELS = { gradient: 'Gradient', solid: 'Solid', mesh: 'Mesh', spotlight: 'Spotlight', grid: 'Grid', aurora: 'Aurora' };
+
+export default function DeckView({
+  title, onTitle, blocks, commit, themes, theme, onTheme, transition, onTransition, animation, onAnimation,
+  onPresent, onOutline, onAskAi, titles, background = 'gradient', onBackground = () => {}, onCommand, onUploadMedia,
+}) {
+  // Insert > Picture / Video / GIF from this computer, onto the current slide.
+  const mediaInput = useRef(null);
+  const [mediaNote, setMediaNote] = useState('');
+  // "Ask SMARAN to change this deck" - typed or spoken (onCommand -> pages.deck_command).
+  const [command, setCommand] = useState('');
+  const [commandBusy, setCommandBusy] = useState(false);
+  const [commandSaid, setCommandSaid] = useState('');
+  const [listening, setListening] = useState(false);
+  const runCommand = async (text) => {
+    const words = (text ?? command).trim();
+    if (!words || !onCommand || commandBusy) return;
+    setCommandBusy(true); setCommandSaid('');
+    try { setCommandSaid(await onCommand(words)); setCommand(''); setPreview((n) => n + 1); }
+    catch (error) { setCommandSaid(error?.message || 'That could not be done.'); }
+    finally { setCommandBusy(false); }
+  };
+  const listen = () => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) { setCommandSaid('Voice input is not available here - type the change instead.'); return; }
+    const rec = new Recognition();
+    rec.lang = navigator.language || 'en-IN';
+    rec.interimResults = false;
+    rec.onresult = (e) => { const said = e.results?.[0]?.[0]?.transcript || ''; setCommand(said); runCommand(said); };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => { setListening(false); setCommandSaid('Did not catch that - try again or type it.'); };
+    setListening(true);
+    rec.start();
+  };
+  const slides = useMemo(() => groupSlides(title, blocks), [title, blocks]);
+  const [at, setAt] = useState(0);
+  const [preview, setPreview] = useState(0);         // bumps to replay the animation
+  const stage = useRef(null);
+  const [width, setWidth] = useState(900);
+  const current = slides[Math.min(at, slides.length - 1)];
+  const look = themes?.[theme] || themes?.midnight;
+
+  useEffect(() => { if (at > slides.length - 1) setAt(slides.length - 1); }, [at, slides.length]);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return undefined;
+    const fit = () => setWidth(Math.max(320, Math.min(el.clientWidth - 8, (el.clientHeight - 8) * 16 / 9)));
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  useEffect(() => {
+    // Up/Down move between slides when nothing is being typed.
+    const keys = (e) => {
+      if (e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); setAt((i) => Math.min(slides.length - 1, i + 1)); }
+      if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
+    };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, [slides.length]);
+
+  if (!look) return null;
+
+  const editTitle = (text) => {
+    if (current.cover) { onTitle(text || 'Untitled'); return; }
+    commit(blocks.map((b) => (b.key === current.headKey ? { ...b, text: text || 'Untitled slide' } : b)));
+  };
+  const editBlock = (key, text) => commit(blocks.map((b) => (b.key === key ? { ...b, text } : b)));
+
+  const insertMedia = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !onUploadMedia) return;
+    if (file.size > 25 * 1024 * 1024) { setMediaNote('Choose a file under 25 MB.'); return; }
+    setMediaNote('Adding…');
+    try {
+      const asset = await onUploadMedia(file);
+      const kind = asset.kind === 'video' ? 'video' : asset.kind === 'gif' ? 'gif' : 'photo';
+      const label = file.name.replace(/\.[^.]+$/, '');
+      const media = newBlock('media', `${kind}: ${label}`, { url: asset.url, kind });
+      // One picture a slide: a new one replaces the slide's current picture.
+      if (current.cover) {
+        const firstHead = blocks.findIndex((b) => b.type === 'h1');
+        const end = firstHead < 0 ? blocks.length : firstHead;
+        const kept = blocks.filter((b, i) => !(i < end && b.type === 'media'));
+        commit([media, ...kept]);
+      } else {
+        const [start, end] = spanOf(blocks, current.headKey);
+        const body = blocks.slice(start + 1, end).filter((b) => b.type !== 'media');
+        commit([...blocks.slice(0, start + 1), media, ...body, ...blocks.slice(end)]);
+      }
+      setMediaNote(`Added to slide ${at + 1}`);
+      setPreview((n) => n + 1);
+    } catch (error) { setMediaNote(error?.message || 'Could not add the file.'); }
+  };
+  const removeMedia = () => {
+    if (current.cover) {
+      const firstHead = blocks.findIndex((b) => b.type === 'h1');
+      const end = firstHead < 0 ? blocks.length : firstHead;
+      commit(blocks.filter((b, i) => !(i < end && b.type === 'media')));
+    } else {
+      const [start, end] = spanOf(blocks, current.headKey);
+      commit(blocks.filter((b, i) => !(i > start && i < end && b.type === 'media')));
+    }
+  };
+  const hasMedia = current.blocks.some((b) => b.type === 'media');
+  const slideMedia = current.blocks.find((b) => b.type === 'media');
+  const setMedia = (patch) => {
+    if (!slideMedia) return;
+    const { caption, attrs } = readMedia(slideMedia.text);
+    commit(blocks.map((b) => (b.key === slideMedia.key ? { ...b, text: writeMedia(caption, { ...attrs, ...patch }) } : b)));
+  };
+
+  const addSlide = () => {
+    const fresh = [newBlock('h1', 'New slide'), newBlock('bullet', 'A first point')];
+    if (current.cover) {
+      const first = blocks.findIndex((b) => b.type === 'h1');
+      const at2 = first < 0 ? blocks.length : first;
+      commit([...blocks.slice(0, at2), ...fresh, ...blocks.slice(at2)]);
+      setAt(1);
+      return;
+    }
+    const [, end] = spanOf(blocks, current.headKey);
+    commit([...blocks.slice(0, end), ...fresh, ...blocks.slice(end)]);
+    setAt(at + 1);
+  };
+  const duplicate = () => {
+    if (current.cover) return;
+    const [start, end] = spanOf(blocks, current.headKey);
+    // Fresh keys for the copies; everything else (kind, url, checked) carried over.
+    const copy = blocks.slice(start, end).map(({ key: _old, ...rest }) => newBlock(rest.type, rest.text, rest));
+    commit([...blocks.slice(0, end), ...copy, ...blocks.slice(end)]);
+    setAt(at + 1);
+  };
+  const remove = () => {
+    if (current.cover) return;
+    const [start, end] = spanOf(blocks, current.headKey);
+    const next = [...blocks.slice(0, start), ...blocks.slice(end)];
+    commit(next.length ? next : [newBlock()]);
+    setAt(Math.max(0, at - 1));
+  };
+  const move = (step) => {
+    if (current.cover) return;
+    const target = slides[at + step];
+    if (!target || target.cover) return;
+    const [start, end] = spanOf(blocks, current.headKey);
+    const mine = blocks.slice(start, end);
+    const rest = [...blocks.slice(0, start), ...blocks.slice(end)];
+    const [tStart, tEnd] = spanOf(rest, target.headKey);
+    const insertAt = step > 0 ? tEnd : tStart;
+    commit([...rest.slice(0, insertAt), ...mine, ...rest.slice(insertAt)]);
+    setAt(at + step);
+  };
+
+  const ribbonButton = 'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-40';
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-zinc-100 dark:bg-[#0b0c10]">
+      {/* Ribbon */}
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-zinc-200 bg-white px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+        <button type="button" onClick={addSlide} className={`${ribbonButton} text-indigo-600 dark:text-indigo-300`}><Plus className="h-4 w-4" /> New slide</button>
+        <button type="button" onClick={duplicate} disabled={current.cover} className={ribbonButton} title="Duplicate slide"><Copy className="h-4 w-4" /></button>
+        <button type="button" onClick={() => move(-1)} disabled={current.cover || at <= 1} className={ribbonButton} title="Move up"><ArrowUp className="h-4 w-4" /></button>
+        <button type="button" onClick={() => move(1)} disabled={current.cover || at >= slides.length - 1} className={ribbonButton} title="Move down"><ArrowDown className="h-4 w-4" /></button>
+        <button type="button" onClick={remove} disabled={current.cover} className={`${ribbonButton} hover:text-rose-500`} title="Delete slide"><Trash2 className="h-4 w-4" /></button>
+        {onUploadMedia && (
+          <>
+            <span className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-700" />
+            <button type="button" onClick={() => mediaInput.current?.click()} className={ribbonButton} title="Insert a picture, GIF or video from this computer onto this slide">
+              <ImagePlus className="h-4 w-4" /> Insert media
+            </button>
+            {hasMedia && (
+              <>
+                <button type="button" onClick={() => mediaInput.current?.click()} className={ribbonButton} title="Replace this slide's picture">Replace</button>
+                <button type="button" onClick={removeMedia} className={`${ribbonButton} hover:text-rose-500`} title="Remove this slide's picture or video">Remove</button>
+                <button type="button" onClick={() => setMedia({ pos: readMedia(slideMedia.text).attrs.pos ? undefined : [52, 22, 40, 60] })}
+                        className={ribbonButton} title="Drag the picture anywhere on the slide and resize it from its corner">
+                  {readMedia(slideMedia.text).attrs.pos ? 'Back to layout' : 'Free position'}
+                </button>
+                {!current.cover && !readMedia(slideMedia.text).attrs.pos && (
+                  <button type="button" onClick={() => setMedia({ side: readMedia(slideMedia.text).attrs.side === 'left' ? 'right' : 'left' })}
+                          className={ribbonButton} title="Put the picture on the other side">
+                    Picture {readMedia(slideMedia.text).attrs.side === 'left' ? 'right' : 'left'}
+                  </button>
+                )}
+                <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Crop
+                  <select value={readMedia(slideMedia.text).attrs.crop || 'original'} onChange={(e) => setMedia({ crop: e.target.value })}
+                          className="rounded-md bg-transparent px-1 py-1 font-semibold text-zinc-800 outline-none hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800">
+                    {CROPS.map((c) => <option key={c} value={c}>{c === 'original' ? 'Fill' : c}</option>)}
+                  </select>
+                </label>
+              </>
+            )}
+            <input ref={mediaInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" className="hidden" onChange={insertMedia} />
+            {mediaNote && <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{mediaNote}</span>}
+          </>
+        )}
+        <span className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-700" />
+        <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400"><Wand2 className="h-3.5 w-3.5" /> Transition
+          <select value={transition} onChange={(e) => { onTransition(e.target.value); setPreview((n) => n + 1); }}
+                  className="rounded-md bg-transparent px-1 py-1 font-semibold text-zinc-800 outline-none hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800">
+            {Object.entries(TRANSITION_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Animation
+          <select value={animation} onChange={(e) => { onAnimation(e.target.value); setPreview((n) => n + 1); }}
+                  className="rounded-md bg-transparent px-1 py-1 font-semibold text-zinc-800 outline-none hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800">
+            {Object.entries(ANIMATION_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Background
+          <select value={background} onChange={(e) => { onBackground(e.target.value); setPreview((n) => n + 1); }}
+                  className="rounded-md bg-transparent px-1 py-1 font-semibold text-zinc-800 outline-none hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800">
+            {Object.entries(BACKGROUND_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <span className="mx-1 h-5 w-px bg-zinc-300 dark:bg-zinc-700" />
+        <button type="button" onClick={onAskAi} className={ribbonButton}><Sparkles className="h-4 w-4 text-indigo-500" /> Ask AI</button>
+        <button type="button" onClick={onOutline} className={ribbonButton} title="Edit as an outline"><LayoutList className="h-4 w-4" /> Outline</button>
+        <button type="button" onClick={onPresent} className="ml-auto flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500">
+          <Play className="h-3.5 w-3.5" /> Present
+        </button>
+      </div>
+      {/* Theme gallery */}
+      <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-zinc-200 bg-white/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/70">
+        <Palette className="h-4 w-4 shrink-0 text-zinc-600 dark:text-zinc-400" />
+        {Object.entries(themes).map(([id, t]) => (
+          <button key={id} type="button" onClick={() => { onTheme(id); setPreview((n) => n + 1); }} title={t.label}
+                  className={`group shrink-0 rounded-lg p-0.5 ${theme === id ? 'ring-2 ring-indigo-500' : 'ring-1 ring-zinc-300 dark:ring-zinc-700'}`}>
+            <span className="relative flex h-9 w-16 items-end overflow-hidden rounded-md px-1.5 pb-1"
+                  style={{ background: t.bg2 ? `linear-gradient(135deg, ${t.bg}, ${t.bg2})` : t.bg }}>
+              <span className="absolute -right-2 -top-2 h-6 w-6 rounded-full" style={{ background: t.accent, opacity: 0.6 }} />
+              <span className="text-[9px] font-black" style={{ color: t.fg }}>{t.label}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {onCommand && (
+        <form onSubmit={(e) => { e.preventDefault(); runCommand(); }}
+              className="flex shrink-0 items-center gap-2 border-b border-zinc-200 bg-gradient-to-r from-indigo-500/5 to-fuchsia-500/5 px-3 py-2 dark:border-zinc-800">
+          <Sparkles className="h-4 w-4 shrink-0 text-indigo-500" />
+          <input value={command} onChange={(e) => setCommand(e.target.value)} disabled={commandBusy}
+                 placeholder="Tell SMARAN what to change - “dark professional look with flip transitions”, “add 2 slides about pricing”…"
+                 className="min-w-0 flex-1 bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-500 dark:text-zinc-100 dark:placeholder:text-zinc-400" />
+          <button type="button" onClick={listen} disabled={commandBusy || listening} title="Say it"
+                  className={`rounded-lg p-1.5 ${listening ? 'bg-rose-500 text-white' : 'text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-800'}`}>
+            <Mic className="h-4 w-4" />
+          </button>
+          <button type="submit" disabled={commandBusy || !command.trim()}
+                  className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50">
+            {commandBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />} Apply
+          </button>
+          {commandSaid && <span className="max-w-[40%] truncate text-xs font-semibold text-emerald-700 dark:text-emerald-300" title={commandSaid}>{commandSaid}</span>}
+        </form>
+      )}
+      <div className="flex min-h-0 flex-1">
+        {/* Thumbnails */}
+        <div className="w-[176px] shrink-0 space-y-3 overflow-y-auto border-r border-zinc-200 bg-white/60 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
+          {slides.map((slide, i) => (
+            <button key={slide.headKey || 'cover'} type="button" onClick={() => setAt(i)}
+                    className={`flex w-full items-start gap-1.5 text-left ${i === at ? '' : 'opacity-80 hover:opacity-100'}`}>
+              <span className={`w-4 shrink-0 pt-1 text-right text-[10px] font-bold ${i === at ? 'text-indigo-700 dark:text-indigo-300' : 'text-zinc-700 dark:text-zinc-300'}`}>{i + 1}</span>
+              <span className={`block overflow-hidden rounded-md ${i === at ? 'ring-2 ring-indigo-500' : 'ring-1 ring-zinc-300 dark:ring-zinc-700'}`}>
+                <SlideCanvas slide={slide} theme={look} index={i} total={slides.length} width={136} titles={titles} background={background} />
+              </span>
+            </button>
+          ))}
+          <button type="button" onClick={addSlide}
+                  className="flex h-[77px] w-[136px] translate-x-[22px] items-center justify-center rounded-md border-2 border-dashed border-zinc-300 text-zinc-600 dark:text-zinc-400 hover:border-indigo-400 hover:text-indigo-500 dark:border-zinc-700">
+            <Plus className="h-5 w-5" />
+          </button>
+        </div>
+        {/* The slide */}
+        <div ref={stage} className="flex min-w-0 flex-1 items-center justify-center p-6">
+          <div key={`${at}-${preview}`} className={`deck-transition-${transition} overflow-hidden rounded-xl shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)]`}>
+            <SlideCanvas slide={current} theme={look} index={at} total={slides.length} width={width} titles={titles}
+                         onMoveMedia={slideMedia ? (pos) => setMedia({ pos: clampPos(pos) }) : undefined}
+                         animate animation={animation} background={background} editable onEditTitle={editTitle} onEditBlock={editBlock} />
+          </div>
+        </div>
+      </div>
+      <p className="shrink-0 border-t border-zinc-200 bg-white px-4 py-1.5 text-[11px] text-zinc-600 dark:text-zinc-400 dark:border-zinc-800 dark:bg-zinc-950">
+        Slide {at + 1} of {slides.length} · click a title or point to edit · ↑ ↓ change slide · Outline for pictures and more
+      </p>
+    </div>
+  );
+}

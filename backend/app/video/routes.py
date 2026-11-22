@@ -82,7 +82,7 @@ async def job(job_id: str):
 
 class CloudRequest(BaseModel):
     prompt: str = Field(..., min_length=3, max_length=20000)
-    provider: str = Field("huggingface", pattern=r"^(huggingface|gemini)$")
+    provider: str = Field("huggingface", pattern=r"^(huggingface|gemini|freevideo)$")
     model: str = Field("", max_length=160)
     duration: Optional[int] = Field(None, ge=1, le=60)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
@@ -152,6 +152,28 @@ def _run_cloud(job_id: str, req: CloudRequest, out_path: str, source_image: str 
 
     try:
         cloud_media._check_stopped(stopping)
+        if req.provider == "freevideo":
+            # On this PC with MiniMax H3 (app/freevideo.py). It makes up to a
+            # minute itself, with its own sound, so nothing is joined or added.
+            from app import freevideo
+            try:
+                made = freevideo.generate(req.prompt, req.aspect_ratio or "16:9", req.duration or 5,
+                                          req.model or "light", pending_path, note, should_stop=stopping)
+            except freevideo.FreeVideoError as exc:
+                raise cloud_media.CloudMediaError(str(exc), retryable=False) from exc
+            if stopping():
+                return
+            from app.media_library import remember
+            with _jobs_lock:
+                if _jobs[job_id].get('stop_requested'):
+                    return
+                os.replace(pending_path, out_path)
+                # MiniMax H3 licence: generated content is marked as AI-made.
+                remember('video', job_id, directory=os.path.dirname(out_path), prompt=req.prompt,
+                         provider='freevideo', model=made["model"] + " · AI-generated")
+                _jobs[job_id].update(status="completed", result={"path": out_path, "model": made["model"],
+                                                                "where": "this PC", "ai_generated": True})
+            return
         generated = cloud_media.generate_video(
             req.provider, req.model, req.prompt, req.aspect_ratio or "16:9",
             req.duration, pending_path, note, should_stop=stopping,
@@ -317,7 +339,7 @@ async def cloud_generate(req: CloudRequest):
 
 async def _start_cloud(req: CloudRequest, source_image: str = ""):
     _refuse_if_not_allowed(req.prompt)
-    if req.provider != 'gemini' and req.resolution in ('1080p','4k'):
+    if req.provider not in ('gemini', 'freevideo') and req.resolution in ('1080p','4k'):
         raise HTTPException(400, 'The free motion model cannot provide the requested resolution. Choose Google native-audio video or change the requested size.')
     from app.config import settings
     job_id = uuid.uuid4().hex[:12]

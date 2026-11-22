@@ -16,7 +16,7 @@ export default function AppearancePreferences() {
   };
   return <section className="space-y-5" aria-label="Appearance preferences">
     <h3 className="text-lg font-bold">Appearance</h3>
-    <p className="text-sm text-zinc-500">Changes apply immediately and are saved on this device.</p>
+    <p className="text-sm text-zinc-600 dark:text-zinc-400">Changes apply immediately and are saved on this device.</p>
     {[['uiSize', 'Interface font size'], ['codeSize', 'Code font size']].map(([key, label]) =>
       <label key={key} className="flex items-center justify-between gap-4 border-b border-zinc-500/20 pb-4">
         <span>{label}</span>
@@ -34,7 +34,7 @@ export default function AppearancePreferences() {
       <label className="flex items-center justify-between gap-4">
         <span>
           <span className="block">Sounds &amp; haptics</span>
-          <span className="block text-xs text-zinc-500">
+          <span className="block text-xs text-zinc-600 dark:text-zinc-400">
             A soft click on every button, a chime when a reply, task or page is ready, and a ping when
             SMARAN is waiting for you. Phones also vibrate.
           </span>
@@ -48,7 +48,7 @@ export default function AppearancePreferences() {
           <input type="range" min="0" max="100" step="5" aria-label="Sound volume" disabled={!sounds.enabled}
             value={Math.round(sounds.volume * 100)} onChange={e => changeSounds({ volume: Number(e.target.value) / 100 })}
             className="w-40 accent-indigo-500" />
-          <span className="w-10 text-right text-xs tabular-nums text-zinc-500">{Math.round(sounds.volume * 100)}%</span>
+          <span className="w-10 text-right text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{Math.round(sounds.volume * 100)}%</span>
         </span>
       </label>
       <div className="flex flex-wrap gap-2" data-no-haptics>

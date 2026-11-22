@@ -228,7 +228,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
                 <button
                   type="button"
                   onClick={() => uploadRef.current?.click()}
-                  className="rounded-xl p-2 border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                  className="rounded-xl p-2 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                   title="Upload file to Second Brain"
                 >
                   <Paperclip className="w-3.5 h-3.5" />
@@ -256,7 +256,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
             </div>
 
             <div className="flex items-center justify-between rounded-xl border border-zinc-200/70 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 px-3 py-2 text-xs">
-              <span className="font-bold text-zinc-500">Connectors</span>
+              <span className="font-bold text-zinc-600 dark:text-zinc-400">Connectors</span>
               <div className="flex flex-wrap items-center gap-3 font-semibold text-indigo-500">
                 <button type="button" onClick={() => onNavigate?.('mail')} className="hover:underline">Mail</button>
                 <button type="button" onClick={() => onNavigate?.('drive')} className="hover:underline">Drive</button>
@@ -273,10 +273,10 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
               <h3 className="text-xs font-black uppercase tracking-wider text-indigo-400">Second Brain Recall</h3>
               {answer.text && <p className="whitespace-pre-wrap text-sm leading-relaxed">{answer.text}</p>}
               {!answer.text && answer.error && <p className="text-xs text-amber-500">{answer.error}</p>}
-              {answer.notice && <p className="text-xs text-zinc-500">{answer.notice}</p>}
+              {answer.notice && <p className="text-xs text-zinc-600 dark:text-zinc-400">{answer.notice}</p>}
               {answer.memories?.length > 0 && (
                 <div className="space-y-1">
-                  <p className="text-[11px] font-bold text-zinc-500">Matching Memory Facts</p>
+                  <p className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">Matching Memory Facts</p>
                   {answer.memories.map((m) => (
                     <p key={m.id} className="text-xs rounded-lg bg-white/70 dark:bg-zinc-900/70 px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-800">
                       {m.fact}
@@ -294,7 +294,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
                       }} className="text-xs font-bold text-indigo-400 hover:underline">
                         [{s.n}] {s.title}
                       </button>
-                      {s.excerpt && <p className="mt-1 text-xs text-zinc-500">{s.excerpt}</p>}
+                      {s.excerpt && <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{s.excerpt}</p>}
                     </div>
                   ))}
                 </div>
@@ -324,15 +324,15 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
-                  <span className="text-zinc-500 block">Nickname</span>
+                  <span className="text-zinc-600 dark:text-zinc-400 block">Nickname</span>
                   <strong>{personalization?.nickname || 'Not set'}</strong>
                 </div>
                 <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3">
-                  <span className="text-zinc-500 block">Occupation</span>
+                  <span className="text-zinc-600 dark:text-zinc-400 block">Occupation</span>
                   <strong>{personalization?.occupation || 'Not set'}</strong>
                 </div>
               </div>
-              <p className="text-xs text-zinc-500">{personalization?.profile || `${memories.length} long-term memory facts stored on this machine.`}</p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">{personalization?.profile || `${memories.length} long-term memory facts stored on this machine.`}</p>
             </div>
           )}
 
@@ -385,7 +385,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
               </div>
               <div className="flex items-center gap-2">
                 <label className="flex items-center gap-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs">
-                  <Search className="w-3.5 h-3.5 text-zinc-400" />
+                  <Search className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400" />
                   <input
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -397,7 +397,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
                   type="button"
                   onClick={() => setLayout((l) => (l === 'grid' ? 'list' : 'grid'))}
                   aria-label="Toggle layout"
-                  className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2 text-zinc-500 hover:text-zinc-900 dark:hover:text-white"
+                  className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-2 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
                 >
                   {layout === 'grid' ? <List className="w-3.5 h-3.5" /> : <Grid className="w-3.5 h-3.5" />}
                 </button>
@@ -407,7 +407,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
             {combinedItems.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 p-8 text-center">
                 <p className="text-sm font-bold">Your memory starts here</p>
-                <p className="text-xs text-zinc-500 mt-1">Ask a question above, create a page, or upload your first file to begin.</p>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">Ask a question above, create a page, or upload your first file to begin.</p>
               </div>
             ) : (
               <div className={layout === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5' : 'space-y-2'}>
@@ -428,7 +428,7 @@ export default function SecondBrainView({ onNavigate, onOpenSettings, onSelectSe
                     className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#171820] p-3 text-left hover:border-indigo-500/40 transition cursor-pointer"
                   >
                     <p className="text-xs font-black truncate">{item.title}</p>
-                    <p className="text-[11px] text-zinc-500 mt-0.5 truncate">{item.kindLabel} · {item.subtitle}</p>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 truncate">{item.kindLabel} · {item.subtitle}</p>
                   </button>
                 ))}
               </div>

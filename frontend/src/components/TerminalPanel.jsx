@@ -171,7 +171,7 @@ const TerminalPanel = ({ isOpen, onClose }) => {
           <TerminalSquare className="h-4 w-4 shrink-0 text-emerald-500 dark:text-emerald-400" />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-black text-zinc-900 dark:text-white">Terminal</p>
-            <p className="truncate font-mono text-[10px] text-zinc-500 dark:text-zinc-400">
+            <p className="truncate font-mono text-[10px] text-zinc-600 dark:text-zinc-400">
               {target
                 ? `ssh · ${profiles.find((p) => p.id === target)?.name || ''}`
                 : context ? `${context.shell} · ${context.cwd}` : 'Asking where commands will run…'}
@@ -193,12 +193,12 @@ const TerminalPanel = ({ isOpen, onClose }) => {
           </select>
           {target && !adding && (
             <button type="button" onClick={removeProfile} title="Forget this host"
-                    className="shrink-0 rounded-lg border border-zinc-300 px-2 py-1 text-[11px] font-bold text-zinc-500 dark:border-zinc-700">
+                    className="shrink-0 rounded-lg border border-zinc-300 px-2 py-1 text-[11px] font-bold text-zinc-600 dark:text-zinc-400 dark:border-zinc-700">
               Forget
             </button>
           )}
           <button type="button" onClick={onClose} aria-label="Close terminal"
-            className="shrink-0 rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer transition">
+            className="shrink-0 rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white cursor-pointer transition">
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -210,7 +210,7 @@ const TerminalPanel = ({ isOpen, onClose }) => {
                      onChange={(e) => setDraft((d) => ({ ...d, [field]: e.target.value }))}
                      className="min-w-0 rounded-lg border border-zinc-300 bg-white px-2 py-1 font-mono dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" />
             ))}
-            <p className="col-span-2 text-zinc-500 sm:col-span-4">
+            <p className="col-span-2 text-zinc-600 dark:text-zinc-400 sm:col-span-4">
               Logs in with your SSH key (ssh-agent or the key file) - no passwords. Each command runs as one ssh call.
               {profileError && <span className="ml-1 text-rose-500">{profileError}</span>}
             </p>
@@ -224,7 +224,7 @@ const TerminalPanel = ({ isOpen, onClose }) => {
         {/* Terminal Screen Body */}
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[12px] leading-relaxed bg-[#0c0d10] text-zinc-200">
           {lines.length === 0 && (
-            <p className="text-zinc-400">
+            <p className="text-zinc-600 dark:text-zinc-400">
               Type a command. It runs in {context?.shell || 'your shell'}, as you, with no
               allowlist — this is your machine.
             </p>
@@ -240,7 +240,7 @@ const TerminalPanel = ({ isOpen, onClose }) => {
             </pre>
           ))}
           {running && (
-            <p className="mt-1 flex items-center gap-2 text-zinc-500">
+            <p className="mt-1 flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
               <Loader2 className="h-3 w-3 animate-spin" /> running…
             </p>
           )}
@@ -266,7 +266,7 @@ const TerminalPanel = ({ isOpen, onClose }) => {
                 Approve and run
               </button>
               <button type="button" onClick={() => setPending(null)}
-                className="rounded-lg border border-zinc-700 px-3 py-1.5 text-[11px] font-bold text-zinc-400 hover:text-white cursor-pointer">
+                className="rounded-lg border border-zinc-700 px-3 py-1.5 text-[11px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-white cursor-pointer">
                 No
               </button>
             </div>

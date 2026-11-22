@@ -213,6 +213,106 @@ async def speak_neural(turns, language: str, emit: Emit) -> bytes:
     return bytes(output)
 
 
+_COVER_SKIP = {"the", "a", "an", "and", "or", "of", "on", "in", "to", "for", "with", "your", "our", "my", "own",
+               "why", "how", "what", "when", "who", "is", "are", "vs", "versus", "beat", "beats", "plus", "this",
+               "that", "it", "its", "from", "into", "about", "machine", "every", "more", "less", "than"}
+
+
+def _cover_bytes(url: str) -> bytes | None:
+    """A photo's bytes, https only and at most 8 MB."""
+    import urllib.request
+    if not url.startswith("https://"):
+        return None
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "SMARAN.AI podcast cover"})
+        with urllib.request.urlopen(request, timeout=15) as response:
+            data = response.read(8 * 1024 * 1024 + 1)
+        return data if len(data) <= 8 * 1024 * 1024 else None
+    except Exception:  # noqa: BLE001 - a drawn cover is used instead
+        return None
+
+
+def cover_for(title: str) -> str:
+    """Episode artwork, made without asking: a free-licence photo of the
+    topic when one is found, else a cover drawn here. Episodes used to be a
+    plain purple square until the owner uploaded art by hand (2026-11-21).
+    Returns a 320x320 JPEG data URL, the shape /api/drive/{id}/cover stores."""
+    import base64
+    import colorsys
+    import io
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+    photo = None
+    try:
+        from app import slide_media
+        # The subject, not the sentence: "Keeping client pipelines ..." found
+        # a "Keeping your distance" sign. Verbs in -ing and small words go.
+        subject = [w for w in re.findall(r"[A-Za-z][\w'-]+", title or "")
+                   if not w.lower().endswith("ing") and w.lower() not in _COVER_SKIP]
+        hit = slide_media.find("photo", " ".join(subject[:4])) if subject else None
+        data = _cover_bytes((hit or {}).get("url", "")) if hit else None
+        if data:
+            with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as image:
+                if image.width * image.height <= 40_000_000:
+                    photo = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (320, 320))
+    except Exception as exc:  # noqa: BLE001
+        logger.info("No cover photo for %r: %s", title, exc)
+    if photo is None:
+        # Drawn: a gradient seeded from the title, so episodes differ.
+        seed = sum(map(ord, title or "SMARAN")) % 360
+        top = tuple(int(c * 255) for c in colorsys.hsv_to_rgb(seed / 360, 0.75, 0.55))
+        bottom = tuple(int(c * 255) for c in colorsys.hsv_to_rgb(((seed + 60) % 360) / 360, 0.85, 0.18))
+        photo = Image.new("RGB", (320, 320))
+        draw = ImageDraw.Draw(photo)
+        for y in range(320):
+            t = y / 319
+            draw.line([(0, y), (320, y)], fill=tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)))
+        # Soft rings and a sound wave, varied by the title.
+        for ring in range(4):
+            r = 46 + ring * 26
+            draw.ellipse([(160 - r, 100 - r), (160 + r, 100 + r)], outline=tuple(min(255, c + 40) for c in top), width=1)
+        import math
+        for bar in range(23):
+            height = 10 + int(38 * abs(math.sin((bar + seed) * 0.55)) * (1 - abs(bar - 11) / 13))
+            x = 50 + bar * 10
+            draw.rounded_rectangle([(x, 100 - height), (x + 5, 100 + height)], radius=3, fill=(255, 255, 255))
+    # A dark band with the title, readable on any photo.
+    canvas = photo.convert("RGBA")
+    shade = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    ImageDraw.Draw(shade).rectangle([(0, 200), (320, 320)], fill=(0, 0, 0, 150))
+    canvas = Image.alpha_composite(canvas, shade)
+    draw = ImageDraw.Draw(canvas)
+    try:
+        font = ImageFont.truetype("arialbd.ttf", 20)
+        small = ImageFont.truetype("arial.ttf", 13)
+    except OSError:
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", 20)
+            small = ImageFont.truetype("DejaVuSans.ttf", 13)
+        except OSError:
+            font = small = ImageFont.load_default()
+    lines, line = [], ""
+    for word in (title or "Podcast").split():
+        trial = (line + " " + word).strip()
+        if draw.textlength(trial, font=font) > 290 and line:
+            lines.append(line)
+            line = word
+        else:
+            line = trial
+    lines.append(line)
+    if len(lines) > 3:
+        lines = lines[:3]
+        lines[2] = lines[2].rstrip(".,") + "…"
+    draw.text((15, 212), "SMARAN PODCAST", font=small, fill=(196, 181, 253))
+    y = 232
+    for text in lines:
+        draw.text((15, y), text, font=font, fill=(255, 255, 255))
+        y += 25
+    output = io.BytesIO()
+    canvas.convert("RGB").save(output, format="JPEG", quality=82)
+    return "data:image/jpeg;base64," + base64.b64encode(output.getvalue()).decode("ascii")
+
+
 async def make(topic: str = "", url: str = "", length: str = "short", language: str = "English",
                emit: Emit = lambda _t: None, *, voice_language: str | None = None) -> Dict:
     from app import drive
@@ -228,6 +328,13 @@ async def make(topic: str = "", url: str = "", length: str = "short", language: 
     seconds = len(pcm) / 2 / RATE
     title = (topic or material["title"])[:80]
     transcript = "\n".join("%s: %s" % t for t in turns)
+    emit("Making the episode artwork")
+    try:
+        cover = await asyncio.to_thread(cover_for, title)
+    except Exception as exc:  # noqa: BLE001 - artwork never fails an episode
+        logger.info("Cover failed for %r: %s", title, exc)
+        cover = ""
     return drive.add(to_wav(pcm), name="Podcast - %s.wav" % title, kind="podcast", source=url or topic,
                      meta={"title": title, "hosts": list(HOSTS), "voice": voice, "seconds": round(seconds, 1),
-                           "language": language, "transcript": transcript, "sources": material["sources"]})
+                           "language": language, "transcript": transcript, "sources": material["sources"],
+                           **({"cover": cover} if cover else {})})

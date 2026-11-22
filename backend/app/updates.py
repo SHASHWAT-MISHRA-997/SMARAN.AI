@@ -147,6 +147,20 @@ def _fetch_latest() -> Optional[dict]:
         return None
 
 
+STORE_MANAGED = ("This copy came from %s, which installs new versions on its own. "
+                 "SMARAN.AI does not download updates itself here.")
+
+
+def store_channel() -> Optional[dict]:
+    """The store that updates this copy, or None for the GitHub installer."""
+    from app.content_policy import is_store_edition
+    if is_store_edition():
+        return {"store_url": STORE_URL, "store_label": "Open Microsoft Store", "store_name": "Microsoft Store"}
+    if os.getenv("SNAP_NAME") == "smaran-ai":
+        return {"store_url": "https://snapcraft.io/smaran-ai", "store_label": "Open Snap Store", "store_name": "Snap Store"}
+    return None
+
+
 def check(force: bool = False) -> dict:
     """Return what the interface needs to decide whether to say anything."""
     from app.content_policy import is_store_edition
@@ -154,6 +168,14 @@ def check(force: bool = False) -> dict:
     snap_edition = bool(os.getenv("SNAP_NAME") == "smaran-ai")
     platform = "windows" if sys.platform == "win32" else "linux" if sys.platform.startswith("linux") else "other"
     channel = {"platform": platform, "release_page": RELEASES_PAGE, "store_edition": store_edition}
+    managed = store_channel()
+    if managed:
+        # A store copy is updated by its store - and only once the store has
+        # approved a version. GitHub is often ahead of that, so asking it would
+        # announce an update the store cannot give yet. No feed, no download.
+        return {**channel, **managed, "managed_by_store": True, "current_version": APP_VERSION,
+                "latest_version": None, "update_available": False, "checked": True,
+                "store_reason": STORE_MANAGED % managed["store_name"]}
     if store_edition:
         channel.update(store_url=STORE_URL, store_label="Open Microsoft Store")
     elif snap_edition:
@@ -518,6 +540,9 @@ def start_download(url: str, version: Optional[str] = None) -> dict:
     Asking twice does not start two downloads of the same quarter-gigabyte
     file; the second caller is simply told the state of the first.
     """
+    managed = store_channel()
+    if managed:
+        return {"state": "error", "error": STORE_MANAGED % managed["store_name"], "store_url": managed["store_url"]}
     with _progress_lock:
         if _progress["state"] == "running":
             return dict(_progress)
@@ -667,6 +692,9 @@ def install(path: str, after_this_closes: bool = False) -> dict:
     close - a browser, or a script - there is nothing to wait for and the
     installer opens now, as it always did.
     """
+    managed = store_channel()
+    if managed:
+        return {"started": False, "error": STORE_MANAGED % managed["store_name"], "store_url": managed["store_url"]}
     if not path or not os.path.isfile(path):
         return {"started": False,
                 "error": "There is no downloaded installer at that path."}

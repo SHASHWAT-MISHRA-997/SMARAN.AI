@@ -83,7 +83,7 @@ export default function ArtifactRenderer({ data }) {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/40 gap-3">
         <div>
           <h4 className="text-sm font-black text-zinc-950 dark:text-white tracking-wide uppercase">{title}</h4>
-          <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-bold mt-0.5">Interactive Analytics Dashboard</p>
+          <p className="text-[10px] text-zinc-600 dark:text-zinc-400 font-bold mt-0.5">Interactive Analytics Dashboard</p>
         </div>
         
         {/* Navigation Tabs */}
@@ -233,9 +233,9 @@ export default function ArtifactRenderer({ data }) {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
-                  <th className="px-4 py-2.5 text-xs font-black text-zinc-500 uppercase">Item</th>
+                  <th className="px-4 py-2.5 text-xs font-black text-zinc-600 dark:text-zinc-400 uppercase">Item</th>
                   {datasetKeys.map(key => (
-                    <th key={key} className="px-4 py-2.5 text-xs font-black text-zinc-500 uppercase text-right">{key}</th>
+                    <th key={key} className="px-4 py-2.5 text-xs font-black text-zinc-600 dark:text-zinc-400 uppercase text-right">{key}</th>
                   ))}
                 </tr>
               </thead>
@@ -266,7 +266,7 @@ export default function ArtifactRenderer({ data }) {
 
         <button 
           onClick={() => setShowRaw(!showRaw)}
-          className="flex items-center gap-1 text-[10px] font-bold text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer select-none"
+          className="flex items-center gap-1 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 cursor-pointer select-none"
         >
           {showRaw ? (
             <>

@@ -64,8 +64,9 @@ def _prune() -> None:
         shutil.rmtree(entry.path, ignore_errors=True)
 
 
-def remember(run_id: str, root: str, absolute: str) -> None:
-    """Keep the original of a file about to be written, once per run."""
+def remember(run_id: str, root: str, absolute: str, is_folder: bool = False) -> None:
+    """Keep the original of a file about to be written, once per run.
+    `is_folder`: a folder about to be created - Undo removes it again if empty."""
     root = os.path.abspath(root)
     absolute = os.path.abspath(absolute)
     rel = os.path.relpath(absolute, root)
@@ -77,6 +78,12 @@ def remember(run_id: str, root: str, absolute: str) -> None:
         os.makedirs(folder, exist_ok=True)
         manifest = _load(run_id) or {"root": root, "created": time.time(), "files": {}, "undone": False}
         if rel in manifest["files"]:
+            return
+        if is_folder:
+            manifest["files"][rel] = {"existed": os.path.isdir(absolute), "folder": True}
+            _write(run_id, manifest)
+            if fresh:
+                _prune()
             return
         entry = {"existed": os.path.isfile(absolute)}
         if entry["existed"]:
@@ -120,8 +127,22 @@ def undo(run_id: str) -> Dict:
             shutil.copy2(target, copy)
             kept.append(rel)
 
-        for rel, entry in manifest["files"].items():
+        # Files first; then folders the run created, deepest first, removed
+        # only when empty - so nothing that was not made by the run goes.
+        ordered = sorted(manifest["files"].items(),
+                         key=lambda item: (bool(item[1].get("folder")), -item[0].count(os.sep)))
+        for rel, entry in ordered:
             target = os.path.abspath(os.path.join(root, rel))
+            if entry.get("folder"):
+                if not entry["existed"] and os.path.isdir(target):
+                    try:
+                        os.rmdir(target)
+                        removed.append(rel)
+                    except OSError:
+                        already.append(rel)   # something else is in it now: kept
+                else:
+                    already.append(rel)
+                continue
             if os.path.commonpath([root, target]) != root:
                 errors.append("%s: outside the folder" % rel)
                 continue

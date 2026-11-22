@@ -27,6 +27,8 @@ NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 0x1, 0x2, 0x4, 0x10
 MF_STRING, MF_SEPARATOR = 0x0, 0x800
 TPM_RETURNCMD, TPM_RIGHTBUTTON = 0x0100, 0x0002
 CMD_OPEN, CMD_QUIT = 1, 2
+CMD_EXTRA = 100          # extra menu items are CMD_EXTRA + their index
+MF_GRAYED = 0x1
 
 if sys.platform == "win32":
     LRESULT = ctypes.c_ssize_t
@@ -51,8 +53,13 @@ class Tray:
     """One icon. Callbacks run on the tray's own thread."""
 
     def __init__(self, on_open: Callable[[], None], on_quit: Callable[[], None],
-                 tip: str = "SMARAN.AI - running in the background") -> None:
+                 tip: str = "SMARAN.AI - running in the background",
+                 extras=None) -> None:
+        """`extras`: (label, callback) pairs shown between Open and Quit. A
+        label may be a function, read each time the menu opens; a callback of
+        None is shown greyed (a line of information)."""
         self.on_open, self.on_quit, self.tip = on_open, on_quit, tip[:127]
+        self.extras = list(extras or [])
         self._hwnd: Optional[int] = None
         self._thread: Optional[threading.Thread] = None
         self._ready = threading.Event()
@@ -104,6 +111,14 @@ class Tray:
         user32 = ctypes.windll.user32
         menu = user32.CreatePopupMenu()
         user32.AppendMenuW(menu, MF_STRING, CMD_OPEN, "Open SMARAN")
+        if self.extras:
+            user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
+        for index, (label, callback) in enumerate(self.extras):
+            try:
+                text = str(label() if callable(label) else label)
+            except Exception:  # noqa: BLE001
+                text = "?"
+            user32.AppendMenuW(menu, MF_STRING | (0 if callback else MF_GRAYED), CMD_EXTRA + index, text[:120])
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(menu, MF_STRING, CMD_QUIT, "Quit SMARAN")
         point = wintypes.POINT()
@@ -135,6 +150,11 @@ class Tray:
                         self._call(self.on_open)
                     elif chosen == CMD_QUIT:
                         self._call(self.on_quit)
+                    elif CMD_EXTRA <= chosen < CMD_EXTRA + len(self.extras):
+                        callback = self.extras[chosen - CMD_EXTRA][1]
+                        if callback:
+                            # Off the tray's thread: a callback may take a while.
+                            threading.Thread(target=self._call, args=(callback,), daemon=True).start()
                 return 0
             if msg == WM_CLOSE:
                 self._notify(NIM_DELETE)

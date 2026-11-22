@@ -182,7 +182,7 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-xl p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
+            className="rounded-xl p-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-white"
           >
             <X className="w-4 h-4" />
           </button>
@@ -240,7 +240,7 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                           </span>
                         )}
                       </p>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{p.desc}</p>
+                      <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{p.desc}</p>
                     </div>
                   </div>
                   <button
@@ -258,7 +258,7 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                     <div className="grid gap-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
                       <div className="min-w-0">
                         <p className="font-bold text-zinc-900 dark:text-white">Linked device</p>
-                        <p className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                        <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                           Connect your WhatsApp account to receive replies from SMARAN.AI.
                         </p>
                       </div>
@@ -339,7 +339,7 @@ export default function ChatAppsConnectModal({ isOpen, onClose, initialPlatform 
                     )}
 
                     <label className="grid min-w-0 gap-2">
-                      <span className="text-xs font-semibold text-zinc-500">Reply scope</span>
+                      <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Reply scope</span>
                       <select
                         value={waTriggerMode}
                         onChange={(e) => updateWhatsAppMode(e.target.value)}

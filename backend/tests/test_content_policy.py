@@ -66,9 +66,12 @@ def test_the_store_edition_never_offers_the_github_installer(store, monkeypatch)
     ]})
     monkeypatch.setattr(updates, "_cache", {"checked_at": 0, "payload": None})
     info = updates.check(force=True)
-    assert info["update_available"] is True and info["store_edition"] is True
+    # The Store updates this copy itself, only once it has approved a version:
+    # a newer GitHub release is not announced, and no installer is offered.
+    assert info["store_edition"] is True and info["managed_by_store"] is True
+    assert info["update_available"] is False
     assert info["store_url"] == updates.STORE_URL
-    assert info["windows_url"] is None
+    assert not info.get("windows_url")
     from app.main import app
     with TestClient(app) as client:
         r = client.post("/api/updates/download", json={"platform": "windows"})

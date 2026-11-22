@@ -51,7 +51,7 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
       } catch { /* ignore */ }
     }), [pageId]);
 
-  const loadTemplates = useCallback(() => meetingsApi('/templates').then((r) => setTemplates(r.templates)).catch(() => {}), []);
+  const loadTemplates = useCallback(() => meetingsApi('/templates').then((r) => setTemplates(Array.isArray(r?.templates) ? r.templates : [])).catch(() => {}), []);
   // A template of one's own: its name and the sections (one a line).
   const [draft, setDraft] = useState(null);
 
@@ -233,7 +233,7 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
             <button type="button" onClick={stop} disabled={busy} className="flex items-center gap-1 rounded-lg bg-rose-500 px-2 py-1 font-bold text-white disabled:opacity-50">
               <Square className="h-3 w-3 fill-white" /> Stop
             </button>
-            <span className="text-zinc-500">
+            <span className="text-zinc-600 dark:text-zinc-400">
               {browserRec.active
                 ? (browserRec.liveText ? `Live: "${browserRec.liveText.slice(-80)}"` : 'Listening to your microphone…')
                 : (state.system_audio ? 'Your microphone and this computer\'s sound.' : 'Your microphone only.')}
@@ -241,7 +241,7 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
             </span>
           </>
         ) : browserRec.transcribing || (here && state?.phase === 'transcribing') ? (
-          <span className="flex items-center gap-1 font-semibold text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <span className="flex items-center gap-1 font-semibold text-zinc-600 dark:text-zinc-400"><Loader2 className="h-3.5 w-3.5 animate-spin" />
             {browserRec.transcribing
               ? 'Transcribing and saving your recording…'
               : (state.progress ? `Writing the transcript on this computer… ${Math.round(state.progress * 100)}%`
@@ -264,7 +264,7 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
                 </select>
                 {chosenIsOwn && (
                   <button type="button" onClick={removeTemplate} disabled={busy} title="Remove this template"
-                          className="rounded-lg px-1 py-1 text-zinc-400 hover:text-rose-500"><X className="h-3.5 w-3.5" /></button>
+                          className="rounded-lg px-1 py-1 text-zinc-600 dark:text-zinc-400 hover:text-rose-500"><X className="h-3.5 w-3.5" /></button>
                 )}
                 <button type="button" onClick={enhance} disabled={busy} className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2 py-1 font-bold text-white disabled:opacity-50">
                   {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} Enhance notes
@@ -274,7 +274,7 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
                 </button>
               </>
             )}
-            {!transcript && <span className="text-zinc-500">Type your notes while it records; Enhance turns them and the transcript into meeting notes.</span>}
+            {!transcript && <span className="text-zinc-600 dark:text-zinc-400">Type your notes while it records; Enhance turns them and the transcript into meeting notes.</span>}
           </>
         )}
       </div>

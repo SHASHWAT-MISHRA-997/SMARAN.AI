@@ -585,7 +585,7 @@ const RightPanel = ({ selectedModel, showPanel, onClose, position = "right" }) =
             </p>
           </div>
           {onClose && (
-            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 transition-all cursor-pointer shrink-0" title="Close performance panel" aria-label="Close performance panel">
+            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 transition-all cursor-pointer shrink-0" title="Close performance panel" aria-label="Close performance panel">
               <X className="w-4 h-4" />
             </button>
           )}
@@ -644,7 +644,7 @@ const RightPanel = ({ selectedModel, showPanel, onClose, position = "right" }) =
                     title="The graphics adapter this window is rendered on. On a laptop this is often the integrated chip, not the discrete card."
                   >
                     <Zap className="w-2.5 h-2.5 text-purple-400 shrink-0" />
-                    <span className="text-zinc-400 shrink-0">Display adapter:</span>
+                    <span className="text-zinc-600 dark:text-zinc-400 shrink-0">Display adapter:</span>
                     <span className="break-words min-w-0">
                       {cleanClientGpu}
                       {clientDevice.gpuVendor ? ` (${clientDevice.gpuVendor})` : ""}
@@ -661,9 +661,9 @@ const RightPanel = ({ selectedModel, showPanel, onClose, position = "right" }) =
                   <Wifi className={`w-2.5 h-2.5 shrink-0 ${clientDevice.isWifi ? "text-blue-400" : "text-zinc-400"}`} />
                   <span>{clientDevice.isWifi ? "Wi-Fi" : (clientDevice.networkType || "Network")}</span>
                   {clientDevice.networkDownlinkMbps != null ? (
-                    <span className="text-zinc-400">• ~{clientDevice.networkDownlinkMbps} Mbps</span>
+                    <span className="text-zinc-600 dark:text-zinc-400">• ~{clientDevice.networkDownlinkMbps} Mbps</span>
                   ) : clientDevice.networkEffectiveType ? (
-                    <span className="text-zinc-400">• {clientDevice.networkEffectiveType.toUpperCase()}-class speed</span>
+                    <span className="text-zinc-600 dark:text-zinc-400">• {clientDevice.networkEffectiveType.toUpperCase()}-class speed</span>
                   ) : null}
                 </div>
                 {/* Battery. Charging state is shown as its own word, not just
@@ -693,7 +693,7 @@ const RightPanel = ({ selectedModel, showPanel, onClose, position = "right" }) =
                     </span>
                     {batteryCharging === true && <span className="text-emerald-400">⚡ Charging</span>}
                     {batteryCharging === false && batteryMinutesLeft != null && (
-                      <span className="text-zinc-500">
+                      <span className="text-zinc-600 dark:text-zinc-400">
                         {Math.floor(batteryMinutesLeft / 60)}h {batteryMinutesLeft % 60}m left
                       </span>
                     )}
@@ -752,11 +752,11 @@ const RightPanel = ({ selectedModel, showPanel, onClose, position = "right" }) =
                     >
                       <ExternalLink className="w-3 h-3" /> View Host Bridge Script
                     </button>
-                    <span className="px-2.5 py-1.5 rounded-lg bg-zinc-950/80 border border-zinc-800 text-[9px] font-mono text-zinc-400">
+                    <span className="px-2.5 py-1.5 rounded-lg bg-zinc-950/80 border border-zinc-800 text-[9px] font-mono text-zinc-600 dark:text-zinc-400">
                       run-host-telemetry.ps1
                     </span>
                   </div>
-                  <p className="text-[9px] text-zinc-500 leading-relaxed">
+                  <p className="text-[9px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                     The installer runs this automatically. For manual docker-compose, run the script once to enable real GPU metrics.
                   </p>
                 </div>
@@ -823,11 +823,11 @@ const RightPanel = ({ selectedModel, showPanel, onClose, position = "right" }) =
           {isTelemetry && activeCard && (
             <div className="performance-glass-card bg-white/70 dark:bg-[#1e1f20]/50 border border-zinc-200 dark:border-zinc-900 rounded-xl p-2.5 flex flex-col gap-2">
               <div className="text-[10px] font-black text-zinc-800 dark:text-zinc-200 uppercase tracking-wider flex items-center gap-1.5">
-                <Activity className="w-3 h-3 text-zinc-400" /> {selectedMetric} — {isHostTelemetry ? "Host history" : "Runtime history"}
+                <Activity className="w-3 h-3 text-zinc-600 dark:text-zinc-400" /> {selectedMetric} — {isHostTelemetry ? "Host history" : "Runtime history"}
               </div>
               <LightningChart data={activeHistory} maxValue={activeChartMax} colorKey={selectedMetric} />
               <MetricDetails metric={selectedMetric} stats={stats} gpu={{ name: gpuName, usage: gpuUsage, vramUsed: gpuVramUsed, vramTotal: gpuVramTotal, temperature: gpuTemperature }} gpus={gpus} />
-              {lastUpdated && <p className="text-[9px] text-zinc-500">Last updated: {lastUpdated.toLocaleTimeString()}</p>}
+              {lastUpdated && <p className="text-[9px] text-zinc-600 dark:text-zinc-400">Last updated: {lastUpdated.toLocaleTimeString()}</p>}
             </div>
           )}
         </div>
@@ -862,7 +862,7 @@ const metricColors = {
 
 const LightningChart = ({ data, maxValue, colorKey }) => {
   const colors = metricColors[colorKey] || metricColors.CPU;
-  if (!data.length) return <div className="h-28 rounded-xl bg-zinc-50 dark:bg-zinc-950 flex items-center justify-center text-[10px] text-zinc-500">Waiting for live samples</div>;
+  if (!data.length) return <div className="h-28 rounded-xl bg-zinc-50 dark:bg-zinc-950 flex items-center justify-center text-[10px] text-zinc-600 dark:text-zinc-400">Waiting for live samples</div>;
   const points = chartPoints(data, 280, 90, Math.max(1, maxValue));
   const areaPoints = `0,90 ${points} 280,90`;
 
@@ -885,7 +885,7 @@ const LightningChart = ({ data, maxValue, colorKey }) => {
 
 const MiniLightningChart = ({ data, maxValue, colorKey }) => {
   const colors = metricColors[colorKey] || metricColors.CPU;
-  if (!data.length) return <span className="performance-mini-chart text-[9px] text-zinc-500 shrink-0">Waiting...</span>;
+  if (!data.length) return <span className="performance-mini-chart text-[9px] text-zinc-600 dark:text-zinc-400 shrink-0">Waiting...</span>;
 
   // Zoom each series to its own observed band. Against a fixed 0-100 axis a
   // steady 70% memory reading or a 0% disk reading draws as a dead straight
@@ -910,7 +910,7 @@ const MiniLightningChart = ({ data, maxValue, colorKey }) => {
 
 const StatCard = ({ label, value }) => (
   <div className="flex flex-col bg-zinc-50 dark:bg-zinc-950/40 p-2 rounded-lg border border-zinc-100 dark:border-zinc-900 overflow-hidden">
-    <span className="text-[8px] text-zinc-500 font-bold uppercase tracking-wider">{label}</span>
+    <span className="text-[8px] text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">{label}</span>
     <span className="text-[11px] font-extrabold font-mono mt-0.5 break-words text-zinc-900 dark:text-white">{value}</span>
   </div>
 );

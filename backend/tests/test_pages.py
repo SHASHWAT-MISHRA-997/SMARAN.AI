@@ -242,3 +242,69 @@ def test_deck_requests_get_the_slide_format(monkeypatch):
 def test_star_bullets_from_a_model_are_bullets_in_exports():
     kinds = [b["type"] for b in pages.blocks("* Summary point\n* [x] Done\n*emphasis*")]
     assert kinds == ["bullet", "todo", "paragraph"]
+
+
+def test_a_deck_gets_a_look_that_suits_its_topic():
+    from app.pages import ANIMATIONS, THEMES, TRANSITIONS, deck_style
+    style = deck_style("Make a 6 slide deck about AI robots in warehouses")
+    assert style == {"theme": "neon", "transition": "zoom", "animation": "stagger"}
+    assert deck_style("quarterly sales report")["theme"] == "corporate"
+    plain = deck_style("my notes")
+    assert plain["theme"] in THEMES and plain["transition"] in TRANSITIONS and plain["animation"] in ANIMATIONS
+    for theme in THEMES.values():                      # PowerPoint and PDF still need these three
+        assert {"bg", "fg", "accent"} <= set(theme)
+
+
+def test_powerpoint_carries_the_transition_and_a_gradient():
+    import io
+    from lxml import etree
+    from pptx import Presentation
+    from app.pages import to_pptx
+    data = to_pptx("Deck", "# One\n- a\n# Two\n- b", "neon", None, "zoom")
+    xml = etree.tostring(Presentation(io.BytesIO(data)).slides[1]._element).decode()
+    assert "zoom" in xml and "gradFill" in xml
+
+
+def test_a_deck_look_is_changed_by_asking():
+    from app.pages import read_look
+    assert read_look("use flip transition and ocean theme") == {"theme": "ocean", "transition": "flip"}
+    assert read_look("make the background aurora") == {"background": "aurora"}
+    assert read_look("animate the points one by one") == {"animation": "stagger"}
+    assert read_look("no animation please") == {"animation": "none"}
+    assert read_look("add 2 slides about pricing") == {}          # content, not looks: for the model
+
+
+def test_deck_settings_are_saved_and_checked(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app import pages
+    monkeypatch.setattr(pages.settings, "DATA_DIR", str(tmp_path), raising=False)
+    app = FastAPI(); app.include_router(pages.router)
+
+    class U:
+        id = 91
+    app.dependency_overrides[pages._user] = lambda: U()
+    client = TestClient(app)
+    page = client.post("/api/pages", json={"title": "Deck", "content": "# One\n- a"}).json()
+    saved = client.put(f"/api/pages/{page['id']}", json={"version": page["version"], "background": "mesh",
+                                                          "transition": "wipe", "animation": "bounce"}).json()
+    assert (saved["background"], saved["transition"], saved["animation"]) == ("mesh", "wipe", "bounce")
+    bad = client.put(f"/api/pages/{page['id']}", json={"version": saved["version"], "transition": "explode"})
+    assert bad.status_code == 400
+    look = client.post(f"/api/pages/{page['id']}/deck-command", json={"command": "royal theme with grid background"}).json()
+    assert look["look"] == {"theme": "royal", "background": "grid"} and look["add"] == ""
+
+
+def test_word_style_formatting_reaches_the_exports():
+    import io
+    import docx
+    from app import pages
+    md = 'Keeps <i><span style="color:#dc2626;font-size:24px"><b>fast</b></span></i> and <u>safe</u><!--align:center-->'
+    html = pages.to_html("T", md)
+    assert 'text-align:center' in html and 'color:#dc2626' in html and 'text-decoration:underline' in html
+    para = docx.Document(io.BytesIO(pages.to_docx("T", md))).paragraphs[1]
+    fast = next(r for r in para.runs if r.text == "fast")
+    assert fast.bold and fast.italic and str(fast.font.color.rgb) == "DC2626" and fast.font.size.pt == 18
+    assert next(r for r in para.runs if r.text == "safe").underline
+    assert pages._plain(md) == "Keeps fast and safe"
+    assert pages.clean_doc_style({"font": "Georgia", "font_size": 99, "page_size": "a3"}) == {"font": "Georgia"}

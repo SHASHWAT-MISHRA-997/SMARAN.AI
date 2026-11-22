@@ -260,7 +260,7 @@ const PinLock = ({ children }) => {
   if (state === 'unavailable') {
     return (
       <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white" role="alert">
-        <Lock className="h-8 w-8 text-zinc-500" aria-hidden="true" />
+        <Lock className="h-8 w-8 text-zinc-600 dark:text-zinc-400" aria-hidden="true" />
         <p className="text-sm font-semibold">Cannot check the app lock. Reconnect to the local engine and retry.</p>
         <button className="rounded-xl bg-indigo-600 px-5 py-2 text-white font-bold text-xs hover:bg-indigo-500 cursor-pointer" onClick={() => setCheckAttempt((value) => value + 1)}>Retry lock check</button>
       </div>
@@ -270,7 +270,7 @@ const PinLock = ({ children }) => {
   if (state === 'checking') {
     return (
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-white dark:bg-zinc-950">
-        <Lock className="h-7 w-7 animate-pulse text-zinc-400 dark:text-zinc-600" />
+        <Lock className="h-7 w-7 animate-pulse text-zinc-400 dark:text-zinc-400" />
       </div>
     );
   }
@@ -355,7 +355,7 @@ const PinLock = ({ children }) => {
           Forgotten your PIN?
         </button>
 
-        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
           The PIN is stored only as a hash on this machine.
         </p>

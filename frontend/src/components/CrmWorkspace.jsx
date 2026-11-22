@@ -121,7 +121,7 @@ export default function CrmWorkspace({
         <div className="flex flex-wrap items-center gap-2">
           {workspaceTab !== 'tasks' && (
             <label className="flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-transparent px-3 py-2">
-              <Search className="w-3.5 h-3.5 text-zinc-400" />
+              <Search className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400" />
               <input
                 value={crmSearch}
                 onChange={(e) => setCrmSearch(e.target.value)}
@@ -183,7 +183,7 @@ export default function CrmWorkspace({
         <form onSubmit={handleCreateSubmit} className="rounded-2xl border border-indigo-500/35 bg-indigo-500/5 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <p className="font-black text-xs text-indigo-500 dark:text-indigo-400 uppercase tracking-wider">Add Deal or Lead</p>
-            <button type="button" onClick={() => setCrmAddOpen(false)} className="text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer">
+            <button type="button" onClick={() => setCrmAddOpen(false)} className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-white cursor-pointer">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -250,7 +250,7 @@ export default function CrmWorkspace({
             <button
               type="button"
               onClick={() => setShowLostCol((v) => !v)}
-              className="text-[11px] font-bold text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+              className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
             >
               {showLostCol ? 'Hide Closed Lost column' : `Show Closed Lost (${lostDealsCount})`}
             </button>
@@ -277,7 +277,7 @@ export default function CrmWorkspace({
                       <span className={`w-2 h-2 rounded-full shrink-0 ${st.dot}`} />
                       <h4 className="font-black text-xs truncate">{col.label}</h4>
                     </div>
-                    <span className="text-[10px] font-mono font-bold text-zinc-500 shrink-0">
+                    <span className="text-[10px] font-mono font-bold text-zinc-600 dark:text-zinc-400 shrink-0">
                       {colDeals.length} · {formatMoney(colTotal)}
                     </span>
                   </div>
@@ -303,7 +303,7 @@ export default function CrmWorkspace({
                           {formatMoney(deal.value, deal.currency)}
                         </div>
                         {deal.contact_name && (
-                          <p className="text-[11px] text-zinc-500 truncate">
+                          <p className="text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
                             {deal.contact_name}{deal.contact_phone ? ` · ${deal.contact_phone}` : ''}
                           </p>
                         )}
@@ -343,7 +343,7 @@ export default function CrmWorkspace({
                       </div>
                     ))}
                     {!colDeals.length && (
-                      <p className="py-6 text-center text-[11px] text-zinc-400">No deals in {col.label}</p>
+                      <p className="py-6 text-center text-[11px] text-zinc-600 dark:text-zinc-400">No deals in {col.label}</p>
                     )}
                   </div>
                 </div>
@@ -356,7 +356,7 @@ export default function CrmWorkspace({
       {workspaceTab === 'table' && (
         <div className="overflow-x-auto rounded-2xl border border-zinc-200 dark:border-zinc-800">
           <table className="w-full text-left border-collapse">
-            <thead className="bg-zinc-100 dark:bg-zinc-900 text-[10px] font-black uppercase text-zinc-500">
+            <thead className="bg-zinc-100 dark:bg-zinc-900 text-[10px] font-black uppercase text-zinc-600 dark:text-zinc-400">
               <tr>
                 <th className="p-3">Company</th>
                 <th className="p-3">Deal</th>
@@ -382,9 +382,9 @@ export default function CrmWorkspace({
                     </select>
                   </td>
                   <td className="p-3 font-mono font-bold text-emerald-500">{formatMoney(deal.value, deal.currency)}</td>
-                  <td className="p-3 text-zinc-500">
+                  <td className="p-3 text-zinc-600 dark:text-zinc-400">
                     <div>{deal.contact_name || stageLabels[deal.stage] || '—'}</div>
-                    {deal.next_action && <div className="text-[10px] text-zinc-400">Next: {deal.next_action}</div>}
+                    {deal.next_action && <div className="text-[10px] text-zinc-600 dark:text-zinc-400">Next: {deal.next_action}</div>}
                   </td>
                   <td className="p-3 text-right space-x-2">
                     {deal.contact_phone && (
@@ -400,7 +400,7 @@ export default function CrmWorkspace({
               ))}
               {!filteredDeals.length && (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-zinc-500">No deals match your filter.</td>
+                  <td colSpan={6} className="p-8 text-center text-zinc-600 dark:text-zinc-400">No deals match your filter.</td>
                 </tr>
               )}
             </tbody>
@@ -451,21 +451,21 @@ export default function CrmWorkspace({
                     {task.title}
                   </span>
                   {task.due_date && (
-                    <span className="shrink-0 text-[10px] font-mono text-zinc-400">{task.due_date}</span>
+                    <span className="shrink-0 text-[10px] font-mono text-zinc-600 dark:text-zinc-400">{task.due_date}</span>
                   )}
                 </label>
                 <button
                   type="button"
                   onClick={() => removeCrmTask(task.id)}
                   aria-label={`Delete task ${task.title}`}
-                  className="text-zinc-400 hover:text-rose-500 cursor-pointer"
+                  className="text-zinc-600 dark:text-zinc-400 hover:text-rose-500 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             ))}
             {!(crmData.tasks || []).length && (
-              <p className="py-8 text-center text-zinc-500">No follow-up tasks yet. Add one above.</p>
+              <p className="py-8 text-center text-zinc-600 dark:text-zinc-400">No follow-up tasks yet. Add one above.</p>
             )}
           </div>
         </div>

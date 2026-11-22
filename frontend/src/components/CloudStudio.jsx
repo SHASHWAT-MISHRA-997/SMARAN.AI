@@ -288,7 +288,7 @@ export default function CloudVideo({ kind = 'video' }) {
   useEffect(()=>setNativeOutput(false),[prompt,provider]);
 
   if (loadError) return <p className={`${card} p-4 text-sm text-amber-600`}>{loadError}</p>;
-  if (!info) return <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Checking what can make it…</p>;
+  if (!info) return <p className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" /> Checking what can make it…</p>;
 
 
   /* Providers that need a key, each with a box to paste it in. Shown on its
@@ -296,10 +296,20 @@ export default function CloudVideo({ kind = 'video' }) {
   const missing = (info.providers || []).filter((p) => !p.ready || !p.models?.length);
   const keyPanel = missing.length > 0 && (
     <div className="space-y-2">
-      {missing.map((p) => (
+      {missing.map((p) => p.download_url ? (
+        <div key={p.id} className="rounded-xl border border-emerald-500/40 bg-emerald-500/5 p-3">
+          <p className="text-xs font-bold text-zinc-900 dark:text-white">{p.label} <span className="font-normal text-emerald-600 dark:text-emerald-300">- {p.cost}</span></p>
+          <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">{p.why}</p>
+          <p className="mt-1 text-[10px] text-zinc-600 dark:text-zinc-400">The MiniMax H3 model is used under the MiniMax H3 Community License (not offered in the EU, UK, South Korea or USA). FreeVideo's installer shows the terms.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {p.status === 'not_installed' && <a href={p.download_url} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">Get FreeVideo</a>}
+            <button type="button" onClick={load} className="rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-bold text-zinc-700 dark:border-zinc-700 dark:text-zinc-200">Refresh</button>
+          </div>
+        </div>
+      ) : (
         <div key={p.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-          <p className="text-xs font-bold text-zinc-900 dark:text-white">{p.label} <span className="font-normal text-zinc-500">- {p.cost}</span></p>
-          <p className="mt-0.5 text-[11px] text-zinc-500">{p.why}</p>
+          <p className="text-xs font-bold text-zinc-900 dark:text-white">{p.label} <span className="font-normal text-zinc-600 dark:text-zinc-400">- {p.cost}</span></p>
+          <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">{p.why}</p>
           <div className="mt-2 flex gap-2">
             <input type="password" autoComplete="off" value={keyDrafts[p.key_provider] || ''} placeholder={`Paste your ${p.label} key`}
                    onChange={(e) => setKeyDrafts((d) => ({ ...d, [p.key_provider]: e.target.value }))}
@@ -312,7 +322,7 @@ export default function CloudVideo({ kind = 'video' }) {
           <a href={p.key_url} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-[11px] font-bold text-indigo-500">Where do I get one?</a>
         </div>
       ))}
-      {keyNote && <p className="text-[11px] text-zinc-500">{keyNote}</p>}
+      {keyNote && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{keyNote}</p>}
     </div>
   );
 
@@ -388,7 +398,7 @@ export default function CloudVideo({ kind = 'video' }) {
               }} />
           </label>
           {videoFrame && <button type="button" disabled={running} onClick={() => setVideoFrame(null)}>Remove photo</button>}
-          <p className="text-xs text-zinc-500">Describe the motion. Generating with a photo sends it to the selected Hugging Face motion model.</p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Describe the motion. Generating with a photo sends it to the selected Hugging Face motion model.</p>
         </div>}
         {kind==='image'&&(provider==='local'||reference)&&<div className="studio-reference">
           {reference&&<img src={reference.preview} alt="Your local reference photo"/>}
@@ -404,17 +414,27 @@ export default function CloudVideo({ kind = 'video' }) {
           {(
             <div className="sm:col-span-3 flex flex-wrap gap-2">
               {(freeUsable.length ? freeUsable : usable).map(pill)}
+              {(() => {
+                const fv = (info.providers || []).find((p) => p.id === 'freevideo' && !p.ready);
+                return fv && (
+                  <span className="flex items-center gap-2 rounded-full border border-dashed border-emerald-500/50 px-3 py-1 text-xs text-emerald-700 dark:text-emerald-300" title={fv.why}>
+                    This PC · FreeVideo: {fv.status === 'not_running' ? 'open FreeVideo, then' : 'free & offline -'}
+                    {fv.status === 'not_installed' && <a href={fv.download_url} target="_blank" rel="noopener noreferrer" className="font-bold underline">get it</a>}
+                    <button type="button" onClick={load} className="font-bold underline">refresh</button>
+                  </span>
+                );
+              })()}
               {freeUsable.length > 0 && paidUsable.length > 0 && (
                 paidUsable.some((p) => p.id === provider) ? paidUsable.map(pill) : (
                   <details className="self-center text-xs">
-                    <summary className="cursor-pointer text-zinc-500">Paid, with your own key</summary>
+                    <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">Paid, with your own key</summary>
                     <div className="mt-2 flex flex-wrap gap-2">{paidUsable.map(pill)}</div>
                   </details>
                 )
               )}
             </div>
           )}
-          <label className="text-xs font-bold text-zinc-500 sm:col-span-3">Model
+          <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 sm:col-span-3">Model
             <select value={model} onChange={(e) => setModel(e.target.value)} disabled={running} className={`${field} mt-1 text-xs`}>
               {(chosen?.models || []).map((m) => (
                 <option key={m.id} value={m.id}>{m.label || m.id}{m.note ? ` - ${m.note}` : ''}{m.description ? ` - ${m.description.slice(0, 70)}` : ''}</option>
@@ -423,7 +443,7 @@ export default function CloudVideo({ kind = 'video' }) {
           </label>
           {kind === 'image' && (
             <div className="sm:col-span-3 grid gap-3 sm:grid-cols-2">
-              <div className="text-xs font-bold text-zinc-500">Mode
+              <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Mode
                 <div className="mt-1 flex gap-1 rounded-xl border border-zinc-300 p-1 dark:border-zinc-700" role="radiogroup" aria-label="Speed or quality">
                   {[['speed', 'Speed'], ['standard', 'Standard'], ['quality', 'Quality']].map(([id, label]) => (
                     <button key={id} type="button" role="radio" aria-checked={quality === id} disabled={running}
@@ -435,7 +455,7 @@ export default function CloudVideo({ kind = 'video' }) {
                 </div>
                 <span className="mt-1 block text-[10px] font-normal">{quality === 'speed' ? 'Fewer steps - fastest.' : quality === 'quality' ? 'Most detail - slower.' : 'Balanced.'}</span>
               </div>
-              <label className="text-xs font-bold text-zinc-500">Pictures
+              <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Pictures
                 <select value={count} onChange={(e) => { setCount(Number(e.target.value)); localStorage.setItem('sm_image_count', e.target.value); }}
                         disabled={running} className={`${field} mt-1`}>
                   <option value={1}>1 picture</option><option value={2}>2 pictures</option><option value={4}>4 pictures - pick the best</option>
@@ -444,7 +464,7 @@ export default function CloudVideo({ kind = 'video' }) {
             </div>
           )}
           {kind === 'video' ? (
-          <div className="text-xs font-bold text-zinc-500">
+          <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400">
             <label>Length
               {provider === 'huggingface' ? (
                 <select value={requestedOutput.duration || duration} onChange={(e) => setDuration(Number(e.target.value))} disabled={running || Boolean(requestedOutput.duration)} title={requestedOutput.duration ? 'Length is set in your prompt' : ''} className={`${field} mt-1`}>
@@ -457,18 +477,18 @@ export default function CloudVideo({ kind = 'video' }) {
             </label>
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-normal">
               <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={narration} disabled={running || provider === 'gemini'}
+                <input type="checkbox" checked={narration} disabled={running || provider === 'gemini' || provider === 'freevideo'}
                        onChange={(e) => { setNarration(e.target.checked); localStorage.setItem('sm_video_voice', e.target.checked ? 'on' : 'off'); }} />
                 Narrator voice-over (not character dialogue)
               </label>
               <label className="inline-flex items-center gap-1.5">
-                <input type="checkbox" checked={music} disabled={running || provider === 'gemini'}
+                <input type="checkbox" checked={music} disabled={running || provider === 'gemini' || provider === 'freevideo'}
                        onChange={(e) => { setMusic(e.target.checked); localStorage.setItem('sm_video_music', e.target.checked ? 'on' : 'off'); }} />
                 Music
               </label>
             </div>
           </div>) : <div className="hidden sm:block" />}
-          <label className="text-xs font-bold text-zinc-500">Shape
+          <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Shape
             <select value={requestedOutput.aspect || aspect} onChange={(e) => setAspect(e.target.value)} disabled={running || Boolean(requestedOutput.aspect)} title={requestedOutput.aspect ? 'Shape is set in your prompt' : ''} className={`${field} mt-1`}>
               <option value="16:9">16:9 wide</option><option value="9:16">9:16 phone / reels</option><option value="1:1">1:1 square</option>
             </select>
@@ -485,11 +505,11 @@ export default function CloudVideo({ kind = 'video' }) {
             )}
           </div>
         </div>
-        {kind === 'video' && <p className="text-xs text-zinc-500">{provider === 'gemini' ? 'Native character dialogue and scene audio. Specify each speaker’s exact lines, language, pacing and camera moves in the prompt. Extra narrator/music is not added. Prompt resolution is honored; Google 1080p/4K video is upscaled.' : 'Silent motion model: does not generate lip-synced character dialogue. Optional narrator/music is separate. For natural dialogue choose Google native-audio video.'}</p>}
+        {kind === 'video' && <p className="text-xs text-zinc-600 dark:text-zinc-400">{provider === 'freevideo' ? 'MiniMax H3 on this PC makes the picture and its sound together, up to 60 seconds, free with no quota. Light is the quickest; a 6-8 GB GPU takes many minutes per clip, so keep the PC on. Every video is marked AI-generated.' : provider === 'gemini' ? 'Native character dialogue and scene audio. Specify each speaker’s exact lines, language, pacing and camera moves in the prompt. Extra narrator/music is not added. Prompt resolution is honored; Google 1080p/4K video is upscaled.' : 'Silent motion model: does not generate lip-synced character dialogue. Optional narrator/music is separate. For natural dialogue choose Google native-audio video.'}</p>}
         {chosen?.key_optional && !chosen.has_key && (
           <details className="text-xs">
-            <summary className="cursor-pointer font-bold text-zinc-500">More free {K.noun}s each day - add a free {chosen.label} token</summary>
-            <p className="my-1 text-[11px] text-zinc-500">Without one, everyone on your internet connection shares a few minutes of free GPU a day. A free token gives your account its own. It stays on this computer.</p>
+            <summary className="cursor-pointer font-bold text-zinc-600 dark:text-zinc-400">More free {K.noun}s each day - add a free {chosen.label} token</summary>
+            <p className="my-1 text-[11px] text-zinc-600 dark:text-zinc-400">Without one, everyone on your internet connection shares a few minutes of free GPU a day. A free token gives your account its own. It stays on this computer.</p>
             <div className="flex gap-2">
               <input type="password" autoComplete="off" value={keyDrafts[chosen.key_provider] || ''} placeholder={`Paste your ${chosen.label} token`}
                      onChange={(e) => setKeyDrafts((d) => ({ ...d, [chosen.key_provider]: e.target.value }))}
@@ -500,13 +520,13 @@ export default function CloudVideo({ kind = 'video' }) {
               </button>
             </div>
             <a href={chosen.key_url} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-[11px] font-bold text-indigo-500">Get a free token (read access is enough)</a>
-            {keyNote && <p className="mt-1 text-[11px] text-zinc-500">{keyNote}</p>}
+            {keyNote && <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">{keyNote}</p>}
           </details>
         )}
-        <p className="flex items-center gap-1.5 text-[11px] text-zinc-500">{provider === 'local' ? <><HardDrive className="h-3.5 w-3.5"/>Your prompt stays on this PC. Uses your local GPU, with no per-generation API fee or provider logo. Keep the PC on.</> : <><Cloud className="h-3.5 w-3.5" />{`The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</>}</p>
+        <p className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-400">{provider === 'freevideo' ? <><HardDrive className="h-3.5 w-3.5"/>Your prompt stays on this PC: made by MiniMax H3 through FreeVideo, free and offline.</> : provider === 'local' ? <><HardDrive className="h-3.5 w-3.5"/>Your prompt stays on this PC. Uses your local GPU, with no per-generation API fee or provider logo. Keep the PC on.</> : <><Cloud className="h-3.5 w-3.5" />{`The prompt goes to ${chosen?.label || 'the provider'} (${chosen?.cost || ''}); the ${K.noun} is saved on this computer.`}</>}</p>
         {keyPanel && (
           <details className="text-xs">
-            <summary className="cursor-pointer font-bold text-zinc-500">Other providers (optional, your own key)</summary>
+            <summary className="cursor-pointer font-bold text-zinc-600 dark:text-zinc-400">Other providers (optional, your own key)</summary>
             <div className="mt-2">{keyPanel}</div>
           </details>
         )}
@@ -515,9 +535,9 @@ export default function CloudVideo({ kind = 'video' }) {
 
       {job && (
         <div className="studio-job-card space-y-2" role="status" aria-live="polite">
-          <div className="studio-job-heading"><span><i className="studio-job-dot"/>{running ? stopping ? 'Cancelling generation' : `Creating your ${kind}` : job.status === 'stopped' ? 'Generation stopped' : job.status === 'completed' ? 'Your creation is ready' : 'Generation finished without an output'}</span>{job.started && <span className="text-xs font-normal text-zinc-500">{chosen?.label}</span>}</div>
-          {job.messages?.slice(-4).map((m, i) => <p key={i} className="text-xs text-zinc-500">{m}</p>)}
-          {running && <><div className="studio-job-track"><span/></div><p className="text-xs text-zinc-500">{stopping ? 'Confirming cancellation…' : 'Waiting for the provider. You can stop this request at any time.'}</p></>}
+          <div className="studio-job-heading"><span><i className="studio-job-dot"/>{running ? stopping ? 'Cancelling generation' : `Creating your ${kind}` : job.status === 'stopped' ? 'Generation stopped' : job.status === 'completed' ? 'Your creation is ready' : 'Generation finished without an output'}</span>{job.started && <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">{chosen?.label}</span>}</div>
+          {job.messages?.slice(-4).map((m, i) => <p key={i} className="text-xs text-zinc-600 dark:text-zinc-400">{m}</p>)}
+          {running && <><div className="studio-job-track"><span/></div><p className="text-xs text-zinc-600 dark:text-zinc-400">{stopping ? 'Confirming cancellation…' : 'Waiting for the provider. You can stop this request at any time.'}</p></>}
           {job.status === 'completed' && (
             <>
               {kind === 'video'
@@ -537,7 +557,7 @@ export default function CloudVideo({ kind = 'video' }) {
                         <Play className="h-3.5 w-3.5" /> Continue this video
                       </button>
                     </div>
-                    <p className="text-[11px] text-zinc-500">To continue it, change the prompt above to what should happen next, then press Continue this video.</p>
+                    <p className="text-[11px] text-zinc-600 dark:text-zinc-400">To continue it, change the prompt above to what should happen next, then press Continue this video.</p>
                   </>
                 )
                 : (

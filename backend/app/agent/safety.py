@@ -41,7 +41,7 @@ _lock = threading.Lock()
 READ_ONLY = {"list_files", "read_file", "search", "search_memory", "web_search", "read_process",
              # Stopping only ever ends a process this agent started itself.
              "stop_process"}
-FILE_CHANGES = {"write_file", "edit_file"}
+FILE_CHANGES = {"write_file", "edit_file", "create_folder"}
 #: A dot's own browser. Looking needs no one's leave; clicking and typing go on
 #: without asking in smart mode because the browser itself refuses what cannot
 #: be undone (pay, send, delete...) and never types a password or card number.

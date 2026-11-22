@@ -3,6 +3,14 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _no_background_workers(monkeypatch):
+    """A test that starts the app must not run the owner's saved automations,
+    always-on agents or clipboard watcher: two real web-research automations
+    fired inside a test and its shutdown waited on them (2026-11-22)."""
+    monkeypatch.setenv("SMARAN_NO_BACKGROUND", "1")
+
+
+@pytest.fixture(autouse=True)
 def _code_home_in_tmp(tmp_path, monkeypatch):
     """SMARAN Code's no-folder fallback lands in a temp folder, never the real home."""
     monkeypatch.setenv("SMARAN_CODE_HOME", str(tmp_path / "smaran-code"))

@@ -189,10 +189,10 @@ function AddAccount({ onAdded, onCancel }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-white">Connect your Mail account</h3>
-          <p className="text-xs text-zinc-400">Gmail (1-Click Google), Outlook, Yahoo, Zoho, iCloud, or custom IMAP</p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Gmail (1-Click Google), Outlook, Yahoo, Zoho, iCloud, or custom IMAP</p>
         </div>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/5 hover:text-white">
+          <button type="button" onClick={onCancel} className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-white/5 hover:text-white">
             <X className="h-4 w-4" />
           </button>
         )}
@@ -208,7 +208,7 @@ function AddAccount({ onAdded, onCancel }) {
         {oauthBusy ? 'Waiting for Google browser sign-in…' : 'Sign in with Google (1-Click Gmail)'}
       </button>
 
-      <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+      <div className="flex items-center gap-3 text-[11px] text-zinc-600 dark:text-zinc-400">
         <div className="h-px flex-1 bg-white/10" />
         <span>OR USE AN APP PASSWORD</span>
         <div className="h-px flex-1 bg-white/10" />
@@ -241,7 +241,7 @@ function AddAccount({ onAdded, onCancel }) {
               Google App Passwords <ExternalLink className="h-3 w-3" />
             </a>
           </div>
-          <p className="mt-1 text-zinc-400">Enable 2-Step Verification, create an App Password named SMARAN.AI, and paste the 16-letter code below.</p>
+          <p className="mt-1 text-zinc-600 dark:text-zinc-400">Enable 2-Step Verification, create an App Password named SMARAN.AI, and paste the 16-letter code below.</p>
         </div>
       )}
       <input
@@ -335,21 +335,21 @@ function ComposeModal({ account, draft, onClose, onSent }) {
     <div className="fixed inset-x-3 bottom-3 z-50 sm:inset-x-auto sm:right-6 sm:bottom-0 sm:w-[520px] rounded-t-2xl sm:rounded-b-none rounded-b-2xl border border-white/15 bg-[#181722] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
       <div className="flex items-center justify-between bg-[#222030] px-4 py-3 border-b border-white/10">
         <span className="text-sm font-semibold text-white">{form.in_reply_to ? 'Reply' : 'New Message'}</span>
-        <button type="button" onClick={onClose} aria-label="Close compose" className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white">
+        <button type="button" onClick={onClose} aria-label="Close compose" className="rounded-lg p-1 text-zinc-600 dark:text-zinc-400 hover:bg-white/10 hover:text-white">
           <X className="h-4 w-4" />
         </button>
       </div>
       <div className="divide-y divide-white/10 px-4 text-sm">
         <div className="flex items-center gap-2 py-2">
-          <span className="w-12 text-xs text-zinc-500">From</span>
+          <span className="w-12 text-xs text-zinc-600 dark:text-zinc-400">From</span>
           <span className="text-xs text-zinc-300 truncate">{account.address}</span>
         </div>
         <div className="flex items-center gap-2 py-2">
-          <span className="w-12 text-xs text-zinc-500">To</span>
+          <span className="w-12 text-xs text-zinc-600 dark:text-zinc-400">To</span>
           <input className="w-full bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none" placeholder="Recipients" value={form.to} onChange={set('to')} />
         </div>
         <div className="flex items-center gap-2 py-2">
-          <span className="w-12 text-xs text-zinc-500">Cc</span>
+          <span className="w-12 text-xs text-zinc-600 dark:text-zinc-400">Cc</span>
           <input className="w-full bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none" placeholder="Optional" value={form.cc || ''} onChange={set('cc')} />
         </div>
         <div className="flex items-center gap-2 py-2">
@@ -369,7 +369,7 @@ function ComposeModal({ account, draft, onClose, onSent }) {
       {error && <p className="px-4 pb-1 text-xs text-rose-400">{error}</p>}
       {aiOpen && <section aria-label="AI draft editor" className="m-3 space-y-3 rounded-xl border border-indigo-400/25 bg-indigo-500/5 p-3">
         <label className="block text-xs font-medium text-zinc-200" htmlFor="mail-compose-instruction">What should the email say?</label>
-        <p className="text-xs text-zinc-400">Uses a local model on the computer hosting Mail.</p>
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">Uses a local model on the computer hosting Mail.</p>
         <div className="flex flex-wrap gap-2">
           <input id="mail-compose-instruction" value={aiInstruction} maxLength={1000} onChange={e => setAiInstruction(e.target.value)}
             className="min-w-40 flex-1 rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm text-white" />
@@ -404,7 +404,7 @@ function ComposeModal({ account, draft, onClose, onSent }) {
           className="inline-flex items-center gap-1 rounded-lg border border-indigo-400/30 px-3 py-2 text-xs font-semibold text-indigo-200">
           <Sparkles className="h-3.5 w-3.5" /> Write with AI
         </button>
-        <button type="button" onClick={onClose} className="ml-auto rounded-lg p-2 text-zinc-400 hover:bg-white/10 hover:text-rose-400" title="Discard draft">
+        <button type="button" onClick={onClose} className="ml-auto rounded-lg p-2 text-zinc-600 dark:text-zinc-400 hover:bg-white/10 hover:text-rose-400" title="Discard draft">
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
@@ -445,7 +445,7 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
   if (error) {
     return (
       <div className="p-6">
-        <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white">
+        <button type="button" onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 hover:text-white">
           <ArrowLeft className="h-4 w-4" /> Back
         </button>
         <p className="text-sm text-rose-400">{error}</p>
@@ -455,7 +455,7 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
 
   if (!msg) {
     return (
-      <div className="flex h-64 items-center justify-center gap-2 text-sm text-zinc-400">
+      <div className="flex h-64 items-center justify-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
         <Loader2 className="h-4 w-4 animate-spin" /> Loading message…
       </div>
     );
@@ -562,14 +562,14 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
             <div className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-1.5">
                 <span className="text-sm font-semibold text-white truncate">{sender.name}</span>
-                <span className="text-xs text-zinc-400 truncate">&lt;{sender.email}&gt;</span>
+                <span className="text-xs text-zinc-600 dark:text-zinc-400 truncate">&lt;{sender.email}&gt;</span>
               </div>
-              <p className="text-xs text-zinc-500 truncate">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
                 to {msg.to || 'me'}{msg.cc ? ` · cc ${msg.cc}` : ''}
               </p>
             </div>
           </div>
-          <span className="shrink-0 text-xs text-zinc-400">{formatShortDate(msg.date)}</span>
+          <span className="shrink-0 text-xs text-zinc-600 dark:text-zinc-400">{formatShortDate(msg.date)}</span>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#171622] p-4 sm:p-5">
@@ -578,7 +578,7 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
 
         {msg.attachments.length > 0 && (
           <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Attachments ({msg.attachments.length})</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Attachments ({msg.attachments.length})</p>
             <div className="flex flex-wrap gap-2">
               {msg.attachments.map((a) => (
                 <button
@@ -598,7 +598,7 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
                 >
                   <Paperclip className="h-3.5 w-3.5 text-indigo-400" />
                   <span>{a.name}</span>
-                  <span className="text-zinc-500">→ Drive</span>
+                  <span className="text-zinc-600 dark:text-zinc-400">→ Drive</span>
                 </button>
               ))}
             </div>
@@ -621,7 +621,7 @@ function ReaderPane({ account, folder, uid, isTrashOrSpam, onBack, onCompose, on
             }}>
             <Sparkles className="h-4 w-4" /> {busy === 'summary' ? 'Summarizing…' : 'Summarize & find actions'}
           </button>
-          <p className="mt-2 text-xs text-zinc-400">Uses your configured AI model to read this message.</p>
+          <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Uses your configured AI model to read this message.</p>
           {summaryError && <p role="alert" className="mt-2 text-sm text-rose-400">{summaryError}</p>}
           {summary && <p className="mt-3 whitespace-pre-wrap text-sm" aria-live="polite">{summary}</p>}
         </section>
@@ -704,7 +704,7 @@ function InboxReview({ accountId, folder, onOpen, savedStyle, onStyleSaved }) {
       <input id="mail-review-question" value={question} onChange={e => setQuestion(e.target.value)}
         maxLength={600} disabled={running} placeholder="Find the email about the revised quote"
         className="block w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-sm" />
-      <p className="text-xs text-zinc-400">Your configured AI reads up to 20 recent messages. Messages stay unread unless you open them.</p>
+      <p className="text-xs text-zinc-600 dark:text-zinc-400">Your configured AI reads up to 20 recent messages. Messages stay unread unless you open them.</p>
       <label className="flex items-center gap-2 text-xs text-zinc-300">
         Period
         <select disabled={running} value={sinceDays} onChange={event => setSinceDays(Number(event.target.value))}
@@ -726,7 +726,7 @@ function InboxReview({ accountId, folder, onOpen, savedStyle, onStyleSaved }) {
       {review.matches.map(message => <button key={message.uid} type="button" onClick={() => onOpen(message.uid)}
         className="block w-full rounded-lg bg-white/5 px-2.5 py-2 text-left text-xs hover:bg-white/10">
         <span className="block break-words font-semibold">{message.subject}</span>
-        <span className="block break-words text-zinc-400">{message.from}</span>
+        <span className="block break-words text-zinc-600 dark:text-zinc-400">{message.from}</span>
       </button>)}
     </div>}
     <details className="mt-3 border-t border-white/10 pt-2">
@@ -880,7 +880,7 @@ export default function MailView() {
         {account && !adding && (
           <div className="order-3 w-full sm:order-2 sm:w-auto sm:flex-1 sm:max-w-xl">
             <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#1d1c28] px-3.5 py-1.5 focus-within:border-indigo-500 focus-within:bg-[#232231]">
-              <Search className="h-4 w-4 text-zinc-400 shrink-0" />
+              <Search className="h-4 w-4 text-zinc-600 dark:text-zinc-400 shrink-0" />
               <input
                 className="w-full bg-transparent text-sm text-white placeholder:text-zinc-400 focus:outline-none"
                 placeholder={`Search in ${currentFolderMeta.label}...`}
@@ -897,7 +897,7 @@ export default function MailView() {
                     setQuery('');
                     setTimeout(loadList, 0);
                   }}
-                  className="rounded-full p-0.5 text-zinc-400 hover:text-white"
+                  className="rounded-full p-0.5 text-zinc-600 dark:text-zinc-400 hover:text-white"
                   aria-label="Clear search"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -978,7 +978,7 @@ export default function MailView() {
                 >
                   <Pencil className="h-4 w-4" /> Compose
                 </button>
-                <button type="button" onClick={() => setMobileNav(false)} className="rounded-lg p-1.5 text-zinc-400 lg:hidden">
+                <button type="button" onClick={() => setMobileNav(false)} className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 lg:hidden">
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -1052,7 +1052,7 @@ export default function MailView() {
                   <button
                     type="button"
                     onClick={toggleSelectAll}
-                    className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                    className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-white/10 hover:text-white"
                     title="Select all"
                   >
                     {selected.length > 0 && selected.length === list.length ? (
@@ -1065,7 +1065,7 @@ export default function MailView() {
                     type="button"
                     onClick={loadList}
                     disabled={loading || actionBusy}
-                    className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                    className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 hover:bg-white/10 hover:text-white"
                     title="Refresh"
                   >
                     <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -1113,7 +1113,7 @@ export default function MailView() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-zinc-400">
+                  <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
                     {selected.length > 0 ? `${selected.length} selected` : `${currentFolderMeta.label} · ${list.length}`}
                   </span>
                   <button
@@ -1176,7 +1176,7 @@ export default function MailView() {
                           e.stopPropagation();
                           toggleSelect(m.uid);
                         }}
-                        className="mt-1 rounded p-0.5 text-zinc-500 hover:text-white"
+                        className="mt-1 rounded p-0.5 text-zinc-600 dark:text-zinc-400 hover:text-white"
                         aria-label="Select message"
                       >
                         {isChecked ? <CheckSquare className="h-4 w-4 text-indigo-400" /> : <Square className="h-4 w-4" />}
@@ -1185,7 +1185,7 @@ export default function MailView() {
                       <button
                         type="button"
                         onClick={(e) => toggleStar(e, m)}
-                        className="mt-1 rounded p-0.5 text-zinc-500 hover:text-amber-400"
+                        className="mt-1 rounded p-0.5 text-zinc-600 dark:text-zinc-400 hover:text-amber-400"
                         aria-label={m.flagged ? 'Unstar' : 'Star'}
                       >
                         <Star className={`h-4 w-4 ${m.flagged ? 'fill-amber-400 text-amber-400' : ''}`} />
@@ -1219,7 +1219,7 @@ export default function MailView() {
                             isTrashOrSpam ? 'Permanently delete this message?' : '',
                           );
                         }}
-                        className="mt-1 hidden group-hover:inline-flex rounded p-1 text-zinc-400 hover:bg-rose-500/20 hover:text-rose-300"
+                        className="mt-1 hidden group-hover:inline-flex rounded p-1 text-zinc-600 dark:text-zinc-400 hover:bg-rose-500/20 hover:text-rose-300"
                         title={isTrashOrSpam ? 'Delete forever' : 'Move to Trash'}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -1231,8 +1231,8 @@ export default function MailView() {
                 {!list.length && !loading && (
                   <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
                     <Inbox className="h-10 w-10 text-zinc-600 mb-2" />
-                    <p className="text-sm font-medium text-zinc-400">No messages in {currentFolderMeta.label}</p>
-                    <p className="text-xs text-zinc-500 mt-1">Everything here is clean and caught up.</p>
+                    <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400">No messages in {currentFolderMeta.label}</p>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">Everything here is clean and caught up.</p>
                   </div>
                 )}
               </div>
@@ -1256,12 +1256,12 @@ export default function MailView() {
                   }}
                 />
               ) : (
-                <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-zinc-500">
+                <div className="flex flex-1 flex-col items-center justify-center p-8 text-center text-zinc-600 dark:text-zinc-400">
                   <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/5 border border-white/10">
                     <MailOpen className="h-7 w-7 text-indigo-400" />
                   </div>
                   <p className="text-sm font-medium text-zinc-300">Select an email to read</p>
-                  <p className="text-xs text-zinc-500 mt-1 max-w-xs">
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-xs">
                     Click any message on the left to read it safely, save attachments to Drive, or draft a reply with AI.
                   </p>
                 </div>

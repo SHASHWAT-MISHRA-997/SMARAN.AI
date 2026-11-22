@@ -2,7 +2,14 @@
 import re
 
 DESIGN_STOP={"a","an","the","of","with","and","for","in","on","at","to","image","photo","picture","background","hero","banner","img","icon","logo","our","your","my","create","make","write","generate","design","slides","slide","deck","presentation","powerpoint","about","photos","images","gif","video","please","add","want","need","topic","full","professional","beautiful","ultra","ultrarealistic","realistic","quality","high","cinematic","attractive","detailed"}
-FILLER={"a","an","the","of","in","on","at","with","and","for","to","showing","shows","vast","large","beautiful","modern","close","up","view","image","photo","picture","professional","realistic","cinematic","detailed","bright","overview","introduction","summary"}
+FILLER={"a","an","the","of","in","on","at","with","and","for","to","showing","shows","vast","large","beautiful","modern","close","up","view","image","photo","picture","professional","realistic","cinematic","detailed","bright","overview","introduction","summary",
+        # How a picture is framed, not what is in it. "side-by-side comparison
+        # of a fixed track vs a free-roaming robot" matched a photo of two
+        # scorpions titled "Side-by-side top-down comparison" (2026-11-21):
+        # these words carried the whole match and the subject never counted.
+        "side-by-side","comparison","compare","comparing","versus","vs","top-down","diagram","illustration","concept",
+        "conceptual","example","examples","various","using","use","uses","shot","scene","graphic","infographic","chart",
+        "different","several","some","many","new","its","their","this","that","from","into","over","between"}
 
 def design_words(text):
     words=[word for word in re.findall(r'[a-zA-Z][a-zA-Z0-9-]{2,}',(text or '').lower()) if word not in DESIGN_STOP]
@@ -48,3 +55,39 @@ def photo_queries(alt,topic=''):
         query=' '.join(topic_words)
         if query not in attempts:attempts.append(query)
     return attempts
+
+
+# Words of a deck's subject that a picture of it must mention at least one of.
+# "Key differences at a glance" on a deck about warehouse robots found photos
+# of anything; "real and genuine" (owner, 2026-11-22) means the picture is of
+# the subject: robots, AGVs, warehouses - here one of those words must be in
+# the file's title or description.
+_SUBJECT_STOP = FILLER | DESIGN_STOP | {"future", "guide", "deck", "introduction", "intro", "basics", "overview",
+                                         "explained", "complete", "everything", "about", "why", "how", "what", "versus",
+                                         "difference", "differences", "between", "key", "top", "best", "part", "chapter"}
+
+ALIASES = {"amr": ["robot", "mobile"], "amrs": ["robot", "mobile"], "agv": ["vehicle", "agv", "guided"],
+           "agvs": ["vehicle", "agv", "guided"], "ai": ["artificial", "intelligence", "robot", "computer"],
+           "ev": ["electric", "vehicle"], "evs": ["electric", "vehicle"], "iot": ["sensor", "internet", "device"]}
+
+
+def subject_words(topic):
+    """The words a picture must touch to be about `topic` (singular, lower case)."""
+    words = []
+    for word in re.findall(r"[A-Za-z][A-Za-z0-9-]{1,}", topic or ""):
+        low = word.lower().rstrip("s") if len(word) > 3 else word.lower()
+        if low in _SUBJECT_STOP or word.lower() in _SUBJECT_STOP:
+            continue
+        words.append(low)
+        words.extend(ALIASES.get(word.lower(), []))
+    return list(dict.fromkeys(words))[:12]
+
+
+def on_subject(description, topic):
+    """True when the file mentions the deck's subject, or the subject has no words to check."""
+    wanted = subject_words(topic)
+    if not wanted:
+        return True
+    have = {w.lower().rstrip("s") for w in re.findall(r"[\w'-]+", description or "")}
+    text = (description or "").lower()
+    return any(w in have or (len(w) > 4 and w in text) for w in wanted)

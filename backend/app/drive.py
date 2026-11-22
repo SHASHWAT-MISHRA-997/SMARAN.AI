@@ -267,6 +267,25 @@ async def upload_podcast_cover(item_id: str, file: UploadFile = File(...), _u=De
         raise HTTPException(404, "Podcast not found.") from exc
 
 
+@router.post("/{item_id}/cover/auto")
+async def auto_podcast_cover(item_id: str, _u=Depends(_user)):
+    """Artwork for an episode made before covers were automatic."""
+    import asyncio
+    from app import podcast
+
+    item = _found(item_id)
+    if item.get("kind") != "podcast" or item.get("owner") not in (None, _u.id):
+        raise HTTPException(404, "Podcast not found.")
+    if (item.get("meta") or {}).get("cover"):
+        return {"item": item}
+    title = str((item.get("meta") or {}).get("title") or item.get("name") or "Podcast")[:80]
+    cover = await asyncio.to_thread(podcast.cover_for, title)
+    try:
+        return {"item": update(item_id, cover=cover)}
+    except KeyError as exc:
+        raise HTTPException(404, "Podcast not found.") from exc
+
+
 @router.get("/{item_id}/file")
 async def get_file(item_id: str, download: bool = False, _u=Depends(_user)):
     return response(_found(item_id), download)

@@ -55,7 +55,7 @@ export default function PhoneDocuments({ owner, request }) {
       </header>
       {error && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-500">{error}</p>}
       {library ? <section aria-label="Document library" className="space-y-2">
-        {!drafts.length && <p className="text-sm text-zinc-500">No saved documents yet.</p>}
+        {!drafts.length && <p className="text-sm text-zinc-600 dark:text-zinc-400">No saved documents yet.</p>}
         {drafts.map(item => <article key={item.id} className="flex items-start justify-between gap-2 rounded-xl border p-3">
           <button type="button" className="min-w-0 break-words text-left text-sm font-semibold" onClick={() => {
             setEditors(current => ({ ...current, [item.format]: item }));

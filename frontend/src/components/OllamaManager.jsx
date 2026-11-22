@@ -60,7 +60,7 @@ function Progress({ state }) {
   return (
     <div className="w-full space-y-1">
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"><div className="h-full rounded-full bg-indigo-500 transition-all" style={{ width: `${pct}%` }} /></div>
-      <p className="text-[10px] text-zinc-400">{pct}%{state.total_gb ? ` of ${state.total_gb} GB` : ''}</p>
+      <p className="text-[10px] text-zinc-600 dark:text-zinc-400">{pct}%{state.total_gb ? ` of ${state.total_gb} GB` : ''}</p>
     </div>
   );
 }
@@ -96,12 +96,12 @@ function OnThisPc({ onPull, pullNote, setModel, onClose, downloads, refreshKey }
   };
 
   if (error) return <div className="p-6 text-sm text-amber-300">{error}</div>;
-  if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-zinc-500"><RefreshCw className="h-4 w-4 animate-spin" /> Asking Ollama what is installed…</div>;
+  if (!data) return <div className="flex items-center gap-2 p-6 text-sm text-zinc-600 dark:text-zinc-400"><RefreshCw className="h-4 w-4 animate-spin" /> Asking Ollama what is installed…</div>;
 
   return (
     <div className="space-y-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs text-zinc-600 dark:text-zinc-400">
           <b className="text-white">{data.models.length}</b> model{data.models.length === 1 ? '' : 's'} installed · <b className="text-white">{gb(data.total_bytes) || '0 GB'}</b> on disk
           {data.memory?.vram_gb != null && <> · this PC: {data.memory.vram_gb} GB GPU, {Math.round(data.memory.ram_gb || 0)} GB RAM</>}
         </p>
@@ -109,23 +109,24 @@ function OnThisPc({ onPull, pullNote, setModel, onClose, downloads, refreshKey }
       </div>
       {note && <p className={`text-[11px] font-semibold ${note.startsWith('Could not') ? 'text-rose-400' : 'text-emerald-300'}`}>{note}</p>}
       {pullNote && <p className={`text-[11px] font-semibold ${pullNote.startsWith('Could not') || pullNote.includes('failed') ? 'text-rose-400' : 'text-indigo-300'}`}>{pullNote.replace(/ is installed\.$/, ' is installed and up to date.')}</p>}
-      {!data.models.length && <p className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6 text-center text-sm text-zinc-400">Nothing installed yet. Open <b>Ollama library</b> to pick a model that fits this PC.</p>}
+      {!data.models.length && <p className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6 text-center text-sm text-zinc-600 dark:text-zinc-400">Nothing installed yet. Open <b>Ollama library</b> to pick a model that fits this PC.</p>}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {data.models.map((m) => (
           <div key={m.name} className="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate font-mono text-sm font-black text-white">{m.name}</p>
-                <p className="mt-1 text-[11px] text-zinc-400">
+                <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
                   {[m.params, m.family, m.quantization, m.format].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                {m.remote ? <span className="flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300"><Cloud className="h-3 w-3" /> Cloud</span>
-                  : <span className="text-xs font-black text-zinc-200">{gb(m.size_bytes)}</span>}
+                <PriceBadge cloud={m.remote} />
+                {!m.remote && <span className="text-xs font-black text-zinc-200">{gb(m.size_bytes)}</span>}
                 {m.loaded && <span className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">Loaded{m.vram_bytes ? ` · ${gb(m.vram_bytes)} on GPU` : ''}</span>}
               </div>
             </div>
+            {m.remote && <p className="text-[11px] leading-relaxed text-amber-200/80">{CLOUD_NOTE} If it does not answer, sign in to Ollama or pick a Free · local model.</p>}
             <Progress state={downloads[m.name]?.status && downloads[m.name].status !== 'complete' ? downloads[m.name] : null} />
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => { setModel?.(m.name); onClose?.(); }} className="flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-1.5 text-xs font-black text-emerald-300 hover:bg-emerald-500/25">
@@ -147,6 +148,21 @@ function OnThisPc({ onPull, pullNote, setModel, onClose, downloads, refreshKey }
   );
 }
 
+/* Free or not, said on every model.
+ *
+ * A model that runs on this PC is free forever: no account, no limit. A
+ * ":cloud" / "-cloud" tag runs on ollama.com instead - it needs an Ollama
+ * account and a sign-in (`ollama signin`), has usage limits, and some of
+ * those models need a paid Ollama plan. The owner installed one, it never
+ * answered, and nothing had said it was not free. */
+const isCloudTag = (name) => /(:|-)cloud\b/i.test(String(name || ''));
+const CLOUD_NOTE = 'Runs on ollama.com, not this PC: needs an Ollama account (ollama signin), has usage limits, and some cloud models need a paid Ollama plan.';
+function PriceBadge({ cloud }) {
+  return cloud
+    ? <span title={CLOUD_NOTE} className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300"><Cloud className="h-3 w-3" /> Cloud · account / may be paid</span>
+    : <span title="Runs on this PC. Free forever, works offline, no account." className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">Free · local</span>;
+}
+
 function LibraryRow({ model, onPull, downloads, installedNames }) {
   const [open, setOpen] = useState(false);
   const [tags, setTags] = useState(null);
@@ -163,24 +179,26 @@ function LibraryRow({ model, onPull, downloads, installedNames }) {
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-start justify-between gap-3 text-left">
         <div className="min-w-0">
           <p className="font-mono text-sm font-black text-white">{model.name}</p>
-          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">{model.description}</p>
+          <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">{model.description}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {model.capabilities.map((c) => <span key={c} className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-bold text-indigo-300">{CAP[c] || c}</span>)}
+            <PriceBadge cloud={model.capabilities.includes('cloud') && !(model.sizes || []).length} />
+            {model.capabilities.includes('cloud') && (model.sizes || []).length > 0 && <span title={CLOUD_NOTE} className="rounded-md border border-amber-500/30 bg-amber-500/5 px-1.5 py-0.5 text-[10px] font-bold text-amber-300/90">+ cloud tags</span>}
+            {model.capabilities.filter((c) => c !== 'cloud').map((c) => <span key={c} className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-bold text-indigo-300">{CAP[c] || c}</span>)}
             {model.approx.map((a) => (
               <span key={a.size} title={a.gb ? `about ${a.gb} GB` : ''} className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${FIT[a.fit]?.[1] || FIT.unknown[1]}`}>{a.size}</span>
             ))}
           </div>
-          <p className="mt-2 text-[10px] text-zinc-500">
+          <p className="mt-2 text-[10px] text-zinc-600 dark:text-zinc-400">
             {model.pulls && <>{model.pulls} pulls · </>}{model.tags != null && <>{model.tags} tags · </>}{model.updated && <>updated {model.updated}</>}
             {best && <> · <span className="text-emerald-400">best fit here: {best.size}</span></>}
           </p>
         </div>
-        {open ? <ChevronUp className="mt-1 h-4 w-4 shrink-0 text-zinc-400" /> : <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-zinc-400" />}
+        {open ? <ChevronUp className="mt-1 h-4 w-4 shrink-0 text-zinc-600 dark:text-zinc-400" /> : <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-zinc-600 dark:text-zinc-400" />}
       </button>
       {open && (
         <div className="mt-3 space-y-2 border-t border-zinc-800 pt-3">
           {error && <p className="text-[11px] text-amber-300">{error}</p>}
-          {!tags && !error && <p className="flex items-center gap-2 text-[11px] text-zinc-500"><RefreshCw className="h-3.5 w-3.5 animate-spin" /> Reading exact download sizes…</p>}
+          {!tags && !error && <p className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400"><RefreshCw className="h-3.5 w-3.5 animate-spin" /> Reading exact download sizes…</p>}
           {tags?.map((t) => {
             const state = downloads[t.tag];
             const installed = installedNames.has(t.tag);
@@ -189,13 +207,17 @@ function LibraryRow({ model, onPull, downloads, installedNames }) {
               <div key={t.tag} className="flex flex-wrap items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2">
                 <span className="w-40 truncate font-mono text-xs text-white">{t.tag}</span>
                 <span className="w-16 text-xs font-bold text-zinc-300">{gb(t.size_bytes)}</span>
-                <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${style}`}>{label}</span>
+                {isCloudTag(t.tag) ? <PriceBadge cloud /> : <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${style}`}>{label}</span>}
+                {!isCloudTag(t.tag) && <PriceBadge cloud={false} />}
                 <div className="ml-auto flex min-w-[8rem] justify-end">
                   {state && state.status !== 'complete' && state.status !== 'error' ? <Progress state={state} />
                     : installed ? <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" /> Installed</span>
                       : (
                         <button type="button" onClick={() => {
-                          if (t.fit.status === 'too_large' && !window.confirm(`${t.tag} (${gb(t.size_bytes)}) is larger than this PC's memory and will probably not load. Download anyway?`)) return;
+                          if (isCloudTag(t.tag) && !window.confirm(`${t.tag} is a cloud model. ${CLOUD_NOTE}
+
+Add it anyway?`)) return;
+                          if (!isCloudTag(t.tag) && t.fit.status === 'too_large' && !window.confirm(`${t.tag} (${gb(t.size_bytes)}) is larger than this PC's memory and will probably not load. Download anyway?`)) return;
                           onPull(t.tag);
                         }}
                                 className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-indigo-500">
@@ -284,7 +306,7 @@ function Library({ onPull, pullNote, downloads, installedNames }) {
       </div>
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600 dark:text-zinc-400" />
           <input value={query} onChange={(e) => setQuery(e.target.value)}
                  placeholder={catalogMode === 'hf_gguf' ? "Search HuggingFace GGUF models - deepseek, qwen, llama, mistral, bartowski…" : "Search ollama.com - qwen3, coder, vision… or type an exact tag like glm4:9b"}
                  className="w-full rounded-xl border border-zinc-700 bg-zinc-900 py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-indigo-500" />
@@ -307,20 +329,20 @@ function Library({ onPull, pullNote, downloads, installedNames }) {
       )}
       {pullNote && <p className={`text-[11px] ${pullNote.startsWith('Could not') || pullNote.includes('failed') ? 'text-rose-400' : 'text-indigo-300'}`}>{pullNote}</p>}
       {(data?.memory?.vram_gb != null || hfData?.memory?.vram_gb != null) && (
-        <p className="text-[10px] text-zinc-500">Sizes are coloured for this PC ({(data?.memory || hfData?.memory)?.vram_gb} GB GPU, {Math.round(((data?.memory || hfData?.memory)?.ram_gb) || 0)} GB RAM): green fits the GPU, amber runs using RAM too, red is too large.</p>
+        <p className="text-[10px] text-zinc-600 dark:text-zinc-400">Sizes are coloured for this PC ({(data?.memory || hfData?.memory)?.vram_gb} GB GPU, {Math.round(((data?.memory || hfData?.memory)?.ram_gb) || 0)} GB RAM): green fits the GPU, amber runs using RAM too, red is too large.</p>
       )}
       {error && <p className="text-sm text-amber-300">{error}</p>}
-      {loading && <p className="flex items-center gap-2 text-sm text-zinc-500"><RefreshCw className="h-4 w-4 animate-spin" /> Reading {catalogMode === 'hf_gguf' ? 'HuggingFace GGUF Hub…' : 'ollama.com…'}</p>}
+      {loading && <p className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"><RefreshCw className="h-4 w-4 animate-spin" /> Reading {catalogMode === 'hf_gguf' ? 'HuggingFace GGUF Hub…' : 'ollama.com…'}</p>}
       {catalogMode === 'ollama' ? (
         <>
-          {data && <p className="text-[11px] text-zinc-500">{shown.length} of {data.models.length} models{fitsOnly ? ' that run on this PC' : ''}</p>}
+          {data && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{shown.length} of {data.models.length} models{fitsOnly ? ' that run on this PC' : ''}</p>}
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {shown.map((m) => <LibraryRow key={m.name} model={m} onPull={onPull} downloads={downloads} installedNames={installedNames} />)}
           </div>
         </>
       ) : (
         <>
-          {hfData && <p className="text-[11px] text-zinc-500">{shownHf.length} HuggingFace GGUF models ready for 1-click install</p>}
+          {hfData && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{shownHf.length} HuggingFace GGUF models ready for 1-click install</p>}
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {shownHf.map((m) => {
               const state = downloads[m.ollama_tag];
@@ -335,7 +357,7 @@ function Library({ onPull, pullNote, downloads, installedNames }) {
                         {m.param_size} · ~{m.approx_gb} GB · {(FIT[m.fit?.status] || FIT.unknown)[0]}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-zinc-400">
+                    <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
                       {m.downloads.toLocaleString()} downloads · ❤️ {m.likes} · Tag: <code className="text-amber-300">{m.ollama_tag}</code>
                     </p>
                   </div>

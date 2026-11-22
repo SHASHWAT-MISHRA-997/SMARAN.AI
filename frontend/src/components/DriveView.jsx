@@ -93,7 +93,7 @@ export function DrivePreview({ item, onClose }) {
           // Made once the text is here: a frame created empty and filled
           // in afterwards stayed blank.
           ? <iframe key={item.id} title={item.name} srcDoc={prepareFramedHtml(html)} sandbox={sandboxFor()} className="flex-1 bg-white dark:bg-zinc-950" />
-          : <p className="m-auto flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Opening…</p>)
+          : <p className="m-auto flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" /> Opening…</p>)
           : item.mime?.startsWith('image/') ? <img src={url} alt={item.name} className="m-auto max-h-full" />
           : item.mime === 'application/pdf' ? <iframe title={item.name} src={url} className="flex-1" />
           : <pre className="flex-1 overflow-auto whitespace-pre-wrap p-4 text-xs">{item.meta?.transcript || 'No preview for this kind of file - use Save a copy.'}</pre>}
@@ -116,13 +116,13 @@ function Item({ item, onChange, onOpen }) {
           <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${meta.tint}`} />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold">{item.name}</p>
-            <p className="truncate text-[11px] text-zinc-500">
+            <p className="truncate text-[11px] text-zinc-600 dark:text-zinc-400">
               {meta.label} · {size(item.size)} · {new Date(item.created * 1000).toLocaleString()}
               {item.meta?.voice && ` · voices: ${item.meta.voice}`}{item.meta?.engine && ` · ${item.meta.engine}`}
               {item.shared && ' · shared with team'}
             </p>
-            {item.kind === 'download' && item.source && <p className="truncate text-[11px] text-zinc-500" title={item.source}>From {item.source}</p>}
-            {item.meta?.sha256 && <p className="truncate font-mono text-[10px] text-zinc-400" title="SHA-256: compare with the publisher's">SHA-256 {item.meta.sha256}</p>}
+            {item.kind === 'download' && item.source && <p className="truncate text-[11px] text-zinc-600 dark:text-zinc-400" title={item.source}>From {item.source}</p>}
+            {item.meta?.sha256 && <p className="truncate font-mono text-[10px] text-zinc-600 dark:text-zinc-400" title="SHA-256: compare with the publisher's">SHA-256 {item.meta.sha256}</p>}
           </div>
         </div>
         <div className="flex shrink-0 gap-1">
@@ -191,12 +191,12 @@ export default function DriveView() {
             <option value="">Everything</option>
             {Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
-          <span className="text-[11px] text-zinc-500">{items.length} files · {size(total)}</span>
+          <span className="text-[11px] text-zinc-600 dark:text-zinc-400">{items.length} files · {size(total)}</span>
         </div>
         {error && <p className="text-xs text-rose-500">{error}</p>}
         <div className="space-y-2">
           {items.map((item) => <Item key={item.id} item={item} onChange={load} onOpen={setOpen} />)}
-          {!items.length && !error && <p className="py-8 text-center text-sm text-zinc-500"><Play className="mx-auto mb-2 h-6 w-6 opacity-40" />{query || kind ? 'No files match your filters.' : 'Files saved by your agents will appear here.'}</p>}
+          {!items.length && !error && <p className="py-8 text-center text-sm text-zinc-600 dark:text-zinc-400"><Play className="mx-auto mb-2 h-6 w-6 opacity-40" />{query || kind ? 'No files match your filters.' : 'Files saved by your agents will appear here.'}</p>}
         </div>
       </div>
       <DrivePreview item={open} onClose={() => setOpen(null)} />

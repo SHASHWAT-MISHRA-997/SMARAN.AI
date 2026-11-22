@@ -1,0 +1,50 @@
+import io
+
+from docx import Document
+
+from app import pages
+
+DOC = "Intro\n| Item | Cost |\n|---|---|\n| Robot | 12 |\n| Pipe \\| fitting | 3 |\nAfter"
+
+
+def test_blocks_reads_a_markdown_table():
+    found = pages.blocks(DOC)
+    assert [b["type"] for b in found] == ["paragraph", "table", "paragraph"]
+    assert found[1]["rows"] == [["Item", "Cost"], ["Robot", "12"], ["Pipe | fitting", "3"]]
+
+
+def test_word_export_has_a_real_table():
+    document = Document(io.BytesIO(pages.to_docx("T", DOC)))
+    assert len(document.tables) == 1
+    table = document.tables[0]
+    assert table.cell(1, 0).text == "Robot" and table.cell(2, 0).text == "Pipe | fitting"
+    assert table.cell(0, 0).paragraphs[0].runs[0].bold
+
+
+def test_media_attrs_reads_wrap_and_position():
+    caption, attrs = pages.media_attrs("photo: robot|w=45|wrap=left|pos=10,20,40,50")
+    assert caption == "robot" and attrs == {"w": 45, "wrap": "left", "pos": [10, 20, 40, 50]}
+    assert "pos" not in pages.media_attrs("x|pos=1,2,3")[1]
+    assert "pos" not in pages.media_attrs("x|pos=a,b,c,d")[1]
+
+
+def test_powerpoint_puts_a_free_picture_where_it_was_dragged(monkeypatch):
+    from PIL import Image
+    from pptx import Presentation
+    from pptx.util import Emu
+    from app import page_assets
+    png = io.BytesIO()
+    Image.new("RGB", (400, 200), "red").save(png, "PNG")
+    monkeypatch.setattr(page_assets, "picture_bytes", lambda url, user_id=None: png.getvalue())
+    deck = "# Deck\n# Robots\n- point\n![photo: robot|pos=25,10,50,40](https://example.com/r.png)"
+    shown = Presentation(io.BytesIO(pages.to_pptx("Deck", deck)))
+    pictures = [s for slide in shown.slides for s in slide.shapes if s.shape_type == 13]
+    assert len(pictures) == 1
+    pic = pictures[0]
+    assert abs(Emu(pic.left).inches - 13.333 * 0.25) < 0.02 and abs(Emu(pic.width).inches - 13.333 * 0.5) < 0.02
+    assert abs(Emu(pic.top).inches - 0.75) < 0.02 and abs(Emu(pic.height).inches - 3.0) < 0.02
+
+
+def test_html_export_has_a_table():
+    html = pages.to_html("T", DOC)
+    assert '<table class="doc-table">' in html and "<th>Item</th>" in html and "<td>Robot</td>" in html

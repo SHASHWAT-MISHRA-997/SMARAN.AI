@@ -166,6 +166,8 @@ def providers(kind: str) -> List[Dict]:
             "models": [{"id": "aihorde-flux-schnell", "label": "Community FLUX / SD",
                         "note": "community GPUs · availability and wait times vary"}],
         })
+    if kind == "video":
+        listed.append(_freevideo_provider())
     hf_models = HF_IMAGE_MODELS if kind == "image" else HF_VIDEO_MODELS
     hf_q = media_quota_status("huggingface")
     listed.append({
@@ -180,6 +182,33 @@ def providers(kind: str) -> List[Dict]:
     if kind == "image":
         listed[-2], listed[-1] = listed[-1], listed[-2]
     return listed
+
+
+def _freevideo_provider() -> Dict:
+    """FreeVideo (MiniMax H3) on this PC: free, offline, no quota - when installed and running."""
+    from app import freevideo
+    state = freevideo.status()
+    if state["running"]:
+        why, status = "", "ready"
+    elif state["installed"]:
+        why, status = ("FreeVideo is installed but not running. Open FreeVideo (it starts ComfyUI), "
+                       "then press Refresh."), "not_running"
+    else:
+        why, status = ("Free forever and offline: makes videos on this PC with MiniMax H3. Needs an NVIDIA GPU "
+                       "(8 GB VRAM and 16 GB RAM recommended; 6 GB works, slowly). Install FreeVideo, open it once, "
+                       "and SMARAN uses it from here."), "not_installed"
+    return {
+        "id": "freevideo", "label": "This PC · FreeVideo (MiniMax H3)", "ready": bool(state["running"]),
+        "cost": "free · offline · no quota", "why": why, "key_provider": "", "key_url": freevideo.RELEASES,
+        "download_url": freevideo.RELEASES, "local": True, "status": status,
+        "status_detail": state.get("message", ""),
+        "models": [
+            {"id": "light", "label": "Light", "note": "fastest - start here"},
+            {"id": "medium", "label": "Medium", "note": "sharper"},
+            {"id": "high", "label": "High", "note": "slow on a 6-8 GB GPU"},
+            {"id": "max", "label": "Max", "note": "best, slowest"},
+        ] if state["running"] else [],
+    }
 
 
 # ── making it ────────────────────────────────────────────────────────────────

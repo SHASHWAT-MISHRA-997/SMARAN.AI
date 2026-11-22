@@ -500,7 +500,7 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
                 )}
                 {mode === REGISTER && (
                   <div className="space-y-2 rounded-xl border border-zinc-800 p-3">
-                    <p className="text-[11px] leading-relaxed text-zinc-400">
+                    <p className="text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                       Security questions (required). Answer both questions,
                       so pick answers that will not change.
                     </p>
@@ -596,7 +596,7 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
                   them to opposite edges and a narrow phone then broke one in
                   half - "Back to sign / in" across two lines. They wrap as
                   whole links now, or sit on one row when they fit. */}
-              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-zinc-400">
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                 {mode === SIGN_IN ? (
                   <>
                     <button type="button" className="whitespace-nowrap underline hover:text-zinc-200"
@@ -651,7 +651,7 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
                           not set up
                         </span>
                       )}
-                      <ArrowRight className="h-4 w-4 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-red-400" />
+                      <ArrowRight className="h-4 w-4 text-zinc-600 dark:text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:text-red-400" />
                     </>
                   )}
                 </button>

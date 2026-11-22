@@ -574,6 +574,44 @@ class _SignInBrowser:
             raise ValueError("Unsupported sign-in URL")
         return webbrowser.open(url)
 
+    def pick_folder(self, start=""):
+        """Windows' own "Select folder" dialog. Returns the folder, or ""."""
+        import webview
+        window = webview.windows[0] if webview.windows else None
+        if window is None:
+            return ""
+        start = str(start or "")
+        chosen = window.create_file_dialog(webview.FOLDER_DIALOG,
+                                           directory=start if os.path.isdir(start) else "")
+        if not chosen:
+            return ""
+        return str(chosen[0] if isinstance(chosen, (list, tuple)) else chosen)
+
+    def save_file(self, name, data_base64):
+        """Windows' own Save As dialog, so the person picks the folder.
+
+        A browser-style download goes nowhere in this window, and saving
+        silently into Documents left people asking whether it happened.
+        Returns the saved path, or "" when the dialog was cancelled."""
+        import base64
+        import re as _re
+        import webview
+
+        safe = _re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", str(name or "SMARAN file")).strip(" .")[:150] or "SMARAN file"
+        data = base64.b64decode(str(data_base64 or ""), validate=True)
+        if len(data) > 512 * 1024 * 1024:
+            raise ValueError("File too large to save")
+        window = webview.windows[0] if webview.windows else None
+        if window is None:
+            raise RuntimeError("No window to show the Save dialog in")
+        chosen = window.create_file_dialog(webview.SAVE_DIALOG, save_filename=safe)
+        if not chosen:
+            return ""
+        path = chosen[0] if isinstance(chosen, (list, tuple)) else chosen
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return str(path)
+
 
 def _keep_running_on_close(window) -> None:
     """Settings > General (Desktop) > Keep running when the window is closed.
@@ -603,12 +641,48 @@ def _keep_running_on_close(window) -> None:
             state["tray"].remove()
         window.destroy()
 
+    def page_event(name: str) -> None:
+        reopen()
+        try:
+            window.evaluate_js("window.dispatchEvent(new CustomEvent(%r))" % name)
+        except Exception:  # noqa: BLE001
+            logger.info("Could not reach the page for %s", name, exc_info=True)
+
+    def dictation_label() -> str:
+        try:
+            from app import desktop_prefs, dictation
+            if dictation.status().get("dictate_recording"):
+                return "Stop dictating and type it"
+            shortcut = desktop_prefs.load().get("dictate_shortcut") or ""
+            return "Dictate into any app" + (" (%s)" % shortcut if shortcut else "")
+        except Exception:  # noqa: BLE001
+            return "Dictate into any app"
+
+    def dictate() -> None:
+        from app import dictation
+        dictation.toggle()
+
+    def quick_entry_label() -> str:
+        try:
+            from app import desktop_prefs
+            shortcut = desktop_prefs.load().get("quick_entry_shortcut") or ""
+        except Exception:  # noqa: BLE001
+            shortcut = ""
+        return "Quick ask" + (" (%s)" % shortcut if shortcut else "")
+
+    extras = [
+        ("Talk to SMARAN (voice on / off)", lambda: page_event("smaran:toggle-voice")),
+        (quick_entry_label, lambda: page_event("smaran:quick-entry")),
+        (dictation_label, dictate),
+        ("Shortcuts and background settings…", lambda: page_event("smaran:open-settings-desktop")),
+    ]
+
     def to_tray() -> bool:
         """Show the tray icon. False when there is none, so nothing is hidden."""
         try:
             from app.tray_icon import Tray
             if state["tray"] is None:
-                state["tray"] = Tray(reopen, quit_now)
+                state["tray"] = Tray(reopen, quit_now, tip="SMARAN.AI", extras=extras)
             notice = "" if state["told"] else (
                 "SMARAN is still running here: Dots, Telegram and scheduled jobs keep working. "
                 "Right-click this icon to open it or quit.")
@@ -682,6 +756,17 @@ def _open_window(url: str) -> bool:
         # Without one the window is shown rather than lost.
         if hidden and not (to_tray and to_tray()):
             window.events.loaded += lambda: window.show()
+        elif to_tray and not hidden:
+            # In the notification area from the start, as ChatGPT and Claude
+            # are: voice, quick ask and dictation are a right-click away even
+            # while the window is open. It was there only after closing with
+            # "Keep running" on, so SMARAN looked absent from the tray.
+            def _tray_when_loaded():
+                try:
+                    to_tray()
+                except Exception:  # noqa: BLE001
+                    logger.info("Tray icon could not be shown", exc_info=True)
+            window.events.loaded += _tray_when_loaded
         # Not private. pywebview's default is private_mode=True, which throws
         # away the WebView's cookies and storage when the window closes: every
         # launch signed the person out and forgot every setting kept in the

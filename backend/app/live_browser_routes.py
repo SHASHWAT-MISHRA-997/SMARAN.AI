@@ -35,6 +35,51 @@ _stop = threading.Event()
 
 class BrowseRequest(BaseModel):
     task: str = Field(..., min_length=1, max_length=2000)
+    #: "code": SMARAN Code's in-built browser - the one its panel shows, which
+    #: may open the project's own localhost dev server and stays open after.
+    target: str = Field("live", pattern=r"^(live|code)$")
+
+
+class _CodeBrowser:
+    """SMARAN Code's browser, lent to run_task.
+
+    The panel's Run button used to start the Live Browser instead: a separate,
+    headless window that refuses localhost and closes when done. So "Open
+    http://localhost:3000, test login" - the panel's own example - was refused,
+    and whatever it did browse never appeared in the panel. This hands
+    run_task the panel's own browser, keeps it open afterwards, and updates the
+    panel's picture after every step.
+    """
+
+    _ACTIONS = ("open", "click", "type", "scroll", "back")
+
+    def __init__(self, computer):
+        self._computer = computer
+        self._browser = None
+
+    def start(self) -> None:
+        self._browser = self._computer._ensure(visible=False)
+
+    def close(self) -> None:
+        # Kept open: the person goes on looking at it in the panel.
+        if self._browser is not None:
+            try:
+                self._computer._remember(self._browser, self._computer.action or "Task finished")
+            except Exception:  # noqa: BLE001 - only the picture is lost
+                pass
+
+    def __getattr__(self, name):
+        attr = getattr(self._browser, name)
+        if name in self._ACTIONS and callable(attr):
+            def step(*args, **kwargs):
+                said = attr(*args, **kwargs)
+                try:
+                    self._computer._remember(self._browser, str(said))
+                except Exception:  # noqa: BLE001
+                    pass
+                return said
+            return step
+        return attr
 
 
 @router.get("/status")
@@ -82,9 +127,14 @@ async def browse(body: BrowseRequest, current_user=Depends(get_current_user)):
     _stop.clear()
     events: "queue.Queue[Optional[dict]]" = queue.Queue()
 
+    browser = None
+    if body.target == "code":
+        from . import dot_computer
+        browser = _CodeBrowser(dot_computer.get("code_workspace"))
+
     def work() -> None:
         try:
-            live_browser.run_task(body.task, events.put, _stop.is_set)
+            live_browser.run_task(body.task, events.put, _stop.is_set, browser=browser)
         finally:
             events.put(None)
             _active.release()

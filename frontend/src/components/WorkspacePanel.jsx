@@ -104,6 +104,27 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
     }
   };
 
+  // Windows' own folder dialog in the desktop window (desktop_app.py
+  // pick_folder); the in-app browser below works everywhere else.
+  const nativePicker = typeof window !== 'undefined' && Boolean(window.pywebview?.api?.pick_folder);
+  const pickNative = async () => {
+    try {
+      const folder = await window.pywebview.api.pick_folder(status?.root || browser?.path || '');
+      if (folder) { await act('/open', { folder }); setBrowser(null); }
+    } catch (e) { setError(e?.message || String(e)); }
+  };
+  // A sub-folder made from here, then opened into.
+  const makeFolder = async () => {
+    const name = (window.prompt('New folder name') || '').trim();
+    if (!name || !browser?.path) return;
+    if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') { setError('That name cannot be a folder name.'); return; }
+    setBusy(true);
+    try {
+      const made = await call('/mkdir', { method: 'POST', body: JSON.stringify({ parent: browser.path, name }) });
+      await browse(made.path);
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  };
+
   if (!isOpen) return null;
 
   const pending = status?.pending || [];
@@ -150,10 +171,18 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
               </p>
 
               {!browser ? (
-                <button type="button" onClick={() => browse()}
-                  className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-xs font-black text-cyan-200 hover:bg-cyan-500/20">
-                  Choose a folder
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {nativePicker && (
+                    <button type="button" onClick={pickNative}
+                      className="rounded-xl bg-cyan-600 px-4 py-2 text-xs font-black text-white hover:bg-cyan-500">
+                      Browse… (Windows folder picker)
+                    </button>
+                  )}
+                  <button type="button" onClick={() => browse()}
+                    className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2 text-xs font-black text-cyan-200 hover:bg-cyan-500/20">
+                    Choose a folder here
+                  </button>
+                </div>
               ) : (
                 <div className="rounded-xl border border-zinc-800 bg-zinc-900/50">
                   <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-800 px-3 py-2">
@@ -165,7 +194,19 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
                     ))}
                   </div>
 
-                  <p className="truncate px-3 py-2 font-mono text-[10px] text-zinc-500">{browser.path}</p>
+                  <div className="flex items-center gap-2 px-3 py-2">
+                    <p className="min-w-0 flex-1 truncate font-mono text-[10px] text-zinc-500">{browser.path}</p>
+                    <button type="button" onClick={makeFolder} disabled={busy}
+                      className="shrink-0 rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:text-white disabled:opacity-40">
+                      + New folder
+                    </button>
+                    {nativePicker && (
+                      <button type="button" onClick={pickNative}
+                        className="shrink-0 rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:text-white">
+                        Browse…
+                      </button>
+                    )}
+                  </div>
 
                   <div className="max-h-64 overflow-auto border-t border-zinc-800">
                     {browser.parent && (
@@ -192,7 +233,7 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
                     )}
                   </div>
 
-                  <button type="button" onClick={() => act('/open', { folder: browser.path })}
+                  <button type="button" onClick={() => { act('/open', { folder: browser.path }); setBrowser(null); }}
                     className="w-full rounded-b-xl border-t border-zinc-800 bg-cyan-500/10 px-3 py-2.5 text-xs font-black text-cyan-200 hover:bg-cyan-500/20">
                     Open this folder
                   </button>
@@ -212,11 +253,66 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
                     ? `${pending.length} change${pending.length > 1 ? 's' : ''} waiting for you to approve.`
                     : 'Folder open. Nothing has been written yet - ask for a change in the chat and it will appear here to approve first.'}
                 </p>
-                <button type="button" onClick={() => { act('/close', {}); setBrowser(null); }}
-                  className="shrink-0 rounded-lg border border-zinc-700 px-2.5 py-1 text-[10px] font-bold text-zinc-400 hover:text-white">
-                  Close folder
-                </button>
+                <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                  {nativePicker && (
+                    <button type="button" onClick={pickNative}
+                      className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/20">
+                      Browse…
+                    </button>
+                  )}
+                  <button type="button" onClick={() => browse(browser ? undefined : status.root)}
+                    className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/20">
+                    {browser ? 'Hide folders' : 'Change folder'}
+                  </button>
+                  <button type="button" onClick={() => { act('/close', {}); setBrowser(null); }}
+                    className="rounded-lg border border-zinc-700 px-2.5 py-1 text-[10px] font-bold text-zinc-400 hover:text-white">
+                    Close folder
+                  </button>
+                </div>
               </div>
+
+              {/* Changing project: the folders inside the open one first, so a
+                  sub-folder of Desktop is one click away - it used to take
+                  Close folder and starting again from the drive. */}
+              {browser && (
+                <div className="rounded-xl border border-zinc-800 bg-zinc-900/50">
+                  <div className="flex items-center gap-2 px-3 py-2">
+                    <p className="min-w-0 flex-1 truncate font-mono text-[10px] text-zinc-500">{browser.path}</p>
+                    <button type="button" onClick={makeFolder} disabled={busy}
+                      className="shrink-0 rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:text-white disabled:opacity-40">
+                      + New folder
+                    </button>
+                  </div>
+                  <div className="max-h-56 overflow-auto border-t border-zinc-800">
+                    {browser.parent && (
+                      <button type="button" onClick={() => browse(browser.parent)}
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-zinc-400 hover:bg-white/5">
+                        <ChevronRight className="h-3.5 w-3.5 rotate-180" /> Up one level
+                      </button>
+                    )}
+                    {browser.folders.map((f) => (
+                      <div key={f.path} className="flex items-center gap-1 border-t border-zinc-800/60">
+                        <button type="button" onClick={() => browse(f.path)}
+                          className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/5">
+                          <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                          <span className="truncate">{f.name}</span>
+                        </button>
+                        <button type="button" onClick={() => { act('/open', { folder: f.path }); setBrowser(null); }}
+                          className="mr-2 shrink-0 rounded-md bg-cyan-500/15 px-2 py-1 text-[10px] font-black text-cyan-200 hover:bg-cyan-500/25">
+                          Open
+                        </button>
+                      </div>
+                    ))}
+                    {!browser.folders.length && <p className="px-3 py-3 text-[11px] text-zinc-500">No sub-folders here.</p>}
+                  </div>
+                  {browser.path !== status.root && (
+                    <button type="button" onClick={() => { act('/open', { folder: browser.path }); setBrowser(null); }}
+                      className="w-full rounded-b-xl border-t border-zinc-800 bg-cyan-500/10 px-3 py-2.5 text-xs font-black text-cyan-200 hover:bg-cyan-500/20">
+                      Work in this folder instead
+                    </button>
+                  )}
+                </div>
+              )}
 
               {pending.map((change) => (
                 <article key={change.id} className="rounded-xl border border-zinc-800 bg-zinc-900/40">

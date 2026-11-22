@@ -156,7 +156,9 @@ def _subtree(index: Dict[str, Dict], page_id: str) -> List[str]:
 def _public(page_id: str, page: Dict) -> Dict:
     return {"id": page_id, **{k: page.get(k) for k in
             ("title", "icon", "parent_id", "order", "created_at", "updated_at", "version", "trashed")},
-            "theme": page.get("theme") or DEFAULT_THEME, "kind": page.get("kind") or "page"}
+            "theme": page.get("theme") or DEFAULT_THEME, "kind": page.get("kind") or "page",
+            "transition": page.get("transition") or "fade", "animation": page.get("animation") or "rise",
+            "background": page.get("background") or "gradient", "doc_style": page.get("doc_style") or {}}
 
 
 # --- the Markdown subset ---------------------------------------------------------
@@ -164,13 +166,59 @@ def _public(page_id: str, page: Dict) -> Dict:
 _PAGE_LINK = re.compile(r"\[\[page:([A-Za-z0-9_-]{8,32})\|([^\]\n]*)\]\]")
 
 
+def media_attrs(label: str):
+    """(caption, {w, align, crop, side}) from a picture's label - frontend utils/mediaAttrs.js."""
+    caption, *parts = (label or "").split("|")
+    attrs = {}
+    for part in parts:
+        key, _, value = part.partition("=")
+        key, value = key.strip(), value.strip()
+        if key == "w" and value.isdigit() and 10 <= int(value) <= 100:
+            attrs["w"] = int(value)
+        elif key == "align" and value in ("left", "center", "right"):
+            attrs["align"] = value
+        elif key == "crop" and value in ("16:9", "4:3", "1:1", "3:4", "9:16"):
+            attrs["crop"] = value
+        elif key == "side" and value in ("left", "right"):
+            attrs["side"] = value
+        elif key == "wrap" and value in ("left", "right"):
+            attrs["wrap"] = value
+        elif key == "pos":
+            try:
+                pos = [int(n) for n in value.split(",")]
+            except ValueError:
+                continue
+            if len(pos) == 4 and all(0 <= n <= 100 for n in pos) and pos[2] >= 5 and pos[3] >= 5:
+                attrs["pos"] = pos
+    caption = re.sub(r"^(photo|image|picture|gif|video)\s*:\s*", "", caption.strip(), flags=re.I)
+    return caption, attrs
+
+
 def media_kind(alt: str, url: str) -> str:
     """photo, gif or video - from what the line says, else from the file."""
     said = (alt or "").split(":", 1)[0].strip().lower()
+    path = (url or "").split("?", 1)[0].lower()
+    # The file wins over the words: a .jpg labelled "video" cannot play.
+    if path.endswith((".jpg", ".jpeg", ".png", ".webp", ".svg", ".avif")):
+        return "photo"
+    if path.endswith(".gif"):
+        return "gif"
     if said in ("gif", "video"):
         return said
-    path = url.split("?", 1)[0].lower()
     return "video" if path.endswith((".mp4", ".webm", ".ogv", ".mov")) else "gif" if path.endswith(".gif") else "photo"
+
+
+_TABLE_RULE = re.compile(r"^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$")
+
+
+def table_cells(line: str) -> List[str]:
+    """One Markdown table row as its cells (pipes inside a cell are written \\|)."""
+    body = line.strip()
+    if body.startswith("|"):
+        body = body[1:]
+    if body.endswith("|") and not body.endswith("\\|"):
+        body = body[:-1]
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", body)]
 
 
 def blocks(text: str) -> List[Dict]:
@@ -181,6 +229,21 @@ def blocks(text: str) -> List[Dict]:
     i = 0
     while i < len(lines):
         line = lines[i]
+        align = ""
+        if not line.startswith("```"):
+            from app import rich_text
+            line, align = rich_text.split_align(line)
+        before = len(out)
+        if line.lstrip().startswith("|") and i + 1 < len(lines) and _TABLE_RULE.match(lines[i + 1].strip()):
+            rows = [table_cells(line)]
+            i += 2
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                rows.append(table_cells(lines[i]))
+                i += 1
+            width = max(len(r) for r in rows)
+            rows = [r + [""] * (width - len(r)) for r in rows]
+            out.append({"type": "table", "rows": rows, "text": " · ".join(" | ".join(r) for r in rows)})
+            continue
         if line.startswith("```"):
             body: List[str] = []
             i += 1
@@ -209,13 +272,16 @@ def blocks(text: str) -> List[Dict]:
             out.append({"type": "divider", "text": ""})
         else:
             out.append({"type": "paragraph", "text": line})
+        if align and len(out) > before:
+            out[-1]["align"] = align
         i += 1
     return out
 
 
 def _plain(text: str) -> str:
     """Inline Markdown as plain words (for search and Word runs)."""
-    text = _PAGE_LINK.sub(lambda m: m.group(2), text or "")
+    from app import rich_text
+    text = _PAGE_LINK.sub(lambda m: m.group(2), rich_text.plain(text or ""))
     text = re.sub(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)", r"\1", text)
     return re.sub(r"(\*\*|~~|\*|`)", "", text)
 
@@ -247,11 +313,75 @@ def _runs(text: str):
             yield part, False, False, False, False, None
 
 
-def to_docx(title: str, text: str, user_id=None) -> bytes:
+def _docx_runs(para, text: str) -> None:
+    """One line into Word runs, with its formatting (rich_text) and Markdown."""
+    from docx.enum.text import WD_COLOR_INDEX
+    from docx.shared import Pt, RGBColor
+    from app import rich_text
+    for piece, style in rich_text.pieces(text):
+        for words, bold, italic, strike, code, link in _runs(piece):
+            run = para.add_run(words + (" (%s)" % link if link else ""))
+            run.bold, run.italic = bold or style.get("bold"), italic or style.get("italic")
+            run.font.strike = strike or bool(style.get("strike"))
+            if code:
+                run.font.name = "Consolas"
+            if style.get("underline"):
+                run.underline = True
+            if style.get("highlight") or style.get("background"):
+                run.font.highlight_color = WD_COLOR_INDEX.YELLOW
+            if style.get("color"):
+                run.font.color.rgb = RGBColor.from_string(style["color"].lstrip("#").upper())
+            if style.get("size"):
+                run.font.size = Pt(style["size"] * 0.75)          # px -> pt
+            if style.get("font"):
+                run.font.name = style["font"]
+            if style.get("sup"):
+                run.font.superscript = True
+            if style.get("sub"):
+                run.font.subscript = True
+
+
+def clean_doc_style(style: Dict) -> Dict:
+    """A document's layout (ribbon > Layout), only known keys and values kept."""
+    from app import rich_text
+    out: Dict = {}
+    if style.get("font") in rich_text.FONTS:
+        out["font"] = style["font"]
+    try:
+        size = float(style.get("font_size") or 0)
+        if 8 <= size <= 24:
+            out["font_size"] = size
+    except (TypeError, ValueError):
+        pass
+    try:
+        spacing = float(style.get("line_spacing") or 0)
+        if 1 <= spacing <= 3:
+            out["line_spacing"] = spacing
+    except (TypeError, ValueError):
+        pass
+    if style.get("page_size") in ("a4", "letter", "wide"):
+        out["page_size"] = style["page_size"]
+    if style.get("margins") in ("narrow", "normal", "wide"):
+        out["margins"] = style["margins"]
+    return out
+
+
+def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = None) -> bytes:
     import docx
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Pt
 
     document = docx.Document()
+    doc_style = doc_style or {}
+    normal = document.styles["Normal"]
+    if doc_style.get("font"):
+        normal.font.name = doc_style["font"]
+    if doc_style.get("font_size"):
+        normal.font.size = Pt(float(doc_style["font_size"]))
+    if doc_style.get("line_spacing"):
+        normal.paragraph_format.line_spacing = float(doc_style["line_spacing"])
+    aligns = {"center": WD_ALIGN_PARAGRAPH.CENTER, "right": WD_ALIGN_PARAGRAPH.RIGHT,
+              "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}
     document.add_heading(title or "Untitled", level=0)
     styles = {"h1": "Heading 1", "h2": "Heading 2", "h3": "Heading 3", "bullet": "List Bullet",
               "numbered": "List Number", "quote": "Quote", "todo": "List Bullet"}
@@ -265,15 +395,30 @@ def to_docx(title: str, text: str, user_id=None) -> bytes:
                     from docx.shared import Inches
                     from PIL import Image
                     image=Image.open(io.BytesIO(data))
-                    scale=min(6/image.width,8/image.height)
-                    document.add_picture(io.BytesIO(data),width=Inches(image.width*scale),height=Inches(image.height*scale))
-                    if block['text']: document.add_paragraph(block['text'])
+                    caption, attrs = media_attrs(block['text'])
+                    share = attrs.get('w', 100) / 100
+                    scale = min(6 * share / image.width, 8 * share / image.height)
+                    document.add_picture(io.BytesIO(data), width=Inches(image.width*scale), height=Inches(image.height*scale))
+                    from docx.enum.text import WD_ALIGN_PARAGRAPH
+                    document.paragraphs[-1].alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT, "right": WD_ALIGN_PARAGRAPH.RIGHT}.get(
+                        attrs.get('align'), WD_ALIGN_PARAGRAPH.CENTER)
+                    if caption: document.add_paragraph(caption)
                 else: document.add_paragraph('Video: '+block['text']+' (available in the SMARAN page)')
             except Exception:
                 document.add_paragraph('Media unavailable: '+block['text'])
             continue
         if kind == "divider":
             document.add_paragraph("―" * 20)
+            continue
+        if kind == "table":
+            rows = block["rows"]
+            table = document.add_table(rows=len(rows), cols=len(rows[0]))
+            table.style = "Table Grid"
+            for r, row in enumerate(rows):
+                for c, value in enumerate(row):
+                    run = table.cell(r, c).paragraphs[0].add_run(_plain(value))
+                    run.bold = r == 0
+            document.add_paragraph()
             continue
         if kind == "code":
             para = document.add_paragraph()
@@ -282,13 +427,11 @@ def to_docx(title: str, text: str, user_id=None) -> bytes:
             run.font.size = Pt(9.5)
             continue
         para = document.add_paragraph(style=styles.get(kind))
+        if block.get("align") in aligns:
+            para.alignment = aligns[block["align"]]
         if kind == "todo":
             para.add_run("☑ " if block.get("checked") else "☐ ")
-        for words, bold, italic, strike, code, link in _runs(block["text"]):
-            run = para.add_run(words + (" (%s)" % link if link else ""))
-            run.bold, run.italic, run.font.strike = bold, italic, strike
-            if code:
-                run.font.name = "Consolas"
+        _docx_runs(para, block["text"])
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
@@ -299,6 +442,20 @@ def _html_escape(text: str) -> str:
 
 
 def _inline_html(line: str) -> str:
+    from app import rich_text
+    out = []
+    for piece, style in rich_text.pieces(line):
+        inner = _markdown_html(piece)
+        if style.get("sup"):
+            inner = "<sup>%s</sup>" % inner
+        if style.get("sub"):
+            inner = "<sub>%s</sub>" % inner
+        rule = rich_text.css(style)
+        out.append('<span style="%s">%s</span>' % (rule, inner) if rule else inner)
+    return "".join(out)
+
+
+def _markdown_html(line: str) -> str:
     html = []
     for words, bold, italic, strike, code, link in _runs(line):
         piece = _html_escape(words)
@@ -329,8 +486,9 @@ def _body_html(block_list: List[Dict], user_id=None) -> str:
             if want:
                 body.append("<%s>" % want)
             open_list = want
+        aligned = ' style="text-align:%s"' % block["align"] if block.get("align") in ("center", "right", "justify") else ""
         if kind in ("h1", "h2", "h3"):
-            body.append("<%s>%s</%s>" % (kind, inline(block["text"]), kind))
+            body.append("<%s%s>%s</%s>" % (kind, aligned, inline(block["text"]), kind))
         elif kind in ("bullet", "numbered"):
             body.append("<li>%s</li>" % inline(block["text"]))
         elif kind == "todo":
@@ -339,6 +497,11 @@ def _body_html(block_list: List[Dict], user_id=None) -> str:
             body.append("<blockquote>%s</blockquote>" % inline(block["text"]))
         elif kind == "code":
             body.append("<pre><code>%s</code></pre>" % _html_escape(block["text"]))
+        elif kind == "table":
+            rows = block["rows"]
+            head = "".join("<th>%s</th>" % inline(c) for c in rows[0])
+            rest = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % inline(c) for c in row) for row in rows[1:])
+            body.append('<table class="doc-table"><thead><tr>%s</tr></thead><tbody>%s</tbody></table>' % (head, rest))
         elif kind == 'media':
             from app import page_assets
             try:
@@ -348,14 +511,22 @@ def _body_html(block_list: List[Dict], user_id=None) -> str:
                     from PIL import Image
                     mime=Image.MIME[Image.open(io.BytesIO(data)).format]
                     source='data:'+mime+';base64,'+base64.b64encode(data).decode('ascii')
-                    body.append('<figure><img style="max-width:100%%;max-height:450px;object-fit:contain" src="%s"/><figcaption>%s</figcaption></figure>' % (source,_html_escape(block['text'])))
+                    caption, attrs = media_attrs(block['text'])
+                    side = {"left": "margin-right:auto", "right": "margin-left:auto"}.get(attrs.get('align'), "margin:0 auto")
+                    fit = "aspect-ratio:%s;object-fit:cover" % attrs['crop'].replace(':', '/') if attrs.get('crop') else "object-fit:contain"
+                    if attrs.get('wrap'):
+                        # Words flow around it, as in the editor.
+                        side = "float:%s;margin:0 %s 8pt %s" % (attrs['wrap'], "14pt" if attrs['wrap'] == 'left' else "0",
+                                                               "14pt" if attrs['wrap'] == 'right' else "0")
+                    body.append('<figure style="width:%d%%;%s"><img style="width:100%%;max-height:450px;%s" src="%s"/><figcaption>%s</figcaption></figure>'
+                                % (attrs.get('w', 40 if attrs.get('wrap') else 100), side, fit, source, _html_escape(caption)))
                 else: body.append('<p>Video: %s (available in the SMARAN page)</p>' % _html_escape(block['text']))
             except Exception:
                 body.append('<p>Media unavailable: %s</p>' % _html_escape(block['text']))
         elif kind == "divider":
             body.append("<hr/>")
         elif block["text"].strip():
-            body.append("<p>%s</p>" % inline(block["text"]))
+            body.append("<p%s>%s</p>" % (aligned, inline(block["text"])))
     if open_list:
         body.append("</%s>" % open_list)
     return "".join(body)
@@ -395,13 +566,22 @@ def _render_pdf(parts: List[str], css: str, page_box, margin: float, background:
     return doc.tobytes(garbage=3, deflate=True)
 
 
-def to_pdf(title: str, text: str, user_id=None) -> bytes:
+def to_pdf(title: str, text: str, user_id=None, doc_style: Optional[Dict] = None) -> bytes:
     import pymupdf
 
-    css = ("body{font-family:sans-serif;font-size:11pt;line-height:1.45}"
-           "pre{font-family:monospace;font-size:9pt;background:#f2f2f2}"
-           "blockquote{color:#555;margin-left:12pt}")
-    return _render_pdf([to_html(title, text,user_id)], css, pymupdf.paper_rect("a4"), 54)
+    doc_style = doc_style or {}
+    family = {"Georgia": "serif", "Times New Roman": "serif", "Cambria": "serif", "Garamond": "serif",
+              "Courier New": "monospace", "Consolas": "monospace"}.get(doc_style.get("font", ""), "sans-serif")
+    css = ("body{font-family:%s;font-size:%gpt;line-height:%g}" % (
+        family, doc_style.get("font_size") or 11, (doc_style.get("line_spacing") or 1.25) * 1.15)) + (
+        "pre{font-family:monospace;font-size:9pt;background:#f2f2f2}"
+        "blockquote{color:#555;margin-left:12pt}"
+        ".doc-table{border-collapse:collapse;width:100%;margin:8pt 0}"
+        ".doc-table th,.doc-table td{border:1px solid #c7cbd6;padding:4pt 6pt;text-align:left;vertical-align:top}"
+        ".doc-table th{background:#eef0ff;font-weight:bold}")
+    paper = pymupdf.paper_rect("letter" if doc_style.get("page_size") == "letter" else "a4")
+    margin = {"narrow": 36, "normal": 54, "wide": 80}.get(doc_style.get("margins") or "normal", 54)
+    return _render_pdf([to_html(title, text, user_id)], css, paper, margin)
 
 
 # --- slides ----------------------------------------------------------------------
@@ -411,13 +591,67 @@ def to_pdf(title: str, text: str, user_id=None) -> bytes:
 # PagesView.jsx splits the page the same way (splitSlides in pageBlocks.js).
 
 #: background, text, accent - shared by Present mode, PowerPoint and PDF.
+#: bg2 makes the background a gradient (bg -> bg2), accent2 the second shape
+#: colour, font the display face for titles. The first four kept their ids.
 THEMES = {
-    "midnight": {"label": "Midnight", "bg": "#0f172a", "fg": "#e2e8f0", "accent": "#818cf8"},
-    "paper": {"label": "Paper", "bg": "#ffffff", "fg": "#1f2937", "accent": "#4f46e5"},
-    "sunset": {"label": "Sunset", "bg": "#3b0a2a", "fg": "#fde7ef", "accent": "#fb923c"},
-    "forest": {"label": "Forest", "bg": "#0b2b1f", "fg": "#e3f4ea", "accent": "#34d399"},
+    "midnight": {"label": "Midnight", "bg": "#0f172a", "bg2": "#1e1b4b", "fg": "#e2e8f0", "accent": "#818cf8",
+                 "accent2": "#22d3ee", "font": "Inter"},
+    "paper": {"label": "Paper", "bg": "#ffffff", "bg2": "#eef2ff", "fg": "#1f2937", "accent": "#4f46e5",
+              "accent2": "#06b6d4", "font": "Inter"},
+    "sunset": {"label": "Sunset", "bg": "#3b0a2a", "bg2": "#7c2d12", "fg": "#fde7ef", "accent": "#fb923c",
+               "accent2": "#f472b6", "font": "Georgia"},
+    "forest": {"label": "Forest", "bg": "#0b2b1f", "bg2": "#14532d", "fg": "#e3f4ea", "accent": "#34d399",
+               "accent2": "#a3e635", "font": "Georgia"},
+    "corporate": {"label": "Corporate", "bg": "#f8fafc", "bg2": "#e2e8f0", "fg": "#0f172a", "accent": "#1d4ed8",
+                  "accent2": "#0ea5e9", "font": "Segoe UI"},
+    "neon": {"label": "Neon Tech", "bg": "#05010f", "bg2": "#1a0b3d", "fg": "#f5f3ff", "accent": "#a855f7",
+             "accent2": "#22d3ee", "font": "Segoe UI"},
+    "ocean": {"label": "Ocean", "bg": "#082f49", "bg2": "#0e7490", "fg": "#ecfeff", "accent": "#67e8f9",
+              "accent2": "#fde047", "font": "Segoe UI"},
+    "royal": {"label": "Royal", "bg": "#1e0b36", "bg2": "#4c1d95", "fg": "#faf5ff", "accent": "#fbbf24",
+              "accent2": "#e879f9", "font": "Georgia"},
+    "minimal": {"label": "Minimal", "bg": "#fafaf9", "bg2": "#f5f5f4", "fg": "#18181b", "accent": "#18181b",
+                "accent2": "#a1a1aa", "font": "Segoe UI"},
+    "mint": {"label": "Fresh Mint", "bg": "#f0fdfa", "bg2": "#ccfbf1", "fg": "#134e4a", "accent": "#0d9488",
+             "accent2": "#f59e0b", "font": "Segoe UI"},
 }
 DEFAULT_THEME = "midnight"
+
+#: How a deck moves: between slides, and how each slide's points arrive.
+TRANSITIONS = ("fade", "slide", "zoom", "flip", "push", "wipe", "cover", "uncover", "rotate", "dissolve", "morph",
+               "none")
+ANIMATIONS = ("rise", "pop", "stagger", "fly", "zoomin", "typewriter", "bounce", "fadein", "none")
+#: The slide background's style: the theme's colours drawn different ways.
+BACKGROUNDS = ("gradient", "solid", "mesh", "spotlight", "grid", "aurora")
+
+# Words in the request -> a fitting look, picked without asking (the owner:
+# "transition, animation, background, theme - fully automatic from the prompt").
+_STYLE_RULES = (
+    (r"\b(ai|tech|software|cyber|robot\w*|data|cloud|digital|startup|crypto|blockchain|code|coding|developer|"
+     r"machine learning|gpu|chip|automation)\b", ("neon", "zoom", "stagger")),
+    (r"\b(business|finance|sales|marketing|quarter\w*|revenue|report|strategy|investor|pitch|company|kpi|"
+     r"growth|budget|market)\b", ("corporate", "push", "rise")),
+    (r"\b(nature|forest|environment\w*|climate|green|sustainab\w*|agricultur\w*|plant\w*|wildlife|earth)\b",
+     ("forest", "fade", "rise")),
+    (r"\b(ocean|sea|water|marine|beach|travel|tour\w*|holiday|trip|island)\b", ("ocean", "slide", "rise")),
+    (r"\b(health|medical|medicine|doctor|hospital|wellness|fitness|yoga|diet|nutrition|mental)\b",
+     ("mint", "fade", "rise")),
+    (r"\b(history|culture|art|music|festival|wedding|luxury|royal|heritage|poetry|literature)\b",
+     ("royal", "flip", "pop")),
+    (r"\b(school|class|lesson|student|education|teach\w*|course|study|exam|university|lecture)\b",
+     ("paper", "slide", "stagger")),
+    (r"\b(minimal|simple|clean|design|architecture|product)\b", ("minimal", "fade", "rise")),
+    (r"\b(sunset|food|cooking|recipe|cafe|restaurant|fashion|lifestyle|summer)\b", ("sunset", "zoom", "pop")),
+)
+
+
+def deck_style(request: str) -> Dict[str, str]:
+    """A theme, transition and animation that suit what the deck is about."""
+    text = (request or "").lower()
+    for pattern, (theme, transition, animation) in _STYLE_RULES:
+        if re.search(pattern, text):
+            return {"theme": theme, "transition": transition, "animation": animation}
+    return {"theme": DEFAULT_THEME, "transition": "fade", "animation": "rise"}
 
 
 def slides(title: str, text: str) -> List[Dict]:
@@ -436,13 +670,26 @@ def _rgb(colour: str):
     return RGBColor.from_string(colour.lstrip("#").upper())
 
 
-def _fade_in(slide) -> None:
-    """A fade into the slide, as PowerPoint's own transition."""
+#: The deck's transition as PowerPoint names it (p:transition children).
+_PPTX_TRANSITION = {"fade": "fade", "slide": "push", "push": "push", "zoom": "zoom", "flip": "split", "wipe": "wipe",
+                    "cover": "cover", "uncover": "pull", "rotate": "wheel", "dissolve": "dissolve", "morph": "fade",
+                    "none": ""}
+
+
+def _fade_in(slide, kind: str = "fade") -> None:
+    """The deck's transition into the slide, as PowerPoint's own."""
     from lxml import etree
     ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    effect = _PPTX_TRANSITION.get(kind, "fade")
+    if not effect:
+        return
     transition = etree.SubElement(slide._element, "{%s}transition" % ns)  # noqa: SLF001
     transition.set("spd", "med")
-    etree.SubElement(transition, "{%s}fade" % ns)
+    child = etree.SubElement(transition, "{%s}%s" % (ns, effect))
+    if effect in ("push", "wipe", "cover", "pull"):
+        child.set("dir", "l")
+    elif effect == "wheel":
+        child.set("spokes", "1")
     # transition belongs after cSld and clrMapOvr, before timing.
     after = slide._element.find("{%s}clrMapOvr" % ns)  # noqa: SLF001
     if after is None:
@@ -451,8 +698,9 @@ def _fade_in(slide) -> None:
         after.addnext(transition)
 
 
-def _place_picture(slide, url: str, user_id=None) -> bool:
-    """A web picture on the right half of the slide; False when it will not come."""
+def _place_picture(slide, url: str, user_id=None, pos=None) -> bool:
+    """A web picture on the right half of the slide - or where it was dragged
+    to (pos: x, y, w, h in % of the slide); False when it will not come."""
     from pptx.util import Inches
     try:
         from app.page_assets import picture_bytes
@@ -460,6 +708,18 @@ def _place_picture(slide, url: str, user_id=None) -> bool:
         data=picture_bytes(url,user_id)
         if not data: return False
         image=Image.open(io.BytesIO(data))
+        if pos:
+            # Fill the box the picture was given, cropped to it as on screen.
+            x, y, w, h = (13.333 * pos[0] / 100, 7.5 * pos[1] / 100, 13.333 * pos[2] / 100, 7.5 * pos[3] / 100)
+            shape = slide.shapes.add_picture(io.BytesIO(data), Inches(x), Inches(y), width=Inches(w), height=Inches(h))
+            box, pic = w / h, image.width / image.height
+            if pic > box:
+                cut = (1 - box / pic) / 2
+                shape.crop_left = shape.crop_right = cut
+            elif pic < box:
+                cut = (1 - pic / box) / 2
+                shape.crop_top = shape.crop_bottom = cut
+            return True
         scale=min(5.4/image.width,5.0/image.height)
         slide.shapes.add_picture(io.BytesIO(data), Inches(7.3), Inches(1.9),
                                  width=Inches(image.width*scale),height=Inches(image.height*scale))
@@ -468,7 +728,39 @@ def _place_picture(slide, url: str, user_id=None) -> bool:
         return False
 
 
-def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None) -> bytes:
+def _decorate(slide, colours, cover: bool, deck) -> None:
+    """Gradient background and two accent shapes, the theme's look in PowerPoint."""
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.util import Inches
+    fill = slide.background.fill
+    if colours.get("bg2"):
+        fill.gradient()
+        fill.gradient_angle = 135
+        stops = fill.gradient_stops
+        stops[0].color.rgb, stops[0].position = _rgb(colours["bg"]), 0.0
+        stops[1].color.rgb, stops[1].position = _rgb(colours["bg2"]), 1.0
+    else:
+        fill.solid()
+        fill.fore_color.rgb = _rgb(colours["bg"])
+    width = deck.slide_width
+    bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, Inches(7.32), width, Inches(0.18))
+    bar.fill.solid(); bar.fill.fore_color.rgb = _rgb(colours["accent"]); bar.line.fill.background()
+    orb = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(10.6 if not cover else 9.8), Inches(-1.6),
+                                 Inches(4.2), Inches(4.2))
+    orb.fill.solid(); orb.fill.fore_color.rgb = _rgb(colours.get("accent2") or colours["accent"])
+    orb.line.fill.background()
+    # Translucent through the XML: python-pptx has no transparency setter.
+    try:
+        from lxml import etree
+        ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
+        clr = orb.fill._xPr.find(".//{%s}srgbClr" % ns)  # noqa: SLF001
+        alpha = etree.SubElement(clr, "{%s}alpha" % ns)
+        alpha.set("val", "22000")
+    except Exception:  # noqa: BLE001 - an opaque circle is still a circle
+        pass
+
+
+def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None, transition: str = "fade") -> bytes:
     from pptx import Presentation
     from pptx.enum.text import PP_ALIGN
     from pptx.util import Inches, Pt
@@ -479,9 +771,8 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None) -> 
     blank = deck.slide_layouts[6]
     for item in slides(title, text):
         slide = deck.slides.add_slide(blank)
-        slide.background.fill.solid()
-        slide.background.fill.fore_color.rgb = _rgb(colours["bg"])
         cover = item["cover"]
+        _decorate(slide, colours, cover, deck)
         heading = slide.shapes.add_textbox(Inches(0.8), Inches(2.6 if cover else 0.5), Inches(11.7), Inches(1.4))
         heading.text_frame.word_wrap = True
         para = heading.text_frame.paragraphs[0]
@@ -490,12 +781,13 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None) -> 
         run.text = _plain(item["title"])
         run.font.size, run.font.bold = Pt(48 if cover else 36), True
         run.font.color.rgb = _rgb(colours["accent"] if cover else colours["fg"])
-        _fade_in(slide)
+        run.font.name = colours.get("font") or "Segoe UI"
+        _fade_in(slide, transition)
         media = [b for b in item["blocks"] if b["type"] == "media"]
         item = dict(item, blocks=[b for b in item["blocks"] if b["type"] != "media"])
         # A picture or GIF takes the right half; a video, which PowerPoint
         # cannot stream from the web, becomes a link under the words.
-        picture = next((b for b in media if b.get("kind") != "video" and _place_picture(slide, b["url"],user_id)), None)
+        picture = next((b for b in media if b.get("kind") != "video" and _place_picture(slide, b["url"], user_id, media_attrs(b["text"])[1].get("pos"))), None)
         for clip in (b for b in media if b.get("kind") == "video"):
             if clip['url'].startswith('/api/pages/assets/') and user_id is not None:
                 try:
@@ -511,7 +803,7 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None) -> 
         if not item["blocks"]:
             continue
         body = slide.shapes.add_textbox(Inches(0.8), Inches(4.1 if cover else 1.9),
-                                        Inches(6.2 if picture else 11.7), Inches(3 if cover else 5.2))
+                                        Inches(6.2 if picture and not media_attrs(picture.get("text", ""))[1].get("pos") else 11.7), Inches(3 if cover else 5.2))
         frame = body.text_frame
         frame.word_wrap = True
         # Smaller words on a fuller slide, so it stays on the slide.
@@ -600,6 +892,10 @@ class PageEdit(BaseModel):
     move: bool = False          # parent_id given on purpose (None = top level)
     order: Optional[float] = None
     theme: Optional[str] = None
+    transition: Optional[str] = None
+    animation: Optional[str] = None
+    background: Optional[str] = None
+    doc_style: Optional[Dict] = None
 
 
 class Ask(BaseModel):
@@ -619,7 +915,8 @@ def list_pages(user=Depends(_user)):
 
 @router.get("/themes")
 def list_themes(user=Depends(_user)):
-    return {"themes": THEMES, "default": DEFAULT_THEME}
+    return {"themes": THEMES, "default": DEFAULT_THEME, "transitions": list(TRANSITIONS),
+            "animations": list(ANIMATIONS), "backgrounds": list(BACKGROUNDS)}
 
 
 class Recipe(BaseModel):
@@ -739,6 +1036,20 @@ def save_page(page_id: str, body: PageEdit, user=Depends(_user)):
             if body.theme not in THEMES:
                 raise HTTPException(status_code=400, detail="Unknown theme.")
             page["theme"] = body.theme
+        if body.transition is not None:
+            if body.transition not in TRANSITIONS:
+                raise HTTPException(status_code=400, detail="Unknown transition.")
+            page["transition"] = body.transition
+        if body.animation is not None:
+            if body.animation not in ANIMATIONS:
+                raise HTTPException(status_code=400, detail="Unknown animation.")
+            page["animation"] = body.animation
+        if body.background is not None:
+            if body.background not in BACKGROUNDS:
+                raise HTTPException(status_code=400, detail="Unknown background.")
+            page["background"] = body.background
+        if body.doc_style is not None:
+            page["doc_style"] = clean_doc_style(body.doc_style)
         if body.content is not None:
             content = sheets.clean(body.content) if page.get("kind") == "sheet" else body.content
             _write(_text_path(user.id, page_id), content)
@@ -813,12 +1124,13 @@ def _export(user_id: int, page_id: str, format: str):
     if format == "md":
         data, media, suffix = ("# %s\n\n%s" % (title, text)).encode("utf-8"), "text/markdown; charset=utf-8", ".md"
     elif format == "docx":
-        data, media, suffix = to_docx(title, text,user_id), \
+        data, media, suffix = to_docx(title, text, user_id, page.get("doc_style") or {}), \
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"
     elif format == "pdf":
-        data, media, suffix = to_pdf(title, text,user_id), "application/pdf", ".pdf"
+        data, media, suffix = to_pdf(title, text, user_id, page.get("doc_style") or {}), "application/pdf", ".pdf"
     elif format == "pptx":
-        data, media, suffix = (to_pptx(title, text, page.get("theme") or DEFAULT_THEME,user_id),
+        data, media, suffix = (to_pptx(title, text, page.get("theme") or DEFAULT_THEME, user_id,
+                                       page.get("transition") or "fade"),
                                "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx")
     elif format == "slides":
         data, media, suffix = (to_slides_pdf(title, text, page.get("theme") or DEFAULT_THEME,user_id),
@@ -1003,8 +1315,221 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
         from app import slide_media
         reply = slide_media.asked_for(reply, body.instruction)
         title=page.get('title') or ''
-        topic=body.instruction[:160] if title.lower() in ('','untitled','new deck','new page','notes') else title
+        # The subject is the deck's title and what was asked for: a picture
+        # must be about one of them (media_subject.on_subject).
+        topic=body.instruction[:160] if title.lower() in ('','untitled','new deck','new page','notes') else ('%s %s' % (title, body.instruction[:160]))
         reply = await asyncio.to_thread(slide_media.resolve, reply, topic)
     if sheet:
         reply = sheets.only_new_rows(reply, text)
-    return {"text": reply, "model": _ANSWERED_BY.get("")}
+    return {"text": reply, "model": _ANSWERED_BY.get(""),
+            **({"style": deck_style("%s %s" % (body.instruction, page.get("title") or ""))} if deck else {})}
+
+
+# --- the deck, changed by asking ---------------------------------------------------
+#
+# The slide editor's "Ask SMARAN to change this deck" box (and voice): the look
+# - theme, transition, animation, background - is set from the words, and new
+# slides are written by the model. Words that name a look are read here first,
+# so "flip transition, ocean theme" works with no model at all; anything else
+# goes to the model, which answers with a small JSON plan.
+
+_LOOK_WORDS = {
+    "theme": {
+        "midnight": r"midnight|dark blue|navy", "paper": r"paper|white|light theme|clean white",
+        "sunset": r"sunset|warm|orange", "forest": r"forest|green|nature", "corporate": r"corporate|business|formal|professional",
+        "neon": r"neon|tech|futuristic|cyber", "ocean": r"ocean|sea|blue water|aqua", "royal": r"royal|gold|luxury|purple",
+        "minimal": r"minimal|simple|black and white|monochrome", "mint": r"mint|fresh|teal",
+    },
+    "transition": {t: t for t in TRANSITIONS if t != "none"},
+    "animation": {"rise": r"rise|slide up", "pop": r"pop", "stagger": r"one by one|stagger", "fly": r"fly",
+                  "zoomin": r"zoom in|zoom-in", "typewriter": r"typewriter|typing", "bounce": r"bounce",
+                  "fadein": r"fade in|fade-in"},
+    "background": {b: b for b in BACKGROUNDS},
+}
+
+
+def read_look(command: str) -> Dict[str, str]:
+    """Look settings named in plain words ("flip transition", "ocean theme")."""
+    text = (command or "").lower()
+    found: Dict[str, str] = {}
+    for field, choices in _LOOK_WORDS.items():
+        for value, pattern in choices.items():
+            if field == "transition" and not re.search(r"transition|slide change|between slides", text):
+                if not re.search(r"\b%s\b" % value, text) or value in ("slide", "push", "cover"):
+                    continue
+            if field == "animation" and not re.search(r"animat|effect|points|bullets|text", text):
+                continue
+            if field == "background" and not re.search(r"background|backdrop", text):
+                continue
+            if field == "theme" and not re.search(r"theme|colou?r|look|style|design|make it", text):
+                continue
+            if re.search(r"\b(%s)\b" % pattern, text):
+                found[field] = value
+                break
+    if "transition" not in found and re.search(r"\bno transition", text):
+        found["transition"] = "none"
+    if "animation" not in found and re.search(r"\bno animation", text):
+        found["animation"] = "none"
+    return found
+
+
+class DeckCommand(BaseModel):
+    command: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.post("/{page_id}/deck-command")
+async def deck_command(page_id: str, body: DeckCommand, user=Depends(_user)):
+    """What to change in a deck, from words: {"look": {...}, "add": "markdown slides", "say": "..."}."""
+    from app.agent.loop import _ANSWERED_BY, _ask_best_cloud, _ask_model
+
+    index = _load(user.id)
+    page = _get(index, page_id)
+    look = read_look(body.command)
+    wants_slides = re.search(r"\b(add|create|make|write|insert|more)\b.{0,40}\b(slides?|pages?)\b", body.command, re.I)
+    if not wants_slides and look:
+        return {"look": look, "add": "", "say": "Done: " + ", ".join("%s %s" % (v, k) for k, v in look.items())}
+    text = _read_text(user.id, page_id)
+    titles = [line[2:].strip() for line in text.split("\n") if line.startswith("# ")]
+    prompt = (
+        "A slide deck titled %s has these slides: %s.\n\nThe person asked: %s\n\n"
+        "Answer with JSON only, no other text: {\"look\": {\"theme\": one of %s or omit, \"transition\": one of %s or "
+        "omit, \"animation\": one of %s or omit, \"background\": one of %s or omit}, \"add\": new slides as Markdown "
+        "(each starts '# Title', at most 5 bullets of under 15 words, an optional line '![photo: what it shows]()') or "
+        "\"\" when no slides are asked for, \"say\": one short sentence saying what you changed}."
+        % (json.dumps(page.get("title") or "Untitled"), json.dumps(titles[:30]), json.dumps(body.command),
+           list(THEMES), list(TRANSITIONS), list(ANIMATIONS), list(BACKGROUNDS)))
+    messages = [{"role": "system", "content": "You edit slide decks. You reply with one JSON object."},
+                {"role": "user", "content": prompt}]
+    try:
+        reply = await _ask_best_cloud(messages, task="writing", wait=25, tries=4)
+        if reply is None:
+            reply = await _ask_model(messages)
+    except Exception as exc:  # noqa: BLE001
+        if look:
+            return {"look": look, "add": "", "say": "Changed the look; no model was free to write slides."}
+        raise HTTPException(status_code=503, detail="No model answered just now. Try again in a moment. (%s)" % exc) from exc
+    match = re.search(r"\{[\s\S]*\}", reply or "")
+    try:
+        plan = json.loads(match.group(0)) if match else {}
+    except ValueError:
+        plan = {}
+    asked = plan.get("look") if isinstance(plan.get("look"), dict) else {}
+    allowed = {"theme": THEMES, "transition": TRANSITIONS, "animation": ANIMATIONS, "background": BACKGROUNDS}
+    merged = {k: v for k, v in asked.items() if k in allowed and v in allowed[k]}
+    merged.update(look)                     # the person's own words win over the model's reading
+    add = str(plan.get("add") or "").strip()
+    if add:
+        add = as_deck(add)
+        from app import slide_media
+        add = await asyncio.to_thread(slide_media.resolve, add, page.get("title") or body.command[:120])
+    return {"look": merged, "add": add, "say": str(plan.get("say") or "Done.")[:300], "model": _ANSWERED_BY.get("")}
+
+
+# --- one chat answer as a file ----------------------------------------------------
+#
+# "Download this answer as a PDF, looking the way it did." The chat already
+# rendered the answer - headings, lists, tables, code - so the browser sends
+# that HTML. Only plain document tags survive (no scripts, styles, images,
+# links to elsewhere or event handlers), and PyMuPDF lays it out on A4.
+
+_ANSWER_TAGS = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "ul", "ol", "li", "strong", "b", "em", "i",
+                "u", "s", "del", "code", "pre", "blockquote", "table", "thead", "tbody", "tfoot", "tr", "th", "td",
+                "sup", "sub", "span", "div", "a"}
+_ANSWER_DROP = {"script", "style", "svg", "button", "iframe", "object", "embed", "noscript", "template", "form",
+                "input", "select", "textarea", "img", "video", "audio", "canvas", "math", "head", "title", "link",
+                "meta"}
+
+
+def clean_answer_html(markup: str) -> str:
+    """The answer's HTML with only document tags and no attributes."""
+    from html.parser import HTMLParser
+
+    out: List[str] = []
+    skipping = [0]
+
+    class Clean(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag in _ANSWER_DROP:
+                if tag not in ("img", "input", "link", "meta"):
+                    skipping[0] += 1
+                return
+            if skipping[0] or tag not in _ANSWER_TAGS:
+                return
+            out.append("<br>" if tag == "br" else "<hr>" if tag == "hr" else "<%s>" % tag)
+
+        def handle_startendtag(self, tag, attrs):
+            if not skipping[0] and tag in ("br", "hr"):
+                out.append("<%s>" % tag)
+
+        def handle_endtag(self, tag):
+            if tag in _ANSWER_DROP:
+                if tag not in ("img", "input", "link", "meta"):
+                    skipping[0] = max(0, skipping[0] - 1)
+                return
+            if skipping[0] or tag not in _ANSWER_TAGS or tag in ("br", "hr"):
+                return
+            out.append("</%s>" % tag)
+
+        def handle_data(self, data):
+            if not skipping[0]:
+                out.append(_html_escape(data))
+
+    parser = Clean(convert_charrefs=True)
+    parser.feed(markup or "")
+    parser.close()
+    return "".join(out)
+
+
+_ANSWER_CSS = (
+    "body{font-family:sans-serif;font-size:10.5pt;line-height:1.5;color:#1f2330}"
+    "h1{font-size:18pt;color:#312e81;margin:10pt 0 6pt}h2{font-size:14.5pt;color:#3730a3;margin:10pt 0 5pt}"
+    "h3{font-size:12pt;color:#4338ca;margin:8pt 0 4pt}h4,h5,h6{font-size:11pt;margin:6pt 0 3pt}"
+    "p{margin:0 0 6pt}li{margin:0 0 3pt}"
+    "pre{font-family:monospace;font-size:8.5pt;background:#f3f4f8;padding:6pt;border:1px solid #e2e4ee}"
+    "code{font-family:monospace;font-size:9pt;background:#f3f4f8}"
+    "blockquote{color:#4b5163;margin-left:10pt;border-left:3px solid #a5b4fc;padding-left:6pt}"
+    "table{border-collapse:collapse;width:100%;margin:6pt 0}"
+    "th{background:#eef0fb;color:#312e81;font-weight:bold;border:1px solid #c7cbe6;padding:4pt}"
+    "td{border:1px solid #d7d9e6;padding:4pt}"
+    ".brand{font-size:8.5pt;color:#6366f1;letter-spacing:1pt}.meta{font-size:8.5pt;color:#7a7f93}"
+)
+
+
+class AnswerExport(BaseModel):
+    title: str = Field("SMARAN.AI answer", max_length=200)
+    html: str = Field("", max_length=2_000_000)
+    text: str = Field("", max_length=MAX_CHARS)
+    format: Literal["pdf", "docx", "md", "html"] = "pdf"
+
+
+@router.post("/answer-export")
+def export_answer(body: AnswerExport, user=Depends(_user)):
+    """One chat answer as a PDF, Word, Markdown or HTML file - returned, so
+    the app can offer a Save dialog and say where it went."""
+    import datetime
+    from urllib.parse import quote
+    import pymupdf
+
+    title = re.sub(r"\s+", " ", body.title).strip()[:120] or "SMARAN.AI answer"
+    when = datetime.datetime.now().strftime("%d %b %Y, %H:%M")
+    clean = clean_answer_html(body.html) if body.html.strip() else ""
+    if body.format == "md":
+        data, media, suffix = ("# %s\n\n%s\n" % (title, body.text)).encode("utf-8"), "text/markdown; charset=utf-8", ".md"
+    elif body.format == "docx":
+        data, media, suffix = (to_docx(title, body.text, user.id),
+                               "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx")
+    else:
+        if not clean:
+            clean = _body_html(blocks(body.text), user.id)
+        page = ("<html><head><meta charset='utf-8'><title>%s</title></head><body>"
+                "<p class='brand'>SMARAN.AI</p><h1>%s</h1><p class='meta'>%s</p><hr>%s</body></html>"
+                % (_html_escape(title), _html_escape(title), _html_escape(when), clean))
+        if body.format == "html":
+            data, media, suffix = (page.replace("</head>", "<style>%s</style></head>" % _ANSWER_CSS).encode("utf-8"),
+                                   "text/html; charset=utf-8", ".html")
+        else:
+            data, media, suffix = _render_pdf([page], _ANSWER_CSS, pymupdf.paper_rect("a4"), 48), "application/pdf", ".pdf"
+    name = _filename(title, suffix)
+    plain = name.encode("ascii", "ignore").decode().strip() or "answer" + suffix
+    return Response(content=data, media_type=media, headers={
+        "Content-Disposition": "attachment; filename=\"%s\"; filename*=UTF-8''%s" % (plain, quote(name))})

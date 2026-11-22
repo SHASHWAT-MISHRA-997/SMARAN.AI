@@ -5,7 +5,7 @@ import {
   Settings, Pencil, Check, Brain, History,
   PanelLeftOpen, PanelLeftClose, Menu, Database,
   LogIn, Blocks, FolderOpen, Compass, Terminal, Users,
-  Palette, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail, LayoutGrid
+  Palette, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail, LayoutGrid, Search
 } from 'lucide-react';
 import { isNativeApp } from '../utils/hostLink';
 import {lazyWorkspace} from './LazyWorkspace';
@@ -103,6 +103,25 @@ const RailBtn = ({ icon, label, onClick, active = false, danger = false, violet 
   </Tip>
 );
 
+/** Search box over a conversation list (Chat and Code alike). */
+function ChatSearchBox({ value, onChange, section, inputRef }) {
+  return (
+    <div className="relative mb-1.5" onClick={(event) => event.stopPropagation()}>
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600 dark:text-zinc-400" />
+      <input
+        ref={inputRef}
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => { if (event.key === 'Escape') onChange(''); }}
+        placeholder={section === 'code' ? 'Search coding tasks… (Ctrl+K)' : 'Search chats… (Ctrl+K)'}
+        aria-label={section === 'code' ? 'Search coding tasks' : 'Search chats'}
+        className="w-full rounded-lg border border-zinc-200 bg-white/70 py-1.5 pl-8 pr-2 text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-indigo-400 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-100"
+      />
+    </div>
+  );
+}
+
 const Sidebar = ({
   token, user, sessions, activeSessionId, setActiveSessionId,
   onCreateSession, onDeleteSession, onRenameSession, onClearHistory,
@@ -121,6 +140,55 @@ const Sidebar = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Searching conversations: titles match at once, and the backend also looks
+  // inside every message (/api/chat/search) and returns the line that matched.
+  const [chatQuery, setChatQuery] = useState('');
+  const [chatHits, setChatHits] = useState([]);
+  const chatSearchRef = useRef(null);
+  useEffect(() => {
+    const words = chatQuery.trim();
+    if (words.length < 2) { setChatHits([]); return undefined; }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetchWithAuth(`${API_BASE}/api/chat/search?${new URLSearchParams({ q: words, section: activeSection || 'chat' })}`, { signal: controller.signal })
+        .then((response) => (response.ok ? response.json() : []))
+        .then((rows) => setChatHits(Array.isArray(rows) ? rows : []))
+        .catch(() => {});
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [chatQuery, activeSection]);
+  useEffect(() => { setChatQuery(''); }, [activeSection]);
+  const shownSessions = React.useMemo(() => {
+    const words = chatQuery.trim().toLowerCase();
+    if (!words) return sessions;
+    const byId = new Map();
+    for (const session of sessions) {
+      if (String(session.title || '').toLowerCase().includes(words)) byId.set(session.id, session);
+    }
+    for (const hit of chatHits) {
+      const known = sessions.find((session) => session.id === hit.id);
+      byId.set(hit.id, { ...(known || hit), snippet: hit.snippet });
+    }
+    return [...byId.values()];
+  }, [sessions, chatQuery, chatHits]);
+  useEffect(() => {
+    // Ctrl+K (Cmd+K): find a conversation.
+    const onKey = (event) => {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (window.innerWidth < 768) setMobileOpen(true);
+        else setExpanded(true);
+        setTimeout(() => chatSearchRef.current?.focus(), 60);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const noMatches = chatQuery.trim() && shownSessions.length === 0
+    ? <p className="px-2 py-2 text-xs text-zinc-600 dark:text-zinc-400">No conversation matches “{chatQuery.trim()}”.</p> : null;
+  const snippetOf = (session) => session.snippet
+    ? <span className="mt-0.5 block truncate text-[10px] font-normal text-zinc-600 dark:text-zinc-400">{session.snippet}</span> : null;
   // The engine bar's menu button, used when the phone is on its side and
   // this component's own header is hidden to give the conversation room.
   useEffect(() => {
@@ -376,13 +444,13 @@ const Sidebar = ({
             </div>
             <div className="text-left">
               <h3 className="text-sm font-black text-white uppercase tracking-wider">AI Memory Vault</h3>
-              <p className="text-[10px] text-zinc-500 font-semibold uppercase mt-0.5">Selective memory facts dashboard</p>
+              <p className="text-[10px] text-zinc-600 dark:text-zinc-400 font-semibold uppercase mt-0.5">Selective memory facts dashboard</p>
             </div>
           </div>
           <button
             onClick={() => setIsMemoryOpen(false)}
             aria-label="Close memory vault"
-            className="text-zinc-500 hover:text-white p-1 hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
+            className="text-zinc-600 dark:text-zinc-400 hover:text-white p-1 hover:bg-zinc-800 rounded-xl transition-all cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -394,13 +462,13 @@ const Sidebar = ({
           {memoryLoading && memoryFacts.length === 0 ? (
             <div className="py-8 flex flex-col items-center justify-center space-y-2">
               <span className="w-6 h-6 rounded-full border-2 border-t-transparent border-violet-400 animate-spin" />
-              <span className="text-xs text-zinc-500 font-bold uppercase tracking-wider">Querying Vault...</span>
+              <span className="text-xs text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">Querying Vault...</span>
             </div>
           ) : memoryFacts.length === 0 ? (
             <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
               <span className="text-3xl"><Database className="w-8 h-8 text-zinc-600" /></span>
               <div>
-                <p className="text-xs font-black text-zinc-400 uppercase">Vault is empty</p>
+                <p className="text-xs font-black text-zinc-600 dark:text-zinc-400 uppercase">Vault is empty</p>
                 <p className="text-[10px] text-zinc-600 mt-1 max-w-xs font-bold leading-normal">
                   The AI has not recorded any profile preferences or project tags for you yet.
                 </p>
@@ -434,7 +502,7 @@ const Sidebar = ({
 
         {/* Footer */}
         <div className="p-4 border-t border-zinc-800/80 bg-zinc-950/20 flex items-center justify-between shrink-0">
-          <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider">
+          <span className="text-[10px] text-zinc-600 dark:text-zinc-400 font-bold uppercase tracking-wider">
             {memoryFacts.length} total facts stored
           </span>
           {memoryFacts.length > 0 && (
@@ -509,7 +577,7 @@ const Sidebar = ({
                   <span className="bg-gradient-to-r from-amber-400 via-rose-500 to-indigo-400 bg-clip-text text-transparent">SMARAN</span>
                   <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-[10px] font-black text-indigo-500 dark:text-indigo-300">.AI</span>
                 </div>
-                <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-500 dark:text-zinc-400 truncate">
+                <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400 truncate">
                   Neural OS
                 </div>
               </div>
@@ -520,7 +588,7 @@ const Sidebar = ({
                 aria-label="Collapse sidebar"
                 title="Collapse sidebar"
                 onClick={() => setExpanded(false)}
-                className="ml-2 p-1.5 rounded-xl text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 transition cursor-pointer"
+                className="ml-2 p-1.5 rounded-xl text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800/80 transition cursor-pointer"
               >
                 <PanelLeftClose className="w-4 h-4" />
               </button>
@@ -682,15 +750,18 @@ const Sidebar = ({
               <span className="flex min-w-0 items-center gap-2">{item.icon}<span className="truncate">{item.label}</span></span>
             </button>
           ))}</div>
-          {openProject && (
+          {/* Always here: with no folder open it says so and opens the picker.
+              It used to vanish, Director with it, until a folder was open -
+              "Director kabhi dikhta hai, kabhi nahi". */}
+          {(
             <>
               <p className="px-2 pb-1 pt-2.5 text-[9px] font-black uppercase tracking-[0.18em] text-zinc-400 dark:text-zinc-500">Active Project</p>
               <button
                 onClick={() => onOpenWorkspace?.()}
-                title={openProject.root}
+                title={openProject ? openProject.root : 'Choose the folder SMARAN works in'}
                 className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-bold transition ${activeView === 'chat' ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70'}`}
               >
-                <FolderOpen className="h-3.5 w-3.5 text-amber-400"/><span className="truncate">{openProject.name}</span>
+                <FolderOpen className="h-3.5 w-3.5 text-amber-400"/><span className="truncate">{openProject ? openProject.name : 'Choose project folder…'}</span>
               </button>
               <button
                 onClick={() => onOpenDirector?.()}
@@ -720,19 +791,21 @@ const Sidebar = ({
       {expanded && (
       <div className="flex-1 min-h-0 flex flex-col px-3 pt-2 pb-1">
           <div className="shrink-0 flex items-center justify-between px-2.5 mb-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
               {activeSection === 'code' ? 'Coding Tasks' : 'Recents'}
             </span>
             {sessions.length > 0 && (
               <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500">{sessions.length}</span>
             )}
           </div>
+          {sessions.length > 0 && <div className="shrink-0 px-1"><ChatSearchBox value={chatQuery} onChange={setChatQuery} section={activeSection} inputRef={chatSearchRef} /></div>}
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain sm-inset-scroll pr-0.5">
             {sessions.length === 0 && (
               <p className="text-xs text-zinc-600 italic px-2 py-1 font-bold">No conversations yet.</p>
             )}
+            {noMatches}
 
-            {sessions.map((s) => {
+            {shownSessions.map((s) => {
               const isActive = activeSessionId === s.id && activeView === 'chat';
               const isEditing = editingSessionId === s.id;
               const isConfirmDel = confirmDeleteId === s.id;
@@ -751,7 +824,7 @@ const Sidebar = ({
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">{s.title}</span>
+                    <span className="min-w-0 flex-1"><span className="block truncate">{s.title}</span>{snippetOf(s)}</span>
                   </div>
                   <div className={`flex items-center gap-1 ${isEditing || isConfirmDel ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity`}>
                     {isEditing ? (
@@ -764,18 +837,18 @@ const Sidebar = ({
                           autoFocus
                         />
                         <button onClick={() => handleSave(s.id)} className="p-1 text-emerald-500 hover:text-emerald-400 cursor-pointer" title="Save"><Check className="w-3.5 h-3.5" /></button>
-                        <button onClick={handleCancel} className="p-1 text-zinc-400 hover:text-zinc-200 cursor-pointer" title="Cancel"><X className="w-3.5 h-3.5" /></button>
+                        <button onClick={handleCancel} className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-200 cursor-pointer" title="Cancel"><X className="w-3.5 h-3.5" /></button>
                       </div>
                     ) : (
                       <>
-                        <button onClick={e => handleStartEdit(e, s)} className="p-1 text-zinc-500 hover:text-indigo-400 hover:bg-zinc-800 rounded cursor-pointer" title="Rename session"><Pencil className="w-3.5 h-3.5" /></button>
+                        <button onClick={e => handleStartEdit(e, s)} className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-indigo-400 hover:bg-zinc-800 rounded cursor-pointer" title="Rename session"><Pencil className="w-3.5 h-3.5" /></button>
                         {confirmDeleteId === s.id ? (
                           <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
                             <button onClick={() => { onDeleteSession(s.id); setConfirmDeleteId(null); }} className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold rounded-lg cursor-pointer">Delete</button>
                             <button onClick={() => setConfirmDeleteId(null)} className="px-2 py-0.5 bg-zinc-300 dark:bg-zinc-700 hover:bg-zinc-400 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold rounded-lg cursor-pointer">Cancel</button>
                           </div>
                         ) : (
-                          <button onClick={e => { e.stopPropagation(); setConfirmDeleteId(s.id); }} className="p-1 text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 rounded cursor-pointer" title="Delete session"><Trash2 className="w-3.5 h-3.5" /></button>
+                          <button onClick={e => { e.stopPropagation(); setConfirmDeleteId(s.id); }} className="p-1 text-zinc-600 dark:text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 rounded cursor-pointer" title="Delete session"><Trash2 className="w-3.5 h-3.5" /></button>
                         )}
                       </>
                     )}
@@ -805,7 +878,7 @@ const Sidebar = ({
                     onClick={() => { onNavigate('settings'); setShowUtilityMenu(false); }}
                     className="flex items-center justify-center gap-1.5 px-2.5 py-2 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl cursor-pointer text-xs font-bold transition"
                   >
-                    <Settings className="w-3.5 h-3.5 text-zinc-500" />
+                    <Settings className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400" />
                     <span>Settings</span>
                   </button>
                   {onClearHistory && (
@@ -867,7 +940,7 @@ const Sidebar = ({
                   </span>
                   {/* There is no paid tier, so no "Pro" label: this said
                       "Pro Workspace" with a PRO badge beside it. */}
-                  <span className="block text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="block text-[10px] font-medium text-zinc-600 dark:text-zinc-400">
                     {isLoggedIn ? 'Signed in' : 'Not signed in'}
                   </span>
                 </div>
@@ -889,7 +962,7 @@ const Sidebar = ({
         ) : (
           <>
             <RailBtn
-              icon={<Settings className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />}
+              icon={<Settings className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />}
               label="Settings"
               active={activeView === 'settings'}
               onClick={() => onNavigate('settings')}
@@ -942,7 +1015,7 @@ const Sidebar = ({
               <h3 className="text-xs font-black uppercase tracking-wider text-zinc-900 dark:text-white">
                 {activeSection === 'code' ? 'Coding Tasks' : 'Recents'}
               </h3>
-              <p className="text-[10px] text-zinc-500">{sessions.length} conversation{sessions.length === 1 ? '' : 's'}</p>
+              <p className="text-[10px] text-zinc-600 dark:text-zinc-400">{sessions.length} conversation{sessions.length === 1 ? '' : 's'}</p>
             </div>
             <div className="flex items-center gap-1.5">
               <button
@@ -956,17 +1029,19 @@ const Sidebar = ({
                 type="button"
                 onClick={() => setShowRailHistory(false)}
                 aria-label="Close recent conversations"
-                className="p-1 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-zinc-800 cursor-pointer"
+                className="p-1 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/60 dark:hover:bg-zinc-800 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {sessions.length > 0 && <ChatSearchBox value={chatQuery} onChange={setChatQuery} section={activeSection} />}
+            {noMatches}
             {sessions.length === 0 ? (
-              <p className="text-xs text-zinc-500 italic px-3 py-6 text-center">No conversations yet.</p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 italic px-3 py-6 text-center">No conversations yet.</p>
             ) : (
-              sessions.map((s) => {
+              shownSessions.map((s) => {
                 const isActive = activeSessionId === s.id && activeView === 'chat';
                 return (
                   <div
@@ -980,14 +1055,14 @@ const Sidebar = ({
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-indigo-500' : 'text-zinc-400'}`} />
-                      <span className="truncate">{s.title}</span>
+                      <span className="min-w-0 flex-1"><span className="block truncate">{s.title}</span>{snippetOf(s)}</span>
                     </div>
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); onDeleteSession(s.id); }}
                       title="Delete conversation"
                       aria-label={`Delete ${s.title}`}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded text-zinc-400 hover:text-rose-500 cursor-pointer transition"
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded text-zinc-600 dark:text-zinc-400 hover:text-rose-500 cursor-pointer transition"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1054,7 +1129,7 @@ const Sidebar = ({
               </div>
             </div>
           </div>
-          <button type="button" onClick={() => setMobileOpen(false)} className="text-zinc-500 hover:text-zinc-950 dark:hover:text-white cursor-pointer" aria-label="Close navigation menu"><X className="w-5 h-5" /></button>
+          <button type="button" onClick={() => setMobileOpen(false)} className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white cursor-pointer" aria-label="Close navigation menu"><X className="w-5 h-5" /></button>
         </div>
 
         <div className="px-3 pt-3 shrink-0">
@@ -1129,10 +1204,12 @@ const Sidebar = ({
         )}
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-1 space-y-1">
-          <span className="block text-[10px] font-black text-zinc-500 uppercase tracking-widest px-2 mb-2">Chat History</span>
+          <span className="block text-[10px] font-black text-zinc-600 dark:text-zinc-400 uppercase tracking-widest px-2 mb-2">{activeSection === 'code' ? 'Coding Tasks' : 'Chat History'}</span>
+          {sessions.length > 0 && <ChatSearchBox value={chatQuery} onChange={setChatQuery} section={activeSection} inputRef={mobileOpen ? chatSearchRef : undefined} />}
+          {noMatches}
           {sessions.length === 0 ? (
-            <p className="text-xs text-zinc-500 dark:text-zinc-600 italic px-2 py-1 font-bold">No conversations yet.</p>
-          ) : sessions.map(s => {
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 italic px-2 py-1 font-bold">No conversations yet.</p>
+          ) : shownSessions.map(s => {
             const isActive = activeSessionId === s.id && activeView === 'chat';
             const isEditing = editingSessionId === s.id;
 
@@ -1172,7 +1249,7 @@ const Sidebar = ({
                     <button
                       type="button"
                       onClick={handleCancel}
-                      className="p-1.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-lg cursor-pointer shrink-0"
+                      className="p-1.5 text-zinc-600 dark:text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-lg cursor-pointer shrink-0"
                       title="Cancel"
                       aria-label="Cancel rename"
                     >
@@ -1189,7 +1266,7 @@ const Sidebar = ({
                       <button
                         type="button"
                         onClick={e => handleStartEdit(e, s)}
-                        className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-zinc-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-xl cursor-pointer transition-colors"
+                        className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-xl cursor-pointer transition-colors"
                         title="Rename conversation"
                         aria-label={`Rename ${s.title}`}
                       >
@@ -1216,7 +1293,7 @@ const Sidebar = ({
                         <button
                           type="button"
                           onClick={e => { e.stopPropagation(); setConfirmDeleteId(s.id); }}
-                          className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-zinc-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-xl cursor-pointer transition-colors"
+                          className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-xl cursor-pointer transition-colors"
                           title="Delete conversation"
                           aria-label={`Delete ${s.title}`}
                         >
@@ -1265,7 +1342,7 @@ const Sidebar = ({
                 setMobileOpen(false);
                 window.location.reload();
               }}
-              className="p-1.5 rounded-lg text-zinc-500 hover:text-red-500 hover:bg-red-500/10 transition shrink-0 cursor-pointer"
+              className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-red-500 hover:bg-red-500/10 transition shrink-0 cursor-pointer"
               title="Sign Out"
               aria-label="Sign Out"
             >

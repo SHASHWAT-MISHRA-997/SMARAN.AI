@@ -7,6 +7,7 @@ import {
   MAX_COLS, MAX_ROWS, cellId, colName, displayValue, evaluateSheet, isErrorValue, parseCellId, parseTable, toTsv,
 } from '../utils/sheetFormula';
 import PageExportMenu from './PageExportMenu';
+import { NUMBER_FORMATS, RULES, cleanFormat, formatCss, formatValue, ruleStyles } from '../utils/sheetFormats';
 
 /**
  * Sheets: a grid kept in a page (backend: app/sheets.py). Formulas are worked
@@ -35,9 +36,10 @@ const rangeName = (sel) => {
 function readSheet(content) {
   try {
     const data = JSON.parse(content || '{}');
-    return { cells: data.cells || {}, rows: data.rows || 50, cols: data.cols || 12, charts: data.charts || [] };
+    return { cells: data.cells || {}, rows: data.rows || 50, cols: data.cols || 12, charts: data.charts || [],
+      formats: data.formats && typeof data.formats === 'object' ? data.formats : {}, freeze: data.freeze === true, rules: Array.isArray(data.rules) ? data.rules : [] };
   } catch {
-    return { cells: {}, rows: 50, cols: 12, charts: [] };
+    return { cells: {}, rows: 50, cols: 12, charts: [], formats: {}, freeze: false, rules: [] };
   }
 }
 
@@ -62,14 +64,14 @@ function SheetChart({ chart, values, onChange, onRemove }) {
       <div className="mb-2 flex items-center gap-2 text-xs">
         <input value={chart.title} placeholder="Chart title" aria-label="Chart title" onChange={(e) => onChange({ title: e.target.value })}
                className="min-w-0 flex-1 bg-transparent text-sm font-bold outline-none" />
-        <span className="text-zinc-500">{chart.range}</span>
+        <span className="text-zinc-600 dark:text-zinc-400">{chart.range}</span>
         <select value={chart.type} aria-label="Chart type" onChange={(e) => onChange({ type: e.target.value })} className="rounded bg-transparent font-semibold outline-none">
           <option value="bar">Bar</option><option value="line">Line</option><option value="pie">Pie</option>
         </select>
         <button type="button" aria-label="Remove chart" onClick={onRemove}><Trash2 className="h-3.5 w-3.5" /></button>
       </div>
       {data.length === 0 || series.length === 0 ? (
-        <p className="py-8 text-center text-xs text-zinc-500">Select at least two columns and two rows: names in the first row and column, numbers in the rest.</p>
+        <p className="py-8 text-center text-xs text-zinc-600 dark:text-zinc-400">Select at least two columns and two rows: names in the first row and column, numbers in the rest.</p>
       ) : (
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
@@ -98,11 +100,83 @@ function SheetChart({ chart, values, onChange, onRemove }) {
   );
 }
 
+/** Excel-style Home / Data / View ribbon for the selected cells. */
+function SheetRibbon({ format, onFormat, onClear, onSort, freeze, onFreeze, onUndo, onRedo, onRule }) {
+  const [tab, setTab] = useState('home');
+  const btn = (on) => `rounded-md px-2 py-1 text-xs font-bold ${on ? 'bg-indigo-600 text-white' : 'text-zinc-800 hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800'}`;
+  const toggle = (k) => onFormat({ [k]: !format[k] });
+  return (
+    <div className="rounded-lg border border-zinc-200 dark:border-zinc-800" role="toolbar" aria-label="Sheet ribbon"
+         onMouseDown={(e) => { if (e.target.closest('button')) e.preventDefault(); }}>
+      <div className="flex gap-1 border-b border-zinc-200 px-2 pt-1 text-xs dark:border-zinc-800">
+        {[['home', 'Home'], ['data', 'Data'], ['view', 'View']].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setTab(id)}
+                  className={`rounded-t-md px-3 py-1 font-semibold ${tab === id ? 'border-b-2 border-indigo-600 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400'}`}>{label}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1 p-1.5">
+        {tab === 'home' && (
+          <>
+            <button type="button" className={btn(false)} onClick={onUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+            <button type="button" className={btn(false)} onClick={onRedo} title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+            <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
+            <button type="button" aria-pressed={!!format.b} className={`${btn(format.b)} font-black`} onClick={() => toggle('b')} title="Bold (Ctrl+B)">B</button>
+            <button type="button" aria-pressed={!!format.i} className={`${btn(format.i)} italic`} onClick={() => toggle('i')} title="Italic (Ctrl+I)">I</button>
+            <button type="button" aria-pressed={!!format.u} className={`${btn(format.u)} underline`} onClick={() => toggle('u')} title="Underline (Ctrl+U)">U</button>
+            <button type="button" aria-pressed={!!format.s} className={`${btn(format.s)} line-through`} onClick={() => toggle('s')} title="Strikethrough">S</button>
+            <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400" title="Text colour">A
+              <input type="color" aria-label="Text colour" value={format.color || '#18181b'} onChange={(e) => onFormat({ color: e.target.value })} className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent" />
+            </label>
+            <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400" title="Fill colour">Fill
+              <input type="color" aria-label="Fill colour" value={format.fill || '#ffffff'} onChange={(e) => onFormat({ fill: e.target.value })} className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent" />
+            </label>
+            <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
+            {[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']].map(([a, label]) => (
+              <button key={a} type="button" aria-pressed={format.align === a} className={btn(format.align === a)} onClick={() => onFormat({ align: format.align === a ? undefined : a })}>{label}</button>
+            ))}
+            <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
+            <select aria-label="Number format" value={format.num || 'general'} onChange={(e) => onFormat({ num: e.target.value })}
+                    className="rounded-md border border-zinc-300 bg-white px-1 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+              {NUMBER_FORMATS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+            <button type="button" className={btn(false)} title="Fewer decimals" onClick={() => onFormat({ dec: Math.max(0, (format.dec ?? 2) - 1) })}>.0←</button>
+            <button type="button" className={btn(false)} title="More decimals" onClick={() => onFormat({ dec: Math.min(4, (format.dec ?? 2) + 1) })}>.00→</button>
+            <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
+            <button type="button" className={btn(false)} onClick={onClear} title="Clear formatting">Clear format</button>
+            <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
+            <select aria-label="Conditional formatting" value="" onChange={(e) => { if (e.target.value) onRule(e.target.value); }}
+                    className="rounded-md border border-zinc-300 bg-white px-1 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+              <option value="">Conditional formatting…</option>
+              {RULES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              <option value="clear">Clear rules here</option>
+            </select>
+          </>
+        )}
+        {tab === 'data' && (
+          <>
+            <button type="button" className={btn(false)} onClick={() => onSort(1)}>Sort A → Z</button>
+            <button type="button" className={btn(false)} onClick={() => onSort(-1)}>Sort Z → A</button>
+            <span className="text-[11px] text-zinc-600 dark:text-zinc-400">Sorts the table below the header (or the selected rows) by the active cell's column.</span>
+          </>
+        )}
+        {tab === 'view' && (
+          <button type="button" aria-pressed={freeze} className={btn(freeze)} onClick={onFreeze}>{freeze ? 'Unfreeze top row' : 'Freeze top row'}</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function SheetView({ page, onSaved, onTitle }) {
   const start = useMemo(() => readSheet(page.content), [page.content]);
   const [cells, setCells] = useState(start.cells);
   const [size, setSize] = useState({ rows: start.rows, cols: start.cols });
   const [charts, setCharts] = useState(start.charts);
+  const [formats, setFormats] = useState(start.formats);
+  const [freeze, setFreeze] = useState(start.freeze);
+  const [rules, setRules] = useState(start.rules);
+  const look = useRef({ formats: start.formats, freeze: start.freeze, rules: start.rules });
+  look.current = { formats, freeze, rules };
   const [title, setTitle] = useState(page.title === 'Untitled' ? '' : page.title);
   const [sel, setSel] = useState({ r: 0, c: 0, r2: 0, c2: 0 });
   const [edit, setEdit] = useState(null);            // { r, c, text }
@@ -118,10 +192,13 @@ export default function SheetView({ page, onSaved, onTitle }) {
   const typer = useRef(null);       // the one input that sits on the selected cell
   const scroller = useRef(null);
   const history = useRef([]);
+  const future = useRef([]);
+  const remember = (entry) => { history.current.push(entry); future.current = []; };
   const dragging = useRef(false);
 
   const persist = useCallback((next) => {
-    const sheet = { cells: next.cells, values: evaluateSheet(next.cells), rows: next.rows, cols: next.cols, charts: next.charts };
+    const extra = { formats: next.formats ?? look.current.formats, freeze: next.freeze ?? look.current.freeze, rules: next.rules ?? look.current.rules };
+    const sheet = { cells: next.cells, values: evaluateSheet(next.cells), rows: next.rows, cols: next.cols, charts: next.charts, ...extra };
     queue({ content: JSON.stringify(sheet) });
   }, [queue]);
 
@@ -129,7 +206,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
     setCells((prev) => {
       const next = typeof update === 'function' ? update(prev) : update;
       if (next === prev) return prev;
-      history.current.push(prev);
+      remember(prev);
       if (history.current.length > 100) history.current.shift();
       persist({ cells: next, ...size, charts });
       return next;
@@ -152,6 +229,74 @@ export default function SheetView({ page, onSaved, onTitle }) {
 
   const updateCharts = (next) => { setCharts(next); persist({ cells, ...size, charts: next }); };
 
+  // Formatting the selected cells; undo brings back the cells and their look.
+  const changeFormats = (update) => {
+    const next = update(formats);
+    remember({ snapshot: true, cells, formats });
+    setFormats(next);
+    persist({ cells, ...size, charts, formats: next });
+  };
+  const formatRange = (patch) => changeFormats((prev) => {
+    const bx = box(sel);
+    const next = { ...prev };
+    for (let r = bx.top; r <= bx.bottom; r += 1) for (let c = bx.left; c <= bx.right; c += 1) {
+      const id = cellId(r, c);
+      const f = cleanFormat({ ...(next[id] || {}), ...patch });
+      if (Object.keys(f).length) next[id] = f; else delete next[id];
+    }
+    return next;
+  });
+  const clearFormats = () => changeFormats((prev) => {
+    const bx = box(sel);
+    const next = { ...prev };
+    for (let r = bx.top; r <= bx.bottom; r += 1) for (let c = bx.left; c <= bx.right; c += 1) delete next[cellId(r, c)];
+    return next;
+  });
+  /** A conditional rule on the selection (a single cell means its whole column of data). */
+  const addRule = (kind) => {
+    const bx = box(sel);
+    const single = bx.top === bx.bottom && bx.left === bx.right;
+    const range = single ? `${cellId(headerRow ? 1 : 0, bx.left)}:${cellId(Math.max(usedRows - 1, 1), bx.left)}` : rangeName(sel);
+    const next = kind === 'clear' ? rules.filter((r) => r.range !== range && !(r.range.split(':')[0] === range.split(':')[0])) : [...rules, { range, kind }];
+    setRules(next);
+    persist({ cells, ...size, charts, rules: next });
+    setStatus(kind === 'clear' ? `Rules cleared on ${range}` : `${RULES.find(([k]) => k === kind)[1]} on ${range}`);
+  };
+  const toggleFreeze = () => { setFreeze(!freeze); persist({ cells, ...size, charts, freeze: !freeze }); };
+
+  /** Sort rows by the active cell's column; rows holding formulas are left alone. */
+  const sortRows = (dir) => {
+    const bx = box(sel);
+    const single = bx.top === bx.bottom;
+    const top = single ? (freeze || headerRow ? 1 : 0) : bx.top;
+    const bottom = single ? usedRows - 1 : bx.bottom;
+    const left = single || bx.left === bx.right ? 0 : bx.left;
+    const right = single || bx.left === bx.right ? Math.max(0, usedCols - 1) : bx.right;
+    if (bottom <= top) { setStatus('Select at least two rows to sort'); return; }
+    for (let r = top; r <= bottom; r += 1) for (let c = left; c <= right; c += 1) {
+      if (String(cells[cellId(r, c)] ?? '').startsWith('=')) { setStatus('These rows hold formulas - sorting them would change what they add up. Copy the values first.'); return; }
+    }
+    const rows = [];
+    for (let r = top; r <= bottom; r += 1) {
+      const row = { key: values[cellId(r, sel.c)], cells: [], formats: [] };
+      for (let c = left; c <= right; c += 1) { row.cells.push(cells[cellId(r, c)]); row.formats.push(formats[cellId(r, c)]); }
+      rows.push(row);
+    }
+    const rank = (v) => (v === undefined || v === '' ? 2 : typeof v === 'number' ? 0 : 1);
+    rows.sort((x, y) => (rank(x.key) - rank(y.key)) || (rank(x.key) === 2 ? 0
+      : dir * (typeof x.key === 'number' ? x.key - y.key : String(x.key).localeCompare(String(y.key), undefined, { numeric: true }))));
+    const nextCells = { ...cells }; const nextFormats = { ...formats };
+    rows.forEach((row, i) => row.cells.forEach((v, j) => {
+      const id = cellId(top + i, left + j);
+      if (v === undefined) delete nextCells[id]; else nextCells[id] = v;
+      if (row.formats[j]) nextFormats[id] = row.formats[j]; else delete nextFormats[id];
+    }));
+    remember({ snapshot: true, cells, formats });
+    setCells(nextCells); setFormats(nextFormats);
+    persist({ cells: nextCells, ...size, charts, formats: nextFormats });
+    setStatus(`Sorted ${bottom - top + 1} rows by column ${colName(sel.c)}`);
+  };
+
   /** A summary block and charts beside the table at A1 (utils/sheetDashboard.js). */
   const makeDashboard = (from = cells) => {
     const made = buildDashboard(from, charts);
@@ -161,7 +306,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
     }
     const usedCols = Math.max(...Object.keys(made.cells).map((id) => parseCellId(id)?.col ?? 0)) + 1;
     const nextSize = { rows: size.rows, cols: Math.min(MAX_COLS, Math.max(size.cols, usedCols + 1)) };
-    history.current.push(from);
+    remember(from);
     setCells(made.cells);
     setCharts(made.charts);
     setSize(nextSize);
@@ -238,6 +383,23 @@ export default function SheetView({ page, onSaved, onTitle }) {
     return out;
   };
 
+  const restore = (prev) => {
+    if (prev.snapshot) {
+      setCells(prev.cells); setFormats(prev.formats); persist({ cells: prev.cells, ...size, charts, formats: prev.formats });
+    } else { setCells(prev); persist({ cells: prev, ...size, charts }); }
+  };
+  const undo = (prev = history.current.pop()) => {
+    if (!prev) return;
+    future.current.push({ snapshot: true, cells, formats });
+    restore(prev);
+  };
+  const redo = () => {
+    const next = future.current.pop();
+    if (!next) return;
+    history.current.push({ snapshot: true, cells, formats });
+    restore(next);
+  };
+
   const onKeyDown = (e) => {
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.nativeEvent.isComposing) return;          // an input method (Hindi) is still composing
@@ -260,10 +422,18 @@ export default function SheetView({ page, onSaved, onTitle }) {
     if (e.key === 'Enter') { e.preventDefault(); move(e.shiftKey ? -1 : 1, 0); return; }
     if (e.key === 'F2') { e.preventDefault(); setEdit({ r: sel.r, c: sel.c, text: cells[cellId(sel.r, sel.c)] ?? '' }); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clearRange(); return; }
+    if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+    if (ctrl && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); return; }
     if (ctrl && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       const prev = history.current.pop();
-      if (prev) { setCells(prev); persist({ cells: prev, ...size, charts }); }
+      undo(prev);
+      return;
+    }
+    if (ctrl && ['b', 'i', 'u'].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      const k = e.key.toLowerCase();
+      formatRange({ [k]: !(formats[activeId] || {})[k] });
       return;
     }
     if (ctrl && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel({ r: 0, c: 0, r2: size.rows - 1, c2: size.cols - 1 }); }
@@ -279,6 +449,22 @@ export default function SheetView({ page, onSaved, onTitle }) {
   };
 
   useEffect(() => { typer.current?.focus(); }, []);
+  // Shortcuts work after clicking the ribbon too, not only while the grid has focus.
+  const keysRef = useRef({});
+  keysRef.current = { undo, redo, save, formatRange, formats, activeId: cellId(sel.r, sel.c) };
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && e.target !== typer.current) return;
+      const k = e.key.toLowerCase(); const x = keysRef.current;
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); x.undo(); }
+      else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); x.redo(); }
+      else if (k === 's') { e.preventDefault(); x.save(); }
+      else if (['b', 'i', 'u'].includes(k)) { e.preventDefault(); x.formatRange({ [k]: !(x.formats[x.activeId] || {})[k] }); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // A sheet opened for the first time after an import has no values for its
   // formulas (a file not saved by Excel carries none), and CSV, PDF and
@@ -334,13 +520,65 @@ export default function SheetView({ page, onSaved, onTitle }) {
   for (let r = firstRow; r <= lastRow; r += 1) shownRows.push(r);
   const cols = Array.from({ length: size.cols }, (_, c) => c);
 
+  // The look of a real spreadsheet, worked out from the data rather than
+  // stored: a first row of words over a row with values is a table header
+  // (bold, tinted), data rows are lightly striped, and large numbers get
+  // thousands separators. Years and small numbers stay as typed.
+  let usedRows = 0;
+  let usedCols = 0;
+  for (const id of Object.keys(cells)) {
+    if (cells[id] === '' || cells[id] == null) continue;
+    const m = /^([A-Z]+)(\d+)$/.exec(id);
+    if (!m) continue;
+    usedRows = Math.max(usedRows, Number(m[2]));
+    let col = 0;
+    for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
+    usedCols = Math.max(usedCols, col);
+  }
+  const headerRow = usedRows >= 2 && cols.slice(0, usedCols).some((c) => String(values[cellId(0, c)] ?? '').trim())
+    && cols.slice(0, usedCols).every((c) => typeof values[cellId(0, c)] !== 'number')
+    && cols.slice(0, usedCols).some((c) => values[cellId(1, c)] !== undefined && values[cellId(1, c)] !== '');
+  const pretty = (v) => (typeof v === 'number' && Math.abs(v) >= 10000
+    ? v.toLocaleString(undefined, { maximumFractionDigits: 10 }) : displayValue(v));
+
+  const conditional = ruleStyles(rules, values);
+  const rowCells = (r) => (
+    <>
+              <div style={{ width: HEAD_W }} className={`sticky left-0 z-10 flex shrink-0 items-center justify-center border-b border-r border-zinc-200 text-xs dark:border-zinc-800 ${r >= b.top && r <= b.bottom ? 'bg-indigo-500/20 font-semibold text-indigo-700 dark:text-indigo-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400'}`}>{r + 1}</div>
+              {cols.map((c) => {
+                const id = cellId(r, c);
+                const value = values[id];
+                const inRange = r >= b.top && r <= b.bottom && c >= b.left && c <= b.right;
+                const active = r === sel.r && c === sel.c;
+                return (
+                  <div key={c} role="gridcell" aria-selected={inRange} title={cells[id]?.startsWith?.('=') ? cells[id] : undefined}
+                       onMouseDown={(e) => {
+                         if (e.button !== 0) return;
+                         e.preventDefault();
+                         if (edit) commit();
+                         dragging.current = true;
+                         setSel(e.shiftKey ? { ...sel, r2: r, c2: c } : { r, c, r2: r, c2: c });
+                         typer.current?.focus();
+                       }}
+                       onMouseEnter={() => { if (dragging.current) setSel((s) => ({ ...s, r2: r, c2: c })); }}
+                       onDoubleClick={() => { setEdit({ r, c, text: cells[id] ?? '' }); typer.current?.focus(); }}
+                       style={{ width: COL_W, ...formatCss(formats[id]), ...conditional[id] }}
+                       className={`shrink-0 truncate border-b border-r border-zinc-200 px-1.5 leading-[27px] dark:border-zinc-800 ${typeof value === 'number' ? 'text-right tabular-nums' : ''} ${isErrorValue(value) ? 'text-rose-500' : ''} ${inRange ? 'bg-indigo-500/10' : headerRow && r === 0 && c < usedCols ? 'bg-indigo-600/10 font-bold text-indigo-900 dark:bg-indigo-400/15 dark:text-indigo-100' : r > 0 && r < usedRows && c < usedCols && r % 2 === 0 ? 'bg-zinc-50 dark:bg-white/[0.025]' : ''} ${active ? 'outline outline-2 -outline-offset-2 outline-indigo-500' : ''}`}>
+                    {formatValue(value, formats[id]) ?? pretty(value)}
+                  </div>
+                );
+              })}
+            
+    </>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="space-y-2 px-4 pt-4 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
           <input value={title} placeholder="Untitled sheet" aria-label="Sheet title"
                  onChange={(e) => { setTitle(e.target.value); onTitle(e.target.value); queue({ title: e.target.value }); }}
-                 className="min-w-0 flex-1 bg-transparent text-2xl font-extrabold text-zinc-900 outline-none placeholder:text-zinc-300 dark:text-zinc-100 dark:placeholder:text-zinc-700" />
+                 className="min-w-0 flex-1 bg-transparent text-2xl font-extrabold text-zinc-900 outline-none placeholder:text-zinc-300 dark:text-zinc-100 dark:placeholder:text-zinc-500" />
           <div className="flex items-center gap-1">
             <span aria-live="polite" className="mr-2">{status}</span>
             <button type="button" onClick={() => setAi({ instruction: '', busy: false })} className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
@@ -361,9 +599,11 @@ export default function SheetView({ page, onSaved, onTitle }) {
             <button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-amber-500 px-2 py-1 text-xs font-bold text-white">Reload</button>
           </div>
         )}
+        <SheetRibbon format={formats[activeId] || {}} onFormat={formatRange} onClear={clearFormats} onSort={sortRows}
+                     freeze={freeze} onFreeze={toggleFreeze} onUndo={() => undo()} onRedo={redo} onRule={addRule} />
         <div className="flex items-center gap-2 rounded-lg border border-zinc-200 px-2 py-1 text-sm dark:border-zinc-800">
-          <span className="w-20 shrink-0 font-mono text-xs font-bold text-zinc-500">{rangeName(sel)}</span>
-          <span className="text-zinc-400">fx</span>
+          <span className="w-20 shrink-0 font-mono text-xs font-bold text-zinc-600 dark:text-zinc-400">{rangeName(sel)}</span>
+          <span className="text-zinc-600 dark:text-zinc-400">fx</span>
           <input aria-label="Cell contents" value={edit ? edit.text : (cells[activeId] ?? '')}
                  onFocus={() => { if (!edit) setEdit({ r: sel.r, c: sel.c, text: cells[activeId] ?? '' }); }}
                  onChange={(e) => setEdit({ r: sel.r, c: sel.c, text: e.target.value })}
@@ -379,11 +619,11 @@ export default function SheetView({ page, onSaved, onTitle }) {
            onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}>
         <div ref={grid} role="grid" aria-label="Sheet" aria-rowcount={size.rows} aria-colcount={size.cols}
              onMouseUp={() => { dragging.current = false; }}
-             style={{ width: HEAD_W + size.cols * COL_W, height: (size.rows + 1) * ROW_H }} className="relative select-none text-[13px] outline-none">
+             style={{ width: HEAD_W + size.cols * COL_W, height: (size.rows + 1) * ROW_H }} className="relative select-none text-[13px] text-zinc-900 outline-none dark:text-zinc-100">
           <div className="sticky top-0 z-20 flex" style={{ height: ROW_H }}>
             <div className="sticky left-0 z-30 border-b border-r border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900" style={{ width: HEAD_W }} />
             {cols.map((c) => (
-              <div key={c} style={{ width: COL_W }} className={`flex shrink-0 items-center justify-center border-b border-r border-zinc-200 text-xs font-semibold dark:border-zinc-800 ${c >= b.left && c <= b.right ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300' : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-900'}`}>{colName(c)}</div>
+              <div key={c} style={{ width: COL_W }} className={`flex shrink-0 items-center justify-center border-b border-r border-zinc-200 text-xs font-semibold dark:border-zinc-800 ${c >= b.left && c <= b.right ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400'}`}>{colName(c)}</div>
             ))}
           </div>
           <input ref={typer} aria-label={edit ? `Editing ${cellId(edit.r, edit.c)}` : `Selected cell ${activeId}`}
@@ -393,33 +633,11 @@ export default function SheetView({ page, onSaved, onTitle }) {
                  autoComplete="off" spellCheck={false}
                  style={{ top: ((edit ? edit.r : sel.r) + 1) * ROW_H, left: HEAD_W + (edit ? edit.c : sel.c) * COL_W, width: COL_W, height: ROW_H }}
                  className={`absolute z-[15] px-1.5 font-mono outline-none ${edit ? 'border-2 border-indigo-500 bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100' : 'pointer-events-none bg-transparent text-transparent caret-transparent'}`} />
-          {shownRows.map((r) => (
-            <div key={r} className="absolute left-0 flex" style={{ top: (r + 1) * ROW_H, height: ROW_H }}>
-              <div style={{ width: HEAD_W }} className={`sticky left-0 z-10 flex shrink-0 items-center justify-center border-b border-r border-zinc-200 text-xs dark:border-zinc-800 ${r >= b.top && r <= b.bottom ? 'bg-indigo-500/20 font-semibold text-indigo-700 dark:text-indigo-300' : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-900'}`}>{r + 1}</div>
-              {cols.map((c) => {
-                const id = cellId(r, c);
-                const value = values[id];
-                const inRange = r >= b.top && r <= b.bottom && c >= b.left && c <= b.right;
-                const active = r === sel.r && c === sel.c;
-                return (
-                  <div key={c} role="gridcell" aria-selected={inRange} title={cells[id]?.startsWith?.('=') ? cells[id] : undefined}
-                       onMouseDown={(e) => {
-                         if (e.button !== 0) return;
-                         e.preventDefault();
-                         if (edit) commit();
-                         dragging.current = true;
-                         setSel(e.shiftKey ? { ...sel, r2: r, c2: c } : { r, c, r2: r, c2: c });
-                         typer.current?.focus();
-                       }}
-                       onMouseEnter={() => { if (dragging.current) setSel((s) => ({ ...s, r2: r, c2: c })); }}
-                       onDoubleClick={() => { setEdit({ r, c, text: cells[id] ?? '' }); typer.current?.focus(); }}
-                       style={{ width: COL_W }}
-                       className={`shrink-0 truncate border-b border-r border-zinc-200 px-1.5 leading-[27px] dark:border-zinc-800 ${typeof value === 'number' ? 'text-right tabular-nums' : ''} ${isErrorValue(value) ? 'text-rose-500' : ''} ${inRange ? 'bg-indigo-500/10' : ''} ${active ? 'outline outline-2 -outline-offset-2 outline-indigo-500' : ''}`}>
-                    {displayValue(value)}
-                  </div>
-                );
-              })}
-            </div>
+          {freeze && (
+            <div className="sticky z-[16] flex shadow-[0_2px_0_0_rgb(99_102_241/0.5)]" style={{ top: ROW_H, height: ROW_H }}>{rowCells(0)}</div>
+          )}
+          {shownRows.filter((r) => !(freeze && r === 0)).map((r) => (
+            <div key={r} className="absolute left-0 flex" style={{ top: (r + 1) * ROW_H, height: ROW_H }}>{rowCells(r)}</div>
           ))}
         </div>
       </div>
@@ -427,7 +645,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
       <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs sm:px-6">
         <button type="button" disabled={size.rows >= MAX_ROWS} onClick={() => grow(size.rows + 20, size.cols)} className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 disabled:opacity-40 dark:hover:bg-zinc-800"><Plus className="h-3.5 w-3.5" /> 20 rows</button>
         <button type="button" disabled={size.cols >= MAX_COLS} onClick={() => grow(size.rows, size.cols + 1)} className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 disabled:opacity-40 dark:hover:bg-zinc-800"><Plus className="h-3.5 w-3.5" /> Column</button>
-        <span className="text-zinc-500">{size.rows} rows × {size.cols} columns · formulas: =SUM(A1:A9) =AVERAGE =IF =ROUND and more</span>
+        <span className="text-zinc-600 dark:text-zinc-400">{size.rows} rows × {size.cols} columns · formulas: =SUM(A1:A9) =AVERAGE =IF =ROUND and more</span>
       </div>
 
       {charts.length > 0 && (
@@ -442,7 +660,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
 
       {ai && (
         <div className="fixed inset-x-0 bottom-4 z-30 mx-auto w-[min(640px,calc(100%-2rem))] rounded-2xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-          <div className="mb-2 flex items-center justify-between text-xs font-bold text-zinc-500">
+          <div className="mb-2 flex items-center justify-between text-xs font-bold text-zinc-600 dark:text-zinc-400">
             <span className="flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-indigo-500" /> Fills from {activeId}{b.bottom > b.top || b.right > b.left ? ` · about ${rangeName(sel)}` : ''}</span>
             <button type="button" aria-label="Close" onClick={() => setAi(null)}><X className="h-4 w-4" /></button>
           </div>
@@ -469,7 +687,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
                 </table>
               </div>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="truncate text-[11px] text-zinc-500">{ai.model}</span>
+                <span className="truncate text-[11px] text-zinc-600 dark:text-zinc-400">{ai.model}</span>
                 <div className="flex gap-2">
                   <button type="button" onClick={() => setAi({ ...ai, result: '' })} className="rounded-lg px-2 py-1 text-xs font-bold">Try again</button>
                   <button type="button" onClick={() => {

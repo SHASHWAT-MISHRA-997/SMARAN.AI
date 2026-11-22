@@ -132,7 +132,7 @@ const UpdateNotice = () => {
                 ? 'Update available on Google Play'
                 : `Version ${info.latest_version} ${info.downloaded_path ? 'is ready to install' : 'is available'}`}
             </p>
-            <p className="mt-0.5 text-[11px] text-zinc-500">
+            <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
               You are on {info.current_version}
             </p>
             {viaStore && (
@@ -144,7 +144,7 @@ const UpdateNotice = () => {
             type="button"
             onClick={dismiss}
             aria-label="Dismiss"
-            className="rounded-lg p-1.5 text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-white"
+            className="rounded-lg p-1.5 text-zinc-600 dark:text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />
           </button>

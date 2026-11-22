@@ -34,7 +34,7 @@ _COMMONS = "https://commons.wikimedia.org/w/api.php"
 _AGENT = {"User-Agent": "SMARAN.AI slides (https://smaran-ai-os.vercel.app)"}
 
 
-def commons(query: str, kind: str, used: Optional[set] = None) -> Optional[Dict]:
+def commons(query: str, kind: str, used: Optional[set] = None, topic: str = "") -> Optional[Dict]:
     """A GIF or a video clip from Wikimedia Commons: {url, title, page}."""
     words = " ".join(re.findall(r"[\w'-]+", query))[:120]
     if not words:
@@ -60,7 +60,8 @@ def commons(query: str, kind: str, used: Optional[set] = None) -> Optional[Dict]
         metadata=info.get('extmetadata') or {}
         description=' '.join(str((metadata.get(key) or {}).get('value','')) for key in ('ImageDescription','ObjectName'))
         title=page.get('title','').replace('File:','')
-        if not relevant(title+' '+re.sub('<[^>]+>',' ',description),query):
+        about = title + ' ' + re.sub('<[^>]+>', ' ', description)
+        if not relevant(about, query) or not on_subject(about, topic):
             continue
         if kind == "gif" and mime != "image/gif":
             continue
@@ -80,14 +81,14 @@ def commons(query: str, kind: str, used: Optional[set] = None) -> Optional[Dict]
     return None
 
 
-from app.media_subject import relevant, shorter as _shorter
+from app.media_subject import on_subject, relevant, shorter as _shorter
 
 
 def find(kind: str, query: str, topic: str = "", used: Optional[set] = None) -> Optional[Dict]:
     kind = "photo" if kind in ("photo", "image", "picture") else kind
     found = None
     for attempt in _shorter(query):
-        found = commons(attempt, kind, used)
+        found = commons(attempt, kind, used, topic)
         if found:
             break
     if not found and kind == "photo":
@@ -98,7 +99,13 @@ def find(kind: str, query: str, topic: str = "", used: Optional[set] = None) -> 
         photo = design_photos.find(query, used, topic=topic)
         found = {key:photo.get(key,'') for key in ('url','title','page','creator','license')} if photo else None
     if not found and topic:
-        found = commons("%s %s" % (topic, query), kind, used)
+        found = commons("%s %s" % (topic, query), kind, used, topic)
+    if not found and kind in ("gif", "video"):
+        # No clip of this exists on Commons. A relevant still is better than
+        # the empty "upload a file" box the slide showed instead (2026-11-21).
+        photo = find("photo", query, topic, used)
+        if photo:
+            found = {**photo, "as": "photo"}
     return found
 
 
@@ -156,7 +163,8 @@ def resolve(markdown: str, topic: str = "") -> str:
         hit = found.get(index)
         if hit and hit["url"] not in used:
             used.add(hit["url"])
-            out.append("![%s: %s](%s)" % ("photo" if kind in ("image", "picture") else kind, what, hit["url"]))
+            shown = hit.get("as") or ("photo" if kind in ("image", "picture") else kind)
+            out.append("![%s: %s](%s)" % (shown, what, hit["url"]))
             if hit.get('page'):
                 label=re.sub(r'[\[\]\r\n]',' ',hit.get('title') or 'Media source')[:100]
                 out.append('Source: [%s](%s)%s' % (label,hit['page'],(' · '+hit.get('license','')+' · '+hit.get('creator','')).rstrip(' ·')))

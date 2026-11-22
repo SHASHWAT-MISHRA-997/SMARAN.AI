@@ -109,7 +109,7 @@ export default function PersonalizationPreferences() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-lg font-black text-zinc-900 dark:text-white">Personalization</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
             Tailor how SMARAN.AI addresses you, understands your role, and responds.
           </p>
         </div>
@@ -217,7 +217,7 @@ export default function PersonalizationPreferences() {
           <span className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200">
             <BookOpen className="w-3.5 h-3.5 text-indigo-400" /> Custom Dictionary
           </span>
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
             Add names, technical terms, or domain vocabulary SMARAN.AI should always spell and recognize accurately.
           </p>
           <div className="flex gap-2">

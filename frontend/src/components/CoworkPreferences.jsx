@@ -15,7 +15,7 @@ function Row({ title, children, control }) {
     <div className="flex items-start justify-between gap-4 border-t border-zinc-200 py-4 dark:border-zinc-800/80">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">{title}</p>
-        <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{children}</div>
+        <div className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">{children}</div>
       </div>
       {control}
     </div>
@@ -56,14 +56,14 @@ const CoworkPreferences = () => {
     }
   };
 
-  if (!s) return <div className="text-sm text-zinc-500">{error || 'Loading…'}</div>;
+  if (!s) return <div className="text-sm text-zinc-600 dark:text-zinc-400">{error || 'Loading…'}</div>;
 
   return (
     <div className="max-w-2xl space-y-1 text-zinc-900 dark:text-zinc-100">
       <div className="flex items-center justify-between pb-3">
         <div>
           <h3 className="flex items-center gap-2 text-lg font-black"><Users className="h-5 w-5 text-indigo-500" /> Cowork</h3>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Working with your phone, where SMARAN keeps what it makes, and which folders it may change without asking.</p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Working with your phone, where SMARAN keeps what it makes, and which folders it may change without asking.</p>
         </div>
         {saved && <span className="flex items-center gap-1 text-xs font-bold text-emerald-500"><Check className="h-4 w-4" /> Saved</span>}
       </div>
@@ -111,7 +111,7 @@ const CoworkPreferences = () => {
           {s.trusted_folders.map((f) => (
             <div key={f} className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 px-2 py-1 dark:border-zinc-800">
               <span className="truncate font-mono text-[11px]">{f}</span>
-              <button type="button" aria-label={`Remove ${f}`} onClick={() => update({ trusted_folders: s.trusted_folders.filter((x) => x !== f) })} className="text-zinc-400 hover:text-rose-500"><X className="h-3.5 w-3.5" /></button>
+              <button type="button" aria-label={`Remove ${f}`} onClick={() => update({ trusted_folders: s.trusted_folders.filter((x) => x !== f) })} className="text-zinc-600 dark:text-zinc-400 hover:text-rose-500"><X className="h-3.5 w-3.5" /></button>
             </div>
           ))}
           <div className="flex gap-2">

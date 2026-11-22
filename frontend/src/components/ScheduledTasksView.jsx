@@ -82,18 +82,18 @@ function Editor({ draft, onClose, onSaved }) {
     <form onSubmit={save} className={`${card} space-y-3 p-4 sm:p-5`}>
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-zinc-900 dark:text-white">{draft.name ? `New job: ${draft.name}` : 'New job'}</h2>
-        <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-white"><X className="h-4 w-4" /></button>
+        <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"><X className="h-4 w-4" /></button>
       </div>
       <input value={form.name} onChange={set('name')} placeholder="Name" required maxLength={80} className={field} />
       <div>
         <input value={form.schedule} onChange={set('schedule')} placeholder="daily at 08:00" required className={field} />
-        <p className="mt-1 text-[11px] text-zinc-500">For example: <code>daily at 08:00</code>, <code>every monday at 09:00</code>, <code>weekdays at 18:30</code>, <code>every 2 hours</code>, or cron like <code>0 9 * * 1-5</code>.</p>
+        <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">For example: <code>daily at 08:00</code>, <code>every monday at 09:00</code>, <code>weekdays at 18:30</code>, <code>every 2 hours</code>, or cron like <code>0 9 * * 1-5</code>.</p>
       </div>
       <textarea value={form.prompt} onChange={set('prompt')} rows={4} required placeholder="What should SMARAN do each time?" className={`${field} resize-y`} />
       {keys.length > 0 && (
         <div className="grid gap-2 sm:grid-cols-2">
           {keys.map((k) => (
-            <label key={k} className="text-[11px] font-bold uppercase tracking-wide text-zinc-500">
+            <label key={k} className="text-[11px] font-bold uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
               {k.replace(/_/g, ' ')}
               <input value={values[k] || ''} onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
                      className={`${field} mt-1 normal-case tracking-normal`} placeholder={`Your ${k.replace(/_/g, ' ')}`} />
@@ -114,7 +114,7 @@ function Editor({ draft, onClose, onSaved }) {
         <input type="checkbox" checked={useFolder} disabled={!folder} onChange={(e) => setUseFolder(e.target.checked)} />
         {folder ? <>Work in the open project folder <code className="font-mono">{folder}</code></> : 'Open a project folder in Code to let a job work on it. Without one, it gets a private folder of its own.'}
       </label>
-      <p className="text-[11px] text-zinc-500">Jobs run unattended in Smart mode: reading, web search, edits in their folder and known-safe commands run; anything that would need your approval is skipped.</p>
+      <p className="text-[11px] text-zinc-600 dark:text-zinc-400">Jobs run unattended in Smart mode: reading, web search, edits in their folder and known-safe commands run; anything that would need your approval is skipped.</p>
       {error && <p className="text-xs text-rose-500">{error}</p>}
       <button type="submit" disabled={busy || missing.length > 0}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-500 disabled:opacity-50">
@@ -147,7 +147,7 @@ function JobRow({ job, onChanged }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-bold text-zinc-900 dark:text-white">{job.name}</p>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
             {job.schedule_expr} · {job.enabled ? `next ${when(job.next_run_ts)}` : 'paused'} · to {CHANNELS.find(([id]) => id === job.target_channel)?.[1] || job.target_channel}
           </p>
           <p className="mt-1 line-clamp-2 text-xs text-zinc-600 dark:text-zinc-400">{job.task_prompt}</p>
@@ -180,7 +180,7 @@ function JobRow({ job, onChanged }) {
       {error && <p className="mt-2 text-xs text-rose-500">{error}</p>}
       {history && (
         <div className="mt-3 space-y-2">
-          {history.length === 0 && <p className="text-xs text-zinc-500">No runs yet.</p>}
+          {history.length === 0 && <p className="text-xs text-zinc-600 dark:text-zinc-400">No runs yet.</p>}
           {history.slice(0, 5).map((run, i) => (
             <div key={i} className="rounded-xl border border-zinc-200 p-2 text-xs dark:border-zinc-800">
               <p className="font-bold text-zinc-700 dark:text-zinc-300">
@@ -256,18 +256,18 @@ export default function ScheduledTasksView() {
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400">My Workflows</h2>
+            <h2 className="text-xs font-black uppercase tracking-[0.16em] text-zinc-600 dark:text-zinc-400">My Workflows</h2>
           </div>
           {error && <p className="text-sm text-rose-500">{error}</p>}
-          {jobs === null && !error && <p className="flex items-center gap-2 text-sm text-zinc-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading workflows…</p>}
-          {jobs?.length === 0 && <p className={`${card} p-6 text-center text-sm text-zinc-500`}>No workflows yet. Create your first workflow to automate your tasks from a routine template below.</p>}
+          {jobs === null && !error && <p className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" /> Loading workflows…</p>}
+          {jobs?.length === 0 && <p className={`${card} p-6 text-center text-sm text-zinc-600 dark:text-zinc-400`}>No workflows yet. Create your first workflow to automate your tasks from a routine template below.</p>}
           <div className="space-y-3">{jobs?.map((job) => <JobRow key={job.id} job={job} onChanged={load} />)}</div>
         </div>
 
         {blueprints.length > 0 && (
           <div>
             <h2 className="flex items-center gap-1.5 text-sm font-black text-zinc-900 dark:text-white"><Sparkles className="h-3.5 w-3.5 text-indigo-400" /> Routine templates</h2>
-            <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Set it up once, get the result on a schedule. Test it before you turn it on.</p>
+            <p className="mb-3 text-xs text-zinc-600 dark:text-zinc-400">Set it up once, get the result on a schedule. Test it before you turn it on.</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {blueprints.map((bp) => (
                 <button key={bp.id} type="button" onClick={() => start(bp)}
@@ -278,7 +278,7 @@ export default function ScheduledTasksView() {
                       <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 border border-indigo-500/25">ROUTINE</span>
                     </div>
                     {bp.description && <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-snug mb-1.5">{bp.description}</p>}
-                    <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">{bp.window || bp.schedule}</p>
+                    <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">{bp.window || bp.schedule}</p>
                   </div>
                   {Array.isArray(bp.tags) && bp.tags.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
