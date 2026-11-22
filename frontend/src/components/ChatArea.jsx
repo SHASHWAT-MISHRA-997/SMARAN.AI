@@ -871,7 +871,7 @@ const CodeBlock = ({ code, language }) => {
           />
         </div>
       ) : (
-        <pre className="p-4 overflow-x-auto font-mono text-[11px] bg-[#09090b] text-zinc-300 leading-relaxed text-left whitespace-pre max-h-[500px]">
+        <pre className="p-4 overflow-x-auto font-mono text-[11px] bg-[#09090b] text-zinc-300 leading-relaxed text-left whitespace-pre-wrap break-words [overflow-wrap:anywhere] sm:whitespace-pre sm:[overflow-wrap:normal] max-h-[500px]">
           <code>{code}</code>
         </pre>
       )}

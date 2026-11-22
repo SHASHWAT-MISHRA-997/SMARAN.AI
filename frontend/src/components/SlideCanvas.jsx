@@ -21,12 +21,44 @@ import MermaidDiagram from './MermaidDiagram';
 export const STAGE_W = 1600;
 export const STAGE_H = 900;
 
+/** A figure: a picture, GIF, video or a diagram (```mermaid). */
+export const isFigure = (b) => b.type === 'media' || (b.type === 'code' && b.language === 'mermaid');
+/** "Source: ..." right under a figure is that figure's credit, not a point. */
+export const isCredit = (b) => b.type === 'paragraph' && /^source:/i.test(String(b.text || '').trim());
+const placed = (b) => b.type === 'media' && readMedia(b.text).attrs.pos;
+
+/**
+ * Figure and table numbers for a whole deck or document, in reading order:
+ * Map(key -> "Figure 2" / "Table 1"). Captions are numbered as in a report
+ * (owner, 2026-11-23).
+ */
+export function numberFigures(blocks) {
+  const out = new Map();
+  let figures = 0; let tables = 0;
+  for (const b of blocks || []) {
+    if (isFigure(b)) out.set(b.key, `Figure ${++figures}`);
+    else if (b.type === 'table') out.set(b.key, `Table ${++tables}`);
+  }
+  return out;
+}
+
+/** What the figure shows, for its caption. */
+export function figureCaption(block) {
+  if (block.type === 'media') return readMedia(block.text).caption.replace(/^(photo|image|picture|gif|video)\s*:\s*/i, '').trim();
+  const titled = /^\s*(?:---\s*\n\s*)?title\s*:?\s*(.+)$/im.exec(block.text || '') || /\btitle\s+(.+)$/im.exec(block.text || '');
+  return (titled?.[1] || (/^\s*(flowchart|graph)/i.test(block.text || '') ? 'Flowchart' : 'Diagram')).trim();
+}
+
 export function layoutOf(slide) {
   if (slide.cover) return 'cover';
-  const words = slide.blocks.filter((b) => b.type !== 'media');
+  const loose = slide.blocks.filter((b) => isFigure(b) && !placed(b));
+  const words = slide.blocks.filter((b) => !isFigure(b) && !isCredit(b));
+  // Two or more figures: each under its own points, side by side - "AGV |
+  // AMR", each with its picture and caption (owner, 2026-11-23).
+  if (loose.length >= 2) return 'compare';
   // A picture placed freely sits over the slide; the words keep their own layout.
-  if (slide.blocks.some((b) => b.type === 'media' && !readMedia(b.text).attrs.pos)) return 'media';
-  if (!words.length) return 'section';
+  if (loose.some((b) => b.type === 'media')) return 'media';
+  if (!words.length && !loose.length) return 'section';
   if (words.length === 1 && words[0].type === 'quote') return 'quote';
   if (words.filter((b) => b.type === 'bullet' || b.type === 'numbered').length > 5) return 'columns';
   return 'bullets';
@@ -68,13 +100,37 @@ function Editable({ editable, value, onCommit, className, style, titles, accent,
 export default function SlideCanvas({
   slide, theme, index = 0, total = 1, width = 960, titles, animate = false, animation = 'rise',
   editable = false, onEditTitle, onEditBlock, background = 'gradient', onMoveMedia, onEditTable,
+  numbers, selected, onSelect,
 }) {
-  const [livePos, setLivePos] = React.useState(null);
+  const [livePos, setLivePos] = React.useState(null);     // [key, [x, y, w, h]] while dragging
   const scale = width / STAGE_W;
   const layout = layoutOf(slide);
   const font = theme.font ? `${theme.font}, Inter, "Segoe UI", system-ui, sans-serif` : undefined;
-  const media = slide.blocks.find((b) => b.type === 'media');
-  const words = slide.blocks.filter((b) => b.type !== 'media');
+  const figures = slide.blocks.filter((b) => isFigure(b) && !placed(b));
+  const media = figures.find((b) => b.type === 'media') || figures[0];
+  const words = slide.blocks.filter((b) => !isFigure(b) && !isCredit(b));
+  const creditOf = (figure) => {
+    const i = slide.blocks.indexOf(figure);
+    const next = slide.blocks[i + 1];
+    return next && isCredit(next) ? next.text.trim().replace(/^source:\s*/i, '') : '';
+  };
+  const label = (b) => numbers?.get(b.key);
+  /** A figure as a slide shows it: the picture or diagram, its numbered caption and credit. */
+  const figure = (b, { fill = true, style } = {}) => (
+    <figure key={b.key} className={`flex min-h-0 min-w-0 flex-col ${editable && onSelect ? 'cursor-pointer' : ''}`} style={style}
+            onClick={editable && onSelect ? (e) => { e.stopPropagation(); onSelect(b.key); } : undefined}>
+      <div className={`relative min-h-0 flex-1 overflow-hidden rounded-[22px] ${b.type === 'code' ? 'bg-white p-4' : ''} ${selected === b.key ? 'ring-[6px] ring-indigo-400' : ''}`}
+           style={{ boxShadow: `0 24px 60px -24px ${theme.accent}66` }}>
+        {b.type === 'code'
+          ? <MermaidDiagram code={b.text} dark={false} className="flex h-full items-center justify-center [&_svg]:max-h-full [&_svg]:max-w-full" />
+          : <MediaBlock block={b} slide fill={fill} className="h-full w-full" />}
+      </div>
+      <figcaption className="mt-3 truncate" style={{ fontSize: 22, opacity: 0.9 }}>
+        {label(b) && <b>{label(b)}: </b>}{figureCaption(b)}
+        {creditOf(b) && <span style={{ fontSize: 15, opacity: 0.65 }}> · {creditOf(b)}</span>}
+      </figcaption>
+    </figure>
+  );
   const itemClass = animate ? ANIM_CLASS[animation] || '' : '';
   const delay = (i) => (animate ? { animationDelay: `${220 + i * (animation === 'stagger' || animation === 'typewriter' ? 320 : animation === 'bounce' ? 160 : 110)}ms` } : {});
 
@@ -85,7 +141,9 @@ export default function SlideCanvas({
       const rows = block.rows?.length ? block.rows : [['']];
       const cell = Math.max(20, Math.min(size * 0.72, 34 - rows.length));
       return (
-        <div key={block.key} className={`${itemClass} overflow-hidden rounded-2xl`} style={{ border: `2px solid ${theme.accent}55`, ...delay(i) }}>
+        <div key={block.key} className={itemClass} style={delay(i)}>
+        {label(block) && <div className="mb-2 font-bold" style={{ fontSize: 22, opacity: 0.9 }}>{label(block)}: {block.caption || slide.title}</div>}
+        <div className="overflow-hidden rounded-2xl" style={{ border: `2px solid ${theme.accent}55` }}>
           <table className="w-full border-collapse" style={{ fontSize: cell, lineHeight: 1.25 }}>
             <tbody>
               {rows.map((row, r) => (
@@ -103,15 +161,13 @@ export default function SlideCanvas({
             </tbody>
           </table>
         </div>
+        </div>
       );
     }
     if (block.type === 'divider') return <hr key={block.key} className={itemClass} style={{ borderColor: theme.accent, opacity: 0.4, ...delay(i) }} />;
     if (block.type === 'code' && block.language === 'mermaid') {
-      return (
-        <div key={block.key} className={`${itemClass} rounded-2xl bg-white/95 p-6`} style={delay(i)}>
-          <MermaidDiagram code={block.text} dark={false} className="[&_svg]:max-h-[520px]" />
-        </div>
-      );
+      // A diagram among the words (no other figure on the slide): drawn in place, captioned.
+      return <div key={block.key} className={itemClass} style={{ ...delay(i), height: 470, display: 'flex' }}>{figure(block, { style: { flex: 1 } })}</div>;
     }
     if (block.type === 'code') {
       return <pre key={block.key} className={`${itemClass} overflow-hidden whitespace-pre-wrap rounded-2xl bg-black/25 p-6 font-mono`} style={{ fontSize: size * 0.6, ...delay(i) }}>{block.text}</pre>;
@@ -176,22 +232,42 @@ export default function SlideCanvas({
       <div className="flex h-full flex-col px-[110px] pb-[90px] pt-[90px]">
         {title('', { fontSize: 72, lineHeight: 1.08 })}
         <div style={{ width: 90, height: 8, borderRadius: 8, margin: '28px 0 44px', background: `linear-gradient(90deg, ${theme.accent}, ${theme.accent2 || theme.accent})` }} />
-        <div className={`flex min-h-0 flex-1 gap-[70px] ${media && readMedia(media.text).attrs.side === 'left' ? 'flex-row-reverse' : ''}`}>
+        {layout === 'compare' ? (() => {
+          // Each figure closes a group: the points before it, then it.
+          const groups = [];
+          let points = [];
+          for (const b of slide.blocks) {
+            if (isCredit(b) || placed(b)) continue;
+            if (isFigure(b)) { groups.push({ points, figure: b }); points = []; } else points.push(b);
+          }
+          if (points.length) groups[groups.length - 1].after = points;
+          const cols = groups.slice(0, 3);
+          return (
+            <div className="flex min-h-0 flex-1 gap-[48px]">
+              {cols.map((g, c) => (
+                <div key={g.figure.key} className="flex min-h-0 min-w-0 flex-1 flex-col gap-5">
+                  {g.points.length > 0 && <div className="space-y-3">{g.points.map((b, i) => renderBlock(b, i + c * 4, 30))}</div>}
+                  {figure(g.figure, { style: { flex: 1 } })}
+                  {g.after && <div className="space-y-3">{g.after.map((b, i) => renderBlock(b, i, 28))}</div>}
+                </div>
+              ))}
+            </div>
+          );
+        })() : (
+        <div className={`flex min-h-0 flex-1 gap-[70px] ${media && readMedia(media.text || '').attrs.side === 'left' ? 'flex-row-reverse' : ''}`}>
           {columns ? (
             <>
               <div className="flex-1 space-y-6">{words.slice(0, half).map((b, i) => renderBlock(b, i, size))}</div>
               <div className="flex-1 space-y-6">{words.slice(half).map((b, i) => renderBlock(b, i + half, size))}</div>
             </>
           ) : (
-            <div className={`${layout === 'media' ? 'w-[52%]' : 'flex-1'} space-y-6`}>{words.map((b, i) => renderBlock(b, i, size))}</div>
+            <div className={`${layout === 'media' ? 'w-[52%]' : 'flex-1'} space-y-6`}>{(layout === 'media' ? words : slide.blocks.filter((b) => !isCredit(b) && !placed(b))).map((b, i) => renderBlock(b, i, size))}</div>
           )}
           {layout === 'media' && (
-            <div className={`${animate ? 'deck-anim-media' : ''} relative min-w-0 flex-1 overflow-hidden rounded-[28px] shadow-2xl`}
-                 style={{ boxShadow: `0 30px 80px -20px ${theme.accent}66` }}>
-              <MediaBlock block={media} slide fill className="h-full w-full" />
-            </div>
+            <div className={`${animate ? 'deck-anim-media' : ''} flex min-w-0 flex-1`}>{figure(media, { style: { flex: 1 } })}</div>
           )}
         </div>
+        )}
       </div>
     );
   }
@@ -204,12 +280,13 @@ export default function SlideCanvas({
         <div className="pointer-events-none absolute rounded-full" style={{ width: 520, height: 520, left: -200, bottom: -260, background: theme.accent2 || theme.accent, opacity: 0.14, filter: 'blur(90px)' }} />
         <div className="pointer-events-none absolute bottom-0 left-0 right-0" style={{ height: 12, background: `linear-gradient(90deg, ${theme.accent}, ${theme.accent2 || theme.accent})` }} />
         {body}
-        {media && readMedia(media.text).attrs.pos && (() => {
-          const [x, y, w, h] = livePos || readMedia(media.text).attrs.pos;
+        {slide.blocks.filter(placed).map((b) => {
+          const [x, y, w, h] = livePos?.[0] === b.key ? livePos[1] : readMedia(b.text).attrs.pos;
           // Drag the picture to move it, the corner to resize; saved when let go.
           const drag = (mode) => (e) => {
             if (!editable || !onMoveMedia) return;
             e.preventDefault(); e.stopPropagation();
+            onSelect?.(b.key);
             const start = { px: e.clientX, py: e.clientY, pos: [x, y, w, h] };
             let last = start.pos;
             const move = (ev) => {
@@ -217,26 +294,30 @@ export default function SlideCanvas({
               const dy = ((ev.clientY - start.py) / (STAGE_H * scale)) * 100;
               const [sx, sy, sw, sh] = start.pos;
               last = clampPos(mode === 'move' ? [sx + dx, sy + dy, sw, sh] : [sx, sy, sw + dx, sh + dy]);
-              setLivePos(last);
+              setLivePos([b.key, last]);
             };
             const up = () => {
               window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
-              setLivePos(null); onMoveMedia(last);
+              setLivePos(null); onMoveMedia(last, b.key);
             };
             window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
           };
           return (
-            <div className={`${animate ? 'deck-anim-media' : ''} absolute overflow-hidden rounded-[28px] shadow-2xl ${editable && onMoveMedia ? 'cursor-move ring-4 ring-transparent hover:ring-indigo-400/70' : ''}`}
-                 style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, boxShadow: `0 30px 80px -20px ${theme.accent}66`, zIndex: 5 }}
+            <div key={b.key} className={`${animate ? 'deck-anim-media' : ''} absolute flex flex-col ${editable && onMoveMedia ? 'cursor-move' : ''}`}
+                 style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, zIndex: 5 }}
                  onPointerDown={drag('move')} title={editable && onMoveMedia ? 'Drag to move · drag the corner to resize' : undefined}>
-              <MediaBlock block={media} slide fill className="pointer-events-none h-full w-full" />
-              {editable && onMoveMedia && (
-                <span onPointerDown={drag('size')} aria-label="Resize picture"
-                      className="absolute bottom-3 right-3 h-10 w-10 cursor-nwse-resize rounded-lg border-4 border-white bg-indigo-600 shadow-lg" />
-              )}
+              <div className={`relative min-h-0 flex-1 overflow-hidden rounded-[28px] shadow-2xl ${selected === b.key ? 'ring-[6px] ring-indigo-400' : editable && onMoveMedia ? 'ring-4 ring-transparent hover:ring-indigo-400/70' : ''}`}
+                   style={{ boxShadow: `0 30px 80px -20px ${theme.accent}66` }}>
+                <MediaBlock block={b} slide fill className="pointer-events-none h-full w-full" />
+                {editable && onMoveMedia && (
+                  <span onPointerDown={drag('size')} aria-label="Resize picture"
+                        className="absolute bottom-3 right-3 h-10 w-10 cursor-nwse-resize rounded-lg border-4 border-white bg-indigo-600 shadow-lg" />
+                )}
+              </div>
+              <span className="mt-2 truncate" style={{ fontSize: 20, opacity: 0.9 }}>{label(b) && <b>{label(b)}: </b>}{figureCaption(b)}</span>
             </div>
           );
-        })()}
+        })}
         {!slide.cover && (
           <span className="absolute bottom-8 right-12 font-semibold opacity-80" style={{ fontSize: 22 }}>{index + 1} / {total}</span>
         )}

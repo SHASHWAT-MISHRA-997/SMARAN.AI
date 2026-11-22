@@ -435,9 +435,25 @@ def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = Non
     document.add_heading(title or "Untitled", level=0)
     styles = {"h1": "Heading 1", "h2": "Heading 2", "h3": "Heading 3", "bullet": "List Bullet",
               "numbered": "List Number", "quote": "Quote", "todo": "List Bullet"}
-    for block in blocks(text):
+    # Numbered captions, as a report has (owner, 2026-11-23): "Figure 2: ...",
+    # "Table 1: ..."; a "Source:" line under a figure joins its caption and a
+    # "Table: ..." line above a table becomes the table's caption.
+    figures = tables = 0
+    all_blocks = blocks(text)
+    skip = set()
+    for index, block in enumerate(all_blocks):
+        if index in skip:
+            continue
         kind = block["type"]
+        nxt = all_blocks[index + 1] if index + 1 < len(all_blocks) else None
+        if kind == "paragraph" and nxt and nxt["type"] == "table" and _TABLE_LABEL.match(block["text"] or ""):
+            nxt["caption"] = _TABLE_LABEL.match(block["text"]).group(1).strip()
+            continue
         if kind == 'media':
+            credit = ""
+            if nxt and nxt["type"] == "paragraph" and _CREDIT.match(nxt["text"] or ""):
+                credit = _CREDIT.match(nxt["text"]).group(1).strip()
+                skip.add(index + 1)
             from app import page_assets
             try:
                 data=page_assets.picture_bytes(block['url'],user_id)
@@ -460,8 +476,19 @@ def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = Non
                     from docx.enum.text import WD_ALIGN_PARAGRAPH
                     document.paragraphs[-1].alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT, "right": WD_ALIGN_PARAGRAPH.RIGHT}.get(
                         attrs.get('align'), WD_ALIGN_PARAGRAPH.CENTER)
-                    if caption: document.add_paragraph(caption)
-                else: document.add_paragraph('Video: '+block['text']+' (available in the SMARAN page)')
+                    figures += 1
+                    label = re.sub(r"^(photo|image|picture|gif|video)\s*:\s*", "", caption, flags=re.I).strip()
+                    cap = document.add_paragraph()
+                    cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    run = cap.add_run("Figure %d: " % figures)
+                    run.bold = True
+                    cap.add_run(label or "Picture")
+                    if credit:
+                        small = cap.add_run(" · " + credit)
+                        small.italic = True
+                        from docx.shared import Pt
+                        small.font.size = Pt(8)
+                else: document.add_paragraph(re.sub(r"^(video|gif)\s*:\s*", "", block['text'], flags=re.I) + ' (video - play it in SMARAN)')
             except Exception:
                 document.add_paragraph('Media unavailable: '+block['text'])
             continue
@@ -470,6 +497,11 @@ def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = Non
             continue
         if kind == "table":
             rows = block["rows"]
+            tables += 1
+            cap = document.add_paragraph()
+            run = cap.add_run("Table %d: " % tables)
+            run.bold = True
+            cap.add_run(block.get("caption") or title or "Table")
             table = document.add_table(rows=len(rows), cols=len(rows[0]))
             table.style = "Table Grid"
             for r, row in enumerate(rows):
@@ -756,14 +788,14 @@ def _fade_in(slide, kind: str = "fade") -> None:
         after.addnext(transition)
 
 
-def _add_table(slide, rows, colours, top: float, width: float) -> None:
+def _add_table(slide, rows, colours, top: float, width: float, left: float = 0.8) -> None:
     """A doc table as a PowerPoint table: header row in the accent colour."""
     from pptx.util import Inches, Pt
     rows = [list(r) for r in rows[:14]] or [[""]]
     cols = max(len(r) for r in rows)
     rows = [r + [""] * (cols - len(r)) for r in rows]
     height = min(7.0 - top, 0.42 * len(rows))
-    shape = slide.shapes.add_table(len(rows), cols, Inches(0.8), Inches(top), Inches(width), Inches(height))
+    shape = slide.shapes.add_table(len(rows), cols, Inches(left), Inches(top), Inches(width), Inches(height))
     table = shape.table
     size = Pt(16 if len(rows) <= 6 else 13 if len(rows) <= 10 else 11)
     for r, row in enumerate(rows):
@@ -779,9 +811,10 @@ def _add_table(slide, rows, colours, top: float, width: float) -> None:
                     run.font.color.rgb = _rgb(colours["bg"] if r == 0 else colours["fg"])
 
 
-def _place_picture(slide, url: str, user_id=None, pos=None) -> bool:
+def _place_picture(slide, url: str, user_id=None, pos=None, box=None):
     """A web picture on the right half of the slide - or where it was dragged
-    to (pos: x, y, w, h in % of the slide); False when it will not come."""
+    to (pos: x, y, w, h in % of the slide), or fitted into box (x, y, w, h in
+    inches). Returns the picture's height in inches, 0 when it will not come."""
     from pptx.util import Inches
     try:
         from app.page_assets import picture_bytes
@@ -800,13 +833,15 @@ def _place_picture(slide, url: str, user_id=None, pos=None) -> bool:
             elif pic < box:
                 cut = (1 - pic / box) / 2
                 shape.crop_top = shape.crop_bottom = cut
-            return True
-        scale=min(5.4/image.width,5.0/image.height)
-        slide.shapes.add_picture(io.BytesIO(data), Inches(7.3), Inches(1.9),
-                                 width=Inches(image.width*scale),height=Inches(image.height*scale))
-        return True
+            return h
+        bx, by, bw, bh = box or (7.3, 1.9, 5.4, 5.0)
+        scale=min(bw/image.width,bh/image.height)
+        w, h = image.width*scale, image.height*scale
+        slide.shapes.add_picture(io.BytesIO(data), Inches(bx + (bw - w) / 2), Inches(by),
+                                 width=Inches(w),height=Inches(h))
+        return h
     except Exception:  # noqa: BLE001 - the slide still has its words
-        return False
+        return 0
 
 
 def _decorate(slide, colours, cover: bool, deck) -> None:
@@ -841,6 +876,155 @@ def _decorate(slide, colours, cover: bool, deck) -> None:
         pass
 
 
+_CREDIT = re.compile(r"^\s*source\s*:\s*(.+)$", re.I)
+_TABLE_LABEL = re.compile(r"^\s*\**\s*table\s*\d*\s*[:.\-–]\s*(.+?)\**\s*$", re.I)
+
+
+def _caption_box(slide, text: str, colours, x: float, y: float, w: float, size: int = 12) -> None:
+    from pptx.util import Inches, Pt
+    box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(0.45))
+    box.text_frame.word_wrap = True
+    run = box.text_frame.paragraphs[0].add_run()
+    run.text = text[:220]
+    run.font.size = Pt(size)
+    run.font.color.rgb = _rgb(colours["fg"])
+
+
+def _words_box(slide, blocks, colours, x, y, w, h, cover=False, size=None) -> None:
+    """The slide's words: points, numbered items, code - no links (owner, 2026-11-23)."""
+    from pptx.enum.text import PP_ALIGN
+    from pptx.util import Inches, Pt
+    if not blocks:
+        return
+    body = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    frame = body.text_frame
+    frame.word_wrap = True
+    size = size or (24 if len(blocks) <= 6 else 18 if len(blocks) <= 10 else 14)
+    number = 0
+    for i, block in enumerate(blocks):
+        kind = block["type"]
+        number = number + 1 if kind == "numbered" else 0
+        para = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
+        para.alignment = PP_ALIGN.CENTER if cover else PP_ALIGN.LEFT
+        para.space_after = Pt(6)
+        if kind == "divider":
+            continue
+        if kind == "code":
+            run = para.add_run()
+            run.text = block["text"]
+            run.font.name, run.font.size = "Consolas", Pt(max(12, size - 6))
+            run.font.color.rgb = _rgb(colours["fg"])
+            continue
+        prefix = {"bullet": "• ", "todo": "☑ " if block.get("checked") else "☐ ",
+                  "numbered": "%d. " % number}.get(kind, "")
+        if prefix:
+            run = para.add_run()
+            run.text = prefix
+            run.font.size = Pt(size)
+            run.font.color.rgb = _rgb(colours["accent"])
+        for words, bold, italic, strike, code, link in _runs(block["text"]):
+            run = para.add_run()
+            run.text = words
+            run.font.size = Pt(size + (4 if kind in ("h2", "h3") else 0))
+            run.font.bold = bold or kind in ("h2", "h3")
+            run.font.italic = italic or kind == "quote"
+            run.font.color.rgb = _rgb(colours["fg"])
+            if code:
+                run.font.name = "Consolas"
+
+
+def _media_caption(block) -> str:
+    return re.sub(r"^(photo|image|picture|gif|video)\s*:\s*", "", media_attrs(block.get("text", ""))[0], flags=re.I).strip()
+
+
+def _slide_body(slide, item, colours, cover, user_id, counters) -> None:
+    """A slide's words, figures and tables, as the editor lays them out
+    (frontend SlideCanvas): one figure on the right; two or three figures in
+    columns, each under its own points (AGV | AMR); every figure and table
+    numbered with its caption and credit. No links (owner, 2026-11-23)."""
+    from pptx.util import Inches
+    blocks = list(item["blocks"])
+    # "Source: ..." under a figure is its credit; "Table: ..." above a table is its caption.
+    credits, captions, kept = {}, {}, []
+    for i, b in enumerate(blocks):
+        if b["type"] == "paragraph" and _CREDIT.match(b["text"] or "") and kept and kept[-1]["type"] == "media":
+            credits[id(kept[-1])] = _CREDIT.match(b["text"]).group(1).strip()
+            continue
+        nxt = blocks[i + 1] if i + 1 < len(blocks) else None
+        if b["type"] == "paragraph" and nxt and nxt["type"] == "table" and _TABLE_LABEL.match(b["text"] or ""):
+            captions[id(nxt)] = _TABLE_LABEL.match(b["text"]).group(1).strip()
+            continue
+        kept.append(b)
+    blocks = kept
+    placed = [b for b in blocks if b["type"] == "media" and media_attrs(b["text"])[1].get("pos")]
+    for b in placed:
+        _place_picture(slide, b["url"], user_id, media_attrs(b["text"])[1]["pos"])
+    figures = [b for b in blocks if b["type"] == "media" and b not in placed]
+    tables = [b for b in blocks if b["type"] == "table"]
+    words = [b for b in blocks if b["type"] not in ("media", "table")]
+
+    def put_figure(b, x, y, w, h) -> None:
+        if b.get("kind") == "video" and str(b.get("url", "")).startswith("/api/pages/assets/") and user_id is not None:
+            try:
+                from app.page_assets import read
+                data, mime = read(user_id, b["url"])
+                slide.shapes.add_movie(io.BytesIO(data), Inches(x), Inches(y), Inches(w), Inches(min(h, w * 9 / 16)), mime_type=mime)
+                shown = min(h, w * 9 / 16)
+            except Exception:  # noqa: BLE001
+                shown = 0
+        else:
+            shown = _place_picture(slide, b["url"], user_id, None, (x, y, w, h)) if b.get("kind") != "video" else 0
+        if shown:
+            counters["figure"] += 1
+            credit = credits.get(id(b))
+            _caption_box(slide, "Figure %d: %s%s" % (counters["figure"], _media_caption(b), " · " + credit if credit else ""),
+                         colours, x, y + shown + 0.05, w, 11)
+
+    def put_tables(x, y, w) -> float:
+        for t in tables:
+            counters["table"] += 1
+            _caption_box(slide, "Table %d: %s" % (counters["table"], captions.get(id(t)) or _plain(item["title"])), colours, x, y, w, 13)
+            _add_table(slide, t["rows"], colours, top=y + 0.45, width=w, left=x)
+            y += 0.45 + min(7.0 - y, 0.42 * len(t["rows"][:14])) + 0.25
+        return y
+
+    top = 4.1 if cover else 1.9
+    if len(figures) >= 2:
+        # Columns: each figure under the points written before it.
+        groups, points = [], []
+        for b in blocks:
+            if b in placed or b["type"] == "table":
+                continue
+            if b["type"] == "media":
+                groups.append((points, b))
+                points = []
+            else:
+                points.append(b)
+        groups = groups[:3]
+        gap, n = 0.35, len(groups)
+        w = (11.7 - gap * (n - 1)) / n
+        for c, (pts, fig) in enumerate(groups):
+            x = 0.8 + c * (w + gap)
+            text_h = min(2.0, 0.42 * max(1, len(pts))) if pts else 0
+            _words_box(slide, pts, colours, x, top, w, text_h, size=18)
+            put_figure(fig, x, top + text_h + 0.1, w, 4.6 - text_h - (1.4 if tables else 0))
+        if points:
+            _words_box(slide, points, colours, 0.8, 6.3, 11.7, 0.8, size=16)
+        if tables:
+            put_tables(0.8, 5.6, 11.7)
+        return
+    width = 6.2 if figures else 11.7
+    if figures:
+        put_figure(figures[0], 7.3, top, 5.4, 4.7)
+    y = top
+    if words:
+        h = 3 if cover else 2.0 if tables else 5.2
+        _words_box(slide, words, colours, 0.8, y, width, h, cover)
+        y += h + 0.1 if tables else 0
+    if tables:
+        put_tables(0.8, y if words else top, width)
+
+
 def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None, transition: str = "fade") -> bytes:
     from pptx import Presentation
     from pptx.enum.text import PP_ALIGN
@@ -850,6 +1034,7 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None, tra
     deck = Presentation()
     deck.slide_width, deck.slide_height = Inches(13.333), Inches(7.5)
     blank = deck.slide_layouts[6]
+    counters = {"figure": 0, "table": 0}
     for item in slides(title, text):
         slide = deck.slides.add_slide(blank)
         cover = item["cover"]
@@ -864,68 +1049,7 @@ def to_pptx(title: str, text: str, theme: str = DEFAULT_THEME, user_id=None, tra
         run.font.color.rgb = _rgb(colours["accent"] if cover else colours["fg"])
         run.font.name = colours.get("font") or "Segoe UI"
         _fade_in(slide, transition)
-        media = [b for b in item["blocks"] if b["type"] == "media"]
-        tables = [b for b in item["blocks"] if b["type"] == "table"]
-        item = dict(item, blocks=[b for b in item["blocks"] if b["type"] not in ("media", "table")])
-        # A picture or GIF takes the right half; a video, which PowerPoint
-        # cannot stream from the web, becomes a link under the words.
-        picture = next((b for b in media if b.get("kind") != "video" and _place_picture(slide, b["url"], user_id, media_attrs(b["text"])[1].get("pos"))), None)
-        for clip in (b for b in media if b.get("kind") == "video"):
-            if clip['url'].startswith('/api/pages/assets/') and user_id is not None:
-                try:
-                    from app.page_assets import read
-                    data,mime=read(user_id,clip['url'])
-                    slide.shapes.add_movie(io.BytesIO(data),Inches(7.3),Inches(1.9),Inches(5.4),Inches(3.1),mime_type=mime)
-                    picture=clip
-                    continue
-                except Exception:
-                    pass
-            item["blocks"].append({"type": "paragraph", "text": "[▶ %s](%s)" % (
-                clip["text"].split(":", 1)[-1].strip() or "Video", clip["url"])})
-        if tables:
-            _add_table(slide, tables[0]["rows"], colours, top=4.0 if item["blocks"] else 1.9,
-                       width=6.2 if picture and not media_attrs(picture.get("text", ""))[1].get("pos") else 11.7)
-        if not item["blocks"]:
-            continue
-        body = slide.shapes.add_textbox(Inches(0.8), Inches(4.1 if cover else 1.9),
-                                        Inches(6.2 if picture and not media_attrs(picture.get("text", ""))[1].get("pos") else 11.7), Inches(3 if cover else 2.0 if tables else 5.2))
-        frame = body.text_frame
-        frame.word_wrap = True
-        # Smaller words on a fuller slide, so it stays on the slide.
-        size = 24 if len(item["blocks"]) <= 6 else 18 if len(item["blocks"]) <= 10 else 14
-        number = 0
-        for i, block in enumerate(item["blocks"]):
-            kind = block["type"]
-            number = number + 1 if kind == "numbered" else 0
-            para = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
-            para.alignment = PP_ALIGN.CENTER if cover else PP_ALIGN.LEFT
-            para.space_after = Pt(6)
-            if kind == "divider":
-                continue
-            if kind == "code":
-                run = para.add_run()
-                run.text = block["text"]
-                run.font.name, run.font.size = "Consolas", Pt(max(12, size - 6))
-                run.font.color.rgb = _rgb(colours["fg"])
-                continue
-            prefix = {"bullet": "• ", "todo": "☑ " if block.get("checked") else "☐ ",
-                      "numbered": "%d. " % number}.get(kind, "")
-            if prefix:
-                run = para.add_run()
-                run.text = prefix
-                run.font.size = Pt(size)
-                run.font.color.rgb = _rgb(colours["accent"])
-            for words, bold, italic, strike, code, link in _runs(block["text"]):
-                run = para.add_run()
-                run.text = words
-                run.font.size = Pt(size + (4 if kind in ("h2", "h3") else 0))
-                run.font.bold = bold or kind in ("h2", "h3")
-                run.font.italic = italic or kind == "quote"
-                run.font.color.rgb = _rgb(colours["accent"] if link else colours["fg"])
-                if code:
-                    run.font.name = "Consolas"
-                if link:
-                    run.hyperlink.address = link
+        _slide_body(slide, item, colours, cover, user_id, counters)
     out = io.BytesIO()
     deck.save(out)
     return out.getvalue()
@@ -1416,10 +1540,20 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
     if deck:
         prompt += ("\n\nFormat: every slide starts with a line '# Slide title' (one #). No '##' slide headings, "
                    "no '---' lines, no 'Slide 1:' labels. At most 5 bullets a slide, each under 15 words.\n"
-                   "Visuals: on most slides add ONE line right after the title, exactly in this form with an "
-                   "empty link: ![photo: what the picture shows]() - or ![gif: ...]() for a short animation, or "
+                   "Visuals: on most slides add a picture line, exactly in this form with an empty link: "
+                   "![photo: what the picture shows]() - or ![gif: ...]() for a short animation, or "
                    "![video: ...]() for a short clip. Describe concrete things a stock library has, in English "
-                   "(\"solar panels on a roof\"). Use gifs and videos too when the request asks for them.")
+                   "(\"solar panels on a roof\"). Use gifs and videos too when the request asks for them. "
+                   "When a slide covers two or three things (AGV and AMR), write each thing's points and put "
+                   "ITS OWN picture line right under them, described as that thing - one picture per thing, "
+                   "never one picture for the whole slide.")
+    if not sheet:
+        # Tables and captions, as real Office decks and documents have
+        # (owner, 2026-11-23): numbered "Figure n" / "Table n" by the editor.
+        prompt += ("\n\nTables: differences, comparisons, specifications and any data in rows and columns are a "
+                   "Markdown table (| Feature | A | B | with a | --- | row), never bullets. Put a line "
+                   "'Table: what it compares' right above each table. A picture's description is its caption, "
+                   "so write it as a caption (\"Automated guided vehicle carrying pallets\"). No links anywhere.")
     if not sheet:
         # Flowcharts, block diagrams and charts, as real Office decks and
         # documents have (owner, 2026-11-22). The editor draws a ```mermaid

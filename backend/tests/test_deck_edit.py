@@ -144,3 +144,27 @@ def test_word_takes_a_jpeg_without_a_jfif_header(monkeypatch):
     data = pages.to_docx("T", "# T\n![photo: a box](/api/pages/assets/%s.jpg)\n" % ("a" * 64), 1)
     names = zipfile.ZipFile(io.BytesIO(data)).namelist()
     assert any("/media/" in n for n in names)
+
+
+def test_exports_number_figures_and_tables_with_no_links(monkeypatch):
+    """AGV | AMR, each with its own picture and caption; a table of differences (2026-11-23)."""
+    import io, zipfile, re as _re
+    from PIL import Image
+    from app import page_assets, pages
+    buf = io.BytesIO()
+    Image.new("RGB", (80, 50), (20, 80, 200)).save(buf, "PNG")
+    monkeypatch.setattr(page_assets, "picture_bytes", lambda url, user_id=None: buf.getvalue())
+    md = ("# AGV vs AMR\n- AGVs follow fixed paths\n![photo: Automated guided vehicle](/api/pages/assets/%s.png)\n"
+          "Source: Jungheinrich · CC BY 4.0\n- AMRs plan their routes\n![photo: Autonomous mobile robot](/api/pages/assets/%s.png)\n"
+          "Source: Vector3DHD · CC BY-SA 4.0\n\n# Differences\nTable: AGV and AMR compared\n| Feature | AGV | AMR |\n| --- | --- | --- |\n"
+          "| Navigation | Fixed | Free |\n" % ("a" * 64, "b" * 64))
+    pptx = zipfile.ZipFile(io.BytesIO(pages.to_pptx("Deck", md, user_id=1)))
+    xml = "".join(pptx.read(n).decode("utf8", "ignore") for n in pptx.namelist() if n.startswith("ppt/slides/slide"))
+    text = " ".join(_re.findall(r"<a:t>([^<]*)</a:t>", xml))
+    assert "Figure 1: Automated guided vehicle · Jungheinrich" in text and "Figure 2: Autonomous mobile robot" in text
+    assert "Table 1: AGV and AMR compared" in text and "Source:" not in text
+    assert len([n for n in pptx.namelist() if "/media/" in n]) >= 1 and xml.count("<p:pic>") == 2
+    assert "hlinkClick" not in xml
+    docx = zipfile.ZipFile(io.BytesIO(pages.to_docx("Doc", md, 1))).read("word/document.xml").decode()
+    plain = _re.sub("<[^>]+>", "", docx)
+    assert "Figure 1: Automated guided vehicle" in plain and "Figure 2: " in plain and "Table 1: AGV and AMR compared" in plain

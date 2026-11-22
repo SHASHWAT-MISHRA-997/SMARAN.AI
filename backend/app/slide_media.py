@@ -240,7 +240,7 @@ def resolve(markdown: str, topic: str = "", user_id=None) -> str:
                 label=re.sub(r'[\[\]\r\n]',' ',hit.get('title') or 'Media source')[:100]
                 credit=(' · '+hit.get('license','')+' · '+hit.get('creator','')).rstrip(' ·')
                 out.append('Source: %s%s' % (label, credit) if hit["url"].startswith("/api/pages/assets/")
-                           else 'Source: [%s](%s)%s' % (label, hit['page'], credit))
+                           else 'Source: %s%s' % (label, credit))
         else:
             logger.info("no %s found for %r", kind, what)
             # Keep an editable upload target; do not silently erase the

@@ -13,6 +13,7 @@ import PageInline, { ReplyText } from './PageInline';
 import SheetView from './SheetView';
 import SlideShow from './SlideShow';
 import DeckView from './DeckView';
+import { figureCaption, numberFigures } from './SlideCanvas';
 import DocRibbon from './DocRibbon';
 import OfficeHome from './OfficeHome';
 import WorkingBar from './WorkingBar';
@@ -175,7 +176,7 @@ function ImageTools({ block, onChange, onRemove, onMove }) {
   );
 }
 
-function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDown, onOpenPage, registerInput, titles, onRemove, onMove, onResize }) {
+function Block({ block, number, figureLabel, focused, onFocus, onActivate, onChange, onKeyDown, onOpenPage, registerInput, titles, onRemove, onMove, onResize }) {
   const [liveW, setLiveW] = useState(null);
   const node = useRef(null);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -209,7 +210,12 @@ function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDow
   });
 
   if (block.type === 'table') {
-    return <TableBlock block={block} focused={focused} onFocus={onFocus} onChange={onChange} onRemove={onRemove} />;
+    return (
+      <div>
+        {figureLabel && <p className="mb-1 text-sm"><b>{figureLabel}:</b> {block.caption || 'Table'}</p>}
+        <TableBlock block={block} focused={focused} onFocus={onFocus} onChange={onChange} onRemove={onRemove} />
+      </div>
+    );
   }
 
   if (block.type === 'divider') {
@@ -238,7 +244,7 @@ function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDow
                  onChange({ text: writeMedia(caption, { ...attrs, focus: [Math.min(100, Math.max(0, x)), Math.min(100, Math.max(0, y))] }) });
                }}>
             <div className="relative">
-              <MediaBlock block={liveW ? { ...block, text: writeMedia(readMedia(block.text).caption, { ...readMedia(block.text).attrs, w: liveW }) } : block} />
+              <MediaBlock label={figureLabel} block={liveW ? { ...block, text: writeMedia(readMedia(block.text).caption, { ...readMedia(block.text).attrs, w: liveW }) } : block} />
               {focused && (
                 <span aria-label="Resize picture" title="Drag to resize" draggable={false}
                       onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
@@ -284,7 +290,8 @@ function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDow
 
   const style = `${BLOCK_STYLE[block.type] || BLOCK_STYLE.paragraph} ${block.type === 'todo' && block.checked ? 'line-through text-zinc-500' : ''}`;
   const frame = block.type === 'quote' ? 'border-l-4 border-zinc-300 pl-3 dark:border-zinc-700'
-    : block.type === 'code' ? 'rounded-lg bg-zinc-100 p-3 dark:bg-zinc-900' : '';
+    // Long lines of code or pseudo-code wrap rather than scroll sideways on a phone.
+    : block.type === 'code' ? 'rounded-lg bg-zinc-100 p-3 dark:bg-zinc-900 whitespace-pre-wrap break-words [overflow-wrap:anywhere]' : '';
 
   return (
     <div className={`flex items-start gap-2 ${frame}`}>
@@ -304,7 +311,8 @@ function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDow
              style={block.align ? { textAlign: block.align } : undefined}
              className={`w-full cursor-text whitespace-pre-wrap break-words outline-none ${style}`}>
           {block.type === 'code' && block.language === 'mermaid'
-            ? <MermaidDiagram code={block.text} className="whitespace-normal py-2" />
+            ? <figure><MermaidDiagram code={block.text} className="whitespace-normal py-2" />
+                {figureLabel && <figcaption className="text-center text-xs text-zinc-600 dark:text-zinc-400"><b>{figureLabel}:</b> {figureCaption(block)}</figcaption>}</figure>
             : block.type === 'code' ? block.text : <PageInline text={block.text} onOpenPage={onOpenPage} titles={titles} />}
         </div>
       )}
@@ -808,6 +816,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
         </div>
   );
   let number = 0;
+  const figureNumbers = numberFigures(blocks);
   const presentNow = async () => { await save(); setPresenting(true); };
   const deckOverlays = (
     <>
@@ -922,7 +931,14 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); moveTo({ key: blocks[0].key, at: 0 }); } }}
              className="mb-4 w-full bg-transparent text-4xl font-extrabold outline-none placeholder:text-zinc-300 dark:placeholder:text-zinc-500" />
       <div className="space-y-1 flow-root" data-doc-column>
-        {blocks.map((block) => {
+        {blocks.map((block, index) => {
+          // "Table: AGV and AMR compared" right above a table is that table's
+          // caption: shown once, as "Table 1: ..." (2026-11-23).
+          const tableLabel = /^\s*\**\s*table\s*\d*\s*[:.\-–]\s*(.+?)\**\s*$/i;
+          if (block.type === 'paragraph' && blocks[index + 1]?.type === 'table' && tableLabel.test(block.text || '') && focusedKey !== block.key) return null;
+          if (block.type === 'table' && blocks[index - 1]?.type === 'paragraph' && tableLabel.test(blocks[index - 1].text || '')) {
+            block = { ...block, caption: tableLabel.exec(blocks[index - 1].text)[1] };
+          }
           number = block.type === 'numbered' ? number + 1 : 0;
           return (
             <div key={block.key}
@@ -951,7 +967,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
               {block.type === 'media' && block.url && (
                 <span className="absolute -left-6 top-2 hidden cursor-grab select-none text-zinc-500 group-hover/blk:block dark:text-zinc-400" title="Drag to move this picture">⠿</span>
               )}
-              <Block block={block} number={number} focused={focusedKey === block.key && rendered !== block.key}
+              <Block block={block} number={number} figureLabel={figureNumbers.get(block.key)} focused={focusedKey === block.key && rendered !== block.key}
                      onRemove={() => { const next = blocks.filter((b) => b.key !== block.key); commit(next.length ? next : [newBlock()]); }}
                      onResize={(w) => setLiveWidths((m) => ({ ...m, [block.key]: w }))}
                      onMove={(step) => {

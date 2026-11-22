@@ -11,7 +11,7 @@ import { mediaCss, readMedia } from '../utils/mediaAttrs';
  * picture; in the editor it has controls. A file that will not load offers
  * a clean retry state or fallback instead of a dead container.
  */
-export default function MediaBlock({ block, slide = false, className = '', fill = false }) {
+export default function MediaBlock({ block, slide = false, className = '', fill = false, label: figureLabel = '' }) {
   const [failed, setFailed] = useState(false);
   const [source, setSource] = useState('');
   const [key, setKey] = useState(0);
@@ -122,7 +122,7 @@ export default function MediaBlock({ block, slide = false, className = '', fill 
     <figure className={`overflow-hidden ${className}`}
             style={slide ? undefined : attrs.wrap ? { width: '100%' } : { width: `${attrs.w || 100}%`, marginLeft: attrs.align === 'left' ? 0 : 'auto', marginRight: attrs.align === 'right' ? 0 : 'auto' }}>
       <div className={`overflow-hidden rounded-xl ${slide ? 'h-full' : attrs.crop ? '' : 'max-h-[32rem]'}`}>{media}</div>
-      {!slide && caption && <figcaption className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{caption}</figcaption>}
+      {!slide && (caption || figureLabel) && <figcaption className="mt-1 text-center text-xs text-zinc-600 dark:text-zinc-400">{figureLabel && <b>{figureLabel}: </b>}{caption}</figcaption>}
     </figure>
   );
 }

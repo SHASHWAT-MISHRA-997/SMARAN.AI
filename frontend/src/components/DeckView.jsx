@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, ImagePlus, Table2, LayoutList, Loader2, Mic, Palette, Play, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
-import SlideCanvas from './SlideCanvas';
+import SlideCanvas, { isFigure, numberFigures } from './SlideCanvas';
 import WorkingBar from './WorkingBar';
 import { CROPS, clampPos, readMedia, writeMedia } from '../utils/mediaAttrs';
 import { newBlock, newTable } from '../utils/pageBlocks';
@@ -53,6 +53,9 @@ export default function DeckView({
   const [command, setCommand] = useState(startWithCommand);
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandSaid, setCommandSaid] = useState('');
+  const [selected, setSelected] = useState('');          // the figure clicked on this slide
+  const replacing = useRef(false);
+  const swipe = useRef(null);
   // On a phone the look (transition, animation, background, theme) folds
   // under one Design button, as in Google Slides, so the slide gets the room.
   const [designOpen, setDesignOpen] = useState(false);
@@ -79,6 +82,8 @@ export default function DeckView({
   };
   const slides = useMemo(() => groupSlides(title, blocks), [title, blocks]);
   const [at, setAt] = useState(0);
+  useEffect(() => { setSelected(''); }, [at]);
+  const figureNumbers = useMemo(() => numberFigures(blocks), [blocks]);
   const [preview, setPreview] = useState(0);         // bumps to replay the animation
   const stage = useRef(null);
   const [width, setWidth] = useState(900);
@@ -131,17 +136,21 @@ export default function DeckView({
       const kind = asset.kind === 'video' ? 'video' : asset.kind === 'gif' ? 'gif' : 'photo';
       const label = file.name.replace(/\.[^.]+$/, '');
       const media = newBlock('media', `${kind}: ${label}`, { url: asset.url, kind });
-      // One picture a slide: a new one replaces the slide's current picture.
-      if (current.cover) {
+      if (replacing.current && selectedFigure?.type === 'media') {
+        // Replace: the chosen figure gets the new file and keeps its place and settings.
+        const { attrs } = readMedia(selectedFigure.text);
+        commit(blocks.map((b) => (b.key === selectedFigure.key ? { ...media, key: b.key, text: writeMedia(`${kind}: ${label}`, attrs) } : b)));
+      } else if (current.cover) {
         const firstHead = blocks.findIndex((b) => b.type === 'h1');
         const end = firstHead < 0 ? blocks.length : firstHead;
-        const kept = blocks.filter((b, i) => !(i < end && b.type === 'media'));
-        commit([media, ...kept]);
+        commit([...blocks.slice(0, end), media, ...blocks.slice(end)]);
       } else {
-        const [start, end] = spanOf(blocks, current.headKey);
-        const body = blocks.slice(start + 1, end).filter((b) => b.type !== 'media');
-        commit([...blocks.slice(0, start + 1), media, ...body, ...blocks.slice(end)]);
+        // Several pictures, clips and diagrams a slide: a new one is added after the others.
+        const [, end] = spanOf(blocks, current.headKey);
+        commit([...blocks.slice(0, end), media, ...blocks.slice(end)]);
       }
+      replacing.current = false;
+      setSelected(media.key);
       setMediaNote(`Added to slide ${at + 1}`);
       setPreview((n) => n + 1);
     } catch (error) { setMediaNote(error?.message || 'Could not add the file.'); }
@@ -161,23 +170,37 @@ export default function DeckView({
     setMediaNote('Table added - click a cell on the slide to type in it');
     setPreview((n) => n + 1);
   };
+  // The figure being worked on: the one clicked, else the slide's first.
+  const slideFigures = current.blocks.filter(isFigure);
+  const selectedFigure = slideFigures.find((b) => b.key === selected) || slideFigures[0];
+  const slideMedia = selectedFigure?.type === 'media' ? selectedFigure : null;
+  const hasMedia = Boolean(selectedFigure);
+  /** Removes the chosen figure and its "Source:" credit line - not every picture on the slide. */
   const removeMedia = () => {
-    if (current.cover) {
-      const firstHead = blocks.findIndex((b) => b.type === 'h1');
-      const end = firstHead < 0 ? blocks.length : firstHead;
-      commit(blocks.filter((b, i) => !(i < end && b.type === 'media')));
-    } else {
-      const [start, end] = spanOf(blocks, current.headKey);
-      commit(blocks.filter((b, i) => !(i > start && i < end && b.type === 'media')));
-    }
+    if (!selectedFigure) return;
+    const i = blocks.findIndex((b) => b.key === selectedFigure.key);
+    const credit = blocks[i + 1] && blocks[i + 1].type === 'paragraph' && /^source:/i.test(blocks[i + 1].text || '') ? blocks[i + 1].key : '';
+    commit(blocks.filter((b) => b.key !== selectedFigure.key && b.key !== credit));
+    setSelected('');
   };
-  const hasMedia = current.blocks.some((b) => b.type === 'media');
-  const slideMedia = current.blocks.find((b) => b.type === 'media');
-  const setMedia = (patch) => {
-    if (!slideMedia) return;
-    const { caption, attrs } = readMedia(slideMedia.text);
-    commit(blocks.map((b) => (b.key === slideMedia.key ? { ...b, text: writeMedia(caption, { ...attrs, ...patch }) } : b)));
+  const setMedia = (patch, key = slideMedia?.key) => {
+    const target = blocks.find((b) => b.key === key && b.type === 'media');
+    if (!target) return;
+    const { caption, attrs } = readMedia(target.text);
+    commit(blocks.map((b) => (b.key === key ? { ...b, text: writeMedia(caption, { ...attrs, ...patch }) } : b)));
   };
+  /** A flowchart or block diagram to start from; its text is edited below the ribbon. */
+  const insertDiagram = (kind) => {
+    const code = kind === 'block'
+      ? 'flowchart LR\n  subgraph Input\n    A["Sensor"]\n  end\n  subgraph Processing\n    B["Controller"]\n  end\n  subgraph Output\n    C["Motor"]\n  end\n  A --> B --> C'
+      : 'flowchart LR\n  A["Start"] --> B["Step"] --> C["Result"]';
+    const block = { ...newBlock('code', code), language: 'mermaid' };
+    const [, end] = current.cover ? [0, Math.max(0, blocks.findIndex((b) => b.type === 'h1'))] : spanOf(blocks, current.headKey);
+    commit([...blocks.slice(0, end), block, ...blocks.slice(end)]);
+    setSelected(block.key);
+    setMediaNote('Diagram added - change its text below the ribbon');
+  };
+
 
   const addSlide = () => {
     const fresh = [newBlock('h1', 'New slide'), newBlock('bullet', 'A first point')];
@@ -256,10 +279,13 @@ export default function DeckView({
             <button type="button" onClick={insertTable} className={ribbonButton} title="Add a table to this slide">
               <Table2 className="h-4 w-4" /> Insert table
             </button>
+            <button type="button" onClick={() => insertDiagram('flow')} className={ribbonButton} title="Add a flowchart to this slide">Flowchart</button>
+            <button type="button" onClick={() => insertDiagram('block')} className={ribbonButton} title="Add a block diagram to this slide">Block diagram</button>
             {hasMedia && (
               <>
-                <button type="button" onClick={() => mediaInput.current?.click()} className={ribbonButton} title="Replace this slide's picture">Replace</button>
+                {slideMedia && <button type="button" onClick={() => { replacing.current = true; mediaInput.current?.click(); }} className={ribbonButton} title="Replace the chosen picture or clip with a file">Replace</button>}
                 <button type="button" onClick={removeMedia} className={`${ribbonButton} hover:text-rose-500`} title="Remove this slide's picture or video">Remove</button>
+                {slideMedia && <>
                 <button type="button" onClick={() => setMedia({ pos: readMedia(slideMedia.text).attrs.pos ? undefined : [52, 22, 40, 60] })}
                         className={ribbonButton} title="Drag the picture anywhere on the slide and resize it from its corner">
                   {readMedia(slideMedia.text).attrs.pos ? 'Back to layout' : 'Free position'}
@@ -276,6 +302,7 @@ export default function DeckView({
                     {CROPS.map((c) => <option key={c} value={c}>{c === 'original' ? 'Fill' : c}</option>)}
                   </select>
                 </label>
+                </>}
               </>
             )}
             <input ref={mediaInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm" className="hidden" onChange={insertMedia} />
@@ -311,6 +338,17 @@ export default function DeckView({
           <Play className="h-3.5 w-3.5" /> Present
         </button>
       </div>
+      {selectedFigure?.type === 'code' && (
+        <div className="flex shrink-0 items-start gap-2 border-b border-zinc-200 bg-white px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+          <label className="min-w-0 flex-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+            Diagram ({figureNumbers.get(selectedFigure.key) || 'figure'}) - one step per line, e.g. A["Order"] --&gt; B["Pick"]
+            <textarea key={selectedFigure.key} defaultValue={selectedFigure.text} rows={4} spellCheck={false}
+                      onBlur={(e) => { if (e.target.value !== selectedFigure.text) editBlock(selectedFigure.key, e.target.value); }}
+                      className="mt-1 w-full rounded-lg border border-zinc-300 bg-transparent p-2 font-mono text-xs text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:text-zinc-100" />
+          </label>
+          <button type="button" onClick={removeMedia} className={`${ribbonButton} mt-4 hover:text-rose-500`}>Remove</button>
+        </div>
+      )}
       {/* Theme gallery */}
       <div className={`${designOpen ? 'flex' : 'hidden'} shrink-0 items-center gap-2 overflow-x-auto border-b border-zinc-200 bg-white/70 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950/70 sm:flex`}>
         <Palette className="h-4 w-4 shrink-0 text-zinc-600 dark:text-zinc-400" />
@@ -375,10 +413,19 @@ export default function DeckView({
           </button>
         </div>
         {/* The slide */}
-        <div ref={stage} className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-3 sm:p-6">
+        <div ref={stage} className="flex min-h-0 min-w-0 flex-1 touch-pan-y items-center justify-center p-3 sm:p-6"
+             onTouchStart={(e) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+             onTouchEnd={(e) => {
+               // Swipe left / right to the next / previous slide, as in Google Slides.
+               const start = swipe.current; swipe.current = null;
+               if (!start || e.target?.isContentEditable) return;
+               const dx = e.changedTouches[0].clientX - start.x; const dy = e.changedTouches[0].clientY - start.y;
+               if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setAt((i) => Math.max(0, Math.min(slides.length - 1, i + (dx < 0 ? 1 : -1))));
+             }}>
           <div key={`${at}-${preview}`} className={`deck-transition-${transition} overflow-hidden rounded-xl shadow-[0_30px_80px_-30px_rgba(0,0,0,0.6)]`}>
             <SlideCanvas slide={current} theme={look} index={at} total={slides.length} width={width} titles={titles}
-                         onMoveMedia={slideMedia ? (pos) => setMedia({ pos: clampPos(pos) }) : undefined}
+                         onMoveMedia={(pos, key) => setMedia({ pos: clampPos(pos) }, key)}
+                         numbers={figureNumbers} selected={selectedFigure?.key} onSelect={setSelected}
                          onEditTable={(key, r, c, text) => commit(blocks.map((b) => (b.key === key
                            ? { ...b, rows: b.rows.map((row, i) => (i === r ? row.map((v, j) => (j === c ? text : v)) : row)) } : b)))}
                          animate animation={animation} background={background} editable onEditTitle={editTitle} onEditBlock={editBlock} />

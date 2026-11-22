@@ -39,7 +39,8 @@ export async function renderMermaid(code, { dark = isDark() } = {}) {
   // Never shrunk below 60% of its drawn size, where labels stop being
   // readable: a wide diagram in a narrow column scrolls sideways instead.
   const width = Number(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/.exec(svg)?.[1]);
-  return width > 0 ? svg.replace(/style="max-width:\s*([\d.]+)px;?"/, (m, max) => `style="max-width: ${max}px; min-width: ${Math.round(width * 0.6)}px;"`) : svg;
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 640;
+  return width > 0 && !narrow ? svg.replace(/style="max-width:\s*([\d.]+)px;?"/, (m, max) => `style="max-width: ${max}px; min-width: ${Math.round(width * 0.6)}px;"`) : svg;
 }
 
 /** A diagram as a PNG picture, drawn light at twice its size - for exports. */
@@ -73,7 +74,11 @@ export default function MermaidDiagram({ code, className = '', onSvg, dark }) {
   useEffect(() => {
     let live = true;
     setState((s) => ({ ...s, busy: true }));
-    renderMermaid(code, dark === undefined ? {} : { dark })
+    // On a phone a long left-to-right flowchart is drawn top to bottom, so it
+    // fits the screen instead of scrolling sideways (owner, 2026-11-23).
+    const narrow = window.innerWidth < 640 && (String(code).match(/-->/g) || []).length >= 3;
+    const shown = narrow ? String(code).replace(/^(\s*(?:flowchart|graph))\s+(LR|RL)(?=\s|$)/im, '$1 TD') : code;
+    renderMermaid(shown, dark === undefined ? {} : { dark })
       .then((svg) => { if (live) { setState({ svg, error: '', busy: false }); onSvg?.(svg); } })
       .catch((err) => { if (live) setState({ svg: '', error: String(err?.message || err).split('\n')[0].slice(0, 200), busy: false }); });
     return () => { live = false; };
@@ -92,7 +97,7 @@ export default function MermaidDiagram({ code, className = '', onSvg, dark }) {
     return <div className={`p-6 text-center text-xs text-zinc-600 dark:text-zinc-400 ${className}`} role="status">Drawing the diagram…</div>;
   }
   return (
-    <div className={`mermaid-diagram block w-full overflow-auto [&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full ${className}`}
+    <div className={`mermaid-diagram block w-full overflow-hidden [&_svg]:mx-auto [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full ${className}`}
          role="img" aria-label="Diagram"
          // Mermaid's own output, rendered with securityLevel "strict".
          dangerouslySetInnerHTML={{ __html: state.svg }} />

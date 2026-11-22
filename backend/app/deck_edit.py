@@ -191,5 +191,9 @@ def deck_prompt(title: str, slides: List[str], command: str, themes, transitions
         "when motion helps). A process, workflow, comparison flow or hierarchy is drawn as a diagram instead: a "
         "```mermaid block (flowchart LR or TD, short quoted labels; a block diagram as subgraph boxes; 'timeline' "
         "for dates; 'pie' for shares) under the title. A new deck of 4 or more slides has at least one diagram "
-        "and pictures on most other slides. Keep the person's language."
+        "and pictures on most other slides. When a slide covers two or three things (AGV and AMR), each thing's "
+        "points are followed by ITS OWN picture line describing that thing - one picture per thing. Differences, "
+        "comparisons and specifications are a Markdown table (| Feature | A | B | and a | --- | row) with a line "
+        "'Table: what it compares' above it, never bullets. A picture's description is written as its caption. "
+        "No links. Keep the person's language."
         % (title, numbered(slides), command, list(themes), list(transitions), list(animations), list(backgrounds)))
