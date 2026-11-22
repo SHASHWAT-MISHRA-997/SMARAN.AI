@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, CalendarDays, CheckSquare, Code2, Copy,
   Eraser, FileDown, Film, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Printer, Quote, Redo2,
-  Replace, Save, Search, SpellCheck, Table2, Strikethrough, Subscript, Superscript, Underline, Undo2, Wand2,
+  Replace, Save, Search, SpellCheck, Table2, Workflow, Strikethrough, Subscript, Superscript, Underline, Undo2, Wand2,
 } from 'lucide-react';
 import { FONTS, SIZES } from '../utils/richText';
 
@@ -150,6 +150,7 @@ export default function DocRibbon({
               <Tool icon={Code2} label="Code block" wide onClick={() => onInsertBlock('code')} />
               <Tool icon={Minus} label="Divider" wide onClick={() => onInsertBlock('divider')} />
               <Tool icon={Table2} label="Table" wide onClick={() => onInsertBlock('table')} />
+              <Tool icon={Workflow} label="Diagram" wide onClick={() => onInsertBlock('diagram')} />
             </Group>
           </>
         )}

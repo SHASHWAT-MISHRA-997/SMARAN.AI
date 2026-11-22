@@ -8,6 +8,7 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { fetchLocalSpeech } from '../utils/localSpeech';
 import { MOOD_MESSAGES, moodFromReply } from '../utils/petMood';
 import { trackVoice } from '../utils/lipSync';
+import MermaidDiagram from './MermaidDiagram';
 import GenerationProgress from './GenerationProgress';
 import { asList, parseJsonResponse } from '../utils/api';
 import { isNativeApp, loadLink, probeHost, queueForSync, rediscoverHost, syncWithHost } from '../utils/hostLink';
@@ -711,9 +712,11 @@ const CodeBlock = ({ code, language }) => {
   const [copied, setCopied] = useState(false);
   const langLower = (language || '').toLowerCase();
   const isMayaOr3D = /maya\.cmds|cmds\.poly|bpy\.|three\.js|three\/|webgl|create_jarvis_ring|polyTorus|polySphere|polyCube|polyCylinder/i.test(code);
-  const isHtmlOrWeb = !isMayaOr3D && (langLower === 'html' || langLower === 'htm' || langLower === 'svg' || langLower === 'xml' || /<!doctype html|<html|<body|<div|<script/i.test(code));
+  const isMermaid = langLower === 'mermaid';
+  const [drawn, setDrawn] = useState('');          // the diagram's SVG, for PNG/SVG downloads
+  const isHtmlOrWeb = !isMayaOr3D && !isMermaid && (langLower === 'html' || langLower === 'htm' || langLower === 'svg' || langLower === 'xml' || /<!doctype html|<html|<body|<div|<script/i.test(code));
 
-  const [viewMode, setViewMode] = useState(isMayaOr3D ? '3d' : (isHtmlOrWeb ? 'preview' : 'code'));
+  const [viewMode, setViewMode] = useState(isMayaOr3D ? '3d' : isMermaid ? 'diagram' : (isHtmlOrWeb ? 'preview' : 'code'));
   const [iframeKey, setIframeKey] = useState(0);
 
   const handleCopy = () => {
@@ -740,8 +743,19 @@ const CodeBlock = ({ code, language }) => {
               The switcher survives where there is genuinely another view to
               reach: an HTML block that can render, or a Maya/3D script. Without
               it, opening Live Preview would leave no way back to the source. */}
-          {(isHtmlOrWeb || isMayaOr3D) && (
+          {(isHtmlOrWeb || isMayaOr3D || isMermaid) && (
           <div className="flex items-center bg-zinc-800/90 rounded-lg p-0.5 border border-zinc-700/80">
+            {isMermaid && (
+              <button
+                onClick={() => setViewMode('diagram')}
+                className={`px-2.5 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                  viewMode === 'diagram' ? 'bg-indigo-600 text-white shadow-xs' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <Eye className="w-3 h-3" />
+                <span>Diagram</span>
+              </button>
+            )}
             {isMayaOr3D && (
               <button
                 onClick={() => setViewMode('3d')}
@@ -792,13 +806,13 @@ const CodeBlock = ({ code, language }) => {
           )}
 
           {/* A drawn diagram: as a picture to keep or share */}
-          {svgFile(code) && (
+          {(svgFile(code) || (isMermaid && drawn)) && (
             <>
-              <button type="button" onClick={() => downloadSvg(code, 'png')} title="Download the diagram as a PNG picture"
+              <button type="button" onClick={() => downloadSvg(isMermaid ? drawn : code, 'png')} title="Download the diagram as a PNG picture"
                       className="flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition-all cursor-pointer">
                 PNG
               </button>
-              <button type="button" onClick={() => downloadSvg(code, 'svg')} title="Download the diagram as SVG (sharp at any size)"
+              <button type="button" onClick={() => downloadSvg(isMermaid ? drawn : code, 'svg')} title="Download the diagram as SVG (sharp at any size)"
                       className="flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white text-[10px] font-bold transition-all cursor-pointer border border-zinc-700">
                 SVG
               </button>
@@ -838,7 +852,11 @@ const CodeBlock = ({ code, language }) => {
       </div>
 
       {/* Main Body: 3D Maya Viewport, Live Iframe Sandbox, Console Output, or Code Editor */}
-      {isMayaOr3D && viewMode === '3d' ? (
+      {isMermaid && viewMode === 'diagram' ? (
+        <div className="bg-white p-4 dark:bg-zinc-900">
+          <MermaidDiagram code={code} onSvg={setDrawn} />
+        </div>
+      ) : isMayaOr3D && viewMode === '3d' ? (
         <div className="p-3 bg-[#07090e]">
           <Maya3DCanvas code={code} />
         </div>

@@ -5164,19 +5164,19 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             "```\n"
             "Use plain text labels only; never use LaTex or backslashes. Do not include any extra text inside the markdown code block. Rest of the response can be regular text analysis.)"
         )
-    # A flowchart or block diagram is drawn as a picture the chat can show and
-    # the person can download (SVG / PNG buttons on the block), not as Mermaid
-    # code they would have to paste somewhere else to see.
+    # A flowchart or block diagram is written in Mermaid, which the chat draws
+    # (components/MermaidDiagram.jsx) with SVG / PNG downloads on the block.
+    # Mermaid lays the boxes and arrows out itself, so labels no longer spill
+    # out of hand-placed SVG boxes; it was SVG only while nothing drew Mermaid.
     wants_diagram = req_section not in ("design", "code") and re.search(
         r"\b(flow ?chart|block diagram|diagram|flow diagram|mind ?map|org(anisation|anization)? chart|"
         r"process flow|architecture diagram|sequence diagram)\b", prompt_lower)
     if wants_diagram and not wants_chart:
         user_content += (
-            "\n\n(Instruction: Draw the diagram as ONE self-contained SVG inside a ```svg code block: "
-            "a viewBox, a white or very light background rect, rounded boxes with readable 14-16px labels, "
-            "arrows with arrowhead markers, a consistent left-to-right or top-to-bottom layout, and no "
-            "scripts, external images, fonts or links. Keep every label inside its box. Explain the "
-            "diagram in normal text outside the code block.)"
+            "\n\n(Instruction: Draw the diagram in Mermaid inside ONE ```mermaid code block - flowchart, "
+            "sequenceDiagram, mindmap, timeline, gantt, classDiagram or erDiagram, whichever fits. Use short "
+            "labels in double quotes, no click handlers, links or HTML in labels, and valid Mermaid syntax. "
+            "Explain the diagram in normal text outside the code block.)"
         )
 
     # If user sent a greeting, the system prompt already handles greeting behavior.

@@ -5,7 +5,7 @@ import {
 import { exportPage, meetingsApi, pagesApi, usePageSave } from '../utils/pagesApi';
 import PageExportMenu from './PageExportMenu';
 import MeetingBar from './MeetingBar';
-import { BLOCK_TYPES, DECK_TEMPLATE, mediaKind, newBlock, newTable, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
+import { BLOCK_TYPES, DECK_TEMPLATE, mediaKind, newBlock, newDiagram, newTable, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
 
 /** Blocks that are one thing, not text: a key press removes or passes them whole. */
 const WHOLE = new Set(['divider', 'media']);
@@ -16,6 +16,7 @@ import DeckView from './DeckView';
 import DocRibbon from './DocRibbon';
 import { applyFormat, clearFormat, plainText } from '../utils/richText';
 import { CROPS, readMedia, writeMedia } from '../utils/mediaAttrs';
+import MermaidDiagram from './MermaidDiagram';
 
 /** A drag on a picture's corner sets its width as a share of the page column. */
 function resizeFrom(e, attrs, onWidth) {
@@ -300,7 +301,9 @@ function Block({ block, number, focused, onFocus, onActivate, onChange, onKeyDow
              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onActivate(); } }}
              style={block.align ? { textAlign: block.align } : undefined}
              className={`w-full cursor-text whitespace-pre-wrap break-words outline-none ${style}`}>
-          {block.type === 'code' ? block.text : <PageInline text={block.text} onOpenPage={onOpenPage} titles={titles} />}
+          {block.type === 'code' && block.language === 'mermaid'
+            ? <MermaidDiagram code={block.text} className="whitespace-normal py-2" />
+            : block.type === 'code' ? block.text : <PageInline text={block.text} onOpenPage={onOpenPage} titles={titles} />}
         </div>
       )}
     </div>
@@ -661,6 +664,12 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
       setAi({ blockKey: key, selection: '', instruction: '', busy: false });
       return;
     }
+    if (type === 'diagram') {
+      const diagram = newDiagram();
+      commit(blocks.map((b) => (b.key === key ? { ...diagram, key } : b)));
+      moveTo({ key, at: diagram.text.length });
+      return;
+    }
     if (type === 'table') {
       const table = newTable();
       commit(blocks.map((b) => (b.key === key ? { ...table, key } : b)));
@@ -845,7 +854,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
                  onUndo={undo} onRedo={redo} canUndo={history.current.past.length > 0} canRedo={history.current.future.length > 0}
                  onInsertMedia={(kind) => insertAfter(focusedKey || blocks[blocks.length - 1].key, newBlock('media', `${kind}: `))}
                  onInsertLink={insertLink} onInsertText={insertText}
-                 onInsertBlock={(type) => insertAfter(focusedKey || blocks[blocks.length - 1].key, type === 'table' ? newTable() : newBlock(type, ''))}
+                 onInsertBlock={(type) => insertAfter(focusedKey || blocks[blocks.length - 1].key, type === 'table' ? newTable() : type === 'diagram' ? newDiagram() : newBlock(type, ''))}
                  onSave={async () => { const ok = await save(); setStatus(ok === false ? 'Not saved - see the message above.' : 'Saved'); }}
                  onSaveAs={saveAsCopy} onExport={exportAs} exporting={exporting}
                  words={wordCount} chars={plainWords.length} onReplaceAll={replaceAll}
