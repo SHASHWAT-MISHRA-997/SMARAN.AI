@@ -396,6 +396,26 @@ def _float_picture(run, side: str, caption: str = "") -> None:
     inline.getparent().replace(inline, anchor)
 
 
+def _word_safe_picture(data: bytes) -> bytes:
+    """The picture re-saved as a plain JPEG (PNG when it has see-through parts)
+    of at most 1600 px. Word's reader refused a 1920 px Commons JPEG
+    ("UnrecognizedImageError") and the document said "Media unavailable"
+    where the picture belonged (2026-11-22)."""
+    from PIL import Image
+    try:
+        image = Image.open(io.BytesIO(data))
+        image.load()
+    except Exception:  # noqa: BLE001 - not a picture PIL knows; let Word try
+        return data
+    image.thumbnail((1600, 1600))
+    out = io.BytesIO()
+    if image.mode in ("RGBA", "LA", "P") and "transparency" in image.info or image.mode in ("RGBA", "LA"):
+        image.convert("RGBA").save(out, "PNG", optimize=True)
+    else:
+        image.convert("RGB").save(out, "JPEG", quality=88)
+    return out.getvalue()
+
+
 def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = None) -> bytes:
     import docx
     from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -424,6 +444,7 @@ def to_docx(title: str, text: str, user_id=None, doc_style: Optional[Dict] = Non
                 if data:
                     from docx.shared import Inches
                     from PIL import Image
+                    data=_word_safe_picture(data)
                     image=Image.open(io.BytesIO(data))
                     caption, attrs = media_attrs(block['text'])
                     share = attrs.get('w', 40 if attrs.get('wrap') else 100) / 100
@@ -1399,6 +1420,18 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
                    "empty link: ![photo: what the picture shows]() - or ![gif: ...]() for a short animation, or "
                    "![video: ...]() for a short clip. Describe concrete things a stock library has, in English "
                    "(\"solar panels on a roof\"). Use gifs and videos too when the request asks for them.")
+    if not sheet:
+        # Flowcharts, block diagrams and charts, as real Office decks and
+        # documents have (owner, 2026-11-22). The editor draws a ```mermaid
+        # block and the Word/PowerPoint/PDF export puts in its picture.
+        prompt += ("\n\nDiagrams: wherever the content is a process, workflow, system, architecture, cycle, "
+                   "hierarchy or timeline, draw it as ONE ```mermaid block (flowchart LR or TD with short quoted "
+                   "labels; a block diagram as a flowchart with subgraph boxes; a timeline as 'timeline'; shares "
+                   "as 'pie'). %s" % ("Put it on its own slide or under a slide title; a deck of 4 or more "
+                                      "slides has at least one diagram." if deck else
+                                      "Put it right after the paragraph it explains; a document with sections "
+                                      "has at least one diagram, and one picture line "
+                                      "![photo: what it shows]() under the main heading."))
     messages =[{"role": "system", "content": SHEET_ASK_SYSTEM if sheet else ASK_SYSTEM},
                 {"role": "user", "content": prompt}]
     try:

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, ImagePlus, Table2, LayoutList, Loader2, Mic, Palette, Play, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import SlideCanvas from './SlideCanvas';
+import WorkingBar from './WorkingBar';
 import { CROPS, clampPos, readMedia, writeMedia } from '../utils/mediaAttrs';
 import { newBlock, newTable } from '../utils/pageBlocks';
 
@@ -343,6 +344,7 @@ export default function DeckView({
           {commandSaid && <span className="max-w-[40%] truncate text-xs font-semibold text-emerald-700 dark:text-emerald-300" title={commandSaid}>{commandSaid}</span>}
         </form>
       )}
+      {onCommand && <WorkingBar busy={commandBusy} label="Changing the slides, finding pictures and drawing diagrams" expectSeconds={120} className="shrink-0 border-b border-zinc-200 px-3 py-1.5 dark:border-zinc-800" />}
       <div className="flex min-h-0 flex-1 flex-col-reverse sm:flex-row">
         {/* Thumbnails: a strip under the slide on a phone, a column beside it from tablet width */}
         <div className="flex shrink-0 items-start gap-2 overflow-x-auto border-t border-zinc-200 bg-white/60 p-2 dark:border-zinc-800 dark:bg-zinc-950/60 sm:block sm:w-[176px] sm:space-y-3 sm:overflow-y-auto sm:border-r sm:border-t-0 sm:p-3">

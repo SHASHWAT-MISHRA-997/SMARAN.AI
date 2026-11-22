@@ -15,6 +15,7 @@ import SlideShow from './SlideShow';
 import DeckView from './DeckView';
 import DocRibbon from './DocRibbon';
 import OfficeHome from './OfficeHome';
+import WorkingBar from './WorkingBar';
 import { applyFormat, clearFormat, plainText } from '../utils/richText';
 import { CROPS, readMedia, writeMedia } from '../utils/mediaAttrs';
 import MermaidDiagram from './MermaidDiagram';
@@ -787,6 +788,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
               </button>
             </form>
           )}
+          <WorkingBar busy={Boolean(ai.busy)} label="Writing with AI, finding pictures and drawing diagrams" expectSeconds={90} className="mt-2" />
           {ai.error && <p className="mt-2 text-sm text-rose-500">{ai.error}</p>}
           {ai.result && (
             <>

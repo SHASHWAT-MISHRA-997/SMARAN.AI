@@ -127,3 +127,20 @@ def test_short_names_are_spelled_out_for_the_picture_search():
     assert spelled_out("an AMR near a worker") == "an autonomous mobile robot near a worker"
     assert any("automated guided vehicle" in q for q in shorter("AGVs moving goods"))
     assert topic_phrases("AGV vs AMR") == ["automated guided vehicle", "autonomous mobile robot"]
+
+
+def test_word_takes_a_jpeg_without_a_jfif_header(monkeypatch):
+    """Commons served a JPEG with no JFIF/EXIF block; Word's reader refused it
+    and the document said "Media unavailable" (2026-11-22)."""
+    import io, zipfile
+    from PIL import Image
+    from app import page_assets, pages
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 40), (200, 80, 20)).save(buf, "JPEG")
+    raw = buf.getvalue()
+    assert raw[2:4] == b"\xff\xe0"                            # APP0 (JFIF) ...
+    bare = raw[:2] + raw[4 + int.from_bytes(raw[4:6], "big"):]   # ... removed
+    monkeypatch.setattr(page_assets, "picture_bytes", lambda url, user_id=None: bare)
+    data = pages.to_docx("T", "# T\n![photo: a box](/api/pages/assets/%s.jpg)\n" % ("a" * 64), 1)
+    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+    assert any("/media/" in n for n in names)

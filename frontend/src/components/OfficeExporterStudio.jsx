@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { MEDIA_LINE, cleanText } from '../utils/officeMedia';
+import MermaidDiagram from './MermaidDiagram';
 import {
   CheckCircle2, Download, ExternalLink, FileSpreadsheet, FileText,
   Layers, Loader2, Presentation, Sparkles,
@@ -42,21 +44,41 @@ const FORMAT_META = {
   },
 };
 
+/* A slide's picture/GIF/video line and its credit are not bullet points:
+   they are shown beside the words and embedded in the .pptx (utils/officeMedia.js). */
+function slideFrom(title, lines) {
+  let media = null;
+  let credit = '';
+  let diagram = '';
+  let fence = null;
+  const bullets = [];
+  for (const line of lines) {
+    if (fence) { if (line.startsWith('```')) { if (/mermaid/i.test(fence.lang) && !diagram) diagram = fence.lines.join('\n'); fence = null; } else fence.lines.push(line); continue; }
+    if (line.startsWith('```')) { fence = { lang: line.slice(3).trim(), lines: [] }; continue; }
+    const m = MEDIA_LINE.exec(line);
+    if (m) { if (!media && /^https?:/.test(m[3].trim())) media = { kind: m[1].toLowerCase(), what: m[2].trim(), url: m[3].trim() }; continue; }
+    if (/^source:/i.test(line)) { credit = line.replace(/^source:\s*/i, ''); continue; }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line) || /^\|?\s*:?-{3,}/.test(line)) continue;
+    const text = cleanText(line);
+    if (text) bullets.push(text);
+  }
+  return { title: cleanText(title) || 'Slide', bullets, media: diagram ? null : media, credit, diagram };
+}
+
 function parseSlides(raw, fallbackTitle) {
   const clean = (raw || '').trim();
   if (!clean) return [{ title: fallbackTitle || 'Untitled Slide', bullets: [] }];
   if (/^#\s+/m.test(clean)) {
     const blocks = clean.split(/\n(?=#\s+)/).map((b) => b.trim()).filter(Boolean);
     return blocks.map((blk) => {
-      const lines = blk.split('\n').map((l) => l.trim()).filter(Boolean);
-      const title = (lines[0] || '').replace(/^#+\s*/, '') || 'Slide';
-      const bullets = lines.slice(1).map((l) => l.replace(/^[-*]\s*/, ''));
-      return { title, bullets };
+      // Diagram lines keep their indentation; everything else is trimmed.
+      const lines = blk.split('\n').map((l) => (l.trim().startsWith('```') ? l.trim() : l.replace(/\s+$/, ''))).filter((l) => l.trim());
+      return slideFrom((lines[0] || '').replace(/^#+\s*/, '').trim(), lines.slice(1).map((l) => (/^\s/.test(l) ? l : l.trim())));
     });
   }
   return clean.split(/\n{2,}/).filter(Boolean).map((blk) => {
     const lines = blk.split('\n').map((l) => l.trim()).filter(Boolean);
-    return { title: lines[0] || 'Slide', bullets: lines.slice(1).map((l) => l.replace(/^[-*]\s*/, '')) };
+    return slideFrom(lines[0] || 'Slide', lines.slice(1));
   });
 }
 
@@ -130,20 +152,39 @@ export default function OfficeExporterStudio({
 
   const [prompt, setPrompt] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [progress, setProgress] = useState(null);      // { stage, percent, started }
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!generating) return undefined;
+    const timer = setInterval(() => {
+      setTick((n) => n + 1);
+      // The computer's draft has no word count to follow: an estimate that
+      // creeps toward 90 % over about a minute, then waits for the answer.
+      setProgress((p) => (p && p.estimated ? { ...p, percent: Math.min(90, Math.round(90 * (1 - Math.exp(-(Date.now() - p.started) / 45000)))) } : p));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [generating]);
   const phoneOnly = isNativeApp() && !loadLink()?.url;
 
   const generate = async () => {
     if (effectiveContent && !window.confirm('Replace the current draft with a new AI draft?')) return;
     setGenerating(true);
+    setProgress(phoneOnly ? { stage: 'Starting', percent: 0, started: Date.now() }
+      : { stage: 'Writing with AI', percent: 2, started: Date.now(), estimated: true });
     onError?.('');
     try {
-      const { content } = phoneOnly ? { content: await (await import('../utils/phoneOffice')).draftOnPhone(officeKind, prompt.trim()) }
+      const { content } = phoneOnly ? { content: await (await import('../utils/phoneOffice')).draftOnPhone(officeKind, prompt.trim(),
+        (next) => setProgress((p) => ({ ...p, ...next, percent: Math.max(p?.percent || 0, next.percent) }))) }
         : await pagesApi('/studio-draft', {
         method: 'POST',
         body: JSON.stringify({ format: officeKind, prompt: prompt.trim() }),
       });
       setOfficeContent(content);
-      if (!officeTitle.trim()) setOfficeTitle(prompt.trim().slice(0, 80));
+      // The file's name is what it is about, not the request typed for it.
+      if (!officeTitle.trim()) {
+        const { subjectOf } = await import('../utils/officeMedia');
+        setOfficeTitle((subjectOf(prompt) || prompt).trim().replace(/^./, (c) => c.toUpperCase()).slice(0, 80));
+      }
       setOfficeOut('');
       setActiveSlideIdx(0);
       setPane('preview');
@@ -151,6 +192,7 @@ export default function OfficeExporterStudio({
       onError?.(error.message);
     } finally {
       setGenerating(false);
+      setProgress(null);
     }
   };
 
@@ -233,11 +275,22 @@ export default function OfficeExporterStudio({
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={generate} disabled={!prompt.trim() || generating || busy}
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">
-            <Sparkles size={16} /> {generating ? 'Generating draft…' : 'Generate with AI'}
+            {generating ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {generating ? `Generating… ${progress?.percent ?? 0}%` : 'Generate with AI'}
           </button>
           {onNavigate && <button type="button" className="rounded-xl border border-zinc-500/40 px-4 py-2"
             onClick={() => onNavigate('pages')}>Open document library</button>}
         </div>
+        {generating && progress && (
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-label="Making the draft" className="space-y-1.5">
+            <div className="h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+              <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-fuchsia-500 transition-all duration-500" style={{ width: `${Math.max(3, progress.percent)}%` }} />
+            </div>
+            <p className="flex justify-between text-xs text-zinc-600 dark:text-zinc-400">
+              <span>{progress.stage}…{progress.estimated ? ' (about)' : ''}</span>
+              <span>{progress.percent}% · {Math.round((Date.now() - progress.started) / 1000)} s</span>
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Split Editor & Live Visual Preview */}
@@ -318,14 +371,29 @@ export default function OfficeExporterStudio({
                   <h3 className="text-lg sm:text-2xl font-black tracking-tight text-white break-words">
                     {currentSlide.title}
                   </h3>
-                  <ul className="space-y-2.5 pt-2">
-                    {(currentSlide.bullets.length ? currentSlide.bullets : ['Executive insight & structured summary points']).map((b, i) => (
-                      <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200 leading-relaxed">
-                        <span className="mt-1.5 w-2 h-2 rounded-full bg-orange-400 shrink-0" />
-                        <span>{b}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className={currentSlide.media || currentSlide.diagram ? 'grid gap-3 sm:grid-cols-5' : ''}>
+                    <ul className={`space-y-2.5 pt-2 ${currentSlide.media || currentSlide.diagram ? 'sm:col-span-3' : ''}`}>
+                      {(currentSlide.bullets.length ? currentSlide.bullets : ['Executive insight & structured summary points']).map((b, i) => (
+                        <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-zinc-200 leading-relaxed">
+                          <span className="mt-1.5 w-2 h-2 rounded-full bg-orange-400 shrink-0" />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {currentSlide.diagram && (
+                      <div className="sm:col-span-2 overflow-hidden rounded-xl bg-white p-2">
+                        <MermaidDiagram code={currentSlide.diagram} dark={false} className="[&_svg]:max-h-56 [&_svg]:w-full" />
+                      </div>
+                    )}
+                    {currentSlide.media && (
+                      <figure className="sm:col-span-2 overflow-hidden rounded-xl bg-black/30">
+                        {currentSlide.media.kind === 'video'
+                          ? <video src={currentSlide.media.url} muted loop autoPlay playsInline className="h-40 w-full object-cover sm:h-full" />
+                          : <img src={currentSlide.media.url} alt={currentSlide.media.what} loading="lazy" className="h-40 w-full object-cover sm:h-full" />}
+                        {currentSlide.credit && <figcaption className="truncate px-2 py-1 text-[9px] text-zinc-400">{currentSlide.credit}</figcaption>}
+                      </figure>
+                    )}
+                  </div>
                 </div>
                 <div className="relative flex items-center justify-between border-t border-white/10 pt-3 text-[10px] text-zinc-600 dark:text-zinc-400">
                   <span>Generated by SMARAN.AI Studio</span>

@@ -28,3 +28,22 @@ test('picture ideas, sub-headings and tables do not become clutter', async () =>
   assert.ok(out.includes('- Two ways to move goods') && out.includes('- Reliable on fixed routes')
     && out.includes('- Navigation: Fixed paths vs Free roaming'), out);
 });
+
+test('a diagram stays with its slide', async () => {
+  const { tidyDeck } = await import('../src/utils/deckTidy.js');
+  const out = tidyDeck(['# How an AMR works', '- Maps the floor', '```mermaid', 'flowchart LR', '  A["Map"] --> B["Plan"] --> C["Drive"]', '```', '# Costs', '- AGV cheaper'].join('\n'));
+  assert.ok(out.includes('```mermaid\nflowchart LR\n  A["Map"] --> B["Plan"] --> C["Drive"]\n```'), out);
+  assert.equal((out.match(/^# /gm) || []).length, 2);
+});
+
+test('a heading for the whole answer is not a slide', async () => {
+  const { tidyDeck } = await import('../src/utils/deckTidy.js');
+  const out = tidyDeck(['# Presentation Content: AGV vs. AMR', '# AGV', '- fixed paths', '# AMR', '- free'].join('\n'));
+  assert.equal((out.match(/^# /gm) || []).length, 2);
+});
+
+test('"Presentation Content:" with audience and goal is not a slide', async () => {
+  const { tidyDeck } = await import('../src/utils/deckTidy.js');
+  const out = tidyDeck(['# Presentation Content: AGV vs. AMR', '- Target Audience: managers', '- Goal: choose', '# AGV', '- fixed', '# AMR', '- free'].join('\n'));
+  assert.equal((out.match(/^# /gm) || []).length, 2);
+});
