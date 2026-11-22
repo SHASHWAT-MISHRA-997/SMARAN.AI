@@ -693,7 +693,9 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
     setAi((a) => ({ ...a, busy: true, error: '', result: '' }));
     try {
       const res = await pagesApi(`/${page.id}/ask`, { method: 'POST', body: JSON.stringify({ instruction: ai.instruction, selection: ai.selection }) });
-      setAi((a) => ({ ...a, busy: false, result: res.text, model: res.model, style: res.style }));
+      // A model-written diagram that will not draw is left out, not shown as a syntax error.
+      const text = await (await import('../utils/officeMedia')).keepDrawable(res.text || '');
+      setAi((a) => ({ ...a, busy: false, result: text, model: res.model, style: res.style }));
     } catch (err) {
       setAi((a) => ({ ...a, busy: false, error: err.message }));
     }
@@ -841,7 +843,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
                     // The whole deck as edited (slides changed, deleted or moved in
                     // place; added only when asked) - one undo step. Older servers
                     // could only append, which is what "add" is.
-                    if (res.deck) commit(parseBlocks(res.deck));
+                    if (res.deck) commit(parseBlocks(await (await import('../utils/officeMedia')).keepDrawable(res.deck)));
                     else if (res.add) commit([...blocks, ...parseBlocks(res.add)]);
                     if (Object.keys(patch).length) queue(patch);
                     return res.say || 'Done.';

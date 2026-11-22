@@ -203,3 +203,22 @@ export function cleanText(line) {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/**
+ * Every ```mermaid block in `text` that draws, kept; one that does not is
+ * removed. A model-written flowchart with a stray "C --> ----" showed
+ * "Syntax error in text" on the slide (phone, 2026-11-23).
+ */
+export async function keepDrawable(text) {
+  const source = String(text || '');
+  if (!/```mermaid/i.test(source)) return source;
+  const { renderMermaid } = await import('../components/MermaidDiagram.jsx');
+  const parts = source.split(/(```mermaid[^\n]*\n[\s\S]*?\n```)/i);
+  const out = [];
+  for (const part of parts) {
+    const m = /^```mermaid[^\n]*\n([\s\S]*?)\n```$/i.exec(part);
+    if (!m) { out.push(part); continue; }
+    try { await renderMermaid(m[1], { dark: false }); out.push(part); } catch { /* left out */ }
+  }
+  return out.join('').replace(/\n{3,}/g, '\n\n');
+}

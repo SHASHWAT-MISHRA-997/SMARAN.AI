@@ -1,7 +1,9 @@
 /* A slide deck as "# Title" and "- point" lines (used by the phone's Office Suite). */
 
-const LABEL = /^\*{0,2}\s*(title|subtitle|visuals?|image|key (talking )?points|talking points|speaker notes|notes|content|bullets?)\s*:?\s*\*{0,2}\s*:?\s*/i;
+const LABEL = /^\*{0,2}\s*(title|subtitle|visuals?|image|key (talking )?points|talking points|speaker notes|notes|content|bullets?|description|summary|explanation|details?)\s*:?\s*\*{0,2}\s*:?\s*/i;
 const SLIDE_MARK = /^(?:#{1,4}\s*)?\*{0,2}\s*slide\s*\d+\s*[:.\-–—]\s*(.+?)\s*\*{0,2}\s*$/i;
+/** "(Visual Suggestion: ...)", "*[Image: ...]*", "**Visual idea** - ..." - the model's note to itself. */
+export const isVisualNote = (line) => /^[\s*_>(\[-]*(visual|image|picture|photo|graphic|illustration)s?\s*(suggestion|idea|note|description|prompt|cue)?s?\s*[*_]*\s*[:\]\-–]/i.test(String(line || ''));
 const plain = (line) => line.replace(/\*\*|__/g, '').replace(/&#\d+;/g, '').replace(/^[#\s]+/, '').trim();
 
 /**
@@ -33,6 +35,11 @@ export function tidyDeck(text) {
       continue;
     }
     if (!current) continue;                       // an introduction before the first slide
+    if (isVisualNote(line)) {                    // the model's note about a picture, in any wrapping
+      // "**Visuals:**" alone: its description is on the next line.
+      if (/[:\]]\s*[*_)\]]*\s*$/.test(line)) current.skipVisual = true;
+      continue;
+    }
     if (line.startsWith('|')) {
       // A Markdown table: the header and "| :--- |" go, each row becomes
       // "Navigation: fixed paths vs free roaming".
@@ -54,6 +61,9 @@ export function tidyDeck(text) {
     }
     if (current.skipVisual && !/^[-*•]/.test(line)) { current.skipVisual = false; continue; }
     current.skipVisual = false;
+    // "(Visual Suggestion: a split image ...)" is the model's note to itself,
+    // not a point - it was the first bullet of every slide (2026-11-23).
+    if (/^\(?\s*\[?\s*(visual|image|picture|photo|graphic|illustration|diagram)s?\s*(suggestion|idea|note|description|prompt)?s?\s*[:\]]/i.test(point)) continue;
     // "Pros (Strengths):" - a heading inside the slide, not a point.
     if (/:$/.test(point) && point.split(/\s+/).length <= 4) continue;
     point = point.replace(/^[✅❌⚠️✔️•\s]+/u, '').trim();

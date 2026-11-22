@@ -30,7 +30,12 @@ export async function renderMermaid(code, { dark = isDark() } = {}) {
     htmlLabels: false, flowchart: { htmlLabels: false }, class: { htmlLabels: false },
   });
   renders += 1;
+  // A diagram that does not parse must fail here: render() drew a "Syntax
+  // error in text" picture for "C --> ----" instead of refusing, and that
+  // picture went onto a slide (phone, 2026-11-23).
+  await mermaid.parse(String(code || '').trim());
   const { svg } = await mermaid.render(`smaran-mermaid-${renders}`, String(code || '').trim());
+  if (/Syntax error in text|Parse error on line/i.test(svg)) throw new Error('The diagram has a syntax error.');
   // Never shrunk below 60% of its drawn size, where labels stop being
   // readable: a wide diagram in a narrow column scrolls sideways instead.
   const width = Number(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/.exec(svg)?.[1]);

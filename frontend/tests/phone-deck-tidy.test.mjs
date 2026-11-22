@@ -47,3 +47,22 @@ test('"Presentation Content:" with audience and goal is not a slide', async () =
   const out = tidyDeck(['# Presentation Content: AGV vs. AMR', '- Target Audience: managers', '- Goal: choose', '# AGV', '- fixed', '# AMR', '- free'].join('\n'));
   assert.equal((out.match(/^# /gm) || []).length, 2);
 });
+
+test('the model\'s notes about visuals are not points', async () => {
+  const { tidyDeck } = await import('../src/utils/deckTidy.js');
+  const out = tidyDeck(['# AGV', '(Visual Suggestion: A picture of an AGV following tape.)', '- Follows fixed paths', '[Image: warehouse]'].join('\n'));
+  assert.equal(out, '# AGV\n- Follows fixed paths');
+});
+
+test('visual notes in any wrapping are dropped', async () => {
+  const { isVisualNote } = await import('../src/utils/deckTidy.js');
+  for (const line of ['(Visual Suggestion: a split image)', '*   **(Visual Suggestion:** A picture)', '*[Image: a robot]*', '**Visual idea** - a chart', '> Visual: map'])
+    assert.ok(isVisualNote(line), line);
+  for (const line of ['- Visual inspection is done daily', 'Images help sell the idea'])
+    assert.ok(!isVisualNote(line), line);
+});
+
+test('"Description:" labels go, their words stay', async () => {
+  const { tidyDeck } = await import('../src/utils/deckTidy.js');
+  assert.equal(tidyDeck('# AGV\n**Description:** AGVs follow fixed paths.'), '# AGV\n- AGVs follow fixed paths.');
+});

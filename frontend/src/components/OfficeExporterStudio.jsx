@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { MEDIA_LINE, cleanText } from '../utils/officeMedia';
 import MermaidDiagram from './MermaidDiagram';
+import { isVisualNote } from '../utils/deckTidy';
 import {
   CheckCircle2, Download, ExternalLink, FileSpreadsheet, FileText,
   Layers, Loader2, Presentation, Sparkles,
@@ -59,6 +60,7 @@ function slideFrom(title, lines) {
     if (m) { if (!media && /^https?:/.test(m[3].trim())) media = { kind: m[1].toLowerCase(), what: m[2].trim(), url: m[3].trim() }; continue; }
     if (/^source:/i.test(line)) { credit = line.replace(/^source:\s*/i, ''); continue; }
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(line) || /^\|?\s*:?-{3,}/.test(line)) continue;
+    if (isVisualNote(line)) continue;
     const text = cleanText(line);
     if (text) bullets.push(text);
   }

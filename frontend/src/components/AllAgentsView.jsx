@@ -510,7 +510,6 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
         { name: 'New Doc', output: '.docx / PDF', desc: 'Write with the Word-style ribbon, tables, pictures and diagrams.', icon: FileText, color: 'text-sky-400', onClick: () => onNavigate?.('pages', 'word') },
         { name: 'New Slide Deck', output: '.pptx', desc: 'Build slides with themes, transitions, animations and free-placed pictures.', icon: Presentation, color: 'text-amber-400', onClick: () => onNavigate?.('pages', 'powerpoint') },
         { name: 'New Sheet', output: '.xlsx', desc: 'Formulas, charts, number formats, sort and conditional formatting.', icon: FileSpreadsheet, color: 'text-emerald-400', onClick: () => onNavigate?.('pages', 'excel') },
-        { name: 'Open Office Suite', output: 'Library', desc: 'All your docs, slide decks and sheets.', icon: FileText, color: 'text-indigo-400', onClick: () => onNavigate?.('pages') },
       ],
     },
     {

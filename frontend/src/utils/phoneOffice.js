@@ -2,7 +2,7 @@ import { downloadedPhoneModels, streamPhoneReply } from './phoneModels';
 import { getModel, getProvider } from './standalone';
 import { saveMediaFile } from './saveMedia';
 import { tidyDeck } from './deckTidy.js';
-import { subjectOf } from './officeMedia.js';
+import { keepDrawable, subjectOf } from './officeMedia.js';
 
 const directives = {
   word: 'Write a complete document in Markdown. Use headings, paragraphs and short lists. Where a section explains a '
@@ -67,7 +67,8 @@ export async function draftOnPhone(format, prompt, progress = () => {}) {
   // kept with the draft; a failed search leaves the words as they are.
   const { addMediaToDeck, addMediaToDocument } = await import('./officeMedia.js');
   if (format === 'powerpoint') {
-    let deck = tidyDeck(content);
+    // A diagram the model wrote that will not draw is dropped; one that draws is added below.
+    let deck = await keepDrawable(tidyDeck(content));
     // A deck has at least one diagram, as real ones do (owner, 2026-11-22):
     // a small model often writes none, so it is asked for one on its own.
     if (!/```mermaid/i.test(deck) && (deck.match(/^# /gm) || []).length >= 3) {
@@ -94,6 +95,7 @@ export async function draftOnPhone(format, prompt, progress = () => {}) {
     } catch { return deck; }
   }
   if (format === 'word') {
+    content = await keepDrawable(content);
     progress({ stage: 'Finding pictures', percent: 75 });
     try {
       return await addMediaToDocument(content, prompt, { signal: AbortSignal.timeout(60000),
