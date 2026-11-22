@@ -60,6 +60,38 @@ def test_powerpoint_gets_a_real_table_below_the_points():
     assert Emu(words.top + words.height).inches <= Emu(tables[0].top).inches + 0.01
 
 
+def test_word_floats_a_wrapped_picture_with_text_around_it(monkeypatch):
+    from docx.oxml.ns import qn
+    from PIL import Image
+    from app import page_assets
+    png = io.BytesIO()
+    Image.new("RGB", (400, 300), "blue").save(png, "PNG")
+    monkeypatch.setattr(page_assets, "picture_bytes", lambda url, user_id=None: png.getvalue())
+    doc = "![photo: robot arm|w=40|wrap=right](https://example.com/r.png)\nThe words that should flow beside it."
+    document = Document(io.BytesIO(pages.to_docx("T", doc)))
+    body = document.element.body
+    anchors = body.findall(".//" + qn("wp:anchor"))
+    assert len(anchors) == 1 and not body.findall(".//" + qn("wp:inline"))
+    anchor = anchors[0]
+    assert anchor.find(qn("wp:wrapSquare")) is not None
+    assert anchor.find(qn("wp:positionH")).find(qn("wp:align")).text == "right"
+    assert anchor.find(qn("wp:docPr")).get("descr") == "robot arm"
+    width_in = int(anchor.find(qn("wp:extent")).get("cx")) / 914400
+    assert abs(width_in - 6 * 0.4) < 0.05                  # 40% of the 6-inch column
+    assert any("flow beside it" in p.text for p in document.paragraphs)
+
+
+def test_word_keeps_an_unwrapped_picture_inline(monkeypatch):
+    from docx.oxml.ns import qn
+    from PIL import Image
+    from app import page_assets
+    png = io.BytesIO()
+    Image.new("RGB", (400, 300), "blue").save(png, "PNG")
+    monkeypatch.setattr(page_assets, "picture_bytes", lambda url, user_id=None: png.getvalue())
+    document = Document(io.BytesIO(pages.to_docx("T", "![photo: robot](https://example.com/r.png)")))
+    assert document.element.body.findall(".//" + qn("wp:inline")) and not document.element.body.findall(".//" + qn("wp:anchor"))
+
+
 def test_html_export_has_a_table():
     html = pages.to_html("T", DOC)
     assert '<table class="doc-table">' in html and "<th>Item</th>" in html and "<td>Robot</td>" in html
