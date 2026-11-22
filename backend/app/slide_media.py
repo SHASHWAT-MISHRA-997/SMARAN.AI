@@ -100,6 +100,14 @@ def find(kind: str, query: str, topic: str = "", used: Optional[set] = None) -> 
         found = {key:photo.get(key,'') for key in ('url','title','page','creator','license')} if photo else None
     if not found and topic:
         found = commons("%s %s" % (topic, query), kind, used, topic)
+    if not found and topic:
+        # Last: the subject itself, so an AGV-vs-AMR slide gets an AGV or an
+        # AMR rather than nothing (2026-11-22).
+        from app.media_subject import topic_phrases
+        for phrase in topic_phrases(topic):
+            found = commons(phrase, kind, used, topic)
+            if found:
+                break
     if not found and kind in ("gif", "video"):
         # No clip of this exists on Commons. A relevant still is better than
         # the empty "upload a file" box the slide showed instead (2026-11-21).

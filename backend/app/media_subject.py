@@ -18,6 +18,8 @@ def design_words(text):
 
 def required_words(words):
     identifiers=[word for word in words if any(char.isdigit() for char in word) and any(char.isalpha() for char in word)]
+    # Two words were too few: "autonomous guided" matched a drone (an
+    # "autonomous aerial vehicle ... guided by") for an AGV slide (2026-11-22).
     if not identifiers:return words[:2]
     generic={'bike','superbike','motorbike','motorcycle','car','vehicle','model','product','laptop','phone','camera'}
     at=words.index(identifiers[0])
@@ -26,13 +28,43 @@ def required_words(words):
     return (preceding[-1:] or following[:1])+identifiers
 
 def relevant(description,query):
+    """The query's key words, close together: a subject is written as a phrase.
+    Scattered words matched a drone for "autonomous guided vehicle" - its
+    caption had "aerial vehicle ... autonomous payload ... guided by GPS"
+    (2026-11-22). They must sit within a few words of each other."""
     wanted=[word.lower().rstrip('s') for word in re.findall(r"[\w'-]+",query) if word.lower() not in FILLER]
-    actual={word.lower().rstrip('s') for word in re.findall(r"[\w'-]+",description)}
-    return bool(wanted) and all(word in actual for word in required_words(wanted))
+    sequence=[word.lower().rstrip('s') for word in re.findall(r"[\w'-]+",description)]
+    need=required_words(wanted)
+    if not wanted or not all(word in sequence for word in need):return False
+    if len(need)<2:return True
+    # Two key words must be side by side ("forklift agv"); three may have one word between.
+    window=len(need) if len(need)==2 else len(need)+1
+    for start in range(len(sequence)):
+        if sequence[start] in need and all(word in sequence[start:start+window] for word in need):
+            return True
+    return False
+
+SYNONYMS = {"autonomous guided vehicle": "automated guided vehicle",
+            "autonomous guided": "automated guided"}
+
+
+def everyday(query):
+    """The query in its everyday wording, when it has one (an AGV is almost
+    always written "automated guided vehicle")."""
+    for said, usual in SYNONYMS.items():
+        if said in (query or "").lower():
+            return re.sub(said, usual, query, flags=re.I)
+    return ""
+
 
 def shorter(query):
+    attempts=[]
+    for wording in [query, everyday(query)]:
+        if not wording:
+            continue
+        words=[word for word in re.findall(r"[\w'-]+",wording) if word.lower() not in FILLER]
+        attempts+=[wording,' '.join(words),' '.join(words[:3]),' '.join(words[:2])]
     words=[word for word in re.findall(r"[\w'-]+",query) if word.lower() not in FILLER]
-    attempts=[query,' '.join(words),' '.join(words[:2])]
     identifiers=[word for word in words if any(char.isdigit() for char in word) and any(char.isalpha() for char in word)]
     if identifiers:attempts.append(' '.join(required_words(words)))
     attempts=[' '.join([attempt]+[word for word in identifiers if word.lower() not in attempt.lower().split()]) for attempt in attempts]
@@ -91,3 +123,16 @@ def on_subject(description, topic):
     have = {w.lower().rstrip("s") for w in re.findall(r"[\w'-]+", description or "")}
     text = (description or "").lower()
     return any(w in have or (len(w) > 4 and w in text) for w in wanted)
+
+
+def topic_phrases(topic):
+    """A deck's subject as the things it names: "AGV vs AMR - Autonomous Guided
+    Vehicle and Autonomous Mobile Robot" -> the two full names (everyday
+    wording first). The last place to look for a picture or clip that fits."""
+    parts = [p.strip() for p in re.split(r"\s+(?:vs\.?|versus|and|&)\s+|\s+-\s+|[:|,]", topic or "") if p.strip()]
+    phrases = []
+    for part in parts:
+        words = [w for w in re.findall(r"[\w'-]+", part) if w.lower() not in FILLER]
+        if len(words) >= 2:
+            phrases += [p for p in (everyday(part), part) if p]
+    return list(dict.fromkeys(phrases))[:4]

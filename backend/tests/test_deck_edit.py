@@ -106,3 +106,11 @@ def test_route_updates_a_slide_in_place_and_refuses_extra_slides(as_user, monkey
     titles = [s.split("\n")[0] for s in de.split_deck(res["deck"])[1]]
     assert titles == ["# AGV", "# AMR", "# AGV", "# Safety", "# AMR"]      # same count, nothing appended
     assert "lidar" in de.split_deck(res["deck"])[1][1]
+
+
+def test_slide_pictures_need_the_subject_as_a_phrase():
+    from app.media_subject import relevant, topic_phrases
+    assert not relevant("The unmanned aerial vehicle dropped an autonomous payload guided by GPS",
+                        "autonomous guided vehicle following tape")
+    assert relevant("Forklift AGV with Stabilizer Pad", "forklift AGV carrying pallets")
+    assert topic_phrases("AGV vs AMR - Autonomous Guided Vehicle and Autonomous Mobile Robot")[0] == "automated guided vehicle"
