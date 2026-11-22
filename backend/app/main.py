@@ -350,7 +350,11 @@ async def lifespan(application: FastAPI):
     # Clipboard history (memory only, secrets skipped), unless switched off in
     # Settings -> General. Not in a container: there is no desktop clipboard
     # there to watch.
-    if not os.path.exists("/.dockerenv"):
+    # Tests start the app many times over: they must never run the owner's
+    # saved automations, always-on agents or clipboard watcher (one test run
+    # sat waiting on two real web-research automations, 2026-11-22).
+    background = os.getenv("SMARAN_NO_BACKGROUND", "").strip() != "1"
+    if background and not os.path.exists("/.dockerenv"):
         try:
             from app import desktop_prefs, everyday
             if desktop_prefs.load()["clipboard_history"]:
@@ -359,13 +363,15 @@ async def lifespan(application: FastAPI):
             logger.info("Clipboard history did not start", exc_info=True)
     await _warm_speech_recognition()
     try:
-        from app.agent.scheduler import AutomationScheduler
-        AutomationScheduler.get_instance().start()
+        if background:
+            from app.agent.scheduler import AutomationScheduler
+            AutomationScheduler.get_instance().start()
     except Exception as exc:
         logger.warning(f"Automation scheduler startup failed: {exc}")
     try:
-        from app import dots as _dots          # always-on agents (app/dots.py)
-        _dots.Engine.instance().start()
+        if background:
+            from app import dots as _dots          # always-on agents (app/dots.py)
+            _dots.Engine.instance().start()
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"Dots did not start: {exc}")
     try:

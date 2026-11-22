@@ -59,7 +59,7 @@ def test_roles_set_tools_and_a_brief():
     d = dots.create("Watcher", "Watch the Pune weather alerts", role="monitor")
     assert d["role"] == "monitor" and d["tools"] == ["web", "notes", "browser"]
     assert set(dots.allowed_tools(d)) == {"list_files", "repo_map", "read_file", "search", "web_search", "write_file", "edit_file",
-                                         "multi_edit",
+                                         "multi_edit", "create_folder",
                                          "browser_open", "browser_read", "browser_click", "browser_type",
                                          "browser_scroll", "browser_back"}
     prompt = dots._prompt(d)

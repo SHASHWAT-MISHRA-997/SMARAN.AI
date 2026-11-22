@@ -2252,7 +2252,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               ? "bg-emerald-500/20 text-emerald-500 border border-emerald-500/30"
                               : "bg-zinc-500/20 text-zinc-500 border border-zinc-500/30"
                         }`}>
-                          {updateInfo?.update_available
+                          {updateInfo?.managed_by_store
+                            ? `Updated by ${updateInfo.store_label?.replace(/^Open /, '') || 'the store'}`
+                            : updateInfo?.update_available
                             ? updateInfo.platform === 'android' && updateInfo.store_url
                               ? 'Update available on Google Play'
                               : `Version ${updateInfo.latest_version} available`
@@ -2267,6 +2269,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                           ? (downloadProgress?.total
                               ? `Downloading v${updateInfo?.latest_version} — ${(downloadProgress.written / 1048576).toFixed(0)} of ${(downloadProgress.total / 1048576).toFixed(0)} MB`
                               : `Downloading v${updateInfo?.latest_version}...`)
+                          : updateInfo?.managed_by_store
+                            ? updateInfo.store_reason
                           : downloaded
                             ? "Downloaded. Restart to finish installing."
                             : updateInfo?.update_available && updateInfo?.smart_app_control
