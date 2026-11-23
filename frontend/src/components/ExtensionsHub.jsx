@@ -114,6 +114,9 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
   const [detail, setDetail] = useState(null);
   const [adding, setAdding] = useState(null); // 'create' | 'mcp' | 'repo' | 'skill'
   const [loadError, setLoadError] = useState('');
+  // An install's result, shown on that plugin's own card: at the top of the
+  // page it was out of sight, so Install looked like it did nothing.
+  const [installNote, setInstallNote] = useState({ name: '', text: '', ok: false });
   const [showAddMenu, setShowAddMenu] = useState(false);
 
   const load = useCallback(async (retried = false) => {
@@ -326,16 +329,18 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
   const installProgram = async (row) => {
     setBusy(row.name);
     setLoadError('');
+    setInstallNote({ name: row.name, text: 'Installing - this can take a few minutes. You can keep working.', ok: true });
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/plugins/${encodeURIComponent(row.raw_name || row.name)}/install-program`, {
         method: 'POST', credentials: 'include',
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `Install failed (HTTP ${res.status}).`);
-      if (!data.loaded) setLoadError(data.message || 'Installed, but it did not start.');
+      setInstallNote({ name: row.name, ok: Boolean(data.loaded),
+        text: data.loaded ? 'Installed and running.' : (data.message || 'Installed, but it did not start.') });
       await load();
     } catch (err) {
-      setLoadError(err.message);
+      setInstallNote({ name: row.name, ok: false, text: err.message || 'Install failed.' });
     } finally {
       setBusy(null);
     }
@@ -698,6 +703,9 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                             {state.label}
                           </span>
 
+                          {installNote.name === row.name && installNote.text && (
+                            <p role="status" className={`mr-2 min-w-0 flex-1 text-[11px] font-semibold ${installNote.ok ? 'text-emerald-500 dark:text-emerald-400' : 'text-rose-500 dark:text-rose-400'}`}>{installNote.text}</p>
+                          )}
                           {row.runtime_status === 'setup_required' && row.install ? (
                             <button
                               type="button"
