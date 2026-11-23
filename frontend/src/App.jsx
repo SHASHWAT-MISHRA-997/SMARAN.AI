@@ -30,6 +30,7 @@ const TeamView=lazyWorkspace(()=>import('./components/TeamView'));
 const PagesView=lazyWorkspace(()=>import('./components/PagesView'));
 const AllAgentsView=lazyWorkspace(()=>import('./components/AllAgentsView'));
 const SecondBrainView=lazyWorkspace(()=>import('./components/SecondBrainView'));
+const ScholarView=lazyWorkspace(()=>import('./components/ScholarView'));
 const ImageStudio=lazyWorkspace(()=>import('./components/ImageStudio'));
 const LiveBrowser=lazyWorkspace(()=>import('./components/LiveBrowser'));
 const VideoStudio=lazyWorkspace(()=>import('./components/VideoStudio'));
@@ -693,7 +694,7 @@ const App = () => {
     // Images and video are offered on a phone too: one paired to a computer
     // reaches that computer's engine perfectly well, and a standalone one
     // says so on the screen rather than being refused the destination.
-    'images', 'videos', 'browser', 'agents', 'brain', 'drive', 'mail',
+    'images', 'videos', 'browser', 'agents', 'brain', 'research', 'drive', 'mail',
     ...(isHandheld() ? [] : ['scheduled', 'dots', 'team'])]);
 
   const handleNavigate = (view, format) => {
@@ -837,6 +838,7 @@ const App = () => {
                 : activeView === 'browser' ? 'Live Browser'
                 : activeView === 'agents' ? 'All Agents'
                 : activeView === 'brain' ? 'Second Brain'
+                : activeView === 'research' ? 'Research'
                 : activeView === 'dispatch' ? 'Dispatch' : ''}
             </span>
           </div>
@@ -923,6 +925,7 @@ const App = () => {
           <PagesView />
         </KeepAlive>
         <KeepAlive active={activeView === 'agents'} seen={visitedViews.has('agents')}><AllAgentsView key={currentUser?.email || currentUser?.id} owner={currentUser?.email || currentUser?.id} onNavigate={handleNavigate} onSectionChange={handleSectionChange} onOpenPairing={() => setIsPairingOpen(true)} /></KeepAlive>
+        <KeepAlive active={activeView === 'research'} seen={visitedViews.has('research')}><ScholarView onNavigate={handleNavigate} /></KeepAlive>
         <KeepAlive active={activeView === 'brain'} seen={visitedViews.has('brain')}><SecondBrainView onNavigate={handleNavigate} onSelectSession={(id, sec) => { if (sec) { setActiveSection(sec); localStorage.setItem('sm_active_section', sec); fetchSessions(sec); } setActiveSessionId(id); setActiveView('chat'); }} onOpenSettings={(tab) => { setSettingsTab(tab || 'personalization'); setIsSettingsOpen(true); }} /></KeepAlive>
         {activeView === 'dispatch' && (
           <DispatchView

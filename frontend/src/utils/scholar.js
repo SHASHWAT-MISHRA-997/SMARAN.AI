@@ -15,17 +15,39 @@
  * Answers use only the papers' text; a paper is never invented, and a claim
  * names the paper [n] it came from.
  */
-import { apiFetch } from './api';
+// Loaded when used, so the pure parts can be tested in Node.
+async function apiFetch(path, options) {
+  const { API_BASE, fetchWithAuth } = await import('../context/AuthContext');
+  return fetchWithAuth(`${API_BASE}${path}`, options);
+}
 
 const OPENALEX = 'https://api.openalex.org';
 const S2 = 'https://api.semanticscholar.org/graph/v1';
 
+/** A Semantic Scholar call: the phone's native HTTP (no CORS), else the computer's proxy. */
+async function s2Get(path) {
+  const { Capacitor, CapacitorHttp } = await import('@capacitor/core');
+  if (Capacitor?.isNativePlatform?.() && CapacitorHttp && await noBackend()) {
+    for (const wait of [0, 2000, 5000]) {
+      await new Promise((r) => setTimeout(r, wait));
+      const res = await CapacitorHttp.get({ url: `${S2}/${path}`, responseType: 'json', connectTimeout: 20000, readTimeout: 30000 });
+      if (res.status === 429) continue;
+      if (res.status === 404) throw new Error('No citing sentences are known for this paper yet.');
+      if (res.status >= 300) throw new Error(`The citation service failed (${res.status}).`);
+      return typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+    }
+    throw new Error('The citation service is busy. Try again in a minute.');
+  }
+  const res = await apiFetch(`/api/scholar/s2?${new URLSearchParams({ path })}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'The citation service failed.');
+  return res.json();
+}
+
 /* ── the model ── */
 
 async function noBackend() {
-  const { isNativeApp } = await import('./platform.js').catch(() => ({ isNativeApp: () => false }));
-  const { loadLink } = await import('./standalone.js').catch(() => ({ loadLink: () => null }));
-  return isNativeApp() && !loadLink?.()?.url;
+  const { isNativeApp, loadLink } = await import('./hostLink');
+  return isNativeApp() && !loadLink()?.url;
 }
 
 /** One reply from the AI: the computer's models on the PC, the phone's own AI on the phone. */
@@ -181,12 +203,16 @@ export function keepCitations(text, count) {
  * [{title, year, text, stance}]} from the citing sentences.
  */
 export async function citationStances(paper, { onStep = () => {} } = {}) {
-  if (!paper.doi) throw new Error('Smart citations need a paper with a DOI.');
   onStep('Reading the sentences that cite it', 15);
-  const res = await fetch(`${S2}/paper/DOI:${encodeURIComponent(paper.doi)}/citations?fields=title,year,contexts,intents&limit=100`, { signal: AbortSignal.timeout(30000) });
-  if (res.status === 429) throw new Error('The citation service is busy. Try again in a minute.');
-  if (!res.ok) throw new Error('No citing sentences are known for this paper yet.');
-  const rows = ((await res.json()).data || []).filter((r) => r.contexts?.length).slice(0, 40);
+  let id = paper.doi ? `DOI:${paper.doi}` : '';
+  if (!id) {
+    // No DOI: the same paper found by its title.
+    const m = await s2Get(`paper/search/match?${new URLSearchParams({ query: paper.title.slice(0, 300), fields: 'title' })}`).catch(() => null);
+    id = m?.data?.[0]?.paperId || '';
+    if (!id) throw new Error('No citing sentences are known for this paper yet.');
+  }
+  const data = await s2Get(`paper/${id}/citations?fields=title,year,contexts,intents&limit=100`);
+  const rows = (data.data || []).filter((r) => r.contexts?.length).slice(0, 40);
   const items = rows.map((r) => ({ title: r.citingPaper?.title || '', year: r.citingPaper?.year || '', text: r.contexts[0].slice(0, 500), intents: r.intents || [] }));
   if (!items.length) return { supporting: 0, contrasting: 0, mentioning: 0, items };
   onStep(`Classifying ${items.length} citations`, 45);
@@ -283,10 +309,15 @@ export async function askPaper(paper, pages, question, history = [], { onToken }
     ? passages.map((c) => `(p. ${c.page}) ${c.text}`).join('\n\n')
     : `Abstract: ${paper.abstract || '(none)'}`;
   return ask([
-    { role: 'system', content: 'You answer questions about one research paper using ONLY the excerpts given. Cite the page after each claim like (p. 4). If the excerpts do not contain the answer, say so plainly and suggest what to ask instead. Explain jargon simply. Never guess.' },
+    { role: 'system', content: `You answer questions about one research paper using ONLY the ${passages.length ? 'excerpts' : 'abstract'} given. ${passages.length ? 'Cite the page after each claim like (p. 4).' : 'Only the abstract is available, so do not cite pages; if the abstract does not say, tell the person to load the full text.'} If the text does not contain the answer, say so plainly. Explain jargon simply. Never guess. Plain text: no asterisks, no Markdown.` },
     ...history.slice(-6),
     { role: 'user', content: `Paper: ${paper.title} (${paper.year || 'n.d.'}), ${paper.authors.slice(0, 3).join(', ')}\n\nExcerpts:\n${context}\n\nQuestion: ${question}` },
-  ], { onToken });
+  ], { onToken: onToken && ((t) => onToken(plain(t))) }).then(plain);
+}
+
+/** Model Markdown as plain text: no ** or __, bullets as •. */
+export function plain(text) {
+  return String(text || '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/^\s*[*-]\s+/gm, '• ').replace(/^#{1,6}\s+/gm, '').replace(/\*\*/g, '');
 }
 
 /* ── writing help ── */
@@ -317,7 +348,8 @@ export async function write(tool, text, { language = 'English', onToken } = {}) 
     const items = jsonOf(reply);
     return Array.isArray(items) ? items.filter((i) => i && i.original && text.includes(i.original) && i.suggestion !== i.original) : [];
   }
-  return reply.replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/, '$1').trim();
+  const out = reply.replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/, '$1').trim();
+  return tool === 'outline' ? out : plain(out);
 }
 
 /* ── research report (deep research into a document) ── */

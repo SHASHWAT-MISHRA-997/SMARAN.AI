@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   MessageSquare, Plus, Trash2, X,
-  Settings, Pencil, Check, Brain, History,
+  Settings, Pencil, Check, Brain, GraduationCap, History,
   PanelLeftOpen, PanelLeftClose, Menu, Database,
   LogIn, Blocks, FolderOpen, Compass, Terminal, Users,
   Palette, Smartphone, LogOut, Image as ImageIcon, Film, CircleDot, FileText, HardDrive, Mail, LayoutGrid, Search
@@ -713,6 +713,7 @@ const Sidebar = ({
           <div className="grid grid-cols-2 gap-1">{[
             { id: 'agents', label: 'All Agents', icon: <LayoutGrid className="h-3.5 w-3.5 text-indigo-400"/>, show: true },
             { id: 'brain', label: 'Second Brain', icon: <Brain className="h-3.5 w-3.5 text-violet-400"/>, show: true },
+            { id: 'research', label: 'Research', icon: <GraduationCap className="h-3.5 w-3.5 text-indigo-400"/>, show: true },
             { id: 'browser', label: 'Live Browser', icon: <Compass className="h-3.5 w-3.5 text-cyan-400"/>, show: true },
             { id: 'dots', label: 'Automation', icon: <CircleDot className="h-3.5 w-3.5 text-emerald-400"/>, show: !handheld },
             { id: 'terminal', label: 'Terminal', icon: <Terminal className="h-3.5 w-3.5 text-emerald-400"/>, show: true },
@@ -776,6 +777,7 @@ const Sidebar = ({
           {/* Sleek single-column vertical icon rail — core destinations fit cleanly without clipping on 720p */}
           <RailBtn icon={<LayoutGrid className="w-4 h-4 text-indigo-400"/>} label="All Agents" active={activeView === 'agents'} onClick={() => onNavigate('agents')}/>
           <RailBtn icon={<Brain className="w-4 h-4 text-violet-400"/>} label="Second Brain" active={activeView === 'brain'} onClick={() => onNavigate('brain')}/>
+          <RailBtn icon={<GraduationCap className="w-4 h-4 text-indigo-400"/>} label="Research" active={activeView === 'research'} onClick={() => onNavigate('research')}/>
           <RailBtn icon={<Palette className="w-4 h-4 text-amber-400"/>} label="Design Studio" active={activeView === 'design'} onClick={() => onNavigate('design')}/>
           <RailBtn icon={<FileText className="w-4 h-4 text-violet-400"/>} label="Office Suite" active={activeView === 'pages'} onClick={() => onNavigate('pages')}/>
           <RailBtn icon={<ImageIcon className="w-4 h-4 text-pink-400"/>} label="Images" active={activeView === 'images'} onClick={() => onNavigate('images')}/>
@@ -1182,6 +1184,7 @@ const Sidebar = ({
         <nav className="px-3 pb-3 space-y-1 border-b border-zinc-200 dark:border-zinc-800">
           <button onClick={() => { onNavigate('agents'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'agents' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><LayoutGrid className="h-4 w-4"/> All Agents</button>
           <button onClick={() => { onNavigate('brain'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'brain' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Brain className="h-4 w-4"/> Second Brain</button>
+          <button onClick={() => { onNavigate('research'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'research' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><GraduationCap className="h-4 w-4"/> Research</button>
           <button onClick={() => { onNavigate('plugins'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-black ${activeView === 'plugins' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><Blocks className="h-4 w-4"/> Plugins & Skills</button>
           {/* Design Studio, Terminal and Scheduled were reachable only from
               the desktop rail, which lives in an <aside> carrying

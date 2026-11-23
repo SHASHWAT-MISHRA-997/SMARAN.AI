@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import re
+import urllib.error
 import urllib.request
 from typing import Dict, List
 
@@ -32,7 +33,7 @@ class Complete(BaseModel):
 async def complete(body: Complete, user=Depends(_user)):
     from app.agent.loop import _ANSWERED_BY, _ask_best_cloud, _ask_model
     messages = [{"role": m.get("role", "user"), "content": str(m.get("content", ""))[:60000]} for m in body.messages]
-    reply = await _ask_best_cloud(messages, task="writing", wait=15, tries=3)
+    reply = await _ask_best_cloud(messages, task="writing", wait=5, tries=2)
     if not reply:
         reply = await _ask_model(messages, quick=body.quick)
     if not reply:
@@ -75,3 +76,30 @@ async def pdf_from_url(body: PdfUrl, user=Depends(_user)):
     if not data.startswith(b"%PDF"):
         raise HTTPException(422, "That link gives a web page, not a PDF.")
     return {"pages": pdf_pages(data[:MAX_PDF])}
+
+
+@router.get("/s2")
+async def semantic_scholar(path: str, user=Depends(_user)):
+    """Semantic Scholar's graph API for the page, which it will not let a
+    browser call directly; retried when it says it is busy."""
+    import asyncio
+    import json
+    if not re.match(r"^paper/[A-Za-z0-9:./_%-]+(/citations|/references)?\?[\w=&%,.:+-]*$", path):
+        raise HTTPException(400, "Not a paper request.")
+    url = "https://api.semanticscholar.org/graph/v1/" + path
+    for wait in (0, 2, 5, 10):
+        await asyncio.sleep(wait)
+        try:
+            def get():
+                req = urllib.request.Request(url, headers={"User-Agent": "SMARAN-Scholar/1.0"})
+                with urllib.request.urlopen(req, timeout=30) as res:  # noqa: S310 - fixed host
+                    return json.loads(res.read())
+            return await asyncio.to_thread(get)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                raise HTTPException(404, "No citing sentences are known for this paper yet.")
+            if exc.code != 429:
+                raise HTTPException(502, "The citation service failed (%s)." % exc.code)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, "The citation service could not be reached (%s)." % type(exc).__name__)
+    raise HTTPException(503, "The citation service is busy. Try again in a minute.")
