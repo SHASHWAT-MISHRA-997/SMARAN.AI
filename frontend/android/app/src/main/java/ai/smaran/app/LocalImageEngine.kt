@@ -19,7 +19,7 @@ import java.util.regex.Pattern
  * On-device image generation bridge for SMARAN.AI Android.
  *
  * Detects the packaged native ARM64 diffusion runtimes:
- *  - `libstable_diffusion_core.so` (Local Dream MNN/QNN HTTP+SSE core) + `assets/qnnlibs/*.so`
+ *  - `libstable_diffusion_core.so` (Local Dream MNN/QNN HTTP+SSE core) + QNN shared libraries
  *  - `libsd_cli.so` (stable-diffusion.cpp CLI for single-file `.safetensors` / `.gguf` weights)
  */
 object LocalImageEngine {
@@ -89,16 +89,20 @@ object LocalImageEngine {
 
     private fun resolveModelDir(dir: File): File {
         if (!dir.isDirectory) return dir
-        val entries = dir.listFiles() ?: return dir
-        val hasDirectFiles = entries.any { entry ->
-            if (!entry.isFile) return@any false
-            val lower = entry.name.lowercase()
-            lower.endsWith(".mnn") || lower.endsWith(".bin") || lower.endsWith(".txt") || lower.endsWith(".json")
+        var current = dir
+        repeat(4) {
+            val entries = current.listFiles() ?: return current
+            val hasDirectFiles = entries.any { entry ->
+                if (!entry.isFile) return@any false
+                val lower = entry.name.lowercase()
+                lower.endsWith(".mnn") || lower.endsWith(".bin") || lower.endsWith(".txt") || lower.endsWith(".json")
+            }
+            if (hasDirectFiles) return current
+            val subDirs = entries.filter { it.isDirectory }
+            if (subDirs.size != 1) return current
+            current = subDirs[0]
         }
-        if (hasDirectFiles) return dir
-        val subDirs = entries.filter { it.isDirectory }
-        if (subDirs.size == 1) return subDirs[0]
-        return dir
+        return current
     }
 
     @JvmStatic
@@ -308,6 +312,8 @@ object LocalImageEngine {
             model.backend == "npu" -> "sd15npu"
             else -> "sd15cpu"
         }
+        val safeWidth = width.coerceIn(128, 1024)
+        val safeHeight = height.coerceIn(128, 1024)
         val qnnDir = ensureQnnLibsUnpacked(context)
         val cmd = mutableListOf(
             bin.absolutePath,
@@ -319,6 +325,17 @@ object LocalImageEngine {
         if (backendType != "sd15cpu" && qnnDir != null) {
             cmd += listOf("--lib_dir", qnnDir.absolutePath)
         }
+        if (backendType == "sd15npu" && (safeWidth != 512 || safeHeight != 512)) {
+            val patchFile = if (safeWidth == safeHeight) {
+                val square = File(resolvedDir, "$safeWidth.patch")
+                if (square.isFile) square else File(resolvedDir, "${safeWidth}x${safeHeight}.patch")
+            } else {
+                File(resolvedDir, "${safeWidth}x${safeHeight}.patch")
+            }
+            if (patchFile.isFile) {
+                cmd += listOf("--patch", patchFile.absolutePath)
+            }
+        }
         if (backendType == "sdxl") {
             cmd += "--lowram"
         }
@@ -327,6 +344,7 @@ object LocalImageEngine {
         }
 
         val nativeDir = context.applicationInfo.nativeLibraryDir
+        Log.i(TAG, "Starting local diffusion core: modelDir=${resolvedDir.absolutePath}, cmd=${cmd.joinToString(" ")}")
         val pb = ProcessBuilder(cmd)
             .directory(File(nativeDir))
             .redirectErrorStream(true)
@@ -358,6 +376,7 @@ object LocalImageEngine {
                     while (reader.readLine().also { line = it } != null) {
                         val trimmed = line?.trim().orEmpty()
                         if (trimmed.isNotEmpty()) {
+                            Log.d(TAG, trimmed)
                             synchronized(tailLock) {
                                 tail.add(trimmed)
                                 if (tail.size > 12) tail.removeAt(0)

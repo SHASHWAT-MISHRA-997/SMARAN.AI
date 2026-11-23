@@ -163,12 +163,19 @@ export default function LocalDreamPanel({ mode = 'pc', onSaved }) {
           progress: 100,
           stage: 'Complete',
           stage_detail: 'Saved offline creation on phone',
+          stages: (prev.stages || []).map((s) => ({ ...s, status: 'done' })),
           updated: Date.now() / 1000,
         } : prev);
         setStopping(false);
       } else if (ev.status === 'failed') {
         setGenError(ev.error || 'On-device image generation failed.');
-        setJob((prev) => prev ? { ...prev, status: 'failed', error: ev.error, updated: Date.now() / 1000 } : prev);
+        setJob((prev) => prev ? {
+          ...prev,
+          status: 'failed',
+          error: ev.error,
+          stages: (prev.stages || []).map((s) => ({ ...s, status: 'failed' })),
+          updated: Date.now() / 1000,
+        } : prev);
         setStopping(false);
       }
     }).then((h) => { genHandle = h; }).catch(() => {});

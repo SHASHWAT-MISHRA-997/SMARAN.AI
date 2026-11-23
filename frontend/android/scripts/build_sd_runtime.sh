@@ -33,7 +33,7 @@ cmake -S "$WORK_DIR/stable-diffusion.cpp" -B "$WORK_DIR/build-arm64" \
   -DCMAKE_BUILD_TYPE=Release \
   -DSD_BUILD_SHARED_LIBS=OFF
 
-JOBS="$(nproc 2>/dev/null || echo 4)"
+JOBS="${SD_BUILD_JOBS:-$(nproc 2>/dev/null || echo 2)}"
 cmake --build "$WORK_DIR/build-arm64" --target sd-cli -j"$JOBS" || cmake --build "$WORK_DIR/build-arm64" --target sd -j"$JOBS"
 
 BIN_PATH=""

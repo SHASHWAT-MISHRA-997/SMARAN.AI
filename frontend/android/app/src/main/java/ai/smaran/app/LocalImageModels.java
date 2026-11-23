@@ -36,7 +36,7 @@ import java.util.zip.ZipInputStream;
  *  - NPU Models (xororz/sdxl-qnn & xororz/sd-qnn): Illustrious v16 (+DMD2), CyberRealistic v10 (+DMD2), plus SD 1.5 QNN series
  *  - Custom Models (+ Add Custom Model)
  */
-final class LocalImageModels {
+public final class LocalImageModels {
     private LocalImageModels() { }
 
     static final class ChipInfo {
@@ -77,7 +77,7 @@ final class LocalImageModels {
         return new ChipInfo(soc.isEmpty() ? "Snapdragon" : soc, true, "min", false);
     }
 
-    static final class Model {
+    public static final class Model {
         final String id, name, description, backend, category, resolution, url, localPath;
         final long bytes;
         final boolean dmd2, custom;
