@@ -57,15 +57,37 @@ class RunRequest(BaseModel):
     #: words by whoever started the run.
     allow_paid: bool = False
     concurrency: int = Field(2, ge=1, le=6)
+    #: The orchestrator: "provider/model" of the model that plans the work,
+    #: hands tasks to the others and reviews the result. Empty: any.
+    lead: str = ""
     #: False stages every change as a diff and applies none of them.
     apply_changes: bool = True
     stack: str = ""
 
 
-def _candidates(choices: List[ModelChoice]) -> List[Candidate]:
-    chosen = [Candidate(provider=c.provider, model=c.model, api_key=c.api_key,
-                        capabilities=tuple(c.capabilities))
-              for c in choices if (c.model or "").strip()]
+def _saved_key(provider: str) -> str:
+    """The key saved in Settings for a cloud provider, never sent by the page."""
+    import os
+    try:
+        from app.main import _CLOUD_PROVIDER_ENV_VARS
+    except Exception:  # noqa: BLE001
+        return ""
+    env_name = _CLOUD_PROVIDER_ENV_VARS.get(provider)
+    return os.getenv(env_name, "").strip() if env_name else ""
+
+
+def _candidates(choices: List[ModelChoice], lead: str = "") -> List[Candidate]:
+    chosen = []
+    for c in choices:
+        if not (c.model or "").strip():
+            continue
+        provider = "" if c.provider in ("", "local", "ollama") else c.provider
+        key = c.api_key or (_saved_key(provider) if provider else "")
+        label = "%s/%s" % (provider or "local", c.model)
+        # The lead plans and reviews (both "reasoning" work); the others are
+        # the builders. Ranking by capability puts each where it belongs.
+        caps = tuple(c.capabilities) or (("reasoning",) if lead and label == lead else ("code",))
+        chosen.append(Candidate(provider=provider, model=c.model, api_key=key, capabilities=caps))
     if chosen:
         return chosen
 
@@ -138,10 +160,25 @@ async def roles():
 
 @router.get("/models")
 async def models():
-    """Local models that can actually run a task, and the truth if there are none."""
+    """Local models, plus cloud models from the keys saved in Settings."""
     available = local_chat_models()
+    cloud = []
+    try:
+        from app.main import _auto_cloud_candidates
+        seen = set()
+        for route in await _auto_cloud_candidates("code"):
+            provider, model = route.get("provider", ""), route.get("model", "")
+            if not provider or not model or (provider, model) in seen:
+                continue
+            seen.add((provider, model))
+            free = provider not in PAID_PROVIDERS or model.endswith(":free") or model == "openrouter/free"
+            cloud.append({"provider": provider, "model": model, "label": "%s/%s" % (provider, model),
+                          "free": bool(free)})
+    except Exception:  # noqa: BLE001 - no keys saved: local only
+        cloud = []
     return {
         "local": available,
+        "cloud": cloud,
         "paid_providers": sorted(PAID_PROVIDERS),
         "note": (
             "Models that only produce embeddings are left out; they cannot hold "
@@ -157,7 +194,7 @@ async def models():
 async def plan(request: RunRequest):
     """What the Director intends. Nothing is written by this."""
     try:
-        candidates = select_candidates(await _with_backups(_candidates(request.models)),
+        candidates = select_candidates(await _with_backups(_candidates(request.models, request.lead)),
                                        allow_paid=request.allow_paid)
     except NoProviderAvailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -183,7 +220,7 @@ async def start(request: RunRequest):
         raise HTTPException(status_code=400,
                             detail="A project folder is required before anything is written.")
     try:
-        candidates = select_candidates(await _with_backups(_candidates(request.models)),
+        candidates = select_candidates(await _with_backups(_candidates(request.models, request.lead)),
                                        allow_paid=request.allow_paid)
     except NoProviderAvailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

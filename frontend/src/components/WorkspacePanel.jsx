@@ -96,6 +96,11 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
       // being opened or closed rather than polling for it.
       if (path === '/open' || path === '/close') {
         window.dispatchEvent(new CustomEvent('smaran:workspace-changed'));
+        // Done: the panel gets out of the way and the sidebar shows the
+        // folder. It used to stay open, so opening "did nothing" and Close
+        // folder went back to the start screen (owner, 2026-11-24).
+        setBrowser(null);
+        onClose?.();
       }
     } catch (e) {
       setError(e.message);
@@ -125,7 +130,8 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
     try {
       const made = await call('/mkdir', { method: 'POST', body: JSON.stringify({ parent: browser.path, name }) });
       setNewName(null);
-      await browse(made.path);
+      // A folder made here is the one wanted: open it straight away.
+      await act('/open', { folder: made.path });
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
 

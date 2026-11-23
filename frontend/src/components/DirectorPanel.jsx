@@ -171,8 +171,11 @@ const TaskRow = ({ task }) => {
 const DirectorPanel = ({ isOpen, onClose }) => {
   const [request, setRequest] = useState('');
   const [root, setRoot] = useState('');
-  const [models, setModels] = useState({ local: [], note: '' });
+  const [models, setModels] = useState({ local: [], cloud: [], note: '' });
+  // Labels "provider/model"; local models are "local/<name>".
   const [chosen, setChosen] = useState([]);
+  // The orchestrator: plans, hands out tasks, reviews. One of `chosen`.
+  const [lead, setLead] = useState('');
   const [allowPaid, setAllowPaid] = useState(false);
   const [applyChanges, setApplyChanges] = useState(false);
   const [run, setRun] = useState(null);
@@ -188,15 +191,24 @@ const DirectorPanel = ({ isOpen, onClose }) => {
     closeButton.current?.focus();
     call('/models')
       .then((data) => {
-        setModels(data);
-        setChosen(data.local.slice(0, 1).map((m) => m.model));
+        const cloud = data.cloud || [];
+        setModels({ ...data, cloud });
+        // A strong cloud model leads when there is one; the local model builds.
+        const first = [
+          ...(cloud[0] ? [cloud[0].label] : []),
+          ...data.local.slice(0, 1).map((m) => `local/${m.model}`),
+        ];
+        setChosen(first);
+        setLead(first[0] || '');
       })
       .catch((e) => setError(e.message));
     // The folder already open in SMARAN is the likely one; typing a full
     // Windows path from memory was the only way in.
     fetch(`${API_BASE}/api/workspace/status`, { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((status) => { if (status?.root) setRoot((current) => current || status.root); })
+      // Follows the folder chosen in the sidebar every time it opens
+      // ("Director sync nahi hai", owner 2026-11-24).
+      .then((status) => { if (status?.root) setRoot(status.root); })
       .catch(() => {});
     return undefined;
   }, [isOpen]);
@@ -233,7 +245,12 @@ const DirectorPanel = ({ isOpen, onClose }) => {
         body: JSON.stringify({
           request,
           root,
-          models: chosen.map((model) => ({ provider: '', model })),
+          models: chosen.map((label) => {
+            const cut = label.indexOf('/');
+            const provider = label.slice(0, cut);
+            return { provider: provider === 'local' ? '' : provider, model: label.slice(cut + 1) };
+          }),
+          lead: lead && chosen.includes(lead) ? lead : (chosen[0] || ''),
           allow_paid: allowPaid,
           apply_changes: applyChanges,
         }),
@@ -343,34 +360,50 @@ const DirectorPanel = ({ isOpen, onClose }) => {
               </div>
 
               <fieldset>
-                <legend className="mb-1 text-xs font-medium text-zinc-400">Models</legend>
-                {models.local.length === 0 ? (
+                <legend className="mb-1 text-xs font-medium text-zinc-400">Team - tick the models, then pick the orchestrator</legend>
+                {models.local.length === 0 && models.cloud.length === 0 ? (
                   <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                     {models.note}
                   </p>
                 ) : (
-                  <ul className="space-y-1">
-                    {models.local.map((model) => (
-                      <li key={model.model}>
-                        <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm text-zinc-200 hover:bg-white/5">
-                          <input
-                            type="checkbox"
-                            checked={chosen.includes(model.model)}
-                            onChange={(e) => setChosen((list) => (
-                              e.target.checked
-                                ? [...list, model.model]
-                                : list.filter((m) => m !== model.model)
-                            ))}
-                            className="h-4 w-4 accent-cyan-400"
-                          />
-                          <span className="font-mono text-xs">{model.model}</span>
-                          {model.parameters && (
-                            <span className="text-[11px] text-zinc-500">{model.parameters}</span>
-                          )}
-                        </label>
-                      </li>
+                  <div className="space-y-2">
+                    {[
+                      ['Cloud (your saved keys)', models.cloud.map((m) => ({ label: m.label, name: m.model, provider: m.provider, note: m.free ? 'free' : 'metered' }))],
+                      ['On this PC', models.local.map((m) => ({ label: `local/${m.model}`, name: m.model, provider: 'local', note: m.parameters || '' }))],
+                    ].filter(([, list]) => list.length).map(([title, list]) => (
+                      <div key={title}>
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">{title}</p>
+                        <ul className="max-h-48 space-y-0.5 overflow-auto pr-1">
+                          {list.map((m) => {
+                            const on = chosen.includes(m.label);
+                            const isLead = on && lead === m.label;
+                            return (
+                              <li key={m.label} className={`flex items-center gap-2 rounded-lg px-1.5 py-1 ${isLead ? 'bg-cyan-500/10 ring-1 ring-cyan-400/40' : 'hover:bg-white/5'}`}>
+                                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm text-zinc-200">
+                                  <input type="checkbox" checked={on} className="h-4 w-4 accent-cyan-400"
+                                    onChange={(e) => {
+                                      const next = e.target.checked ? [...chosen, m.label] : chosen.filter((x) => x !== m.label);
+                                      setChosen(next);
+                                      if (!next.includes(lead)) setLead(next[0] || '');
+                                    }} />
+                                  {m.provider !== 'local' && <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-zinc-300">{m.provider}</span>}
+                                  <span className="truncate font-mono text-xs">{m.name}</span>
+                                  {m.note && <span className={`shrink-0 text-[10px] ${m.note === 'metered' ? 'text-amber-400' : 'text-zinc-500'}`}>{m.note}</span>}
+                                </label>
+                                {on && (
+                                  <button type="button" onClick={() => setLead(m.label)}
+                                    className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ${isLead ? 'bg-cyan-500 text-black' : 'border border-white/15 text-zinc-400 hover:text-white'}`}>
+                                    {isLead ? 'Orchestrator' : 'Make orchestrator'}
+                                  </button>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
                     ))}
-                  </ul>
+                    <p className="text-[11px] text-zinc-500">The orchestrator plans the work, hands each task to the other models and reviews what they wrote. With one model ticked, it does everything.</p>
+                  </div>
                 )}
               </fieldset>
 
