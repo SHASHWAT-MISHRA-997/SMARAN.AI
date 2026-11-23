@@ -14,8 +14,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, BookmarkPlus, BookOpen, Check, Copy, ExternalLink, FileText, Filter, Library, Loader2, MessageSquare,
-  PenLine, Plus, Quote, Search, Send, Sparkles, Table2, Trash2, Upload, X,
+  Network, PenLine, Plus, Quote, Search, Send, Sparkles, Table2, Trash2, Upload, Wrench, X,
 } from 'lucide-react';
+import ResearchTools from './ResearchTools';
 import * as S from '../utils/scholar';
 import { formatReference } from '../utils/citations';
 import { pagesApi } from '../utils/pagesApi';
@@ -30,6 +31,7 @@ const TABS = [
   { id: 'search', label: 'Search', icon: Search },
   { id: 'review', label: 'Review table', icon: Table2 },
   { id: 'write', label: 'Write', icon: PenLine },
+  { id: 'tools', label: 'Tools', icon: Wrench },
   { id: 'library', label: 'Library', icon: Library },
 ];
 
@@ -145,8 +147,10 @@ function PaperCard({ p, n, onOpen, picked, onPick, saved, onSave }) {
 
 /* ── one paper ── */
 
-function PaperView({ paper, onBack, onOpen, saved, onSave, run, step }) {
+function PaperView({ paper, onBack, onOpen, saved, onSave, run, step, onMap }) {
   const [pane, setPane] = useState('chat');
+  const [tldr, setTldr] = useState('');
+  useEffect(() => { let live = true; setTldr(''); S.tldrOf(paper).then((t) => live && setTldr(t)); return () => { live = false; }; }, [paper]);
   const [pages, setPages] = useState(null);
   const [chat, setChat] = useState([]);
   const [question, setQuestion] = useState('');
@@ -177,11 +181,13 @@ function PaperView({ paper, onBack, onOpen, saved, onSave, run, step }) {
         </div>
         <h2 className="mt-1.5 text-lg font-bold leading-snug text-zinc-900 dark:text-white">{paper.title}</h2>
         <p className="mt-1 text-xs text-zinc-500">{authorsLine(paper)}{paper.venue ? ` · ${paper.venue}` : ''}</p>
+        {tldr && <p className="mt-2 rounded-xl bg-indigo-500/5 px-3 py-2 text-sm text-zinc-800 dark:text-zinc-200"><span className="mr-1.5 rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">TL;DR</span>{tldr} <span className="text-[11px] text-zinc-500">(Semantic Scholar)</span></p>}
         {paper.abstract && <details className="mt-3"><summary className="cursor-pointer text-xs font-semibold text-indigo-600 dark:text-indigo-400">Abstract</summary><p className="mt-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">{paper.abstract}</p></details>}
         <div className="mt-3 flex flex-wrap gap-1.5">
           <button type="button" className={ghost} onClick={() => onSave(paper)}>{saved ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <BookmarkPlus className="h-3.5 w-3.5" />} {saved ? 'In library' : 'Save to library'}</button>
           {paper.pdf && !pages && <button type="button" className={ghost} onClick={() => run(async () => setPages(await S.pdfPages({ url: paper.pdf })), 'Opening the full text')}><FileText className="h-3.5 w-3.5" /> Read full text</button>}
           <button type="button" className={ghost} onClick={() => file.current?.click()}><Upload className="h-3.5 w-3.5" /> Upload PDF</button>
+          <button type="button" className={ghost} onClick={() => onMap(paper)}><Network className="h-3.5 w-3.5" /> Map</button>
           <input ref={file} type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(async () => setPages(await S.pdfPages({ file: f })), 'Reading the PDF'); }} />
           <SourceLink url={paper.url} label="Published at" />
           {paper.pdf && <SourceLink url={paper.pdf} label="Free PDF" />}
@@ -247,6 +253,7 @@ export default function ScholarView({ onNavigate = () => {} }) {
   const [saved, setSaved] = useState(() => load(SAVED));
   const [follow, setFollow] = useState(() => load(FOLLOW));
   const [picked, setPicked] = useState([]);
+  const [mapPaper, setMapPaper] = useState(null);
 
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState(null);
@@ -320,7 +327,7 @@ export default function ScholarView({ onNavigate = () => {} }) {
             <p className="truncate text-xs text-zinc-500">Answers from 250M+ papers, cited. Nothing invented.</p></div>
         </header>
 
-        <nav className="grid grid-cols-5 gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 p-1 dark:border-zinc-800 dark:bg-zinc-900/60" role="tablist">
+        <nav className="grid grid-cols-6 gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 p-1 dark:border-zinc-800 dark:bg-zinc-900/60" role="tablist">
           {TABS.map(({ id, label, icon: Icon }) => <button key={id} type="button" role="tab" aria-selected={tab === id && !paper} onClick={() => { setTab(id); setPaper(null); }}
             className={`flex min-w-0 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-semibold transition sm:flex-row sm:justify-center sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs ${tab === id && !paper ? 'bg-indigo-600 text-white shadow-sm' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'}`}>
             <Icon className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="max-w-full truncate">{id === 'review' ? <><span className="sm:hidden">Review</span><span className="hidden sm:inline">Review table</span></> : label}</span>{id === 'review' && picked.length ? <span className="rounded-full bg-white/25 px-1.5 text-[10px]">{picked.length}</span> : null}</button>)}
@@ -331,7 +338,7 @@ export default function ScholarView({ onNavigate = () => {} }) {
           <span>“{sent}” is in the Office Suite.</span>
           <span className="flex gap-2"><button type="button" className="font-semibold underline" onClick={() => onNavigate('pages')}>Open</button><button type="button" onClick={() => setSent('')} aria-label="Dismiss"><X className="h-3.5 w-3.5" /></button></span></div>}
 
-        {paper ? <PaperView paper={paper} onBack={() => setPaper(null)} onOpen={open} saved={savedIds.has(paper.id)} onSave={toggleSave} run={run} step={step} /> : <>
+        {paper ? <PaperView paper={paper} onBack={() => setPaper(null)} onOpen={open} saved={savedIds.has(paper.id)} onSave={toggleSave} run={run} step={step} onMap={(p) => { setPaper(null); setTab('tools'); setMapPaper(p); }} /> : <>
 
           {tab === 'ask' && <section className="space-y-3">
             <form className={`${card} p-3`} onSubmit={(e) => { e.preventDefault(); if (question.trim()) doAsk(question.trim()); }}>
@@ -434,6 +441,9 @@ export default function ScholarView({ onNavigate = () => {} }) {
                   <button type="button" className={ghost} onClick={() => toOffice('Writing', written.value)}><FileText className="h-3.5 w-3.5" /> To document</button>
                 </div></div>)}
           </section>}
+
+          {tab === 'tools' && <section className="space-y-3"><Progress step={step} />
+            <ResearchTools run={run} step={step} mapPaper={mapPaper} setMapPaper={setMapPaper} onOpenPaper={open} onSent={setSent} /></section>}
 
           {tab === 'library' && <section className="space-y-3">
             {!!follow.length && <div className={`${card} p-3`}>

@@ -413,3 +413,245 @@ export async function literatureReview(question, papers, keys, { onStep = () => 
   const clean = text.replace(/\[@([\w:-]+)\]/g, (m, k) => (valid.has(k) ? m : '')).replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/, '$1');
   return clean.includes('[[bibliography]]') ? clean : `${clean.trim()}\n\n[[bibliography]]`;
 }
+
+/* ── research tools ─────────────────────────────────────────────────────── */
+
+/** Semantic Scholar's one-line summary of a paper, or '' (not every paper has one). */
+export async function tldrOf(paper) {
+  const id = paper.doi ? `DOI:${paper.doi}` : '';
+  if (!id) return '';
+  try {
+    const data = await s2Get(`paper/${id}?fields=tldr`);
+    return data?.tldr?.text || '';
+  } catch { return ''; }
+}
+
+/**
+ * A map of the literature around one paper (as Connected Papers / Litmaps
+ * draw): its references, the papers citing it and similar papers, with the
+ * real citation links between all of them, from OpenAlex.
+ * {nodes: [paper + {role, x, y, r}], edges: [[from, to]]}
+ */
+export async function paperMap(paper, { onStep = () => {} } = {}) {
+  onStep('Finding its references, citations and similar papers', 15);
+  const pick = async (how, n) => (await linked(paper, how).catch(() => ({ papers: [] }))).papers.slice(0, n);
+  const [refs, citing, related] = await Promise.all([pick('references', 14), pick('citedBy', 14), pick('related', 10)]);
+  const byId = new Map([[paper.id, { ...paper, role: 'center' }]]);
+  for (const [list, role] of [[refs, 'reference'], [citing, 'citing'], [related, 'similar']]) {
+    for (const p of list) if (!byId.has(p.id)) byId.set(p.id, { ...p, role });
+  }
+  const nodes = [...byId.values()];
+  onStep('Reading which of them cite each other', 55);
+  const edges = [];
+  const ids = nodes.map((n) => n.id);
+  for (let i = 0; i < ids.length; i += 40) {
+    const chunk = ids.slice(i, i + 40);
+    const res = await fetch(`${OPENALEX}/works?${new URLSearchParams({ filter: `openalex_id:${chunk.join('|')}`, select: 'id,referenced_works', per_page: '50' })}`, { signal: AbortSignal.timeout(30000) });
+    if (!res.ok) continue;
+    for (const w of (await res.json()).results || []) {
+      const from = String(w.id).replace('https://openalex.org/', '');
+      for (const ref of w.referenced_works || []) {
+        const to = String(ref).replace('https://openalex.org/', '');
+        if (byId.has(to) && to !== from) edges.push([from, to]);
+      }
+    }
+  }
+  onStep('Laying out the map', 85);
+  layout(nodes, edges);
+  onStep('Done', 100);
+  return { nodes, edges };
+}
+
+/** A small force-directed layout in a 1000x700 box (deterministic). */
+export function layout(nodes, edges) {
+  const W = 1000; const H = 700;
+  const maxCited = Math.max(1, ...nodes.map((n) => n.cited || 0));
+  nodes.forEach((n, i) => {
+    const a = (i / nodes.length) * Math.PI * 2;
+    const ring = n.role === 'center' ? 0 : n.role === 'reference' ? 230 : n.role === 'citing' ? 300 : 170;
+    n.x = W / 2 + Math.cos(a) * ring; n.y = H / 2 + Math.sin(a) * ring * 0.8;
+    n.r = 7 + 17 * Math.sqrt((n.cited || 0) / maxCited);
+  });
+  const index = new Map(nodes.map((n, i) => [n.id, i]));
+  for (let step = 0; step < 220; step += 1) {
+    const fx = nodes.map(() => 0); const fy = nodes.map(() => 0);
+    for (let i = 0; i < nodes.length; i += 1) {
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const dx = nodes[i].x - nodes[j].x; const dy = nodes[i].y - nodes[j].y;
+        const d2 = Math.max(80, dx * dx + dy * dy); const f = 9000 / d2;
+        const d = Math.sqrt(d2);
+        fx[i] += (f * dx) / d; fy[i] += (f * dy) / d; fx[j] -= (f * dx) / d; fy[j] -= (f * dy) / d;
+      }
+    }
+    for (const [a, b] of edges) {
+      const i = index.get(a); const j = index.get(b);
+      const dx = nodes[j].x - nodes[i].x; const dy = nodes[j].y - nodes[i].y;
+      const d = Math.max(1, Math.sqrt(dx * dx + dy * dy)); const f = (d - 140) * 0.02;
+      fx[i] += (f * dx) / d; fy[i] += (f * dy) / d; fx[j] -= (f * dx) / d; fy[j] -= (f * dy) / d;
+    }
+    nodes.forEach((n, i) => {
+      if (n.role === 'center') { n.x = W / 2; n.y = H / 2; return; }
+      fx[i] += (W / 2 - n.x) * 0.004; fy[i] += (H / 2 - n.y) * 0.004;
+      n.x = Math.min(W - 30, Math.max(30, n.x + Math.max(-12, Math.min(12, fx[i]))));
+      n.y = Math.min(H - 30, Math.max(30, n.y + Math.max(-12, Math.min(12, fy[i]))));
+    });
+  }
+  return nodes;
+}
+
+/**
+ * Where to publish (as Jane / Elsevier Journal Finder): the journals and
+ * conferences that publish the papers most like this abstract, ranked by how
+ * many of those papers they hold, with their real figures from OpenAlex.
+ */
+export async function journalFinder(abstract, { onStep = () => {} } = {}) {
+  onStep('Finding published papers like yours', 15);
+  // A whole abstract matched nothing (the search wants every word); its key
+  // terms, most telling first, are searched instead - fewer if too few match.
+  const terms = keyTerms(abstract, 8);
+  const year = new Date().getFullYear();
+  let works = [];
+  for (const n of [6, 4, 3]) {
+    const res = await fetch(`${OPENALEX}/works?${new URLSearchParams({ search: terms.slice(0, n).join(' '), per_page: '100', filter: `publication_year:${year - 8}-${year}`, select: 'id,display_name,primary_location,publication_year,cited_by_count' })}`, { signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`The search failed (${res.status}). Try again in a moment.`);
+    works = (await res.json()).results || [];
+    if (works.length >= 40) break;
+  }
+  const venues = new Map();
+  works.forEach((w, rank) => {
+    const s = w.primary_location?.source;
+    if (!s?.id || !['journal', 'conference'].includes(s.type)) return;
+    const v = venues.get(s.id) || { id: s.id.replace('https://openalex.org/', ''), name: s.display_name, type: s.type, matches: 0, score: 0, examples: [] };
+    v.matches += 1; v.score += 1 / (1 + rank / 15);
+    if (v.examples.length < 3) v.examples.push({ title: w.display_name, year: w.publication_year });
+    venues.set(s.id, v);
+  });
+  const top = [...venues.values()].sort((a, b) => b.score - a.score).slice(0, 10);
+  onStep('Reading each venue’s figures', 60);
+  if (top.length) {
+    const r2 = await fetch(`${OPENALEX}/sources?${new URLSearchParams({ filter: `openalex_id:${top.map((v) => v.id).join('|')}`, per_page: '20', select: 'id,display_name,is_oa,is_in_doaj,apc_usd,homepage_url,host_organization_name,summary_stats,works_count' })}`, { signal: AbortSignal.timeout(30000) });
+    if (r2.ok) {
+      for (const s of (await r2.json()).results || []) {
+        const v = top.find((x) => s.id.endsWith(x.id));
+        if (!v) continue;
+        Object.assign(v, {
+          publisher: s.host_organization_name || '', open: !!s.is_oa, doaj: !!s.is_in_doaj, apc: s.apc_usd ?? null,
+          homepage: s.homepage_url || '', hIndex: s.summary_stats?.h_index ?? null,
+          meanCitedness: s.summary_stats?.['2yr_mean_citedness'] ?? null, works: s.works_count ?? null,
+        });
+      }
+    }
+  }
+  onStep('Done', 100);
+  return { venues: top, papersSearched: works.length };
+}
+
+export const DIAGRAM_KINDS = {
+  flowchart: { label: 'Flowchart', rule: 'a Mermaid flowchart: first line "flowchart TD", then nodes A["Short label"] --> B["Short label"]; decisions as C{"Question?"} with labelled arrows -->|Yes|' },
+  block: { label: 'Block diagram', rule: 'a Mermaid block diagram drawn as a flowchart: first line "flowchart LR", a subgraph for each part of the system (subgraph X["Name"] ... end), arrows for data or signal flow' },
+  sequence: { label: 'Sequence diagram', rule: 'a Mermaid sequence diagram: first line "sequenceDiagram", participants, then messages A->>B: text' },
+  mindmap: { label: 'Mind map', rule: 'a Mermaid mindmap: first line "mindmap", then "  root((Topic))" and indented branches' },
+  timeline: { label: 'Timeline', rule: 'a Mermaid timeline: first line "timeline", "title ...", then lines "period : event"' },
+  classDiagram: { label: 'Architecture / classes', rule: 'a Mermaid class diagram: first line "classDiagram", classes with key fields and relations' },
+};
+
+/** Text -> a diagram that draws: Mermaid written by the AI, checked by drawing it, corrected if it does not. */
+export async function textToDiagram(text, kind = 'flowchart', { onStep = () => {} } = {}) {
+  const { mermaidParses } = await import('../components/MermaidDiagram.jsx');
+  const k = DIAGRAM_KINDS[kind] || DIAGRAM_KINDS.flowchart;
+  const messages = [
+    { role: 'system', content: `Turn the text into ${k.rule}. Use only what the text says; short labels (2-6 words); 4-14 nodes. Reply with the Mermaid code only - no fence, no explanation.` },
+    { role: 'user', content: String(text).slice(0, 6000) },
+  ];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    onStep(attempt ? 'Correcting the diagram' : 'Drawing the diagram', 25 + attempt * 25);
+    const reply = await ask(messages);
+    const code = String(reply || '').replace(/```(?:mermaid)?/gi, '').trim();
+    if (code && await mermaidParses(code)) { onStep('Done', 100); return code; }
+    messages.push({ role: 'assistant', content: reply }, { role: 'user', content: 'That Mermaid code does not draw (syntax error). Write it again: valid Mermaid only, simpler labels, no quotes or brackets inside labels.' });
+  }
+  throw new Error('A diagram that draws could not be made from this text. Try shorter, clearer steps.');
+}
+
+/** Rows of a CSV / Excel file (first sheet) as {columns, rows, sheet}. */
+export async function readTable(file) {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null }).filter((r) => r.some((c) => c !== null && c !== ''));
+  if (grid.length < 2) throw new Error('No table was found in that file.');
+  const width = Math.max(...grid.slice(0, 20).map((r) => r.length));
+  let h = grid.findIndex((r) => r.filter((c) => c !== null && c !== '').length >= Math.max(2, width * 0.5));
+  if (h < 0) h = 0;
+  const columns = Array.from({ length: width }, (_, i) => String(grid[h][i] ?? `Column ${i + 1}`).trim());
+  const rows = grid.slice(h + 1).map((r) => columns.map((_, i) => {
+    const v = r[i];
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (typeof v === 'string' && /^[-+]?[₹$€£]?\s*[\d,]+(\.\d+)?%?$/.test(v.trim())) return Number(v.replace(/[^\d.-]/g, ''));
+    return v;
+  }));
+  return { columns, rows, sheet: wb.SheetNames[0] };
+}
+
+/** A chart computed exactly from the rows: group by `x`, `agg` of `y` (count needs no y). */
+export function chartFrom(table, { x, y, agg = 'sum', type = 'bar', top = 20 }) {
+  const xi = table.columns.indexOf(x); const yi = y ? table.columns.indexOf(y) : -1;
+  if (xi < 0) throw new Error('Choose a column to group by.');
+  if (agg !== 'count' && yi < 0) throw new Error('Choose a number column to add up.');
+  const groups = new Map();
+  for (const r of table.rows) {
+    const key = r[xi] === null || r[xi] === '' ? '(blank)' : String(r[xi]);
+    const g = groups.get(key) || { n: 0, sum: 0, vals: 0, min: Infinity, max: -Infinity };
+    g.n += 1;
+    const v = yi >= 0 ? Number(r[yi]) : NaN;
+    if (Number.isFinite(v)) { g.sum += v; g.vals += 1; g.min = Math.min(g.min, v); g.max = Math.max(g.max, v); }
+    groups.set(key, g);
+  }
+  const value = (g) => ({ count: g.n, sum: g.sum, avg: g.vals ? g.sum / g.vals : 0, min: g.vals ? g.min : 0, max: g.vals ? g.max : 0 })[agg];
+  let entries = [...groups.entries()].map(([k, g]) => [k, Math.round(value(g) * 100) / 100]);
+  const dateLike = entries.every(([k]) => /^\d{4}(-\d{2}){0,2}$/.test(k));
+  entries = dateLike || type === 'line' ? entries.sort((a, b) => a[0].localeCompare(b[0])) : entries.sort((a, b) => b[1] - a[1]).slice(0, top);
+  const label = agg === 'count' ? 'Count of rows' : `${{ sum: 'Total', avg: 'Average', min: 'Minimum', max: 'Maximum' }[agg]} ${y}`;
+  return { type, title: `${label} by ${x}`, labels: entries.map((e) => e[0]), datasets: [{ label, data: entries.map((e) => e[1]) }] };
+}
+
+/** Passages across many PDFs that best match a question: [{file, page, text}]. */
+export function bestAcross(docs, question, k = 8) {
+  const all = [];
+  for (const d of docs) for (const p of bestPassages(d.pages, question, 4)) all.push({ ...p, file: d.name });
+  return all.sort((a, b) => b.score - a.score).slice(0, k);
+}
+
+/** An answer across several PDFs, citing [file, p. n]. */
+export async function askLibrary(docs, question, history = [], { onToken } = {}) {
+  const passages = bestAcross(docs, question);
+  if (!passages.length) return 'None of the PDFs mention this. Try other words.';
+  return plain(await ask([
+    { role: 'system', content: "Answer using ONLY the excerpts from the person's PDFs. After each claim cite the source as [file name, p. N]. Where the PDFs disagree, say so. If they do not answer it, say so plainly. Never use outside knowledge. Plain text, no asterisks." },
+    ...history.slice(-6),
+    { role: 'user', content: `Excerpts:\n${passages.map((p) => `[${p.file}, p. ${p.page}] ${p.text}`).join('\n\n')}\n\nQuestion: ${question}` },
+  ], { onToken: onToken && ((t) => onToken(plain(t))) }));
+}
+
+/** Plain words or LaTeX -> clean LaTeX for one equation. */
+export async function toLatex(text) {
+  const reply = await ask([
+    { role: 'system', content: 'Convert the input into one LaTeX math expression (no $ signs, no \\begin{equation}, no explanation). If it is already LaTeX, return it cleaned. Reply with the LaTeX only.' },
+    { role: 'user', content: String(text).slice(0, 2000) },
+  ]);
+  return String(reply || '').replace(/^```(?:latex|tex)?\s*|\s*```$/g, '').replace(/^\$+|\$+$/g, '').trim();
+}
+
+const STOP = new Set('a an the and or of in on for to with by from at as is are was were be been this that these those we our it its their which using use used based study paper results show shows show proposed propose new approach method methods model models analysis data increasingly while compare compared improve improves improved between into than also can may more most such each other both however replacing reducing including providing increasing making making given using strategies approach towards toward via within without among across'.split(' '));
+
+/** The words that say what a text is about, most telling first. */
+export function keyTerms(text, n = 8) {
+  const words = String(text || '').toLowerCase().match(/[a-z][a-z0-9-]{2,}/g) || [];
+  const counts = new Map();
+  words.forEach((w, i) => {
+    if (STOP.has(w)) return;
+    // Earlier (title, first sentence) and longer words say more.
+    counts.set(w, (counts.get(w) || 0) + 1 + (i < 25 ? 1 : 0) + (w.length > 7 ? 0.5 : 0));
+  });
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([w]) => w);
+}

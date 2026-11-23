@@ -46,3 +46,37 @@ test('a small model\'s paragraph still gives a verdict and a finding', async () 
   assert.equal(b.answer, 'unrelated');
   assert.deepEqual(judgeLine('no | Robots slowed picking by 5% | field study'), { answer: 'no', finding: 'Robots slowed picking by 5%', design: 'field study' });
 });
+
+test('a chart is computed exactly from the rows', async () => {
+  const { chartFrom } = await import('../src/utils/scholar.js');
+  const table = { columns: ['Site', 'Status', 'Value'], rows: [['Halol', 'Pending', 10], ['Savli', 'Pending', 5], ['Halol', 'Done', 7], ['Savli', null, 'x']] };
+  const sum = chartFrom(table, { x: 'Site', y: 'Value', agg: 'sum' });
+  assert.deepEqual([sum.labels, sum.datasets[0].data], [['Halol', 'Savli'], [17, 5]]);
+  const count = chartFrom(table, { x: 'Status', agg: 'count' });
+  assert.deepEqual(count.datasets[0].data, [2, 1, 1]);
+  assert.ok(count.labels.includes('(blank)'));
+  assert.throws(() => chartFrom(table, { x: 'Site', agg: 'sum' }));
+});
+
+test('key terms of an abstract skip filler words', async () => {
+  const { keyTerms } = await import('../src/utils/scholar.js');
+  const t = keyTerms('We propose a new method using deep reinforcement learning for warehouse robot path planning. Results show the warehouse robot path improves.', 5);
+  assert.ok(t.includes('warehouse') && t.includes('robot'));
+  assert.ok(!t.some((w) => ['we', 'propose', 'using', 'results', 'method'].includes(w)));
+});
+
+test('the paper map keeps every node inside the box and the centre in the middle', async () => {
+  const { layout } = await import('../src/utils/scholar.js');
+  const nodes = [{ id: 'c', role: 'center', cited: 100 }, ...Array.from({ length: 20 }, (_, i) => ({ id: `n${i}`, role: ['reference', 'citing', 'similar'][i % 3], cited: i * 3 }))];
+  layout(nodes, nodes.slice(1).map((n) => ['c', n.id]));
+  assert.deepEqual([nodes[0].x, nodes[0].y], [500, 350]);
+  assert.ok(nodes.every((n) => n.x >= 30 && n.x <= 970 && n.y >= 30 && n.y <= 670 && n.r >= 7));
+});
+
+test('chat across PDFs finds the right file and page', async () => {
+  const { bestAcross } = await import('../src/utils/scholar.js');
+  const docs = [{ name: 'a.pdf', pages: ['Warehouse layouts and racking.', 'Battery swapping for AMR fleets takes 3 minutes per robot.'] },
+    { name: 'b.pdf', pages: ['Human factors in picking and ergonomics.'] }];
+  const top = bestAcross(docs, 'How long does AMR battery swapping take?')[0];
+  assert.deepEqual([top.file, top.page], ['a.pdf', 2]);
+});
