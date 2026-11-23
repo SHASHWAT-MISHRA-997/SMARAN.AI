@@ -85,7 +85,9 @@ object LocalLlm {
                     EngineConfig(modelPath = path, backend = backend, visionBackend = Backend.GPU(),
                         audioBackend = Backend.CPU(), maxNumTokens = MAX_TOKENS, cacheDir = cache)
                 } else if (vision) {
-                    EngineConfig(modelPath = path, backend = backend, visionBackend = Backend.GPU(),
+                    // LFM's image encoder fails on the GPU delegate ("Failed to
+                    // modify graph with delegate"); the CPU reads it.
+                    EngineConfig(modelPath = path, backend = backend, visionBackend = Backend.CPU(),
                         maxNumTokens = MAX_TOKENS, cacheDir = cache)
                 } else {
                     EngineConfig(modelPath = path, backend = backend, maxNumTokens = MAX_TOKENS, cacheDir = cache)
