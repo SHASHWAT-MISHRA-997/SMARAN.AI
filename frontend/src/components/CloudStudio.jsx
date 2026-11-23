@@ -5,6 +5,7 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { useAuthedSrc } from '../utils/authedSrc';
 import StudioJobProgress from './StudioJobProgress';
 import StockMediaPanel from './StockMediaPanel';
+import LocalDreamPanel from './LocalDreamPanel';
 
 function AuthedMedia({ video, url, alt, ...rest }) {
   const src = useAuthedSrc(url);
@@ -448,6 +449,21 @@ export default function CloudVideo({ kind = 'video' }) {
             Image to Video
           </button>
         )}
+        {kind === 'image' && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'local'}
+            onClick={() => selectTab('local')}
+            className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              studioTab === 'local'
+                ? 'border-violet-500 bg-violet-600 text-white'
+                : 'border-zinc-300 bg-white text-zinc-700 hover:border-violet-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+            }`}
+          >
+            Local Models (Offline)
+          </button>
+        )}
         <button
           type="button"
           role="tab"
@@ -465,6 +481,8 @@ export default function CloudVideo({ kind = 'video' }) {
 
       {studioTab === 'stock' ? (
         <StockMediaPanel kind={kind} onSaved={() => setLibraryRevision((v) => v + 1)} />
+      ) : studioTab === 'local' && kind === 'image' ? (
+        <LocalDreamPanel mode="pc" onSaved={() => setLibraryRevision((v) => v + 1)} />
       ) : (
       <form onSubmit={start} className="studio-composer space-y-4 p-5 sm:p-6">
         <div className="studio-composer-heading"><h2><Sparkles className="mr-2 inline h-4 w-4 text-violet-400"/>{studioTab === 'i2v' ? 'Animate a photo into video' : `Describe your ${kind === 'video' ? 'scene' : 'vision'}`}</h2><span className="studio-eyebrow">{studioTab === 'i2v' ? 'IMAGE TO VIDEO' : kind === 'video' ? 'TEXT TO VIDEO' : 'IMAGE & FIGURE STUDIO'}</span></div>

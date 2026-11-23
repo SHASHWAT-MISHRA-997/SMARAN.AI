@@ -506,5 +506,268 @@ async def stop_job(job_id: str):
     return {"status": "stopped"}
 
 
+# ---------------------------------------------------------------------------
+# Offline Local Dream Models (PC: stable-diffusion.cpp + 9 models + custom)
+# ---------------------------------------------------------------------------
+
+class EngineInstallRequest(BaseModel):
+    backend: str = Field("auto", pattern=r"^(auto|vulkan|cpu)$")
+
+
+class LocalModelActionRequest(BaseModel):
+    id: str = Field(..., min_length=2, max_length=80)
+
+
+class CustomLocalModelRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    description: str = Field("", max_length=120)
+    category: str = Field("sd15", pattern=r"^(sd15|sdxl)$")
+    source: str = Field(..., min_length=3, max_length=1200)
+    resolution: str = Field("", max_length=32)
+
+
+class LocalDreamGenerateRequest(BaseModel):
+    model_id: str = Field(..., min_length=2, max_length=80)
+    prompt: str = Field(..., min_length=2, max_length=4000)
+    negative_prompt: str = Field("", max_length=1500)
+    caption: str = Field("", max_length=80, pattern=r"^[ -~]*$")
+    width: Optional[int] = Field(None, ge=128, le=2048)
+    height: Optional[int] = Field(None, ge=128, le=2048)
+    steps: Optional[int] = Field(None, ge=1, le=60)
+    cfg_scale: Optional[float] = Field(None, ge=0.5, le=20.0)
+    seed: int = Field(-1, ge=-1, le=2147483647)
+    image_size: str = Field("1K", pattern=r"^(1K|2K|4K)$")
+    dpi: int = Field(0, ge=0, le=600)
+    enhance_prompt: bool = False
+
+
+@router.get("/local-models")
+async def list_local_models():
+    import asyncio
+    from app.imaging import local_dream
+
+    return await asyncio.to_thread(local_dream.list_state)
+
+
+@router.post("/local-models/engine/install")
+async def install_local_engine(req: EngineInstallRequest, user=Depends(get_current_user_dep)):
+    from app.imaging import local_dream
+
+    try:
+        return local_dream.start_engine_install(req.backend)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/local-models/download")
+async def download_local_model(req: LocalModelActionRequest, user=Depends(get_current_user_dep)):
+    from app.imaging import local_dream
+
+    try:
+        return local_dream.start_download(req.id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/local-models/cancel")
+async def cancel_local_model(req: LocalModelActionRequest, user=Depends(get_current_user_dep)):
+    from app.imaging import local_dream
+
+    return local_dream.cancel_download(req.id)
+
+
+@router.delete("/local-models/{model_id}")
+async def delete_local_model(model_id: str, user=Depends(get_current_user_dep)):
+    from app.imaging import local_dream
+
+    try:
+        return local_dream.delete_model(model_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/local-models/custom")
+async def add_custom_local_model(req: CustomLocalModelRequest, user=Depends(get_current_user_dep)):
+    from app.imaging import local_dream
+
+    try:
+        return local_dream.add_custom_model(
+            name=req.name,
+            description=req.description,
+            category=req.category,
+            source=req.source,
+            resolution=req.resolution,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _run_local_dream(job_id: str, req: LocalDreamGenerateRequest, out_path: str) -> None:
+    from app.imaging import local_dream, studio_pipeline
+    from app.media_library import remember
+
+    def stopping() -> bool:
+        with _jobs_lock:
+            return bool(_jobs.get(job_id, {}).get("stop_requested"))
+
+    tracker = studio_pipeline.StageTracker(
+        _jobs,
+        job_id,
+        _jobs_lock,
+        [
+            ("research", "Web Research & Prompt Upgrade"),
+            ("generate", "Offline Local Diffusion"),
+            ("enhance", "2K/4K & DPI Enhancement"),
+        ],
+    )
+    tracker.init()
+    final_prompt = req.prompt.strip()
+    sources: list = []
+    if req.enhance_prompt:
+        tracker.start_stage("research", 10, "Researching visual details locally…")
+        upgraded = studio_pipeline.research_and_enhance_prompt(final_prompt, kind="image", should_stop=stopping)
+        sources = upgraded.get("sources") or []
+        tracker.set_sources(sources)
+        final_prompt = upgraded.get("prompt") or final_prompt
+    else:
+        tracker.skip_stage("research")
+
+    if stopping():
+        return
+
+    tracker.start_stage("generate", 24, "Preparing offline model weights…")
+    pending = os.path.join(os.path.dirname(out_path), f"{job_id}.pending.png")
+
+    def _on_step(step: int, total: int, detail: str) -> None:
+        pct = 28 + int((step / max(1, total)) * 56)
+        with _jobs_lock:
+            rec = _jobs.get(job_id)
+            if rec and not rec.get("stop_requested"):
+                rec["progress"] = max(int(rec.get("progress") or 0), min(84, pct))
+                rec["stage_detail"] = detail
+                rec["updated"] = time.time()
+
+    try:
+        made = local_dream.generate_image(
+            model_id=req.model_id,
+            prompt=final_prompt,
+            negative_prompt=req.negative_prompt,
+            width=req.width,
+            height=req.height,
+            steps=req.steps,
+            cfg_scale=req.cfg_scale,
+            seed=req.seed,
+            out_path=pending,
+            should_stop=stopping,
+            on_progress=_on_step,
+        )
+        if stopping():
+            return
+
+        if req.caption.strip():
+            _add_caption(made["path"], req.caption.strip())
+
+        effective_size = req.image_size or "1K"
+        effective_dpi = int(req.dpi or 0)
+        if effective_size != "1K" or effective_dpi > 0:
+            tracker.start_stage(
+                "enhance",
+                88,
+                f"Enhancing to {effective_size}" + (f" · {effective_dpi} DPI…" if effective_dpi else "…"),
+            )
+            enhanced = studio_pipeline.enhance_and_upscale_image(
+                made["path"],
+                image_size=effective_size,
+                dpi=effective_dpi,
+            )
+            rw, rh = enhanced["width"], enhanced["height"]
+        else:
+            tracker.skip_stage("enhance")
+            rw, rh = made["width"], made["height"]
+
+        final_png = os.path.join(os.path.dirname(out_path), f"{job_id}.png")
+        with _jobs_lock:
+            if _jobs[job_id].get("stop_requested"):
+                return
+            os.replace(made["path"], final_png)
+            remember(
+                "image",
+                job_id,
+                directory=os.path.dirname(out_path),
+                prompt=req.prompt,
+                provider="local-dream",
+                model=req.model_id,
+                dpi=effective_dpi,
+                width=rw,
+                height=rh,
+            )
+            for st in _jobs[job_id].get("stages") or []:
+                if st["status"] != "skipped":
+                    st["status"] = "done"
+            _jobs[job_id].update(
+                status="completed",
+                progress=100,
+                stage="Complete",
+                stage_detail=f"Offline {made['backend']} · {rw}×{rh}px",
+                updated=time.time(),
+                result={
+                    "files": [job_id],
+                    "svg_files": [],
+                    "model": req.model_id,
+                    "where": "local-dream",
+                    "backend": made["backend"],
+                    "dpi": effective_dpi,
+                    "width": rw,
+                    "height": rh,
+                    "research_sources": sources,
+                },
+            )
+    except Exception as exc:  # noqa: BLE001
+        state = "stopped" if stopping() else "failed"
+        with _jobs_lock:
+            if _jobs[job_id].get("stop_requested"):
+                _jobs[job_id].update(status="stopped", updated=time.time())
+            else:
+                _jobs[job_id].update(status=state, error=str(exc)[:500], updated=time.time())
+    finally:
+        if os.path.isfile(pending):
+            try:
+                os.unlink(pending)
+            except OSError:
+                pass
+
+
+@router.post("/local-models/generate")
+async def generate_with_local_model(req: LocalDreamGenerateRequest, user=Depends(get_current_user_dep)):
+    from app.config import settings
+    from app.imaging import local_dream
+
+    _refuse_if_not_allowed(req.prompt)
+    entry = local_dream.get_model(req.model_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Unknown local model.")
+    if not local_dream._is_downloaded(entry):
+        raise HTTPException(status_code=400, detail=f"{entry['name']} is not downloaded yet. Click Download first.")
+
+    job_id = uuid.uuid4().hex[:12]
+    out_dir = os.path.join(settings.DATA_DIR, "images")
+    os.makedirs(out_dir, exist_ok=True)
+    with _jobs_lock:
+        _jobs[job_id] = {
+            "id": job_id, "status": "running", "messages": [], "result": None, "error": None,
+            "started": time.time(), "updated": time.time(), "where": "local-dream",
+            "progress": 2, "stage": "Starting Offline Model", "stage_detail": f"Preparing {entry['name']}…",
+            "stages": [], "research_sources": [],
+        }
+    threading.Thread(
+        target=_run_local_dream,
+        args=(job_id, req, os.path.join(out_dir, f"{job_id}.png")),
+        daemon=True,
+    ).start()
+    return {"job_id": job_id, "status": "running"}
+
+
 from app.media_library import attach as _attach_library
 _attach_library(router, 'image', _jobs, _jobs_lock)

@@ -1234,4 +1234,127 @@ public class SmaranDevice extends Plugin {
         call.resolve(PhoneTasks.screenStep(call.getString("action", ""), index == null ? -1 : index,
             call.getString("text", ""), print == null ? 0 : print));
     }
+
+    // ── Offline Local Dream Image Models on Phone (CPU MNN / Snapdragon QNN) ──
+
+    @PluginMethod
+    public void localImageModels(PluginCall call) {
+        call.resolve(LocalImageModels.list(getContext()));
+    }
+
+    @PluginMethod
+    public void localImageDownload(PluginCall call) {
+        LocalImageModels.Model m = LocalImageModels.byId(getContext(), call.getString("id", ""));
+        if (m == null) { call.reject("Unknown image model."); return; }
+        LocalImageDownloadService.setCallback(new LocalImageDownloadService.Callback() {
+            @Override public void onProgress(String id, long done, long total) {
+                notifyListeners("localImageModelProgress",
+                    new JSObject().put("id", id).put("done", done).put("total", total));
+            }
+            @Override public void onFinished(String id, boolean ok, String error) {
+                notifyListeners("localImageModelProgress",
+                    new JSObject().put("id", id).put("finished", ok).put("error", error));
+            }
+        });
+        if (Build.VERSION.SDK_INT >= 33 && getActivity() != null
+                && androidx.core.content.ContextCompat.checkSelfPermission(
+                    getContext(), android.Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+            android.content.SharedPreferences prefs =
+                getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+            if (!prefs.getBoolean("model_noti_asked", false)) {
+                prefs.edit().putBoolean("model_noti_asked", true).apply();
+                androidx.core.app.ActivityCompat.requestPermissions(getActivity(),
+                    new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 4110);
+            }
+        }
+        LocalImageDownloadService.enqueue(getContext(), m.id);
+        call.resolve(new JSObject().put("started", true));
+    }
+
+    @PluginMethod
+    public void localImageCancel(PluginCall call) {
+        LocalImageDownloadService.cancel(getContext(), call.getString("id", ""));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void localImageDelete(PluginCall call) {
+        String id = call.getString("id", "");
+        LocalImageModels.Model m = LocalImageModels.byId(getContext(), id);
+        if (m == null) { call.reject("Unknown image model."); return; }
+        call.resolve(new JSObject().put("deleted", LocalImageModels.delete(getContext(), id)));
+    }
+
+    @PluginMethod
+    public void localImageAddCustom(PluginCall call) {
+        try {
+            LocalImageModels.Model created = LocalImageModels.addCustom(
+                getContext(),
+                call.getString("name", ""),
+                call.getString("description", ""),
+                call.getString("backend", "cpu"),
+                call.getString("category", "sd15"),
+                call.getString("source", ""),
+                call.getString("resolution", "")
+            );
+            call.resolve(new JSObject().put("id", created.id).put("name", created.name));
+        } catch (Exception e) {
+            call.reject(e.getMessage() != null ? e.getMessage() : "Could not add custom model.");
+        }
+    }
+
+    @PluginMethod
+    public void localImageGenerate(PluginCall call) {
+        String id = call.getString("model_id", "");
+        LocalImageModels.Model m = LocalImageModels.byId(getContext(), id);
+        if (m == null || !LocalImageModels.isDownloaded(getContext(), m)) {
+            call.reject("Download that model before generating.");
+            return;
+        }
+        String prompt = call.getString("prompt", "");
+        if (prompt == null || prompt.trim().isEmpty()) {
+            call.reject("Enter a prompt.");
+            return;
+        }
+        String jobId = call.getString("job_id", String.valueOf(System.currentTimeMillis()));
+        String neg = call.getString("negative_prompt", "");
+        Integer widthObj = call.getInt("width", m.defaultWidth);
+        Integer heightObj = call.getInt("height", m.defaultHeight);
+        Integer stepsObj = call.getInt("steps", m.defaultSteps);
+        Double cfgObj = call.getDouble("cfg_scale", m.defaultCfg);
+        Integer seedObj = call.getInt("seed", -1);
+        int width = widthObj != null ? widthObj : m.defaultWidth;
+        int height = heightObj != null ? heightObj : m.defaultHeight;
+        int steps = stepsObj != null ? stepsObj : m.defaultSteps;
+        double cfg = cfgObj != null ? cfgObj : m.defaultCfg;
+        int seed = seedObj != null ? seedObj : -1;
+
+        call.resolve(new JSObject().put("started", true).put("job_id", jobId));
+        LocalImageEngine.generate(getContext(), m, prompt.trim(), neg != null ? neg : "",
+            width, height, steps, cfg, seed, new LocalImageEngine.Listener() {
+                @Override public void onProgress(int step, int total, String detail) {
+                    int pct = total > 0 ? Math.min(96, Math.max(5, (step * 90) / total)) : 10;
+                    notifyListeners("localImageGenProgress",
+                        new JSObject().put("job_id", jobId).put("status", "running")
+                            .put("progress", pct).put("step", step).put("total", total).put("detail", detail));
+                }
+                @Override public void onDone(String dataUrl, String filePath) {
+                    notifyListeners("localImageGenProgress",
+                        new JSObject().put("job_id", jobId).put("status", "completed")
+                            .put("progress", 100).put("data_url", dataUrl).put("path", filePath));
+                }
+                @Override public void onError(String message) {
+                    notifyListeners("localImageGenProgress",
+                        new JSObject().put("job_id", jobId).put("status", "failed")
+                            .put("error", message));
+                }
+            });
+    }
+
+    @PluginMethod
+    public void localImageStop(PluginCall call) {
+        LocalImageEngine.stop();
+        call.resolve();
+    }
 }

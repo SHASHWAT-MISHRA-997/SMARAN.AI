@@ -8,6 +8,7 @@ import { saveLocalMedia } from '../utils/localMediaLibrary';
 import { takeStudioPrompt } from '../utils/studioHandoff';
 import { saveMediaFile } from '../utils/saveMedia';
 import { loadKeys } from '../utils/standalone';
+import LocalDreamPanel from './LocalDreamPanel';
 
 /**
  * Images and Video on a phone used on its own (no PC linked): made straight
@@ -15,6 +16,7 @@ import { loadKeys } from '../utils/standalone';
  */
 export default function PhoneStudio({ kind }) {
   const video = kind === 'video';
+  const [studioTab, setStudioTab] = useState('online');
   const [prompt, setPrompt] = useState(() => takeStudioPrompt(video ? 'videos' : 'images'));
   const [provider, setProvider] = useState('free');
   const hasGoogleKey = Boolean(loadKeys()?.google?.trim());
@@ -77,7 +79,41 @@ export default function PhoneStudio({ kind }) {
 
   const field = 'w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900';
   return (
-    <><form onSubmit={start} className="studio-composer space-y-4 p-5 sm:p-6">
+    <>
+      {!video && (
+        <div className="mb-3 flex flex-wrap gap-2" role="tablist" aria-label="Phone image workflows">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'online'}
+            onClick={() => setStudioTab('online')}
+            className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              studioTab === 'online'
+                ? 'border-indigo-500 bg-indigo-600 text-white'
+                : 'border-zinc-300 bg-white text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+            }`}
+          >
+            Online Studio
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={studioTab === 'local'}
+            onClick={() => setStudioTab('local')}
+            className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+              studioTab === 'local'
+                ? 'border-violet-500 bg-violet-600 text-white'
+                : 'border-zinc-300 bg-white text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+            }`}
+          >
+            Local Models (Offline)
+          </button>
+        </div>
+      )}
+      {!video && studioTab === 'local' ? (
+        <LocalDreamPanel mode="phone" onSaved={() => setLibraryRevision((v) => v + 1)} />
+      ) : (
+      <form onSubmit={start} className="studio-composer space-y-4 p-5 sm:p-6">
       <div className="studio-composer-heading"><h2><Sparkles className="mr-2 inline h-4 w-4 text-violet-400"/>Describe your {video ? 'scene' : 'vision'}</h2></div>
       <textarea ref={promptRef} aria-label="Your prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} disabled={busy}
                 placeholder={video ? 'A drone shot over green tea gardens at sunrise' : 'A cosy café in Mumbai on a rainy evening, warm lights'}
@@ -189,6 +225,8 @@ export default function PhoneStudio({ kind }) {
         <button type="button" onClick={()=>start(undefined,true)} className="mr-4 font-bold text-indigo-500">Confirm generation</button>
         <button type="button" onClick={()=>setConfirmPaid(false)}>Cancel</button>
       </div>}
-    </form><PhoneMediaLibrary kind={kind} revision={libraryRevision} onCreate={()=>promptRef.current?.focus()} onEdit={value=>{setPrompt(value); promptRef.current?.focus();}} onDelete={() => setMade([])} /></>
+    </form>
+      )}
+    <PhoneMediaLibrary kind={kind} revision={libraryRevision} onCreate={()=>promptRef.current?.focus()} onEdit={value=>{setPrompt(value); promptRef.current?.focus();}} onDelete={() => setMade([])} /></>
   );
 }

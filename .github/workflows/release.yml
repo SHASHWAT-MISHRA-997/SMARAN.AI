@@ -44,7 +44,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: frontend-dist
-          path: frontend/dist/
+          path: backend/frontend_dist/
           retention-days: 7
 
   build-android:
@@ -61,20 +61,48 @@ jobs:
           name: frontend-dist
           path: backend/frontend_dist/
 
-      - name: Setup JDK 17
+      - name: Setup Node.js & Sync Capacitor Android
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Deps & Copy Android Assets
+        run: |
+          cd frontend
+          npm ci
+          npx cap sync android
+
+      - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
           cache: 'gradle'
           cache-dependency-path: frontend/android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          api-level: 34
-          ndk-version: r27c
-          build-tools-version: 34.0.0
+
+      - name: Install Android 36 SDK & NDK r27c
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build Android Local Diffusion Runtime (arm64-v8a)
+        run: |
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build unzip curl
+          sed -i 's/\r$//' frontend/android/gradlew frontend/android/scripts/*.sh
+          chmod +x frontend/android/scripts/build_sd_runtime.sh
+          bash frontend/android/scripts/build_sd_runtime.sh
+
+      - name: Package Android MNN/QNN Diffusion Runtime (arm64-v8a)
+        run: |
+          chmod +x frontend/android/scripts/build_mnn_qnn_runtime.sh
+          bash frontend/android/scripts/build_mnn_qnn_runtime.sh
 
       - name: Cache Gradle
         uses: actions/cache@v4

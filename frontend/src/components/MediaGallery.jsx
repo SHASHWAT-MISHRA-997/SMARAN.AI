@@ -21,6 +21,7 @@ const SMART_GALLERY_PROVIDERS = new Set(['huggingface', 'aihorde', 'nvidia', 'cl
 function providerLabel(provider) {
   const p = String(provider || '').trim().toLowerCase();
   if (!p) return 'Saved creation';
+  if (p === 'local-dream') return 'Local Model (Offline)';
   if (p === 'diagram' || p === 'diagram-studio') return 'Research Figure';
   if (p === 'gemini') return 'Gemini API';
   if (p === 'local') return 'Local GPU';
