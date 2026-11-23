@@ -18,9 +18,10 @@ import time
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.companion import get_current_user_dep
 from .extract import MediaError, audio, describe, frames
 
 logger = logging.getLogger(__name__)
@@ -107,3 +108,42 @@ async def cleanup(req: PathRequest):
 
     shutil.rmtree(target, ignore_errors=True)
     return {"removed": target}
+
+
+class StockImportRequest(BaseModel):
+    kind: str = Field("image", pattern=r"^(image|video)$")
+    download_url: str = Field(..., min_length=10, max_length=1200)
+    title: str = Field("Stock media", max_length=200)
+    source: str = Field("stock", max_length=40)
+    creator: str = Field("", max_length=120)
+    license: str = Field("Royalty-Free", max_length=80)
+    page_url: str = Field("", max_length=400)
+
+
+@router.get("/stock/search")
+async def stock_search_route(
+    q: str = Query(..., min_length=1, max_length=120),
+    kind: str = Query("image", pattern=r"^(image|video)$"),
+    orientation: str = Query("", max_length=20),
+    limit: int = Query(12, ge=1, le=24),
+):
+    """Search optional royalty-free stock photos and B-roll (Pexels, Pixabay, Commons, Openverse)."""
+    import asyncio
+    from app.media import stock
+
+    return await asyncio.to_thread(stock.search_stock, q, kind, orientation, limit)
+
+
+@router.post("/stock/import")
+async def stock_import_route(req: StockImportRequest, _user=Depends(get_current_user_dep)):
+    """Download a royalty-free stock item into the local library with full attribution."""
+    import asyncio
+    from app.media import stock
+
+    try:
+        return await asyncio.to_thread(
+            stock.import_stock_item,
+            req.kind, req.download_url, req.title, req.source, req.creator, req.license, req.page_url,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=str(exc)[:300]) from exc

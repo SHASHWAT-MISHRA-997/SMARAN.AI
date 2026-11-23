@@ -70,6 +70,20 @@ async def file(job_id: str):
     raise HTTPException(status_code=404, detail="That image is not on disk.")
 
 
+@router.get("/svg/{job_id}")
+async def svg_file(job_id: str):
+    """Serve a companion vector SVG for a generated figure or diagram."""
+    from fastapi.responses import FileResponse
+    from app.config import settings
+
+    if not re.fullmatch(r"[a-f0-9]{12}(-[1-3])?", job_id):
+        raise HTTPException(status_code=404, detail="No such image.")
+    path = os.path.join(settings.DATA_DIR, "images", job_id + ".svg")
+    if os.path.isfile(path):
+        return FileResponse(path, media_type="image/svg+xml")
+    raise HTTPException(status_code=404, detail="That SVG is not on disk.")
+
+
 # ---------------------------------------------------------------------------
 # Cloud images: FLUX on the free NVIDIA key, or FLUX on Hugging Face - app/cloud_media.py.
 # Seconds instead of a local install and a big GPU.
@@ -80,7 +94,7 @@ class CloudImageRequest(BaseModel):
     caption: str = Field("", max_length=80, pattern=r"^[ -~]*$")
     # Every provider cloud_media.providers("image") can list. "huggingface"
     # was missing, so the one provider that needs no key answered 422.
-    provider: str = Field("nvidia", pattern=r"^(local|nvidia|aihorde|huggingface|gemini)$")
+    provider: str = Field("nvidia", pattern=r"^(local|nvidia|aihorde|huggingface|gemini|cloudflare)$")
     model: str = Field("", max_length=160)
     aspect_ratio: Optional[str] = Field(None, pattern=r"^\d{1,2}:\d{1,2}$")
     # Grok Imagine makes four per prompt and has Speed and Quality modes.
@@ -90,6 +104,10 @@ class CloudImageRequest(BaseModel):
     quality: str = Field("standard", pattern=r"^(speed|standard|quality)$")
     reference_id: Optional[str] = Field(None,pattern=r'^[a-f0-9]{64}$')
     reference_strength: float = Field(.3,ge=.15,le=.65)
+    mode: str = Field("photo", pattern=r"^(auto|photo|diagram)$")
+    dpi: int = Field(0, ge=0, le=600)
+    enhance_prompt: bool = False
+    auto_fallback: bool = False
 
 
 @router.get("/cloud")
@@ -122,8 +140,38 @@ def _add_caption(path: str, caption: str) -> None:
     image.save(path)
 
 
+def _free_image_candidates(primary_provider: str, primary_model: str) -> list:
+    """Ordered free image providers for silent fallback: healthy candidates first."""
+    from app import cloud_media
+
+    pool = []
+    if cloud_media.nvidia_key():
+        pool.append(("nvidia", "black-forest-labs/flux.1-dev"))
+    cf_acct, cf_tok = cloud_media.cloudflare_credentials()
+    if cf_acct and cf_tok:
+        pool.append(("cloudflare", "@cf/black-forest-labs/flux-1-schnell"))
+    pool.append(("huggingface", "flux-1-schnell"))
+    pool.append(("aihorde", "aihorde-flux-schnell"))
+
+    primary = (primary_provider, primary_model or next((m for p, m in pool if p == primary_provider), ""))
+    others = [pair for pair in pool if pair[0] != primary_provider]
+
+    def _is_ready(prov: str) -> bool:
+        try:
+            return cloud_media.media_quota_status(prov).get("status") == "ready"
+        except Exception:  # noqa: BLE001
+            return True
+
+    healthy_others = [pair for pair in others if _is_ready(pair[0])]
+    depleted_others = [pair for pair in others if not _is_ready(pair[0])]
+    if _is_ready(primary_provider):
+        return [primary, *healthy_others, *depleted_others]
+    return [*healthy_others, primary, *depleted_others]
+
+
 def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_path=None) -> None:
     from app import cloud_media
+    from app.imaging import diagram_studio, studio_pipeline
 
     def note(text: str) -> None:
         with _jobs_lock:
@@ -136,28 +184,172 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_pat
         with _jobs_lock:
             return bool(_jobs[job_id].get("stop_requested"))
 
+    mode = getattr(req, "mode", "photo") or "photo"
+    is_diagram = (
+        not reference_path
+        and req.provider != "local"
+        and (mode == "diagram" or (mode == "auto" and diagram_studio.is_diagram_prompt(req.prompt)))
+    )
+
+    if is_diagram:
+        tracker = studio_pipeline.StageTracker(
+            _jobs, job_id, _jobs_lock,
+            [
+                ("research", "Web Research & Analysis"),
+                ("plan", "Figure Layout & Typography"),
+                ("generate", "Vector SVG Synthesis"),
+                ("enhance", "High-DPI Publication Render"),
+            ],
+        )
+        tracker.init()
+        pending = os.path.join(os.path.dirname(out_path), job_id + ".pending.png")
+        pending_svg = os.path.splitext(pending)[0] + ".svg"
+        try:
+            made = diagram_studio.generate_diagram(
+                req.prompt, req.aspect_ratio or "16:9", pending, note,
+                dpi=getattr(req, "dpi", 0), image_size=req.image_size,
+                should_stop=stopping, on_stage=tracker.start_stage,
+            )
+            if req.caption.strip() and not stopping():
+                _add_caption(made["path"], req.caption.strip())
+            sources = made.get("research_sources") or []
+            tracker.set_sources(sources)
+            final_png = os.path.join(os.path.dirname(out_path), job_id + ".png")
+            final_svg = os.path.join(os.path.dirname(out_path), job_id + ".svg")
+            from app.media_library import remember
+            with _jobs_lock:
+                if _jobs[job_id].get("stop_requested"):
+                    return
+                os.replace(made["path"], final_png)
+                if made.get("svg_path") and os.path.isfile(made["svg_path"]):
+                    os.replace(made["svg_path"], final_svg)
+                remember(
+                    "image", job_id, directory=os.path.dirname(out_path), prompt=req.prompt,
+                    provider="diagram", model=made["used"][1], has_svg=os.path.isfile(final_svg),
+                    dpi=made["dpi"], width=made["width"], height=made["height"],
+                )
+                for st in _jobs[job_id].get("stages") or []:
+                    if st["status"] != "skipped":
+                        st["status"] = "done"
+                _jobs[job_id].update(
+                    status="completed", progress=100, stage="Complete",
+                    stage_detail=f"{made['dpi']} DPI vector & PNG ready", updated=time.time(),
+                    result={
+                        "files": [job_id], "svg_files": [job_id] if os.path.isfile(final_svg) else [],
+                        "model": made["used"][1], "where": "diagram",
+                        "dpi": made["dpi"], "width": made["width"], "height": made["height"],
+                        "research_sources": sources,
+                    },
+                )
+        except Exception as exc:  # noqa: BLE001
+            state = "stopped" if stopping() else "failed"
+            with _jobs_lock:
+                if _jobs[job_id].get("stop_requested"):
+                    _jobs[job_id].update(status="stopped", updated=time.time())
+                else:
+                    _jobs[job_id].update(status=state, error=str(exc)[:500], updated=time.time())
+        finally:
+            for leftover in (pending, pending_svg):
+                if os.path.isfile(leftover):
+                    try:
+                        os.unlink(leftover)
+                    except OSError:
+                        pass
+        return
+
+    tracker = studio_pipeline.StageTracker(
+        _jobs, job_id, _jobs_lock,
+        [
+            ("research", "Web Research & Context"),
+            ("plan", "Visual Prompt Architect"),
+            ("generate", "Generating Visuals"),
+            ("enhance", "High-Res & Detail Polish"),
+        ],
+    )
+    tracker.init()
+
+    active_prompt = req.prompt
+    research_sources: list = []
+    enhanced_prompt_used = ""
+    if getattr(req, "enhance_prompt", False) and not reference_path and req.provider != "local":
+        try:
+            tracker.start_stage("research", 8, "Researching subject context on the web…")
+            enriched = studio_pipeline.research_and_enhance_prompt(
+                req.prompt, kind="image", note=note, should_stop=stopping
+            )
+            research_sources = enriched.get("sources") or []
+            tracker.set_sources(research_sources)
+            tracker.start_stage("plan", 18, "Crafting detailed visual prompt…")
+            if enriched.get("prompt"):
+                active_prompt = enriched["prompt"]
+                if enriched.get("enhanced"):
+                    enhanced_prompt_used = active_prompt
+            tracker.complete_stage("plan", 24, "Visual prompt ready.")
+        except Exception as exc:  # noqa: BLE001
+            if stopping() or str(exc) == "Stopped.":
+                with _jobs_lock:
+                    _jobs[job_id].update(status="stopped", updated=time.time())
+                return
+            tracker.skip_stage("research")
+            tracker.skip_stage("plan")
+    else:
+        tracker.skip_stage("research")
+        tracker.skip_stage("plan")
+        tracker.update(12, "Preparing generation…")
+
     def make_one(path: str, provider: str, model: str) -> tuple:
         cloud_media._check_stopped(stopping)
-        try:
-            reference_options={'reference_path':reference_path,'reference_strength':req.reference_strength} if reference_path else {}
-            made = cloud_media.generate_image(provider, model, req.prompt, req.aspect_ratio or "1:1",
-                                              path, note, req.quality, allow_watermark=req.allow_watermark, image_size=req.image_size, should_stop=stopping,**reference_options)
-        except cloud_media.CloudMediaError as first:
+        reference_options = {"reference_path": reference_path, "reference_strength": req.reference_strength} if reference_path else {}
+        if provider in ("gemini", "local") or not getattr(req, "auto_fallback", False):
+            try:
+                made = cloud_media.generate_image(
+                    provider, model, active_prompt, req.aspect_ratio or "1:1",
+                    path, note, req.quality, allow_watermark=req.allow_watermark,
+                    image_size=req.image_size, should_stop=stopping, **reference_options,
+                )
+            except cloud_media.CloudMediaError as first:
+                cloud_media._check_stopped(stopping)
+                # NVIDIA kept failing: made with FLUX on Hugging Face instead, and
+                # said so, rather than a busy provider ending in no picture at all.
+                if provider != "nvidia":
+                    raise
+                note(f"{first} - making it with FLUX on Hugging Face instead.")
+                provider, model = "huggingface", "flux-1-schnell"
+                made = cloud_media.generate_image(
+                    provider, model, active_prompt, req.aspect_ratio or "1:1",
+                    path, note, req.quality, image_size=req.image_size, should_stop=stopping,
+                )
+            return made, provider, model
+
+        candidates = _free_image_candidates(provider, model)
+        last_exc = None
+        for idx_c, (cand_provider, cand_model) in enumerate(candidates):
             cloud_media._check_stopped(stopping)
-            # NVIDIA kept failing: made with FLUX on Hugging Face instead, and
-            # said so, rather than a busy provider ending in no picture at all.
-            if provider != "nvidia":
-                raise
-            note(f"{first} - making it with FLUX on Hugging Face instead.")
-            provider, model = "huggingface", "flux-1-schnell"
-            made = cloud_media.generate_image(provider, model, req.prompt, req.aspect_ratio or "1:1",
-                                              path, note, req.quality, image_size=req.image_size, should_stop=stopping)
-        return made, provider, model
+            if idx_c > 0:
+                note(f"Switching silently to {cand_provider} ({cand_model})…")
+            try:
+                made = cloud_media.generate_image(
+                    cand_provider, cand_model, active_prompt, req.aspect_ratio or "1:1",
+                    path, note, req.quality, allow_watermark=req.allow_watermark,
+                    image_size=req.image_size, should_stop=stopping,
+                )
+                return made, cand_provider, cand_model
+            except cloud_media.CloudMediaError as exc:
+                if stopping() or str(exc) == "Stopped.":
+                    raise
+                last_exc = exc
+                logger.info("Free waterfall skipped %s (%s): %s", cand_provider, cand_model, exc)
+                continue
+        raise last_exc or cloud_media.CloudMediaError("All free image engines are temporarily busy.")
 
     files, last_error, used = [], None, (req.provider, req.model)
     worked = None          # where the first picture was made: the rest go straight there
-    base, ext = os.path.splitext(out_path)
     failed = []
+    want_post = (req.image_size in ("2K", "4K")) or (getattr(req, "dpi", 0) >= 150) or getattr(req, "enhance_prompt", False)
+    did_post = False
+    last_post_meta: dict = {}
+    base_pct = 26 if getattr(req, "enhance_prompt", False) else 15
+
     # Each one that fails is tried once more at the end: the free servers turn
     # a request away now and then and take the same one seconds later.
     for index in list(range(req.count)) + [None]:
@@ -171,7 +363,9 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_pat
             if stopping():
                 break
             file_id = job_id if i == 0 else f"{job_id}-{i}"
-            pending = os.path.join(os.path.dirname(out_path), file_id + '.pending.png')
+            pending = os.path.join(os.path.dirname(out_path), file_id + ".pending.png")
+            gen_pct = base_pct + int((len(files) / max(1, req.count)) * 56)
+            tracker.start_stage("generate", gen_pct, f"Generating image {i + 1} of {req.count}…")
             if req.count > 1:
                 note(f"Picture {i + 1} of {req.count}{' (again)' if index is None else ''}…")
             # Once a picture is made, the others skip what failed for it (a
@@ -182,69 +376,111 @@ def _run_cloud(job_id: str, req: CloudImageRequest, out_path: str, reference_pat
                 if made.get("used") == ("huggingface", "ai-horde-fallback"):
                     provider, model = "aihorde", "aihorde-flux-schnell"
                 from app.media_library import remember
-                produced = made.get('path', pending)
+                produced = made.get("path", pending)
                 suffix = os.path.splitext(produced)[1].lower()
-                if suffix not in ('.png', '.jpg') or os.path.abspath(produced) != os.path.abspath(os.path.splitext(pending)[0] + suffix):
-                    raise cloud_media.CloudMediaError('The provider returned an unexpected file path.', retryable=False)
+                if suffix not in (".png", ".jpg") or os.path.abspath(produced) != os.path.abspath(os.path.splitext(pending)[0] + suffix):
+                    raise cloud_media.CloudMediaError("The provider returned an unexpected file path.", retryable=False)
+
+                post_meta = {}
+                if want_post and not stopping():
+                    try:
+                        enh_pct = min(96, 82 + int(((len(files) + 1) / max(1, req.count)) * 14))
+                        tracker.start_stage("enhance", enh_pct, f"Enhancing resolution & sharpness ({req.image_size})…")
+                        post_meta = studio_pipeline.enhance_and_upscale_image(
+                            produced, image_size=req.image_size, dpi=getattr(req, "dpi", 0), quality=req.quality
+                        )
+                        did_post = True
+                        last_post_meta = post_meta
+                    except Exception as post_exc:  # noqa: BLE001 - keep valid base picture
+                        logger.debug("Post-upscale skipped: %s", post_exc)
+
                 if req.caption.strip() and not stopping():
                     _add_caption(produced, req.caption.strip())
                 # Stop and commit share the lock: a late provider response can
                 # never resurrect a stopped job or publish an unfinished file.
                 with _jobs_lock:
-                    if _jobs[job_id].get('stop_requested'):
+                    if _jobs[job_id].get("stop_requested"):
                         break
                     os.replace(produced, os.path.join(os.path.dirname(out_path), file_id + suffix))
-                    remember('image', file_id, directory=os.path.dirname(out_path), prompt=req.prompt, provider=provider, model=model)
+                    remember(
+                        "image", file_id, directory=os.path.dirname(out_path), prompt=req.prompt,
+                        provider=provider, model=model,
+                        **({k: post_meta[k] for k in ("dpi", "width", "height") if k in post_meta}),
+                    )
                     files.append(file_id)
-                    _jobs[job_id]['result'] = {'files': list(files), 'where': provider, 'model': model}
+                    _jobs[job_id]["result"] = {
+                        "files": list(files), "where": provider, "model": model,
+                        "research_sources": research_sources,
+                        **({"enhanced_prompt": enhanced_prompt_used} if enhanced_prompt_used else {}),
+                        **({k: post_meta[k] for k in ("dpi", "width", "height") if k in post_meta}),
+                    }
+                    _jobs[job_id]["progress"] = max(int(_jobs[job_id].get("progress") or 0), min(95, base_pct + int((len(files) / max(1, req.count)) * 62)))
+                    _jobs[job_id]["updated"] = time.time()
                 used = worked = (provider, model)
             except Exception as exc:  # noqa: BLE001 - the others may still work
                 last_error = exc
                 if stopping():
                     break
-                if not getattr(exc, 'retryable', True):
+                if not getattr(exc, "retryable", True):
                     with _jobs_lock:
-                        _jobs[job_id].update(status='completed' if files else 'failed', error=str(exc)[:500], updated=time.time())
+                        _jobs[job_id].update(status="completed" if files else "failed", error=str(exc)[:500], updated=time.time())
                     return
                 if index is not None:
                     failed.append(i)
                 note(f"Picture {i + 1} was not made: {str(exc)[:200]}")
             finally:
-                for suffix in ('.png', '.jpg'):
+                for suffix in (".png", ".jpg"):
                     candidate = os.path.splitext(pending)[0] + suffix
                     if os.path.isfile(candidate):
                         os.unlink(candidate)
     files.sort(key=lambda f: int(f.split("-")[1]) if "-" in f else 0)
+    if not did_post and files and not stopping():
+        tracker.skip_stage("enhance")
     with _jobs_lock:
-        if _jobs[job_id].get('stop_requested'):
-            _jobs[job_id].update(status='stopped', updated=time.time())
+        if _jobs[job_id].get("stop_requested"):
+            _jobs[job_id].update(status="stopped", updated=time.time())
         elif files:
-            _jobs[job_id].update(status="completed", updated=time.time(),
-                                 result={"files": files, "model": used[1], "where": used[0]})
+            for st in _jobs[job_id].get("stages") or []:
+                if st["status"] != "skipped":
+                    st["status"] = "done"
+            _jobs[job_id].update(
+                status="completed", progress=100, stage="Complete",
+                stage_detail=f"{len(files)} {'image' if len(files) == 1 else 'images'} ready",
+                updated=time.time(),
+                result={
+                    "files": files, "model": used[1], "where": used[0],
+                    "research_sources": research_sources,
+                    **({"enhanced_prompt": enhanced_prompt_used} if enhanced_prompt_used else {}),
+                    **({k: last_post_meta[k] for k in ("dpi", "width", "height") if k in last_post_meta}),
+                },
+            )
         else:
             _jobs[job_id].update(status="failed", error=str(last_error)[:500], updated=time.time())
 
 
 @router.post("/cloud/generate")
-async def cloud_generate(req: CloudImageRequest,user=Depends(get_current_user_dep)):
+async def cloud_generate(req: CloudImageRequest, user=Depends(get_current_user_dep)):
     _refuse_if_not_allowed(req.prompt)
-    from app import cloud_media
-    reference_path=None
+    reference_path = None
     if req.reference_id:
-        if req.provider!='local':raise HTTPException(400,'Reference photos are supported only by This PC. No cloud upload was made.')
+        if req.provider != "local":
+            raise HTTPException(400, "Reference photos are supported only by This PC. No cloud upload was made.")
         from app.image_references import resolve
-        reference_path=resolve(user.id,req.reference_id)
-    if req.image_size != '1K' and req.provider != 'gemini':
-        raise HTTPException(400, 'This provider does not support the requested 2K/4K size. Choose Google Gemini or change the requested size.')
+        reference_path = resolve(user.id, req.reference_id)
     from app.config import settings
     job_id = uuid.uuid4().hex[:12]
     out_dir = os.path.join(settings.DATA_DIR, "images")
     os.makedirs(out_dir, exist_ok=True)
     with _jobs_lock:
-        _jobs[job_id] = {"id": job_id, "status": "running", "messages": [], "result": None, "error": None,
-                         "started": time.time(), "updated": time.time(), "where": "cloud"}
-    threading.Thread(target=_run_cloud, args=(job_id, req, os.path.join(out_dir, "%s.png" % job_id),reference_path),
-                     daemon=True).start()
+        _jobs[job_id] = {
+            "id": job_id, "status": "running", "messages": [], "result": None, "error": None,
+            "started": time.time(), "updated": time.time(), "where": "cloud",
+            "progress": 0, "stage": "Starting", "stage_detail": "", "stages": [], "research_sources": [],
+        }
+    threading.Thread(
+        target=_run_cloud, args=(job_id, req, os.path.join(out_dir, "%s.png" % job_id), reference_path),
+        daemon=True,
+    ).start()
     return {"job_id": job_id, "status": "running"}
 
 

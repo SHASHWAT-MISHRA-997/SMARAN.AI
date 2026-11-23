@@ -38,6 +38,7 @@ _BILLING_URLS = {
     "huggingface": "https://huggingface.co/pricing",
     "gemini": "https://aistudio.google.com/apikey",
     "aihorde": "https://aihorde.net/",
+    "cloudflare": "https://dash.cloudflare.com/",
 }
 _MEDIA_QUOTA_TTL = {"quota_used": 1800, "no_credit": 6 * 3600, "refused": 24 * 3600}
 _media_quota: Dict[str, Dict] = {}
@@ -109,6 +110,12 @@ HF_IMAGE_MODELS = [
     {"id": "flux-1-schnell", "label": "FLUX.1-schnell", "note": "fast free FLUX images - no key, no watermark",
      "space": "https://black-forest-labs-flux-1-schnell.hf.space"},
 ]
+CLOUDFLARE_IMAGE_MODELS = [
+    {"id": "@cf/black-forest-labs/flux-1-schnell", "label": "FLUX.1-schnell (Cloudflare)",
+     "note": "fast free tier · 10k neurons/day"},
+    {"id": "@cf/bytedance/stable-diffusion-xl-lightning", "label": "SDXL Lightning (Cloudflare)",
+     "note": "ultra-fast free tier"},
+]
 HF_VIDEO_MODELS = [
     {"id": "wan-2.2", "label": "Wan 2.2", "note": "generates motion from a FLUX starting frame, up to 5 s",
      "space": "https://zerogpu-aoti-wan2-2-fp8da-aoti-faster.hf.space", "max_seconds": 5},
@@ -139,6 +146,16 @@ def huggingface_key() -> str:
     return _key("HUGGINGFACE_API_KEY")
 
 
+def cloudflare_credentials() -> tuple[str, str]:
+    """Return (account_id, api_token) for optional Cloudflare Workers AI."""
+    acct = _key("CLOUDFLARE_ACCOUNT_ID")
+    token = _key("CLOUDFLARE_API_TOKEN")
+    if ":" in token:
+        left, right = token.split(":", 1)
+        return (acct or left.strip()), right.strip()
+    return acct, token
+
+
 def providers(kind: str) -> List[Dict]:
     """What can make an image (or a video) here, best first, with live quota status."""
     listed: List[Dict] = []
@@ -158,6 +175,16 @@ def providers(kind: str) -> List[Dict]:
             "models": [{"id": "black-forest-labs/flux.1-dev", "label": "FLUX.1-dev",
                         "note": "best quality, about 10 s"}],
         })
+        cf_acct, cf_tok = cloudflare_credentials()
+        if cf_acct and cf_tok:
+            cf_q = media_quota_status("cloudflare")
+            listed.append({
+                "id": "cloudflare", "label": "Cloudflare", "ready": True, "cost": "free",
+                "why": "", "key_url": "https://dash.cloudflare.com/", "key_provider": "cloudflare",
+                "billing_url": _BILLING_URLS["cloudflare"],
+                **cf_q,
+                "models": [{k: m[k] for k in ("id", "label", "note")} for m in CLOUDFLARE_IMAGE_MODELS],
+            })
         listed.append({
             "id": "aihorde", "label": "AI Horde", "ready": True, "cost": "free · no key",
             "why": "", "key_url": _BILLING_URLS["aihorde"], "key_provider": "",
@@ -304,6 +331,8 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
     if provider == "aihorde":
         note("Making it on AI Horde (free community GPUs, no key)…")
         return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed)
+    if provider == "cloudflare":
+        return _cloudflare_image(model, prompt, aspect, out_path, note, quality, should_stop)
     if provider == "nvidia":
         from app import media_router
         entry = next((e for e in media_router.CLOUD_IMAGE_MODELS if e["model"] == model), None) \
@@ -356,6 +385,68 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
             note("%s Making it on the free AI Horde instead (no watermark)…" % (str(exc).split(". ")[0].rstrip(".") + "."))
             return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed, used=("huggingface", "ai-horde-fallback"))
     raise CloudMediaError("Choose where to make it.")
+
+
+def _cloudflare_image(model: str, prompt: str, aspect: str, out_path: str,
+                      note: Callable[[str], None], quality: str,
+                      should_stop: Optional[Callable[[], bool]] = None) -> Dict:
+    """Optional Cloudflare Workers AI free-tier image generation (FLUX.1-schnell / SDXL-Lightning)."""
+    import base64
+    import io
+    from PIL import Image
+
+    _check_stopped(should_stop)
+    account_id, token = cloudflare_credentials()
+    if not account_id or not token:
+        raise CloudMediaError("Add your Cloudflare Account ID:Token first.", retryable=False)
+
+    chosen_model = model if any(m["id"] == model for m in CLOUDFLARE_IMAGE_MODELS) else CLOUDFLARE_IMAGE_MODELS[0]["id"]
+    width, height = SIZES.get(aspect or "1:1", SIZES["1:1"])
+    note(f"Making it on Cloudflare Workers AI ({chosen_model.split('/')[-1]})…")
+
+    payload = {"prompt": prompt[:1500]}
+    if "flux" in chosen_model:
+        payload["num_steps"] = 4 if quality != "quality" else 8
+    else:
+        payload.update({"width": width, "height": height})
+
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{chosen_model}"
+    try:
+        resp = httpx.post(url, headers={"Authorization": f"Bearer {token}"}, json=payload, timeout=120)
+    except (httpx.TransportError, OSError) as exc:
+        raise CloudMediaError("Could not reach Cloudflare Workers AI - check your internet connection.") from exc
+
+    _check_stopped(should_stop)
+    if resp.status_code != 200:
+        msg = _describe(resp.status_code, "Cloudflare", resp.text)
+        if resp.status_code in (402, 429):
+            record_media_quota("cloudflare", "no_credit" if resp.status_code == 402 else "quota_used", msg)
+        elif resp.status_code in (401, 403):
+            record_media_quota("cloudflare", "refused", msg)
+        raise CloudMediaError(msg, retryable=resp.status_code >= 500, status=resp.status_code)
+
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if "application/json" in ctype:
+        data = resp.json()
+        encoded = ((data.get("result") or {}).get("image")) or ""
+        if not encoded:
+            raise CloudMediaError("Cloudflare returned no image.")
+        raw = base64.b64decode(encoded)
+    else:
+        raw = resp.content
+
+    if len(raw) < 200:
+        raise CloudMediaError("Cloudflare returned an empty image.")
+
+    try:
+        with Image.open(io.BytesIO(raw)) as img:
+            img.convert("RGB").save(out_path, format="PNG")
+            w_out, h_out = img.size
+    except Exception as exc:  # noqa: BLE001
+        raise CloudMediaError("Cloudflare returned unreadable image data.") from exc
+
+    clear_media_quota("cloudflare")
+    return {"path": out_path, "width": w_out, "height": h_out, "used": ("cloudflare", chosen_model)}
 
 
 def _as_png(path: str) -> str:
@@ -633,11 +724,22 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
 def generate_video(provider: str, model: str, prompt: str, aspect: str, duration: Optional[int],
                    out_path: str, note: Callable[[str], None],
                    should_stop: Callable[[], bool] = lambda: False, resolution: str = "720p",
-                   source_image: str = "") -> Dict:
+                   source_image: str = "", enhance_prompt: bool = False,
+                   research: Optional[List[Dict]] = None,
+                   on_progress: Optional[Callable[[int, int, str], None]] = None) -> Dict:
     _check_stopped(should_stop)
     if provider == "storyboard":
         from app.video import storyboard
-        return storyboard.generate(prompt, aspect, duration, out_path, note, should_stop)
+        if source_image:
+            return storyboard.animate_photo(
+                source_image, prompt, aspect, duration, out_path, note, should_stop,
+                resolution=resolution or "1080p", on_progress=on_progress,
+            )
+        return storyboard.generate(
+            prompt, aspect, duration, out_path, note, should_stop,
+            resolution=resolution or "720p", enhance_prompt=enhance_prompt,
+            research=research, on_progress=on_progress,
+        )
     if provider == "gemini":
         return _gemini_video(model, prompt, aspect, duration, out_path, note, should_stop, resolution)
     if provider == "huggingface":

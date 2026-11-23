@@ -88,6 +88,7 @@ export async function startOAuth(provider, { signal = new AbortController().sign
   }
   if (popup) popup.opener = null;
   let flow;
+  let completed = false;
   try {
     flow = await api(`direct/${provider}/start`, {}, signal);
     onProgress(flow);
@@ -96,17 +97,17 @@ export async function startOAuth(provider, { signal = new AbortController().sign
     const deadline = Date.now() + flow.expires_in * 1000;
     let interval = flow.interval;
     while (Date.now() < deadline) {
-      if (popup?.closed) {
-        throw new Error('Google sign-in window was closed before sign-in completed.');
-      }
       await waitForPoll(interval * 1000, signal);
       const result = await api('direct/poll', { ticket: flow.ticket }, signal);
-      if (result.status === 'complete') return { ...result, provider };
+      if (result.status === 'complete') {
+        completed = true;
+        return { ...result, provider };
+      }
       interval = result.interval || interval;
     }
     throw new Error('Sign-in expired. Please start again.');
   } finally {
-    popup?.close();
-    if (flow) api('direct/cancel', { ticket: flow.ticket }).catch(() => {});
+    try { popup?.close(); } catch {}
+    if (!completed && flow) api('direct/cancel', { ticket: flow.ticket }).catch(() => {});
   }
 }

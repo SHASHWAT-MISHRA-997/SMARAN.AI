@@ -48,7 +48,9 @@ def listing(kind, jobs):
             result.append({'id': ident, 'name': meta.get('name') or f'{kind.title()} {ident}',
                            'prompt': meta.get('prompt', ''), 'provider': meta.get('provider', ''),
                            'model': meta.get('model', ''), 'created': path.stat().st_mtime,
-                           'bytes': path.stat().st_size})
+                           'bytes': path.stat().st_size,
+                           **({'has_svg': True} if kind == 'image' and (bool(meta.get('has_svg')) or (folder(kind) / (ident + '.svg')).is_file()) else {}),
+                           **({'dpi': meta['dpi']} if meta.get('dpi') else {})})
     return sorted(result, key=lambda x: x['created'], reverse=True)
 
 class Rename(BaseModel):
@@ -81,6 +83,8 @@ def attach(router, kind, jobs, jobs_lock):
                     raise HTTPException(400, 'Linked files cannot be deleted here.')
             for path in candidates:
                 path.unlink(missing_ok=True)
+            if kind == 'image':
+                (folder(kind) / (ident + '.svg')).unlink(missing_ok=True)
             (folder(kind) / (ident + '.json')).unlink(missing_ok=True)
             # Remove in-memory references too, so old job cards cannot redisplay deleted files.
             for record in jobs.values():

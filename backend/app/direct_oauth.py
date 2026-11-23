@@ -121,10 +121,29 @@ def make_router(get_db, finish_login, web_client_id):
         return result
 
     @router.get("/google/callback", response_class=HTMLResponse)
-    async def callback(state: str = "", code: str = "", error: str = ""):
+    async def callback(request: Request, state: str = "", code: str = "", error: str = ""):
         prune()
         flow = next((f for f in pending.values() if f.get("state") == state and state), None)
         if flow is None:
+            if "text/html" in (request.headers.get("accept") or "").lower():
+                expired_html = """<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>SMARAN.AI sign-in</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #070709; color: #f4f4f5; }
+      main { width: min(420px, calc(100vw - 48px)); box-sizing: border-box; padding: 32px; border: 1px solid #7f1d1d; border-radius: 20px; background: #111114; text-align: center; box-shadow: 0 0 48px rgba(239,68,68,.16); }
+      h1 { margin: 0 0 10px; font-size: 22px; }
+      p { margin: 0 0 24px; color: #d4d4d8; line-height: 1.5; }
+      a { display: inline-block; text-decoration: none; border-radius: 10px; padding: 11px 18px; background: #dc2626; color: white; font: inherit; }
+    </style>
+  </head>
+  <body><main><h1>Sign-in session expired</h1><p>This Google sign-in session expired or was already used. Return to SMARAN.AI and try signing in again.</p><a href="/">Return to SMARAN.AI</a></main></body>
+</html>"""
+                return HTMLResponse(expired_html, status_code=400, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
             raise HTTPException(400, "Invalid or expired sign-in state.")
         async with flow["lock"]:
             if flow["status"] != "pending":
