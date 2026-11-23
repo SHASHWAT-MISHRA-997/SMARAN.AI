@@ -359,6 +359,28 @@ async def _ask_best_cloud(messages: List[Dict], task: str = "code",
 
 
 
+_CODE_MODELS = re.compile(r"coder|codestral|codegemma|starcoder|codellama|devstral", re.I)
+
+
+def _code_model(installed: List[str]) -> str:
+    """The best installed local model made for code that fits the video card
+    (largest first), or ''."""
+    try:
+        from app.utils import free_vram_gb
+        vram = float(free_vram_gb() or 0)
+    except Exception:  # noqa: BLE001
+        vram = 0.0
+
+    def size_b(name: str) -> float:
+        m = re.search(r"(\d+(?:\.\d+)?)b\b", name.lower())
+        return float(m.group(1)) if m else 0.0
+
+    # Roughly 0.65 GB per billion parameters at 4-bit, plus room for context.
+    fits = [n for n in installed if _CODE_MODELS.search(n) and "embed" not in n.lower()
+            and (not size_b(n) or size_b(n) * 0.65 + 0.8 <= max(vram, 6.0))]
+    return max(fits, key=size_b) if fits else ""
+
+
 async def _ask_model(messages: List[Dict], model: str = "",
                      provider: str = "", api_key: str = "", quick: bool = False) -> str:
     """One turn from whichever model the agent has been given.
@@ -381,8 +403,23 @@ async def _ask_model(messages: List[Dict], model: str = "",
             return reply
         from app.main import _auto_cloud_candidates, _auto_route_model, _installed_ollama_models
 
-        chosen = _auto_route_model(
-            messages[-1].get("content", ""), _installed_ollama_models())
+        # Chosen from the task (the first thing the person asked), not from
+        # the latest message: mid-run that is a file listing or command output,
+        # so each step picked a different model and a 6 GB card swapped them
+        # in and out - 11-23 s of loading per step (measured 2026-11-23).
+        task_text = next((m.get("content", "") for m in messages if m.get("role") == "user"), "")
+        installed = _installed_ollama_models()
+        chosen = _auto_route_model(str(task_text or messages[-1].get("content", ""))[:4000], installed)
+        # This is the coding agent: a model made for code, when one is
+        # installed, beat the general pick on the same task - qwen2.5-coder 7B
+        # wrote a working dupes.py in 79 s, gemma4 12B a working one in 248 s
+        # (RTX 2060 6 GB, 2026-11-23). It reads prompts 3x faster and fits the card.
+        coder = _code_model(installed)
+        if coder:
+            chosen = coder
+        # A local model works each step without a hidden thinking pass: on this
+        # laptop gemma4 took 143 s for a one-line function with it, 101 s without.
+        quick = True
         if not chosen:
             try:
                 has_cloud = bool(await _auto_cloud_candidates("code"))

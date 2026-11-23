@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -151,6 +152,22 @@ def _verify_syntax(path: str, content: str) -> str:
     return ""
 
 
+_FENCED = re.compile(r"^\s*```[\w.+-]*[ \t]*\r?\n(.*?)\r?\n```\s*$", re.S)
+
+
+def _unfenced(path: str, content: str) -> str:
+    """Code without the Markdown fence a small model wraps it in.
+
+    qwen2.5-coder 7B wrote dupes.py starting with a ```python line, so the
+    file did not run (SyntaxError at line 1, 2026-11-23). A whole-file fence
+    is removed from any file that is not Markdown itself.
+    """
+    if (path or "").lower().endswith((".md", ".markdown", ".mdx")):
+        return content
+    m = _FENCED.match(content or "")
+    return m.group(1) + ("\n" if content.endswith("\n") else "") if m else content
+
+
 def write_file(workspace, path: str, content: str) -> str:
     """Create or replace a file.
 
@@ -158,6 +175,7 @@ def write_file(workspace, path: str, content: str) -> str:
     change is recorded and reversible rather than written straight over
     somebody's work with no trace.
     """
+    content = _unfenced(path, content)
     proposal = workspace.propose_write(path, content, summary="written by the agent")
     change_id = proposal.get("id") or proposal.get("change_id")
     if not change_id:

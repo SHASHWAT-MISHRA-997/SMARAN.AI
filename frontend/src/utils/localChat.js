@@ -221,3 +221,43 @@ export const mergeRemote = (incoming = []) => {
   if (touched.size) saveSessions([...known.values()]);
   return touched;
 };
+
+/* ── facts said in passing ──
+   "My name is Shashwat Mishra" was forgotten by the next chat: only
+   "remember ..." was ever saved (owner, 2026-11-23). These personal facts are
+   kept as they are said - in English or Hinglish - each kind once, the newest
+   replacing the older. Only statements about the person, never questions. */
+const FACT_KINDS = [
+  ['name', /\b(?:my name is|i am called|call me|mera naam|meraa naam)\s+([\p{L}][\p{L}.'-]*(?:\s+[\p{L}][\p{L}.'-]*){0,3})(?:\s+(?:hai|h|he))?\b/iu, (v) => `The person's name is ${v}.`],
+  ['job', /\b(?:i work as|i am working as|i'm working as|main\s+(?:ek\s+)?)\s*(?:an?\s+)?([\p{L}][\p{L} /&+-]{2,40}?)(?:\s+(?:hu|hoon|hun|at|in|for)\b|[.,!]|$)/iu, (v) => `The person works as ${v}.`],
+  ['work', /\b(?:i work (?:at|for|in)|i am working (?:at|for|in)|i'm working (?:at|for|in))\s+([\p{L}\p{N}][\p{L}\p{N}&.,' -]{1,60}?)(?=[.!]|$|\s+(?:as|since|from)\b)/iu, (v) => `The person works at ${v}.`],
+  ['city', /\b(?:i live in|i am from|i'm from|i stay in|main\s+[\p{L}]+\s+(?:se|mein|me)\s+(?:hu|hoon|rehta|rahta))\s*([\p{L}][\p{L} -]{1,40}?)(?=[.,!]|$|\s+(?:and|but)\b)/iu, (v) => `The person lives in / is from ${v}.`],
+  ['study', /\b(?:i study|i am studying|i'm studying|i am a student of|i'm a student of)\s+([\p{L}][\p{L}\p{N} .&-]{2,60}?)(?=[.,!]|$|\s+(?:at|in|from)\b)/iu, (v) => `The person studies ${v}.`],
+];
+
+/** Personal facts in `text`, as [{kind, content}]. Questions give none. */
+export function factsSaid(text) {
+  const t = String(text || '').trim();
+  if (!t || /\?\s*$/.test(t) || /^(what|who|where|when|why|how|kya|kaun|kahan|kab|kyu|kaise)\b/i.test(t)) return [];
+  const out = [];
+  for (const [kind, re, say] of FACT_KINDS) {
+    const m = re.exec(t);
+    if (!m) continue;
+    let raw = m[1];
+    if (kind === 'name') raw = raw.split(/\s+(?:and|aur|or|from|i|i'm|im|main|se|working|work|age|from)\b/i)[0];
+    const value = raw.trim().replace(/\s+/g, ' ').replace(/[.,]+$/, '').replace(/\s+(?:hai|hu|hoon|hun|h|he|hain)$/i, '');
+    if (kind === 'job' && /^(not|nahi|bhi|abhi|thak|ready|busy|fine|okay|ok|good)\b/i.test(value)) continue;
+    if (value.length < 2) continue;
+    out.push({ kind, content: say(value.replace(/\b\p{Ll}/gu, (c) => (kind === 'name' ? c.toUpperCase() : c))) });
+  }
+  return out;
+}
+
+/** Saves the facts said in `text`, replacing older ones of the same kind. */
+export function rememberFactsSaid(text) {
+  const found = factsSaid(text);
+  if (!found.length) return [];
+  const kept = loadFacts().filter((f) => !found.some((n) => f.kind === n.kind));
+  saveFacts([...kept, ...found.map((n) => ({ id: `f-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, kind: n.kind, content: n.content }))]);
+  return found;
+}

@@ -1325,6 +1325,46 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
                 if (msg.onDevice) {
                   const label = PROVIDER_LABEL[msg.onDevice.provider] || msg.onDevice.provider;
                   const st = msg.onDevice.stats;
+                  /* A cloud model: timing measured on this phone, token
+                     counts as the provider reported them. A number the
+                     provider did not report is said to be missing, never
+                     estimated (owner, 2026-11-23). */
+                  if (st?.cloud) {
+                    const ms = (v) => (Number.isFinite(v) ? (v >= 1 ? `${safeToFixed(v, 2)} s` : `${Math.round(v * 1000)} ms`) : 'not measured');
+                    const tiles = [
+                      ['Speed', Number.isFinite(st.decodeSpeed) ? safeToFixed(st.decodeSpeed, 1) : '—', 'tok/s'],
+                      ['First word', Number.isFinite(st.ttft) ? (st.ttft >= 1 ? safeToFixed(st.ttft, 1) : String(Math.round(st.ttft * 1000))) : '—', Number.isFinite(st.ttft) && st.ttft >= 1 ? 's' : 'ms'],
+                      ['Total time', Number.isFinite(st.seconds) ? safeToFixed(st.seconds, 1) : '—', 's'],
+                    ];
+                    return (
+                      <div className="mt-2 max-w-md rounded-2xl border border-zinc-500/30 bg-zinc-500/5 p-3 text-[11px] text-zinc-700 dark:text-zinc-300" aria-label="Performance">
+                        <div className="grid grid-cols-3 gap-2">
+                          {tiles.map(([k, v, unit]) => (
+                            <div key={k} className="min-w-0 rounded-xl bg-zinc-500/10 px-2 py-1.5">
+                              <div className="truncate text-[10px] text-zinc-600 dark:text-zinc-400">{k}</div>
+                              <div className="truncate text-[15px] font-bold leading-tight tabular-nums">{v}</div>
+                              <div className="truncate text-[10px] text-zinc-600 dark:text-zinc-400">{unit}</div>
+                            </div>
+                          ))}
+                        </div>
+                        <dl className="mt-2 space-y-0.5">
+                          {[
+                            ['Tokens in / out', st.promptTokens != null || st.outputTokens != null
+                              ? `${st.promptTokens ?? '?'} / ${st.outputTokens ?? '?'}` : `not reported by ${label}`],
+                            ['First word after', ms(st.ttft)],
+                          ].map(([k, v]) => (
+                            <div key={k} className="flex items-baseline justify-between gap-3">
+                              <dt className="min-w-0 truncate text-zinc-600 dark:text-zinc-400">{k}</dt>
+                              <dd className="shrink-0 tabular-nums">{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        <div className="mt-1.5 font-mono text-[10px] text-zinc-600 dark:text-zinc-400">
+                          Measured on this phone · {label} (cloud) · {msg.onDevice.model}
+                        </div>
+                      </div>
+                    );
+                  }
                   /* The engine's own measurements, laid out the way Google AI
                      Edge Gallery shows them - the owner compares the two. */
                   if (st && Number.isFinite(st.decodeSpeed)) {
@@ -1333,24 +1373,35 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
                     const pct = Math.min(100, Math.round((used / max) * 100));
                     return (
                       <div className="mt-2 max-w-md rounded-2xl border border-zinc-500/30 bg-zinc-500/5 p-3 text-[11px] text-zinc-700 dark:text-zinc-300" aria-label="Performance">
-                        <div className="grid grid-cols-3 gap-x-3 gap-y-2">
-                          <div className="min-w-0">
-                            <div className="text-zinc-600 dark:text-zinc-400">Speed</div>
-                            <div className="text-sm font-bold tabular-nums">{safeToFixed(st.decodeSpeed, 1)} <span className="whitespace-nowrap text-[10px] font-normal">tok/s</span></div>
-                            <div className="whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400" title="Time to the first word">1st word {Math.round((st.ttft || 0) * 1000)} ms</div>
-                            <div className="whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400" title="How fast your message was read">Read {safeToFixed(st.prefillSpeed || 0, 1)} tok/s</div>
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-zinc-600 dark:text-zinc-400">Tokens</div>
-                            <div className="text-sm font-bold tabular-nums">{st.prefillTokens || 0} <span className="text-[10px] font-normal">in</span> / {st.decodeTokens || 0} <span className="text-[10px] font-normal">out</span></div>
-                            <div className="tabular-nums text-zinc-600 dark:text-zinc-400">{used} total</div>
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-zinc-600 dark:text-zinc-400" title="Memory this app uses now (Android's measurement)">App memory</div>
-                            <div className="text-sm font-bold tabular-nums">{Number.isFinite(st.ramMb) ? `${st.ramMb} MB` : '—'}</div>
-                            {Number.isFinite(st.ramPercent) && <div className="tabular-nums text-zinc-600 dark:text-zinc-400">{st.ramPercent}% of phone RAM</div>}
-                          </div>
+                        {/* Three tiles, one number each; the details are rows
+                            below, label left and value right, so nothing can
+                            run into its neighbour on a narrow phone. */}
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            ['Speed', safeToFixed(st.decodeSpeed, 1), 'tok/s'],
+                            ['Words out', String(st.decodeTokens || 0), 'tokens'],
+                            ['App memory', Number.isFinite(st.ramMb) ? String(st.ramMb) : '—', 'MB'],
+                          ].map(([label, value, unit]) => (
+                            <div key={label} className="min-w-0 rounded-xl bg-zinc-500/10 px-2 py-1.5">
+                              <div className="truncate text-[10px] text-zinc-600 dark:text-zinc-400">{label}</div>
+                              <div className="truncate text-[15px] font-bold leading-tight tabular-nums">{value}</div>
+                              <div className="truncate text-[10px] text-zinc-600 dark:text-zinc-400">{unit}</div>
+                            </div>
+                          ))}
                         </div>
+                        <dl className="mt-2 space-y-0.5">
+                          {[
+                            ['First word after', `${Math.round((st.ttft || 0) * 1000)} ms`],
+                            ['Reading your message', `${safeToFixed(st.prefillSpeed || 0, 1)} tok/s`],
+                            ['Tokens in / out', `${st.prefillTokens || 0} / ${st.decodeTokens || 0} (${used} total)`],
+                            ...(Number.isFinite(st.ramPercent) ? [['Share of phone RAM', `${st.ramPercent}%`]] : []),
+                          ].map(([k, v]) => (
+                            <div key={k} className="flex items-baseline justify-between gap-3">
+                              <dt className="min-w-0 truncate text-zinc-600 dark:text-zinc-400">{k}</dt>
+                              <dd className="shrink-0 tabular-nums">{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
                         <div className="mt-2 flex items-center justify-between text-zinc-600 dark:text-zinc-400">
                           <span>Context</span><span className="tabular-nums">{used}/{max} ({pct}%)</span>
                         </div>
@@ -4727,8 +4778,36 @@ const ChatArea = ({
     let sofar = '';
     let phoneStats = null;   // the engine's own measurements, for the stats card
     // A recorded voice message goes with this one turn only.
-    const voiceClip = voiceClipRef.current;
+    let voiceClip = voiceClipRef.current;
     voiceClipRef.current = null;
+    /* A voice message is first written down, then answered as typed words.
+       Sent as bare audio with "Voice message (5.3 s)" as its text, the small
+       on-phone model echoed the question or ignored it ("my name is Shashwat"
+       answered as "my name is Smaran"), and the history kept only the label -
+       so "explain what I asked earlier" had nothing to go on (owner, 2026-11-23). */
+    if (voiceClip && provider === 'phone') {
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: 'Listening to your voice message…', isLoading: true } : m)));
+      let heard = '';
+      try {
+        heard = await standalone.streamReply({
+          provider, model, key, signal: controller.signal, audioBase64: voiceClip,
+          messages: [
+            { role: 'system', content: 'You are a speech-to-text transcriber. Write down exactly the words spoken in the audio, in the language and script they were spoken in, with punctuation. Do not answer, translate, summarise or add anything. If nothing is spoken, write nothing.' },
+            { role: 'user', content: 'Transcribe this audio.' },
+          ],
+        });
+      } catch (error) {
+        if (error?.name === 'AbortError') throw error;
+      }
+      heard = String(heard || '').replace(/^\s*(transcript(ion)?|text)\s*:\s*/i, '').replace(/^["“]|["”]$/g, '').trim();
+      if (!heard) { fail('No words could be heard in that voice message. Try again closer to the microphone.'); return; }
+      prompt = heard;
+      userMessage = { ...userMessage, content: `🎤 ${heard}` };
+      setMessages((prev) => prev.map((m) => (m.id === userMessage.id ? { ...m, content: `🎤 ${heard}` } : m)));
+      voiceClip = null;     // answered from the words now, with the whole conversation
+    }
+    // "My name is…", "I work at…": kept for every later chat on this phone.
+    if (!deviceRagDocs && localStorage.getItem('sm_memory_enabled') !== 'false') localChat.rememberFactsSaid(prompt);
     let petMood = 'idle';
     window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'running', message: 'Thinking…' } }));
 

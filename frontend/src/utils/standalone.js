@@ -490,7 +490,54 @@ async function streamWithLimit(options) {
   }
 }
 
-async function streamReplyOnce({ provider, model, key, messages, signal, onToken, onStats, audioBase64 }) {
+/**
+ * Token counts as the provider reports them in its stream (never estimated):
+ * OpenAI-style `usage` (Groq also as `x_groq.usage`), Gemini `usageMetadata`,
+ * Anthropic `message_start` / `message_delta` usage.
+ */
+export function usageFrom(json, into = {}) {
+  const u = json?.usage || json?.x_groq?.usage;
+  if (u && (u.prompt_tokens != null || u.completion_tokens != null)) {
+    if (u.prompt_tokens != null) into.promptTokens = u.prompt_tokens;
+    if (u.completion_tokens != null) into.outputTokens = u.completion_tokens;
+  }
+  const g = json?.usageMetadata;
+  if (g) {
+    if (g.promptTokenCount != null) into.promptTokens = g.promptTokenCount;
+    if (g.candidatesTokenCount != null) into.outputTokens = g.candidatesTokenCount;
+  }
+  const a = json?.message?.usage;            // anthropic message_start
+  if (a?.input_tokens != null) into.promptTokens = a.input_tokens;
+  if (json?.type === 'message_delta' && json?.usage?.output_tokens != null) into.outputTokens = json.usage.output_tokens;
+  return into;
+}
+
+async function streamReplyOnce(options) {
+  if (options.provider === 'phone' || !options.onStats) return streamReplyRaw(options);
+  // A cloud reply, measured on this phone: when the first word came, how
+  // long it all took, and the token counts the provider itself reported.
+  const started = performance.now();
+  let first = 0;
+  const usage = {};
+  const text = await streamReplyRaw({
+    ...options,
+    onToken: (t) => { if (!first && t) first = performance.now(); options.onToken?.(t); },
+    onUsage: (json) => usageFrom(json, usage),
+  });
+  const ended = performance.now();
+  const writing = first ? (ended - first) / 1000 : 0;
+  options.onStats({
+    cloud: true,
+    ttft: first ? (first - started) / 1000 : null,
+    seconds: (ended - started) / 1000,
+    promptTokens: usage.promptTokens ?? null,
+    outputTokens: usage.outputTokens ?? null,
+    decodeSpeed: usage.outputTokens != null && writing > 0.05 ? usage.outputTokens / writing : null,
+  });
+  return text;
+}
+
+async function streamReplyRaw({ provider, model, key, messages, signal, onToken, onStats, onUsage, audioBase64 }) {
   const push = (text) => { if (text) onToken?.(text); };
 
   if (provider === 'phone') {
@@ -525,6 +572,7 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
     }
     recordPhoneProviderHealth('gemini', 'working');
     return readSse(res, signal, (json) => {
+      onUsage?.(json);
       const parts = json?.candidates?.[0]?.content?.parts || [];
       const text = parts.map((p) => p.text || '').join('');
       push(text);
@@ -556,6 +604,7 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
     if (!res.ok) throw new Error(await readError(res, 'Anthropic', 'anthropic'));
     recordPhoneProviderHealth('anthropic', 'working');
     return readSse(res, signal, (json) => {
+      onUsage?.(json);
       const text = json?.delta?.text || '';
       push(text);
       return text;
@@ -564,16 +613,21 @@ async function streamReplyOnce({ provider, model, key, messages, signal, onToken
 
   const base = OPENAI_COMPATIBLE[provider];
   if (!base) throw new Error('No provider is set up on this device yet.');
-  const res = await fetch(`${base}/chat/completions`, {
+  const ask = (withUsage) => fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-    body: JSON.stringify({ model, messages, stream: true, temperature: 0.6 }),
+    // include_usage: the provider's own token counts arrive in the last chunk.
+    body: JSON.stringify({ model, messages, stream: true, temperature: 0.6, ...(withUsage ? { stream_options: { include_usage: true } } : {}) }),
     signal,
   });
+  let res = await ask(true);
+  // A provider that does not know stream_options: asked again without it.
+  if (res.status === 400 || res.status === 422) res = await ask(false);
   // Named: "The provider refused the key" left nothing to go on.
   if (!res.ok) throw new Error(await readError(res, PROVIDERS.find((p) => p.id === provider)?.label || provider, provider));
   recordPhoneProviderHealth(provider, 'working');
   return readSse(res, signal, (json) => {
+    onUsage?.(json);
     const text = json?.choices?.[0]?.delta?.content || '';
     push(text);
     return text;

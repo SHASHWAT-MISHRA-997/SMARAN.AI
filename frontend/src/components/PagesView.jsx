@@ -812,9 +812,9 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
               </button>
             </form>
           )}
-          <WorkingBar busy={Boolean(ai.busy)} expectSeconds={/(resume|résumé|cv|paper|thesis|dissertation|manuscript|review)/i.test(ai.instruction || '') ? 200 : 90} className="mt-2"
-                      label={/(resume|résumé|cv)/i.test(ai.instruction || '') ? 'Researching the company, the role and ATS rules on the web, then writing'
-                        : /(paper|thesis|dissertation|manuscript|review)/i.test(ai.instruction || '') ? 'Researching the journal guidelines and published works, then writing'
+          <WorkingBar busy={Boolean(ai.busy)} expectSeconds={/\b(resume|résumé|cv|paper|thesis|dissertation|manuscript|review)\b/i.test(ai.instruction || '') ? 200 : 90} className="mt-2"
+                      label={/\b(resume|résumé|cv)\b/i.test(ai.instruction || '') ? 'Researching the company, the role and ATS rules on the web, then writing'
+                        : /\b(paper|thesis|dissertation|manuscript|review)\b/i.test(ai.instruction || '') ? 'Researching the journal guidelines and published works, then writing'
                           : 'Writing with AI, finding pictures and drawing diagrams'} />
           {ai.error && <p className="mt-2 text-sm text-rose-500">{ai.error}</p>}
           {ai.result && (

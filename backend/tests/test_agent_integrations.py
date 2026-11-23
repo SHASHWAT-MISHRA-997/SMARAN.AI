@@ -103,3 +103,17 @@ def test_memory_plugin_keeps_facts_for_the_person_signed_in():
                 User(username="now", session_token="b", last_login=datetime.datetime(2026, 11, 22))])
     db.commit()
     assert db.query(User).get(claude_mem._user_id(db)).username == "now"
+
+
+def test_write_file_removes_a_whole_file_markdown_fence():
+    from app.agent.tools import _unfenced
+    assert _unfenced("dupes.py", "```python\nimport os\nprint(1)\n```\n") == "import os\nprint(1)\n"
+    assert _unfenced("notes.md", "```py\nx\n```") == "```py\nx\n```"
+    assert _unfenced("a.py", "x = 1\n# ```not a fence\n") == "x = 1\n# ```not a fence\n"
+
+
+def test_code_agent_prefers_an_installed_code_model_that_fits():
+    from app.agent.loop import _code_model
+    assert _code_model(["gemma4:12b", "qwen2.5-coder:7b"]) == "qwen2.5-coder:7b"
+    assert _code_model(["gemma4:12b"]) == ""
+    assert _code_model(["nomic-embed-text", "qwen2.5-coder:7b", "qwen2.5-coder:32b"]) == "qwen2.5-coder:7b"
