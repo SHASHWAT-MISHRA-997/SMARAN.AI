@@ -93,6 +93,12 @@ def clean_format(f) -> Dict:
         out["num"] = f["num"]
     if isinstance(f.get("dec"), int) and not isinstance(f.get("dec"), bool) and 0 <= f["dec"] <= 4:
         out["dec"] = f["dec"]
+    if f.get("border") in ("all", "outer", "bottom", "thick"):
+        out["border"] = f["border"]
+    if f.get("wrap") is True:
+        out["wrap"] = True
+    if isinstance(f.get("size"), int) and not isinstance(f.get("size"), bool) and 8 <= f["size"] <= 36:
+        out["size"] = f["size"]
     return out
 
 
@@ -204,7 +210,7 @@ def _number(raw: str):
 def _dress(ws, cells: Dict) -> None:
     """Headers bold and frozen, columns wide enough, and the Summary block
     (utils/sheetDashboard.js) shaded - so a dashboard reads as one in Excel."""
-    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     bold, shade = Font(bold=True), PatternFill("solid", fgColor="E0E7FF")
     for cell in ws[1]:
         if cell.value not in (None, ""):
@@ -238,7 +244,7 @@ def _dress(ws, cells: Dict) -> None:
 
 def _apply_formats(ws, formats: Dict) -> None:
     """The ribbon's bold, colours, fill, alignment and number formats, as Excel styles."""
-    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     for key, f in formats.items():
         if _position(key) is None:
             continue
@@ -246,14 +252,21 @@ def _apply_formats(ws, formats: Dict) -> None:
         if not f:
             continue
         cell = ws[key]
-        if any(k in f for k in ("b", "i", "u", "s", "color")):
+        if any(k in f for k in ("b", "i", "u", "s", "color", "size")):
             cell.font = Font(bold=f.get("b", bool(cell.font and cell.font.bold)), italic=f.get("i", False),
                              underline="single" if f.get("u") else None, strike=f.get("s", False),
-                             color=f["color"][1:].upper() if f.get("color") else None)
+                             color=f["color"][1:].upper() if f.get("color") else None,
+                             size=f.get("size") or (cell.font.size if cell.font else 11))
+        if f.get("border"):
+            thin = Side(style="medium" if f["border"] == "thick" else "thin", color="27272A")
+            cell.border = (Border(bottom=thin) if f["border"] == "bottom"
+                           else Border(left=thin, right=thin, top=thin, bottom=thin))
+        if f.get("wrap") and not f.get("align"):
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
         if f.get("fill"):
             cell.fill = PatternFill("solid", fgColor=f["fill"][1:].upper())
         if f.get("align"):
-            cell.alignment = Alignment(horizontal=f["align"], wrap_text=cell.alignment.wrap_text, vertical="top")
+            cell.alignment = Alignment(horizontal=f["align"], wrap_text=bool(f.get("wrap")) or cell.alignment.wrap_text, vertical="top")
         if _excel_number(f):
             cell.number_format = _excel_number(f)
 

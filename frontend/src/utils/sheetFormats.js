@@ -1,6 +1,6 @@
 /**
  * Cell formatting for sheets, saved beside the cells as
- *   formats: { A1: { b, i, u, s, color, fill, align, num, dec } }
+ *   formats: { A1: { b, i, u, s, color, fill, align, num, dec, border, wrap, size } }
  * num: general | number | inr | usd | percent | date ; dec: 0-4 decimals.
  * The same keys are checked in backend/app/sheets.py (clean, to_xlsx).
  */
@@ -17,6 +17,9 @@ export function cleanFormat(f) {
   if (['left', 'center', 'right'].includes(f.align)) out.align = f.align;
   if (NUMBER_FORMATS.some(([id]) => id === f.num) && f.num !== 'general') out.num = f.num;
   if (Number.isInteger(f.dec) && f.dec >= 0 && f.dec <= 4) out.dec = f.dec;
+  if (['all', 'outer', 'bottom', 'thick'].includes(f.border)) out.border = f.border;
+  if (f.wrap) out.wrap = true;
+  if (Number.isInteger(f.size) && f.size >= 8 && f.size <= 36 && f.size !== 13) out.size = f.size;
   return out;
 }
 
@@ -49,6 +52,11 @@ export function formatCss(f = {}) {
   if (f.color) css.color = f.color;
   if (f.fill) css.backgroundColor = f.fill;
   if (f.align) css.textAlign = f.align;
+  if (f.size) css.fontSize = `${f.size}px`;
+  if (f.wrap) { css.whiteSpace = 'normal'; css.lineHeight = '1.15'; css.overflow = 'hidden'; }
+  if (f.border === 'all') css.boxShadow = 'inset 0 0 0 1px #3f3f46';
+  if (f.border === 'outer' || f.border === 'thick') css.boxShadow = `inset 0 0 0 ${f.border === 'thick' ? 2 : 1}px #27272a`;
+  if (f.border === 'bottom') css.boxShadow = 'inset 0 -2px 0 0 #27272a';
   return css;
 }
 

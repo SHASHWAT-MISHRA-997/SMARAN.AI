@@ -172,6 +172,180 @@ const FUNCTIONS = {
   LOWER: ([a]) => toText(a).toLowerCase(),
   TRIM: ([a]) => toText(a).trim().replace(/\s+/g, ' '),
 };
+
+/* ── Excel's everyday functions ─────────────────────────────────────────────
+   Lookups, conditional totals, dates, text and statistics, as Excel computes
+   them. A range keeps its shape (.rows, .cols) so VLOOKUP and INDEX can read
+   it as a table. Dates are Excel serial numbers (days since 1899-12-30) or
+   ISO text ("2026-11-12"); both are read. */
+
+const EPOCH = Date.UTC(1899, 11, 30);
+const serialOf = (v) => {
+  if (typeof v === 'number') return v;
+  const s = toText(v).trim();
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s) || /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s);
+  if (!m) return toNumber(v);
+  const [y, mo, d] = m[1].length === 4 ? [m[1], m[2], m[3]] : [m[3], m[2], m[1]];
+  return Math.round((Date.UTC(+y, +mo - 1, +d) - EPOCH) / 86400000);
+};
+const dateOf = (v) => new Date(EPOCH + serialOf(v) * 86400000);
+const shape = (a) => (Array.isArray(a) ? { rows: a.rows || a.length, cols: a.cols || 1 } : { rows: 1, cols: 1 });
+const at = (a, r, c) => (Array.isArray(a) ? a[r * shape(a).cols + c] : a);
+const flat = (a) => (Array.isArray(a) ? a.flat() : [a]);
+
+/** Excel criteria: ">5", "<=3", "<>x", "=x", "x", wildcards * and ?. */
+function matcher(criterion) {
+  const raw = toText(criterion);
+  const m = /^(<=|>=|<>|<|>|=)?(.*)$/s.exec(raw);
+  const op = m[1] || '=';
+  const rhs = m[2];
+  const num = rhs.trim() !== '' && !Number.isNaN(Number(rhs)) ? Number(rhs) : null;
+  const wild = /[*?]/.test(rhs) ? new RegExp(`^${rhs.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i') : null;
+  return (v) => {
+    if (num !== null && (typeof v === 'number' || (toText(v).trim() !== '' && !Number.isNaN(Number(v))))) {
+      const x = Number(v);
+      return { '=': x === num, '<>': x !== num, '<': x < num, '>': x > num, '<=': x <= num, '>=': x >= num }[op];
+    }
+    const x = toText(v).toLowerCase(); const y = rhs.toLowerCase();
+    if (op === '=') return wild ? wild.test(toText(v)) : x === y;
+    if (op === '<>') return wild ? !wild.test(toText(v)) : x !== y;
+    return { '<': x < y, '>': x > y, '<=': x <= y, '>=': x >= y }[op];
+  };
+}
+const pickIfs = (pairs) => {
+  const sets = [];
+  for (let i = 0; i < pairs.length; i += 2) sets.push([flat(pairs[i]), matcher(pairs[i + 1])]);
+  const n = sets[0]?.[0].length || 0;
+  return Array.from({ length: n }, (_, k) => sets.every(([vals, ok]) => ok(vals[k])));
+};
+const nums = (list) => list.filter((v) => typeof v === 'number');
+const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+
+function lookupIndex(key, list, exact) {
+  const k = typeof key === 'number' ? key : toText(key).toLowerCase();
+  if (exact) {
+    const wild = typeof key === 'string' && /[*?]/.test(key) ? matcher(key) : null;
+    const i = list.findIndex((v) => (wild ? wild(v) : typeof k === 'number' ? Number(v) === k : toText(v).toLowerCase() === k));
+    return i;
+  }
+  let best = -1;                                   // sorted: the last value <= key
+  for (let i = 0; i < list.length; i += 1) {
+    const v = typeof k === 'number' ? Number(list[i]) : toText(list[i]).toLowerCase();
+    if (v <= k) best = i; else break;
+  }
+  return best;
+}
+
+const MORE = {
+  // conditional totals
+  SUMIF: ([range, crit, sumRange]) => { const ok = matcher(crit); const v = flat(range); const s = sumRange ? flat(sumRange) : v; return v.reduce((t, x, i) => (ok(x) && typeof s[i] === 'number' ? t + s[i] : t), 0); },
+  COUNTIF: ([range, crit]) => { const ok = matcher(crit); return flat(range).filter((x) => ok(x)).length; },
+  AVERAGEIF: ([range, crit, avgRange]) => { const ok = matcher(crit); const v = flat(range); const s = avgRange ? flat(avgRange) : v; const l = nums(v.map((x, i) => (ok(x) ? s[i] : null))); if (!l.length) fail('#DIV/0!'); return mean(l); },
+  SUMIFS: ([sumRange, ...pairs]) => { const keep = pickIfs(pairs); return flat(sumRange).reduce((t, x, i) => (keep[i] && typeof x === 'number' ? t + x : t), 0); },
+  COUNTIFS: (pairs) => pickIfs(pairs).filter(Boolean).length,
+  AVERAGEIFS: ([avgRange, ...pairs]) => { const keep = pickIfs(pairs); const l = nums(flat(avgRange).filter((_, i) => keep[i])); if (!l.length) fail('#DIV/0!'); return mean(l); },
+  MAXIFS: ([r, ...pairs]) => { const keep = pickIfs(pairs); const l = nums(flat(r).filter((_, i) => keep[i])); return l.length ? Math.max(...l) : 0; },
+  MINIFS: ([r, ...pairs]) => { const keep = pickIfs(pairs); const l = nums(flat(r).filter((_, i) => keep[i])); return l.length ? Math.min(...l) : 0; },
+  IFS: (args) => { for (let i = 0; i < args.length; i += 2) if (toBool(args[i])) return args[i + 1]; return fail('#N/A'); },
+  SWITCH: ([value, ...rest]) => { for (let i = 0; i + 1 < rest.length; i += 2) if (toText(rest[i]).toLowerCase() === toText(value).toLowerCase()) return rest[i + 1]; return rest.length % 2 ? rest[rest.length - 1] : fail('#N/A'); },
+  // lookups
+  VLOOKUP: ([key, table, col, approx = true]) => {
+    const { rows, cols } = shape(table); const c = toNumber(col) - 1;
+    if (c < 0 || c >= cols) fail('#REF!');
+    const i = lookupIndex(key, Array.from({ length: rows }, (_, r) => at(table, r, 0)), !toBool(approx));
+    if (i < 0) fail('#N/A');
+    return at(table, i, c);
+  },
+  HLOOKUP: ([key, table, row, approx = true]) => {
+    const { rows, cols } = shape(table); const r = toNumber(row) - 1;
+    if (r < 0 || r >= rows) fail('#REF!');
+    const i = lookupIndex(key, Array.from({ length: cols }, (_, c) => at(table, 0, c)), !toBool(approx));
+    if (i < 0) fail('#N/A');
+    return at(table, r, i);
+  },
+  XLOOKUP: ([key, lookIn, returnFrom, notFound]) => {
+    const i = lookupIndex(key, flat(lookIn), true);
+    if (i < 0) { if (notFound !== undefined) return notFound; fail('#N/A'); }
+    return flat(returnFrom)[i];
+  },
+  INDEX: ([arr, row, col]) => {
+    const { rows, cols } = shape(arr);
+    let r = toNumber(row) - 1; let c = col === undefined ? 0 : toNumber(col) - 1;
+    if (cols > 1 && rows === 1 && col === undefined) { c = r; r = 0; }
+    if (r < 0 || r >= rows || c < 0 || c >= cols) fail('#REF!');
+    return at(arr, r, c);
+  },
+  MATCH: ([key, arr, type = 1]) => {
+    const t = toNumber(type);
+    const i = t === 0 ? lookupIndex(key, flat(arr), true) : lookupIndex(key, flat(arr), false);
+    if (i < 0) fail('#N/A');
+    return i + 1;
+  },
+  // dates
+  TODAY: () => Math.floor((Date.now() - EPOCH) / 86400000 + (-new Date().getTimezoneOffset() / 1440)),
+  NOW: () => (Date.now() - EPOCH) / 86400000 - new Date().getTimezoneOffset() / 1440,
+  DATE: ([y, m, d]) => Math.round((Date.UTC(toNumber(y), toNumber(m) - 1, toNumber(d)) - EPOCH) / 86400000),
+  YEAR: ([d]) => dateOf(d).getUTCFullYear(),
+  MONTH: ([d]) => dateOf(d).getUTCMonth() + 1,
+  DAY: ([d]) => dateOf(d).getUTCDate(),
+  WEEKDAY: ([d, type = 1]) => { const w = dateOf(d).getUTCDay(); return toNumber(type) === 2 ? ((w + 6) % 7) + 1 : w + 1; },
+  DAYS: ([end, startDay]) => serialOf(end) - serialOf(startDay),
+  EDATE: ([d, months]) => { const x = dateOf(d); x.setUTCMonth(x.getUTCMonth() + toNumber(months)); return Math.round((x.getTime() - EPOCH) / 86400000); },
+  NETWORKDAYS: ([a, b]) => { let n = 0; const s = serialOf(a); const e = serialOf(b); for (let k = Math.min(s, e); k <= Math.max(s, e); k += 1) { const w = dateOf(k).getUTCDay(); if (w !== 0 && w !== 6) n += 1; } return n; },
+  // text
+  LEFT: ([t, n = 1]) => toText(t).slice(0, toNumber(n)),
+  RIGHT: ([t, n = 1]) => { const s = toText(t); const k = toNumber(n); return k ? s.slice(-k) : ''; },
+  MID: ([t, start, n]) => toText(t).substr(toNumber(start) - 1, toNumber(n)),
+  FIND: ([what, t, from = 1]) => { const i = toText(t).indexOf(toText(what), toNumber(from) - 1); if (i < 0) fail('#VALUE!'); return i + 1; },
+  SEARCH: ([what, t, from = 1]) => { const i = toText(t).toLowerCase().indexOf(toText(what).toLowerCase(), toNumber(from) - 1); if (i < 0) fail('#VALUE!'); return i + 1; },
+  SUBSTITUTE: ([t, from, to]) => toText(t).split(toText(from)).join(toText(to)),
+  REPLACE: ([t, start, n, by]) => { const s = toText(t); const i = toNumber(start) - 1; return s.slice(0, i) + toText(by) + s.slice(i + toNumber(n)); },
+  PROPER: ([t]) => toText(t).toLowerCase().replace(/(^|[^a-z])([a-z])/g, (m, a, b) => a + b.toUpperCase()),
+  REPT: ([t, n]) => toText(t).repeat(Math.max(0, toNumber(n))),
+  TEXTJOIN: ([sep, skipEmpty, ...parts]) => parts.flatMap(flat).filter((v) => !(toBool(skipEmpty) && isBlank(v))).map(toText).join(toText(sep)),
+  VALUE: ([t]) => toNumber(t),
+  TEXT: ([v, fmt]) => {
+    const f = toText(fmt); const n = typeof v === 'number' ? v : Number(v);
+    if (/[dmy]/i.test(f) && !/0/.test(f)) {
+      const d = dateOf(v); const pad = (x) => String(x).padStart(2, '0');
+      return f.replace(/yyyy/i, d.getUTCFullYear()).replace(/yy/i, String(d.getUTCFullYear()).slice(-2)).replace(/mm/i, pad(d.getUTCMonth() + 1)).replace(/dd/i, pad(d.getUTCDate()));
+    }
+    const dec = (f.split('.')[1] || '').replace(/[^0#]/g, '').length;
+    const pct = f.includes('%');
+    const val = pct ? n * 100 : n;
+    const out = f.includes(',') ? val.toLocaleString('en-IN', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : val.toFixed(dec);
+    return out + (pct ? '%' : '');
+  },
+  EXACT: ([a, b]) => toText(a) === toText(b),
+  // numbers and statistics
+  ROUNDUP: ([a, d = 0]) => { const f = 10 ** toNumber(d); const x = toNumber(a) * f; return (x < 0 ? Math.floor(x) : Math.ceil(x)) / f; },
+  ROUNDDOWN: ([a, d = 0]) => { const f = 10 ** toNumber(d); return Math.trunc(toNumber(a) * f) / f; },
+  INT: ([a]) => Math.floor(toNumber(a)),
+  CEILING: ([a, s = 1]) => Math.ceil(toNumber(a) / toNumber(s)) * toNumber(s),
+  FLOOR: ([a, s = 1]) => Math.floor(toNumber(a) / toNumber(s)) * toNumber(s),
+  PRODUCT: (args) => numbersIn(args).reduce((a, b) => a * b, 1),
+  MEDIAN: (args) => { const l = numbersIn(args).sort((a, b) => a - b); if (!l.length) fail('#NUM!'); const m = l.length >> 1; return l.length % 2 ? l[m] : (l[m - 1] + l[m]) / 2; },
+  MODE: (args) => { const c = new Map(); for (const v of numbersIn(args)) c.set(v, (c.get(v) || 0) + 1); let best = null; let k = 1; for (const [v, n] of c) if (n > k) { best = v; k = n; } if (best === null) fail('#N/A'); return best; },
+  STDEV: (args) => { const l = numbersIn(args); if (l.length < 2) fail('#DIV/0!'); const m = mean(l); return Math.sqrt(l.reduce((t, x) => t + (x - m) ** 2, 0) / (l.length - 1)); },
+  VAR: (args) => { const l = numbersIn(args); if (l.length < 2) fail('#DIV/0!'); const m = mean(l); return l.reduce((t, x) => t + (x - m) ** 2, 0) / (l.length - 1); },
+  LARGE: ([arr, k]) => { const l = numbersIn([arr]).sort((a, b) => b - a); const i = toNumber(k) - 1; if (i < 0 || i >= l.length) fail('#NUM!'); return l[i]; },
+  SMALL: ([arr, k]) => { const l = numbersIn([arr]).sort((a, b) => a - b); const i = toNumber(k) - 1; if (i < 0 || i >= l.length) fail('#NUM!'); return l[i]; },
+  RANK: ([v, arr, order = 0]) => { const l = numbersIn([arr]); const x = toNumber(v); if (!l.includes(x)) fail('#N/A'); return 1 + l.filter((y) => (toNumber(order) ? y < x : y > x)).length; },
+  COUNTBLANK: ([arr]) => flat(arr).filter(isBlank).length,
+  ISBLANK: ([v]) => isBlank(v),
+  ISNUMBER: ([v]) => typeof v === 'number',
+  ISTEXT: ([v]) => typeof v === 'string' && v !== '',
+  PI: () => Math.PI,
+  PMT: ([rate, n, pv, fv = 0, type = 0]) => { const r = toNumber(rate); const N = toNumber(n); const P = toNumber(pv); const F = toNumber(fv); if (!r) return -(P + F) / N; const q = (1 + r) ** N; return -(r * (P * q + F)) / ((q - 1) * (1 + r * toNumber(type))); },
+};
+MORE['STDEV.S'] = MORE.STDEV;
+MORE['VAR.S'] = MORE.VAR;
+MORE['MODE.SNGL'] = MORE.MODE;
+Object.assign(FUNCTIONS, MORE);
+
+/** Every function name, for the function library and autocomplete. */
+export const FUNCTION_NAMES = Object.keys(FUNCTIONS).concat(['IF', 'IFERROR']).sort();
+
 // Worked out lazily: only the branch taken is evaluated.
 const LAZY = new Set(['IF', 'IFERROR']);
 
@@ -216,7 +390,7 @@ export function evaluateSheet(cells) {
       case 'num': case 'str': case 'bool': return node.v;
       case 'ref': {
         const v = valueOf(node.at.row, node.at.col);
-        if (typeof v === 'string' && v.startsWith('#') && v.endsWith('!')) fail(v);
+        if (typeof v === 'string' && /^#(DIV\/0!|REF!|NAME\?|VALUE!|CYCLE!|ERROR!|N\/A|NUM!)$/.test(v)) fail(v);
         return v;
       }
       case 'range': {
@@ -228,6 +402,9 @@ export function evaluateSheet(cells) {
             out.push(v);
           }
         }
+        // The range's shape, for VLOOKUP / INDEX / HLOOKUP.
+        out.rows = Math.abs(node.a.row - node.b.row) + 1;
+        out.cols = Math.abs(node.a.col - node.b.col) + 1;
         return out;
       }
       case 'neg': return -toNumber(run(node.a));
@@ -282,7 +459,7 @@ export function displayValue(v) {
   return v ?? '';
 }
 
-export const isErrorValue = (v) => typeof v === 'string' && /^#(DIV\/0!|REF!|NAME\?|VALUE!|CYCLE!|ERROR!)$/.test(v);
+export const isErrorValue = (v) => typeof v === 'string' && /^#(DIV\/0!|REF!|NAME\?|VALUE!|CYCLE!|ERROR!|N\/A|NUM!)$/.test(v);
 
 /**
  * Rows of cells from pasted or AI text: tab-separated (what Excel and Google

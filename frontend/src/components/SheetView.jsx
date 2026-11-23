@@ -4,8 +4,9 @@ import { buildDashboard } from '../utils/sheetDashboard';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
 import {
-  MAX_COLS, MAX_ROWS, cellId, colName, displayValue, evaluateSheet, isErrorValue, parseCellId, parseTable, toTsv,
+  FUNCTION_NAMES, MAX_COLS, MAX_ROWS, cellId, colName, displayValue, evaluateSheet, isErrorValue, parseCellId, parseTable, toTsv,
 } from '../utils/sheetFormula';
+import { filteredRows, findReplace, removeDuplicates, shiftSheet } from '../utils/sheetEdit';
 import PageExportMenu from './PageExportMenu';
 import { NUMBER_FORMATS, RULES, cleanFormat, formatCss, formatValue, ruleStyles } from '../utils/sheetFormats';
 
@@ -101,20 +102,31 @@ function SheetChart({ chart, values, onChange, onRemove }) {
 }
 
 /** Excel-style Home / Data / View ribbon for the selected cells. */
-function SheetRibbon({ format, onFormat, onClear, onSort, freeze, onFreeze, onUndo, onRedo, onRule }) {
+const FUNCTION_GROUPS = [
+  ['Totals', ['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MIN', 'MAX', 'SUMIF', 'SUMIFS', 'COUNTIF', 'COUNTIFS', 'AVERAGEIF', 'MAXIFS', 'MINIFS']],
+  ['Logic', ['IF', 'IFS', 'IFERROR', 'AND', 'OR', 'NOT', 'SWITCH']],
+  ['Lookup', ['VLOOKUP', 'XLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH']],
+  ['Text', ['CONCAT', 'TEXTJOIN', 'LEFT', 'RIGHT', 'MID', 'LEN', 'FIND', 'SEARCH', 'SUBSTITUTE', 'REPLACE', 'UPPER', 'LOWER', 'PROPER', 'TRIM', 'TEXT', 'VALUE']],
+  ['Date', ['TODAY', 'NOW', 'DATE', 'YEAR', 'MONTH', 'DAY', 'WEEKDAY', 'DAYS', 'EDATE', 'NETWORKDAYS']],
+  ['Maths & stats', ['ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'ABS', 'SQRT', 'POWER', 'MOD', 'PRODUCT', 'MEDIAN', 'MODE', 'STDEV', 'VAR', 'LARGE', 'SMALL', 'RANK', 'CEILING', 'FLOOR', 'PMT', 'PI']],
+];
+
+function SheetRibbon({ format, onFormat, onClear, onSort, freeze, onFreeze, onUndo, onRedo, onRule, onInsert, onDelete,
+  onAutoSum, onFunction, onFilter, filterOn, onDedupe, onFind, gridlines, onGridlines, zoom, onZoom }) {
   const [tab, setTab] = useState('home');
+  const sel = 'rounded-md border border-zinc-300 bg-white px-1 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
   const btn = (on) => `rounded-md px-2 py-1 text-xs font-bold ${on ? 'bg-indigo-600 text-white' : 'text-zinc-800 hover:bg-zinc-200 dark:text-zinc-100 dark:hover:bg-zinc-800'}`;
   const toggle = (k) => onFormat({ [k]: !format[k] });
   return (
     <div className="rounded-lg border border-zinc-200 dark:border-zinc-800" role="toolbar" aria-label="Sheet ribbon"
          onMouseDown={(e) => { if (e.target.closest('button')) e.preventDefault(); }}>
       <div className="flex gap-1 border-b border-zinc-200 px-2 pt-1 text-xs dark:border-zinc-800">
-        {[['home', 'Home'], ['data', 'Data'], ['view', 'View']].map(([id, label]) => (
+        {[['home', 'Home'], ['insert', 'Insert'], ['formulas', 'Formulas'], ['data', 'Data'], ['view', 'View']].map(([id, label]) => (
           <button key={id} type="button" onClick={() => setTab(id)}
                   className={`rounded-t-md px-3 py-1 font-semibold ${tab === id ? 'border-b-2 border-indigo-600 text-indigo-700 dark:text-indigo-300' : 'text-zinc-600 dark:text-zinc-400'}`}>{label}</button>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-1 p-1.5">
+      <div className="flex flex-wrap items-center gap-1 overflow-x-auto p-1.5">
         {tab === 'home' && (
           <>
             <button type="button" className={btn(false)} onClick={onUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
@@ -124,6 +136,9 @@ function SheetRibbon({ format, onFormat, onClear, onSort, freeze, onFreeze, onUn
             <button type="button" aria-pressed={!!format.i} className={`${btn(format.i)} italic`} onClick={() => toggle('i')} title="Italic (Ctrl+I)">I</button>
             <button type="button" aria-pressed={!!format.u} className={`${btn(format.u)} underline`} onClick={() => toggle('u')} title="Underline (Ctrl+U)">U</button>
             <button type="button" aria-pressed={!!format.s} className={`${btn(format.s)} line-through`} onClick={() => toggle('s')} title="Strikethrough">S</button>
+            <select aria-label="Font size" title="Font size" value={format.size || 13} onChange={(e) => onFormat({ size: Number(e.target.value) })} className={sel}>
+              {[8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 36].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
             <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400" title="Text colour">A
               <input type="color" aria-label="Text colour" value={format.color || '#18181b'} onChange={(e) => onFormat({ color: e.target.value })} className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent" />
             </label>
@@ -134,6 +149,11 @@ function SheetRibbon({ format, onFormat, onClear, onSort, freeze, onFreeze, onUn
             {[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']].map(([a, label]) => (
               <button key={a} type="button" aria-pressed={format.align === a} className={btn(format.align === a)} onClick={() => onFormat({ align: format.align === a ? undefined : a })}>{label}</button>
             ))}
+            <button type="button" aria-pressed={!!format.wrap} className={btn(format.wrap)} onClick={() => toggle('wrap')} title="Wrap text">Wrap</button>
+            <select aria-label="Borders" title="Borders" value={format.border || ''} onChange={(e) => onFormat({ border: e.target.value || undefined })} className={sel}>
+              <option value="">No border</option><option value="all">All borders</option><option value="outer">Outline</option>
+              <option value="thick">Thick outline</option><option value="bottom">Bottom border</option>
+            </select>
             <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
             <select aria-label="Number format" value={format.num || 'general'} onChange={(e) => onFormat({ num: e.target.value })}
                     className="rounded-md border border-zinc-300 bg-white px-1 py-1 text-xs text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
@@ -152,15 +172,49 @@ function SheetRibbon({ format, onFormat, onClear, onSort, freeze, onFreeze, onUn
             </select>
           </>
         )}
+        {tab === 'insert' && (
+          <>
+            <button type="button" className={btn(false)} onClick={() => onInsert('row', 0)}>Row above</button>
+            <button type="button" className={btn(false)} onClick={() => onInsert('row', 1)}>Row below</button>
+            <button type="button" className={btn(false)} onClick={() => onInsert('col', 0)}>Column left</button>
+            <button type="button" className={btn(false)} onClick={() => onInsert('col', 1)}>Column right</button>
+            <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
+            <button type="button" className={btn(false)} onClick={() => onDelete('row')}>Delete rows</button>
+            <button type="button" className={btn(false)} onClick={() => onDelete('col')}>Delete columns</button>
+          </>
+        )}
+        {tab === 'formulas' && (
+          <>
+            <button type="button" className={`${btn(false)} text-sm`} onClick={() => onAutoSum('SUM')} title="AutoSum: totals the numbers above or to the left">Σ AutoSum</button>
+            {['AVERAGE', 'COUNT', 'MAX', 'MIN'].map((f) => <button key={f} type="button" className={btn(false)} onClick={() => onAutoSum(f)}>{f[0] + f.slice(1).toLowerCase()}</button>)}
+            <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
+            {FUNCTION_GROUPS.map(([group, names]) => (
+              <select key={group} aria-label={`${group} functions`} value="" onChange={(e) => { if (e.target.value) onFunction(e.target.value); }} className={sel}>
+                <option value="">{group}…</option>{names.filter((n) => FUNCTION_NAMES.includes(n)).map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            ))}
+          </>
+        )}
         {tab === 'data' && (
           <>
             <button type="button" className={btn(false)} onClick={() => onSort(1)}>Sort A → Z</button>
             <button type="button" className={btn(false)} onClick={() => onSort(-1)}>Sort Z → A</button>
-            <span className="text-[11px] text-zinc-600 dark:text-zinc-400">Sorts the table below the header (or the selected rows) by the active cell's column.</span>
+            <span className="mx-1 h-4 w-px bg-zinc-300 dark:bg-zinc-700" />
+            <button type="button" aria-pressed={filterOn} className={btn(filterOn)} onClick={onFilter}>{filterOn ? 'Clear filter' : 'Filter'}</button>
+            <button type="button" className={btn(false)} onClick={onDedupe}>Remove duplicates</button>
+            <button type="button" className={btn(false)} onClick={onFind}>Find &amp; replace</button>
           </>
         )}
         {tab === 'view' && (
-          <button type="button" aria-pressed={freeze} className={btn(freeze)} onClick={onFreeze}>{freeze ? 'Unfreeze top row' : 'Freeze top row'}</button>
+          <>
+            <button type="button" aria-pressed={freeze} className={btn(freeze)} onClick={onFreeze}>{freeze ? 'Unfreeze top row' : 'Freeze top row'}</button>
+            <button type="button" aria-pressed={gridlines} className={btn(gridlines)} onClick={onGridlines}>Gridlines</button>
+            <label className="flex items-center gap-1 text-xs font-semibold text-zinc-600 dark:text-zinc-400">Zoom
+              <select aria-label="Zoom" value={zoom} onChange={(e) => onZoom(Number(e.target.value))} className={sel}>
+                {[50, 75, 90, 100, 110, 125, 150].map((z) => <option key={z} value={z}>{z}%</option>)}
+              </select>
+            </label>
+          </>
         )}
       </div>
     </div>
@@ -183,6 +237,10 @@ export default function SheetView({ page, onSaved, onTitle }) {
   const [view, setView] = useState({ top: 0, height: 600 });
   const [ai, setAi] = useState(null);
   const [exporting, setExporting] = useState('');
+  const [filter, setFilter] = useState(null);        // { col, allowed: Set, top, bottom, values: [] } - this view only
+  const [finder, setFinder] = useState(null);        // { find, replace, matchCase }
+  const [gridlines, setGridlines] = useState(() => { try { return localStorage.getItem('sm_sheet_grid') !== 'off'; } catch { return true; } });
+  const [zoom, setZoom] = useState(100);
   const { status, setStatus, conflict, save, queue } = usePageSave(page, onSaved);
   const values = useMemo(() => evaluateSheet(cells), [cells]);
   // The cells as they are now, for a step that runs after a paste lands.
@@ -297,6 +355,98 @@ export default function SheetView({ page, onSaved, onTitle }) {
     setStatus(`Sorted ${bottom - top + 1} rows by column ${colName(sel.c)}`);
   };
 
+  /** Insert / delete rows or columns, formulas adjusted as Excel does. */
+  const insertAt = (axis, after) => {
+    const bx = box(sel);
+    const count = axis === 'row' ? bx.bottom - bx.top + 1 : bx.right - bx.left + 1;
+    const at = axis === 'row' ? (after ? bx.bottom + 1 : bx.top) : (after ? bx.right + 1 : bx.left);
+    const next = shiftSheet({ cells, formats }, axis, at, count);
+    const nextSize = axis === 'row' ? { rows: Math.min(MAX_ROWS, size.rows + count), cols: size.cols } : { rows: size.rows, cols: Math.min(MAX_COLS, size.cols + count) };
+    remember({ snapshot: true, cells, formats });
+    setCells(next.cells); setFormats(next.formats); setSize(nextSize);
+    persist({ cells: next.cells, ...nextSize, charts, formats: next.formats });
+    setStatus(`Inserted ${count} ${axis === 'row' ? 'row' : 'column'}${count > 1 ? 's' : ''}`);
+  };
+  const deleteAt = (axis) => {
+    const bx = box(sel);
+    const count = axis === 'row' ? bx.bottom - bx.top + 1 : bx.right - bx.left + 1;
+    const at = axis === 'row' ? bx.top : bx.left;
+    const next = shiftSheet({ cells, formats }, axis, at, -count);
+    remember({ snapshot: true, cells, formats });
+    setCells(next.cells); setFormats(next.formats);
+    persist({ cells: next.cells, ...size, charts, formats: next.formats });
+    setStatus(`Deleted ${count} ${axis === 'row' ? 'row' : 'column'}${count > 1 ? 's' : ''}`);
+  };
+  /** AutoSum: the numbers above (or to the left of) the active cell, or under a selected range. */
+  const autoSum = (fn) => {
+    const bx = box(sel);
+    if (bx.bottom > bx.top || bx.right > bx.left) {
+      const r = bx.bottom + 1;
+      changeCells((prev) => {
+        const next = { ...prev };
+        for (let c = bx.left; c <= bx.right; c += 1) next[cellId(r, c)] = `=${fn}(${cellId(bx.top, c)}:${cellId(bx.bottom, c)})`;
+        return next;
+      });
+      if (r >= size.rows) grow(r + 1, size.cols);
+      setStatus(`${fn} added under ${bx.right - bx.left + 1} column${bx.right > bx.left ? 's' : ''}`);
+      return;
+    }
+    const isNum = (r, c) => typeof values[cellId(r, c)] === 'number';
+    let top = sel.r - 1;
+    while (top >= 0 && isNum(top, sel.c)) top -= 1;
+    if (top < sel.r - 1) { setCell(sel.r, sel.c, `=${fn}(${cellId(top + 1, sel.c)}:${cellId(sel.r - 1, sel.c)})`); return; }
+    let left = sel.c - 1;
+    while (left >= 0 && isNum(sel.r, left)) left -= 1;
+    if (left < sel.c - 1) { setCell(sel.r, sel.c, `=${fn}(${cellId(sel.r, left + 1)}:${cellId(sel.r, sel.c - 1)})`); return; }
+    setEdit({ r: sel.r, c: sel.c, text: `=${fn}(` }); typer.current?.focus();
+  };
+  const insertFunction = (name) => {
+    const hints = { VLOOKUP: '=VLOOKUP(value, A1:D20, 2, FALSE)', XLOOKUP: '=XLOOKUP(value, A1:A20, B1:B20, "not found")', SUMIF: '=SUMIF(A1:A20, "criteria", B1:B20)', COUNTIF: '=COUNTIF(A1:A20, "criteria")', IF: '=IF(A1>0, "yes", "no")', TODAY: '=TODAY()', NOW: '=NOW()', PI: '=PI()' };
+    setEdit({ r: sel.r, c: sel.c, text: hints[name] && /TODAY|NOW|PI/.test(name) ? hints[name] : `=${name}(` });
+    setStatus(hints[name] ? `Example: ${hints[name]}` : `${name}( … ) - type the arguments, then Enter`);
+    typer.current?.focus();
+  };
+  /** Filter: keep the rows whose active-column value is ticked (this view only; nothing is deleted). */
+  const openFilter = () => {
+    if (filter) { setFilter(null); setStatus('Filter cleared - all rows shown'); return; }
+    const top = headerRow ? 1 : 0;
+    const bottom = Math.max(top, usedRows - 1);
+    const seen = new Map();
+    for (let r = top; r <= bottom; r += 1) { const v = values[cellId(r, sel.c)]; const k = v === undefined || v === '' ? '(Blanks)' : String(v); seen.set(k, (seen.get(k) || 0) + 1); }
+    setFilter({ col: sel.c, top, bottom, options: [...seen.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })), allowed: new Set(seen.keys()), open: true });
+  };
+  const dedupe = () => {
+    const bx = box(sel);
+    const single = bx.top === bx.bottom;
+    // As Excel: the table around the active cell - the columns joined to it
+    // with no empty column between, down to the first empty row.
+    const filled = (r, c) => { const v = cells[cellId(r, c)]; return v !== undefined && v !== ''; };
+    let left = sel.c; let right = sel.c;
+    while (left > 0 && filled(0, left - 1)) left -= 1;
+    while (right < size.cols - 1 && filled(0, right + 1)) right += 1;
+    let bottom = 0;
+    while (bottom + 1 < size.rows && [...Array(right - left + 1).keys()].some((k) => filled(bottom + 1, left + k))) bottom += 1;
+    const area = single ? { top: headerRow ? 1 : 0, bottom, left, right } : { top: bx.top, bottom: bx.bottom, left: bx.left, right: bx.right };
+    const out = removeDuplicates(cells, area, formats);
+    if (!out.removed) { setStatus('No duplicate rows found'); return; }
+    remember({ snapshot: true, cells, formats });
+    setCells(out.cells); setFormats(out.formats); persist({ cells: out.cells, ...size, charts, formats: out.formats });
+    setStatus(`Removed ${out.removed} duplicate row${out.removed > 1 ? 's' : ''}; the first copy of each was kept`);
+  };
+  const runReplace = (all) => {
+    if (!finder?.find) return;
+    if (!all) {
+      const hit = Object.keys(cells).find((id) => String(cells[id]).toLowerCase().includes(finder.find.toLowerCase()));
+      if (!hit) { setStatus(`"${finder.find}" was not found`); return; }
+      const p = parseCellId(hit); setSel({ r: p.row, c: p.col, r2: p.row, c2: p.col }); setStatus(`Found in ${hit}`);
+      return;
+    }
+    const out = findReplace(cells, finder.find, finder.replace ?? '', { matchCase: finder.matchCase });
+    if (!out.count) { setStatus(`"${finder.find}" was not found`); return; }
+    changeCells(out.cells);
+    setStatus(`Replaced ${out.count} time${out.count > 1 ? 's' : ''}`);
+  };
+
   /** A summary block and charts beside the table at A1 (utils/sheetDashboard.js). */
   const makeDashboard = (from = cells) => {
     const made = buildDashboard(from, charts);
@@ -317,7 +467,11 @@ export default function SheetView({ page, onSaved, onTitle }) {
   const move = (dr, dc, extend = false) => {
     setSel((s) => {
       const base = extend ? { r: s.r2, c: s.c2 } : { r: s.r, c: s.c };
-      const r = Math.min(MAX_ROWS - 1, Math.max(0, base.r + dr));
+      let r = Math.min(MAX_ROWS - 1, Math.max(0, base.r + dr));
+      if (filter && dr) {
+        const hiddenNow = filteredRows(values, filter);
+        while (hiddenNow.has(r) && r > 0 && r < MAX_ROWS - 1) r += Math.sign(dr);
+      }
       const c = Math.min(MAX_COLS - 1, Math.max(0, base.c + dc));
       if (r >= size.rows || c >= size.cols) grow(r + 1, c + 1);
       return extend ? { ...s, r2: r, c2: c } : { r, c, r2: r, c2: c };
@@ -328,7 +482,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const top = sel.r2 * ROW_H; const left = HEAD_W + sel.c2 * COL_W;
+    const top = rowTop(sel.r2) - ROW_H; const left = HEAD_W + sel.c2 * COL_W;
     if (top < el.scrollTop) el.scrollTop = top;
     else if (top + ROW_H * 2 > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H * 2 - el.clientHeight;
     if (left - HEAD_W < el.scrollLeft) el.scrollLeft = left - HEAD_W;
@@ -514,10 +668,16 @@ export default function SheetView({ page, onSaved, onTitle }) {
 
   const b = box(sel);
   const activeId = cellId(sel.r, sel.c);
-  const firstRow = Math.max(0, Math.floor(view.top / ROW_H) - 5);
-  const lastRow = Math.min(size.rows - 1, firstRow + Math.ceil(view.height / ROW_H) + 10);
-  const shownRows = [];
-  for (let r = firstRow; r <= lastRow; r += 1) shownRows.push(r);
+  // Rows on screen, in order: a filter leaves out rows, so a row's place on
+  // screen is its position in this list, not its number.
+  const hidden = filter ? filteredRows(values, filter) : null;
+  const order = [];
+  for (let r = 0; r < size.rows; r += 1) if (!hidden || !hidden.has(r)) order.push(r);
+  const place = new Map(order.map((r, i) => [r, i]));
+  const rowTop = (r) => ((place.get(r) ?? r) + 1) * ROW_H;
+  const firstPos = Math.max(0, Math.floor(view.top / ROW_H) - 5);
+  const lastPos = Math.min(order.length - 1, firstPos + Math.ceil(view.height / ROW_H) + 10);
+  const shownRows = order.slice(firstPos, lastPos + 1);
   const cols = Array.from({ length: size.cols }, (_, c) => c);
 
   // The look of a real spreadsheet, worked out from the data rather than
@@ -563,7 +723,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
                        onMouseEnter={() => { if (dragging.current) setSel((s) => ({ ...s, r2: r, c2: c })); }}
                        onDoubleClick={() => { setEdit({ r, c, text: cells[id] ?? '' }); typer.current?.focus(); }}
                        style={{ width: COL_W, ...formatCss(formats[id]), ...conditional[id] }}
-                       className={`shrink-0 truncate border-b border-r border-zinc-200 px-1.5 leading-[27px] dark:border-zinc-800 ${typeof value === 'number' ? 'text-right tabular-nums' : ''} ${isErrorValue(value) ? 'text-rose-500' : ''} ${inRange ? 'bg-indigo-500/10' : headerRow && r === 0 && c < usedCols ? 'bg-indigo-600/10 font-bold text-indigo-900 dark:bg-indigo-400/15 dark:text-indigo-100' : r > 0 && r < usedRows && c < usedCols && r % 2 === 0 ? 'bg-zinc-50 dark:bg-white/[0.025]' : ''} ${active ? 'outline outline-2 -outline-offset-2 outline-indigo-500' : ''}`}>
+                       className={`shrink-0 truncate ${gridlines ? 'border-b border-r border-zinc-200' : 'border-b border-r border-transparent'} px-1.5 leading-[27px] dark:border-zinc-800 ${typeof value === 'number' ? 'text-right tabular-nums' : ''} ${isErrorValue(value) ? 'text-rose-500' : ''} ${inRange ? 'bg-indigo-500/10' : headerRow && r === 0 && c < usedCols ? 'bg-indigo-600/10 font-bold text-indigo-900 dark:bg-indigo-400/15 dark:text-indigo-100' : r > 0 && r < usedRows && c < usedCols && r % 2 === 0 ? 'bg-zinc-50 dark:bg-white/[0.025]' : ''} ${active ? 'outline outline-2 -outline-offset-2 outline-indigo-500' : ''}`}>
                     {formatValue(value, formats[id]) ?? pretty(value)}
                   </div>
                 );
@@ -600,7 +760,35 @@ export default function SheetView({ page, onSaved, onTitle }) {
           </div>
         )}
         <SheetRibbon format={formats[activeId] || {}} onFormat={formatRange} onClear={clearFormats} onSort={sortRows}
-                     freeze={freeze} onFreeze={toggleFreeze} onUndo={() => undo()} onRedo={redo} onRule={addRule} />
+                     freeze={freeze} onFreeze={toggleFreeze} onUndo={() => undo()} onRedo={redo} onRule={addRule}
+                     onInsert={(axis, after) => insertAt(axis, after)} onDelete={deleteAt} onAutoSum={autoSum} onFunction={insertFunction}
+                     onFilter={openFilter} filterOn={Boolean(filter)} onDedupe={dedupe} onFind={() => setFinder({ find: '', replace: '', matchCase: false })}
+                     gridlines={gridlines} onGridlines={() => setGridlines((g) => { try { localStorage.setItem('sm_sheet_grid', g ? 'off' : 'on'); } catch { /* private */ } return !g; })}
+                     zoom={zoom} onZoom={setZoom} />
+        {filter?.open && (
+          <div className="rounded-lg border border-indigo-300/50 bg-indigo-50/60 p-2 text-xs dark:border-indigo-800 dark:bg-indigo-950/30">
+            <div className="mb-1 flex items-center justify-between font-semibold">Filter column {colName(filter.col)} - tick the values to show
+              <span className="flex gap-2"><button type="button" className="underline" onClick={() => setFilter({ ...filter, allowed: new Set(filter.options.map(([k]) => k)) })}>All</button>
+                <button type="button" className="underline" onClick={() => setFilter({ ...filter, allowed: new Set() })}>None</button>
+                <button type="button" className="rounded bg-indigo-600 px-2 text-white" onClick={() => { setFilter({ ...filter, open: false }); setStatus(`Showing rows where ${colName(filter.col)} is one of ${filter.allowed.size} value${filter.allowed.size === 1 ? '' : 's'}`); }}>Done</button></span></div>
+            <div className="flex max-h-32 flex-wrap gap-x-3 gap-y-1 overflow-y-auto">
+              {filter.options.map(([k, n]) => (
+                <label key={k} className="flex items-center gap-1"><input type="checkbox" className="accent-indigo-600" checked={filter.allowed.has(k)}
+                  onChange={() => { const a = new Set(filter.allowed); if (a.has(k)) a.delete(k); else a.add(k); setFilter({ ...filter, allowed: a }); }} />{k} <span className="text-zinc-500">({n})</span></label>
+              ))}
+            </div>
+          </div>
+        )}
+        {finder && (
+          <form className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 p-2 text-xs dark:border-zinc-800" onSubmit={(e) => { e.preventDefault(); runReplace(false); }}>
+            <input autoFocus value={finder.find} onChange={(e) => setFinder({ ...finder, find: e.target.value })} placeholder="Find" aria-label="Find" className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700" />
+            <input value={finder.replace} onChange={(e) => setFinder({ ...finder, replace: e.target.value })} placeholder="Replace with" aria-label="Replace with" className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700" />
+            <label className="flex items-center gap-1"><input type="checkbox" checked={finder.matchCase} onChange={(e) => setFinder({ ...finder, matchCase: e.target.checked })} /> Match case</label>
+            <button type="submit" className="rounded-md border border-zinc-300 px-2 py-1 font-semibold dark:border-zinc-700">Find</button>
+            <button type="button" onClick={() => runReplace(true)} className="rounded-md bg-indigo-600 px-2 py-1 font-semibold text-white">Replace all</button>
+            <button type="button" aria-label="Close" onClick={() => setFinder(null)}><X className="h-3.5 w-3.5" /></button>
+          </form>
+        )}
         <div className="flex items-center gap-2 rounded-lg border border-zinc-200 px-2 py-1 text-sm dark:border-zinc-800">
           <span className="w-20 shrink-0 font-mono text-xs font-bold text-zinc-600 dark:text-zinc-400">{rangeName(sel)}</span>
           <span className="text-zinc-600 dark:text-zinc-400">fx</span>
@@ -619,7 +807,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
            onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}>
         <div ref={grid} role="grid" aria-label="Sheet" aria-rowcount={size.rows} aria-colcount={size.cols}
              onMouseUp={() => { dragging.current = false; }}
-             style={{ width: HEAD_W + size.cols * COL_W, height: (size.rows + 1) * ROW_H }} className="relative select-none text-[13px] text-zinc-900 outline-none dark:text-zinc-100">
+             style={{ width: HEAD_W + size.cols * COL_W, height: (order.length + 1) * ROW_H, zoom: zoom / 100 }} className={`relative select-none text-[13px] text-zinc-900 outline-none dark:text-zinc-100 ${gridlines ? '' : 'sheet-nogrid'}`}>
           <div className="sticky top-0 z-20 flex" style={{ height: ROW_H }}>
             <div className="sticky left-0 z-30 border-b border-r border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900" style={{ width: HEAD_W }} />
             {cols.map((c) => (
@@ -631,13 +819,13 @@ export default function SheetView({ page, onSaved, onTitle }) {
                  onCopy={onCopy} onCut={onCut} onPaste={onPaste}
                  onBlur={(e) => { if (edit && e.relatedTarget?.getAttribute('aria-label') !== 'Cell contents') commit(); }}
                  autoComplete="off" spellCheck={false}
-                 style={{ top: ((edit ? edit.r : sel.r) + 1) * ROW_H, left: HEAD_W + (edit ? edit.c : sel.c) * COL_W, width: COL_W, height: ROW_H }}
+                 style={{ top: rowTop(edit ? edit.r : sel.r), left: HEAD_W + (edit ? edit.c : sel.c) * COL_W, width: COL_W, height: ROW_H }}
                  className={`absolute z-[15] px-1.5 font-mono outline-none ${edit ? 'border-2 border-indigo-500 bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100' : 'pointer-events-none bg-transparent text-transparent caret-transparent'}`} />
           {freeze && (
             <div className="sticky z-[16] flex shadow-[0_2px_0_0_rgb(99_102_241/0.5)]" style={{ top: ROW_H, height: ROW_H }}>{rowCells(0)}</div>
           )}
           {shownRows.filter((r) => !(freeze && r === 0)).map((r) => (
-            <div key={r} className="absolute left-0 flex" style={{ top: (r + 1) * ROW_H, height: ROW_H }}>{rowCells(r)}</div>
+            <div key={r} className="absolute left-0 flex" style={{ top: rowTop(r), height: ROW_H }}>{rowCells(r)}</div>
           ))}
         </div>
       </div>
@@ -645,7 +833,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
       <div className="flex flex-wrap items-center gap-2 px-4 py-2 text-xs sm:px-6">
         <button type="button" disabled={size.rows >= MAX_ROWS} onClick={() => grow(size.rows + 20, size.cols)} className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 disabled:opacity-40 dark:hover:bg-zinc-800"><Plus className="h-3.5 w-3.5" /> 20 rows</button>
         <button type="button" disabled={size.cols >= MAX_COLS} onClick={() => grow(size.rows, size.cols + 1)} className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 disabled:opacity-40 dark:hover:bg-zinc-800"><Plus className="h-3.5 w-3.5" /> Column</button>
-        <span className="text-zinc-600 dark:text-zinc-400">{size.rows} rows × {size.cols} columns · formulas: =SUM(A1:A9) =AVERAGE =IF =ROUND and more</span>
+        <span className="text-zinc-600 dark:text-zinc-400">{size.rows} rows × {size.cols} columns{filter ? ` · filtered: ${order.length} shown` : ''} · {FUNCTION_NAMES.length} functions (Formulas tab)</span>
       </div>
 
       {charts.length > 0 && (
