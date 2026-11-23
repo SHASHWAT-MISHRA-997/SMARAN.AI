@@ -15,8 +15,8 @@ SMARAN.AI 1.1.88
 • Photo Analysis shows live progress with a percentage, time and Cancel.
 • Video Studio: a free storyboard video that works on every PC (no special graphics card needed).
 • Plugins & Skills list loads reliably after sign-in.
-• Research: search real papers (OpenAlex, Semantic Scholar, Crossref) with clickable sources, Consensus-style answers, citation support/contrast, review tables, chat with PDFs, literature reviews with checked citations, paper maps, journal finder, reference checker (flags retracted and invented papers), equation-to-LaTeX, text-to-diagram and table-to-chart.
-• Writing: Jenni-style autocomplete in Docs (Tab to accept).
+• Research: search real papers (OpenAlex, Semantic Scholar, Crossref) with clickable sources, yes-or-no evidence answers, citation support/contrast, review tables, chat with PDFs, literature reviews with checked citations, paper maps, journal finder, reference checker (flags retracted and invented papers), equation-to-LaTeX, text-to-diagram and table-to-chart.
+• Writing: AI autocomplete in Docs (Tab to accept).
 • Exact answers from your Excel, PDF and Word files, with file versions and memory after restart.
 • Sheets: Insert, Formulas, Data and View tabs, 75 more functions, sort, filter, remove duplicates, find & replace.
 • Image Studio: photoreal models first; honest message instead of low-quality faces.
