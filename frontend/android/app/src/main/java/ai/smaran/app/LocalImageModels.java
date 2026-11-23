@@ -129,25 +129,25 @@ public final class LocalImageModels {
             1_200_000_000L, "https://huggingface.co/xororz/sd-mnn/resolve/main/ChilloutMix.zip", "", false));
 
         // NPU Models - SDXL (xororz/sdxl-qnn)
-        list.add(new Model("npu-illustrious-v16", "Illustrious v16", "WAI Illustrious SDXL v16", "npu", "sdxl", "1024×1024", 1024, 1024, 20, 6.0, false,
+        list.add(new Model("npu-illustrious-v16", "Illustrious v16", "WAI Illustrious SDXL v16", "npu", "sdxl", "1024\u00d71024", 1024, 1024, 20, 6.0, false,
             4_200_000_000L, "https://huggingface.co/xororz/sdxl-qnn/resolve/main/illustrious_v16_qnn2.28_8gen3.zip", "", false));
-        list.add(new Model("npu-illustrious-v16-dmd2", "Illustrious v16 DMD2", "Merged with DMD2 LoRA", "npu", "sdxl", "1024×1024", 1024, 1024, 6, 1.2, true,
+        list.add(new Model("npu-illustrious-v16-dmd2", "Illustrious v16 DMD2", "Merged with DMD2 LoRA", "npu", "sdxl", "1024\u00d71024", 1024, 1024, 6, 1.2, true,
             3_722_127_035L, "https://huggingface.co/xororz/sdxl-qnn/resolve/main/illustrious_v16_dmd2_qnn2.28_8gen3.zip", "", false));
-        list.add(new Model("npu-cyberrealistic-v10", "CyberRealistic v10", "Realistic Image Generation", "npu", "sdxl", "1024×1024", 1024, 1024, 20, 6.0, false,
+        list.add(new Model("npu-cyberrealistic-v10", "CyberRealistic v10", "Realistic Image Generation", "npu", "sdxl", "1024\u00d71024", 1024, 1024, 20, 6.0, false,
             4_200_000_000L, "https://huggingface.co/xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_qnn2.28_8gen3.zip", "", false));
-        list.add(new Model("npu-cyberrealistic-v10-dmd2", "CyberRealistic v10 DMD2", "Merged with DMD2 LoRA", "npu", "sdxl", "1024×1024", 1024, 1024, 6, 1.2, true,
+        list.add(new Model("npu-cyberrealistic-v10-dmd2", "CyberRealistic v10 DMD2", "Merged with DMD2 LoRA", "npu", "sdxl", "1024\u00d71024", 1024, 1024, 6, 1.2, true,
             3_745_395_451L, "https://huggingface.co/xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_dmd2_qnn2.28_8gen3.zip", "", false));
 
         // NPU Models - SD 1.5 (xororz/sd-qnn)
-        list.add(new Model("npu-anything-v5", "Anything V5.0", "Anime Image Generation", "npu", "sd15", "512×512", 512, 512, 20, 7.0, false,
+        list.add(new Model("npu-anything-v5", "Anything V5.0", "Anime Image Generation", "npu", "sd15", "512\u00d7512", 512, 512, 20, 7.0, false,
             995_100_213L, sd15QnnZip("AnythingV5", chip), "", false));
-        list.add(new Model("npu-qteamix", "QteaMix", "Chibi Style Anime", "npu", "sd15", "512×512", 512, 512, 20, 7.0, false,
+        list.add(new Model("npu-qteamix", "QteaMix", "Chibi Style Anime", "npu", "sd15", "512\u00d7512", 512, 512, 20, 7.0, false,
             1_100_000_000L, sd15QnnZip("QteaMix", chip), "", false));
-        list.add(new Model("npu-absolute-reality", "Absolute Reality", "Realistic Image Generation", "npu", "sd15", "512×512", 512, 512, 20, 7.0, false,
+        list.add(new Model("npu-absolute-reality", "Absolute Reality", "Realistic Image Generation", "npu", "sd15", "512\u00d7512", 512, 512, 20, 7.0, false,
             1_100_000_000L, sd15QnnZip("AbsoluteReality", chip), "", false));
-        list.add(new Model("npu-cuteyukimix", "CuteYukiMix", "Cute Style Anime", "npu", "sd15", "512×512", 512, 512, 20, 7.0, false,
+        list.add(new Model("npu-cuteyukimix", "CuteYukiMix", "Cute Style Anime", "npu", "sd15", "512\u00d7512", 512, 512, 20, 7.0, false,
             1_100_000_000L, sd15QnnZip("CuteYukiMix", chip), "", false));
-        list.add(new Model("npu-chilloutmix", "ChilloutMix", "ChilloutMix Series", "npu", "sd15", "512×512", 512, 512, 20, 7.0, false,
+        list.add(new Model("npu-chilloutmix", "ChilloutMix", "ChilloutMix Series", "npu", "sd15", "512\u00d7512", 512, 512, 20, 7.0, false,
             1_100_000_000L, sd15QnnZip("ChilloutMix", chip), "", false));
 
         return list;
@@ -188,7 +188,7 @@ public final class LocalImageModels {
                     o.optString("description", "Custom Model"),
                     o.optString("backend", "cpu"),
                     cat,
-                    o.optString("resolution", dim + "×" + dim),
+                    o.optString("resolution", dim + "x" + dim),
                     dim, dim, 20, "sdxl".equals(cat) ? 6.0 : 7.0, false,
                     o.optLong("bytes", 0L),
                     o.optString("url", ""),
@@ -501,7 +501,7 @@ public final class LocalImageModels {
         String cat = "sdxl".equals(category) ? "sdxl" : "sd15";
         String be = "npu".equals(backend) ? "npu" : "cpu";
         int dim = "sdxl".equals(cat) ? 1024 : 512;
-        String res = (resolution != null && !resolution.trim().isEmpty()) ? resolution.trim() : (dim + "×" + dim);
+        String res = (resolution != null && !resolution.trim().isEmpty()) ? resolution.trim() : (dim + "x" + dim);
 
         String url = "";
         String localPath = "";

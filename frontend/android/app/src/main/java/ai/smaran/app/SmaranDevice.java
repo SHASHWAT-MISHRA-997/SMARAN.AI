@@ -1047,7 +1047,7 @@ public class SmaranDevice extends Plugin {
         }).start();
     }
 
-    // ── tasks asked for in words (PhoneTasks): the last step is the person's ──
+    // \u2500\u2500 tasks asked for in words (PhoneTasks): the last step is the person's \u2500\u2500
 
     /** People whose name matches; asks for the contacts permission first. */
     @PluginMethod
@@ -1083,7 +1083,7 @@ public class SmaranDevice extends Plugin {
             call.getString("amount", ""), call.getString("note", "")));
     }
 
-    // ── models on the phone (LocalModels / LocalLlm): no internet, no key ──
+    // \u2500\u2500 models on the phone (LocalModels / LocalLlm): no internet, no key \u2500\u2500
 
     @PluginMethod
     public void localModels(PluginCall call) {
@@ -1235,7 +1235,7 @@ public class SmaranDevice extends Plugin {
             call.getString("text", ""), print == null ? 0 : print));
     }
 
-    // ── Offline Local Dream Image Models on Phone (CPU MNN / Snapdragon QNN) ──
+    // \u2500\u2500 Offline Local Dream Image Models on Phone (CPU MNN / Snapdragon QNN) \u2500\u2500
 
     @PluginMethod
     public void localImageModels(PluginCall call) {

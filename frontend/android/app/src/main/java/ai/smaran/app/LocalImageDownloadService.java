@@ -122,7 +122,11 @@ public class LocalImageDownloadService extends Service {
             stopSelfIfIdle();
             return START_NOT_STICKY;
         }
-        promoteForeground("Preparing " + m.name + "…", 0, 0, true, m.id);
+        // A redelivered intent after the process was killed skips enqueue(),
+        // so mark it again for the panel to show it as downloading.
+        activeIds.put(m.id, Boolean.TRUE);
+        LocalImageModels.markQueued(m.id);
+        promoteForeground("Preparing " + m.name + "\u2026", 0, 0, true, m.id);
         acquireLocks();
         pendingCount.incrementAndGet();
         executor.execute(() -> {
@@ -151,7 +155,11 @@ public class LocalImageDownloadService extends Service {
                 }
             }
         });
-        return START_NOT_STICKY;
+        // Some phones (OPPO/ColorOS seen 2026-11-24) kill the app process even
+        // while this foreground service runs. Redelivering the start intent
+        // makes Android restart the download, which resumes from the .part
+        // file with an HTTP Range request instead of stopping silently.
+        return START_REDELIVER_INTENT;
     }
 
     private void stopSelfIfIdle() {
