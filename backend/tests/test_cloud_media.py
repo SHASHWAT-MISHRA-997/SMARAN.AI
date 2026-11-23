@@ -226,7 +226,7 @@ def test_a_busy_hugging_face_is_made_on_ai_horde_and_said(monkeypatch, tmp_path)
                                       str(tmp_path / "c.png"), notes.append)
     assert made["used"] == ("huggingface", "ai-horde-fallback") and Path(made["path"]).exists()
     assert made["path"].endswith(".png")
-    assert (made["width"], made["height"]) == (320, 576)
+    assert (made["width"], made["height"]) == (576, 1024)
     assert any("AI Horde" in n for n in notes)
     # the service is told which build is calling, not a version typed in once
     assert sent["headers"]["Client-Agent"] == "SMARAN.AI:%s:app" % APP_VERSION
