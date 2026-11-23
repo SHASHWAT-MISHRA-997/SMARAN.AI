@@ -82,7 +82,7 @@ export function removeDuplicates(cells, { top, bottom, left, right }, formats = 
     const row = [];
     for (let c = left; c <= right; c += 1) row.push(String(cells[cellId(r, c)] ?? '').trim().toLowerCase());
     if (row.every((v) => v === '')) continue;
-    const key = row.join('');
+    const key = row.join(String.fromCharCode(1));
     if (seen.has(key)) drop.push(r); else seen.add(key);
   }
   let sheet = { cells, formats };
