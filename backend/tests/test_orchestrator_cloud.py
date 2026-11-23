@@ -28,3 +28,4 @@ def test_lead_plans_and_reviews_workers_build(monkeypatch):
     assert cands[1].provider == ""                 # local stays local
     assert order_for_role(cands, "review")[0].model == "gemini-3-pro"
     assert order_for_role(cands, "feature")[0].model == "qwen2.5-coder:7b"
+    assert order_for_role(cands, "ui")[0].model == "qwen2.5-coder:7b"   # builders build every part

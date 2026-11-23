@@ -86,7 +86,7 @@ def _candidates(choices: List[ModelChoice], lead: str = "") -> List[Candidate]:
         label = "%s/%s" % (provider or "local", c.model)
         # The lead plans and reviews (both "reasoning" work); the others are
         # the builders. Ranking by capability puts each where it belongs.
-        caps = tuple(c.capabilities) or (("reasoning",) if lead and label == lead else ("code",))
+        caps = tuple(c.capabilities) or (("reasoning",) if lead and label == lead else ("code", "long_context"))
         chosen.append(Candidate(provider=provider, model=c.model, api_key=key, capabilities=caps))
     if chosen:
         return chosen
