@@ -8,6 +8,7 @@
  * yourself.
  */
 
+import * as team from './team';
 import * as vscode from 'vscode';
 
 import { APPROVALS, REACHES } from './agent/modes';
@@ -79,6 +80,7 @@ export function activate(context: vscode.ExtensionContext): void {
         }
     };
 
+    team.register(context);
     context.subscriptions.push(
         vscode.commands.registerCommand('smaran.startAgent', open),
 

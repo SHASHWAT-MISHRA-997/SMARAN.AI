@@ -3,7 +3,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
-import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2, AudioLines, Square } from 'lucide-react';
+import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2, AudioLines, Square, Users } from 'lucide-react';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -1877,6 +1877,10 @@ const ChatArea = ({
   // request in the box; Auto-correct fixes typos and dictation slips just
   // before a typed message is sent, and sends the original if it is slow.
   const [enhancing, setEnhancing] = useState(false);
+  // Code's Team switch: a request goes to the orchestrator team (Director).
+  const [codeTeam, setCodeTeam] = useState(() => {
+    try { return localStorage.getItem('sm_code_team') === '1'; } catch { return false; }
+  });
   const [autoCorrect, setAutoCorrect] = useState(() => {
     try { return localStorage.getItem('sm_auto_correct') === '1'; } catch { return false; }
   });
@@ -1889,6 +1893,9 @@ const ChatArea = ({
      names SMARAN knows are spelt right afterwards: "isamran.ai" and "Sarswar
      Mishra" survived auto-correct (owner, 2026-11-23). */
   const polishPrompt = async (text, mode, signal) => {
+    // In Code, Enhance writes a brief for the coding agent (goal, stack,
+    // files, checks) rather than a chat question.
+    if (mode === 'enhance' && activeSection === 'code' && !noBackend()) mode = 'code';
     let out = '';
     if (noBackend()) {
       const provider = standalone.getProvider();
@@ -5308,6 +5315,12 @@ const ChatArea = ({
      * it works in ~/SMARAN/Code (backend agent/tools.py) - requiring an open
      * folder here sent every such task to chat, which answered "save this
      * code to fizz.py and run it yourself". */
+    // Team: the orchestrator plans, the best models build, it reviews.
+    if (activeSection === 'code' && codeTeam && !isVoiceTurn && !noBackend()) {
+      window.dispatchEvent(new CustomEvent('smaran:director-run', { detail: { request: userPrompt } }));
+      setInput('');
+      return;
+    }
     if (activeSection === 'code' && !isVoiceTurn && !noBackend()) {
       await runCodeAgent({ userPrompt, assistantId: assistantMessage.id, sessionId: targetSessionId, sendId: mySend });
       // The run is over; the companion stops saying "Crafting response…".
@@ -6955,6 +6968,15 @@ const ChatArea = ({
                 is for. Listening is on by default now and switchable in
                 settings, so the composer does not need a control for it. */}
 
+            {activeSection === 'code' && (
+              <button type="button"
+                onClick={() => setCodeTeam((on) => { try { localStorage.setItem('sm_code_team', on ? '0' : '1'); } catch { /* private */ } return !on; })}
+                title={codeTeam ? 'Team is on: an orchestrator model plans, the best local and cloud models build, and it reviews the result. Click for one agent.' : 'One agent works on it. Click for Team: an orchestrator plus the best models for each part.'}
+                aria-pressed={codeTeam}
+                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${codeTeam ? 'bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/50' : 'text-zinc-400 hover:text-white hover:bg-white/5'}`}>
+                <Users className="w-3.5 h-3.5" /><span>{codeTeam ? 'Team ON' : 'Team'}</span>
+              </button>
+            )}
             {/* Prompt Enhancer: rewrite what is in the box; right-click (or long-press) toggles auto-correct */}
             <button
               type="button"

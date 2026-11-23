@@ -176,6 +176,10 @@ const DirectorPanel = ({ isOpen, onClose }) => {
   const [chosen, setChosen] = useState([]);
   // The orchestrator: plans, hands out tasks, reviews. One of `chosen`.
   const [lead, setLead] = useState('');
+  // SMARAN picks the team: the best reasoning model leads, the best coders
+  // build, from your local models and saved cloud keys.
+  const [autoTeam, setAutoTeam] = useState(true);
+  const pendingStart = useRef(false);
   const [allowPaid, setAllowPaid] = useState(false);
   const [applyChanges, setApplyChanges] = useState(false);
   const [run, setRun] = useState(null);
@@ -213,6 +217,19 @@ const DirectorPanel = ({ isOpen, onClose }) => {
     return undefined;
   }, [isOpen]);
 
+  useEffect(() => {
+    const take = (event) => {
+      const text = event.detail?.request || '';
+      if (!text) return;
+      setRequest(text);
+      setAutoTeam(true);
+      setAllowPaid(true);
+      pendingStart.current = true;
+    };
+    window.addEventListener('smaran:director-run', take);
+    return () => window.removeEventListener('smaran:director-run', take);
+  }, []);
+
   // Escape closes, which is the one shortcut a panel like this must have.
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -245,12 +262,13 @@ const DirectorPanel = ({ isOpen, onClose }) => {
         body: JSON.stringify({
           request,
           root,
-          models: chosen.map((label) => {
+          models: autoTeam ? [] : chosen.map((label) => {
             const cut = label.indexOf('/');
             const provider = label.slice(0, cut);
             return { provider: provider === 'local' ? '' : provider, model: label.slice(cut + 1) };
           }),
           lead: lead && chosen.includes(lead) ? lead : (chosen[0] || ''),
+          auto_team: autoTeam,
           allow_paid: allowPaid,
           apply_changes: applyChanges,
         }),
@@ -263,6 +281,15 @@ const DirectorPanel = ({ isOpen, onClose }) => {
       setBusy(false);
     }
   };
+
+  // A request handed over by Code's Team switch starts by itself once the
+  // folder is known.
+  useEffect(() => {
+    if (isOpen && pendingStart.current && request.trim() && root.trim() && !busy && !run) {
+      pendingStart.current = false;
+      start();
+    }
+  });
 
   const cancel = async () => {
     if (!run) return;
@@ -359,7 +386,13 @@ const DirectorPanel = ({ isOpen, onClose }) => {
                 />
               </div>
 
-              <fieldset>
+              <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-cyan-400/30 bg-cyan-500/10 p-3 text-sm text-zinc-100">
+                <input type="checkbox" checked={autoTeam} onChange={(e) => { setAutoTeam(e.target.checked); if (e.target.checked) setAllowPaid(true); }}
+                  className="mt-0.5 h-4 w-4 accent-cyan-400" />
+                <span>Let SMARAN pick the team
+                  <span className="block text-[11px] text-zinc-400">The strongest reasoning model becomes the orchestrator and the best coders build - local, cloud or both, from what you have. Uses your saved cloud keys.</span></span>
+              </label>
+              {!autoTeam && <fieldset>
                 <legend className="mb-1 text-xs font-medium text-zinc-400">Team - tick the models, then pick the orchestrator</legend>
                 {models.local.length === 0 && models.cloud.length === 0 ? (
                   <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
@@ -405,7 +438,7 @@ const DirectorPanel = ({ isOpen, onClose }) => {
                     <p className="text-[11px] text-zinc-500">The orchestrator plans the work, hands each task to the other models and reviews what they wrote. With one model ticked, it does everything.</p>
                   </div>
                 )}
-              </fieldset>
+              </fieldset>}
 
               <div className="space-y-2 rounded-lg border border-white/10 bg-white/[0.02] p-3">
                 <label className="flex cursor-pointer items-start gap-2 text-sm text-zinc-200">
@@ -442,7 +475,7 @@ const DirectorPanel = ({ isOpen, onClose }) => {
               <button
                 type="button"
                 onClick={start}
-                disabled={busy || !request.trim() || !root.trim() || chosen.length === 0}
+                disabled={busy || !request.trim() || !root.trim() || (!autoTeam && chosen.length === 0)}
                 className="flex w-full items-center justify-center gap-2 rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-medium text-black hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
               >
                 <Play className="h-4 w-4" aria-hidden="true" />

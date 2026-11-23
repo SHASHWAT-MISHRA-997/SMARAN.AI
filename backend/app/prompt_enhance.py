@@ -36,6 +36,17 @@ ENHANCE_RULES = (
     "English; Hindi stays Hindi; English stays English. Keep it concise - a well-structured paragraph or a short list. "
     "Return only the rewritten request, with no preface, no quotes and no explanation."
 )
+CODE_RULES = (
+    "You rewrite a request to a coding agent so it can build exactly what is wanted. "
+    "You do NOT write code or answer. Fix spelling, grammar and speech-to-text mistakes. "
+    "Turn it into a short, clear brief: the goal in one line; then, only where the request states or "
+    "clearly implies them, the language or framework, the files or folders involved, the features as a "
+    "short list, and how to tell it works (acceptance checks). "
+    "Keep every name, file, path, URL, number and code snippet exactly. Never invent requirements, "
+    "libraries or files the user did not ask for. Keep the user's language (Hinglish stays Hinglish). "
+    "Return only the rewritten brief, with no preface and no explanation."
+)
+
 CORRECT_RULES = (
     "Correct the spelling, grammar, punctuation and speech-to-text mistakes in the user's message. "
     "Do not answer it, do not add or remove meaning, do not rephrase beyond what correction needs, and keep "
@@ -46,7 +57,7 @@ CORRECT_RULES = (
 
 class EnhanceRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=12000)
-    mode: Literal["enhance", "correct"] = "enhance"
+    mode: Literal["enhance", "correct", "code"] = "enhance"
 
 
 def _size_b(name: str) -> float:
@@ -106,7 +117,7 @@ async def enhance(body: EnhanceRequest, _user_row=Depends(_user)):
     original = body.text.strip()
     if body.mode == "correct" and len(original) < 3:
         return {"text": original, "changed": False}
-    rules = CORRECT_RULES if body.mode == "correct" else ENHANCE_RULES
+    rules = {"correct": CORRECT_RULES, "code": CODE_RULES}.get(body.mode, ENHANCE_RULES)
     budget = 8.0 if body.mode == "correct" else 45.0
     try:
         rewritten = await asyncio.wait_for(_rewrite(rules, original, budget), timeout=budget + 2)

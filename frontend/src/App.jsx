@@ -2,6 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar';
 import WorkspacePanel from './components/WorkspacePanel';
 import DirectorPanel from './components/DirectorPanel';
+
+/* Code's Team switch sends its request here; the Director takes it from
+   the same event once it is open. */
+function DirectorLauncher({ onOpen }) {
+  React.useEffect(() => {
+    const open = () => onOpen();
+    window.addEventListener('smaran:director-run', open);
+    return () => window.removeEventListener('smaran:director-run', open);
+  }, [onOpen]);
+  return null;
+}
 import ChatArea from './components/ChatArea';
 import CollectionManager from './components/CollectionManager';
 import RightPanel from './components/RightPanel';
@@ -1020,6 +1031,7 @@ const App = () => {
 
       <WorkspacePanel isOpen={isWorkspaceOpen} onClose={() => setIsWorkspaceOpen(false)} />
       <DirectorPanel isOpen={isDirectorOpen} onClose={() => setIsDirectorOpen(false)} />
+      <DirectorLauncher onOpen={() => setIsDirectorOpen(true)} />
       {/* The pet used to be wrapped in "hidden md:contents", which hid it on
           every phone. It was showing on mobile before that and sitting on top
           of the input bar; hiding it answered the nuisance by removing the

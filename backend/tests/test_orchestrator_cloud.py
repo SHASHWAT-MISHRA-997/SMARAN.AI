@@ -29,3 +29,30 @@ def test_lead_plans_and_reviews_workers_build(monkeypatch):
     assert order_for_role(cands, "review")[0].model == "gemini-3-pro"
     assert order_for_role(cands, "feature")[0].model == "qwen2.5-coder:7b"
     assert order_for_role(cands, "ui")[0].model == "qwen2.5-coder:7b"   # builders build every part
+
+
+def test_auto_team_lead_reasons_coders_build(monkeypatch):
+    async def fake(task=""):
+        if task == "reasoning":
+            return [{"provider": "gemini", "model": "gemini-3-pro", "api_key": "k"}]
+        return [{"provider": "groq", "model": "qwen3-coder", "api_key": "k2"},
+                {"provider": "gemini", "model": "gemini-3-pro", "api_key": "k"}]
+    import app.main
+    from app import model_router
+    monkeypatch.setattr(app.main, "_auto_cloud_candidates", fake)
+    monkeypatch.setattr(model_router, "rank", lambda routes, task: (list(routes), []))
+    monkeypatch.setattr(routes, "local_chat_models", lambda: [{"model": "gemma4:12b"}, {"model": "qwen2.5-coder:7b"}])
+    choices, lead = asyncio.run(routes.auto_team())
+    labels = ["%s/%s" % (c.provider or "local", c.model) for c in choices]
+    assert lead == "gemini/gemini-3-pro"
+    assert labels == ["gemini/gemini-3-pro", "groq/qwen3-coder", "local/qwen2.5-coder:7b"]
+
+
+def test_auto_team_without_keys_is_local(monkeypatch):
+    async def none(task=""):
+        return []
+    import app.main
+    monkeypatch.setattr(app.main, "_auto_cloud_candidates", none)
+    monkeypatch.setattr(routes, "local_chat_models", lambda: [{"model": "qwen2.5-coder:7b"}])
+    choices, lead = asyncio.run(routes.auto_team())
+    assert lead == "local/qwen2.5-coder:7b" and len(choices) == 1

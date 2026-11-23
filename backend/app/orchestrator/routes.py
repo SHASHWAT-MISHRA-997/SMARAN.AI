@@ -60,6 +60,9 @@ class RunRequest(BaseModel):
     #: The orchestrator: "provider/model" of the model that plans the work,
     #: hands tasks to the others and reviews the result. Empty: any.
     lead: str = ""
+    #: Let SMARAN pick the team: the strongest reasoning model leads, the best
+    #: coders build - cloud, local or both, from what this computer has.
+    auto_team: bool = False
     #: False stages every change as a diff and applies none of them.
     apply_changes: bool = True
     stack: str = ""
@@ -106,6 +109,43 @@ def _candidates(choices: List[ModelChoice], lead: str = "") -> List[Candidate]:
             for entry in local_chat_models() if entry.get("model")]
 
 
+async def auto_team() -> tuple:
+    """(choices, lead label) picked for the person: the best-ranked reasoning
+    model leads, the best coders build. Free routes first (model_router ranks
+    by measured speed and success); a local coder always joins so the run can
+    finish when every cloud model is busy."""
+    from app import model_router
+    from app.agent.loop import _code_model
+    choices, lead = [], ""
+    try:
+        from app.main import _auto_cloud_candidates
+        thinking, _ = model_router.rank(await _auto_cloud_candidates("reasoning"), "reasoning")
+        coding, _ = model_router.rank(await _auto_cloud_candidates("code"), "code")
+    except Exception:  # noqa: BLE001 - no keys: a local team
+        thinking, coding = [], []
+    seen = set()
+
+    def add(provider: str, model: str) -> str:
+        label = "%s/%s" % (provider or "local", model)
+        if label not in seen:
+            seen.add(label)
+            choices.append(ModelChoice(provider=provider, model=model))
+        return label
+
+    if thinking:
+        lead = add(thinking[0]["provider"], thinking[0]["model"])
+    for route in coding[:2]:
+        add(route["provider"], route["model"])
+    local = [m["model"] for m in local_chat_models() if m.get("model")]
+    coder = _code_model(local) or (local[0] if local else "")
+    if coder:
+        label = add("", coder)
+        lead = lead or label
+    if not lead and choices:
+        lead = "%s/%s" % (choices[0].provider or "local", choices[0].model)
+    return choices, lead
+
+
 async def _with_backups(candidates: List[Candidate]) -> List[Candidate]:
     """The run's models plus free cloud stand-ins from saved keys.
 
@@ -128,6 +168,13 @@ async def _with_backups(candidates: List[Candidate]) -> List[Candidate]:
             continue
         extra.append(Candidate(provider=provider, model=model, api_key=route["api_key"], backup=True))
     return list(candidates) + extra
+
+
+async def _team(request: "RunRequest") -> tuple:
+    if request.auto_team and not any((m.model or "").strip() for m in request.models):
+        choices, lead = await auto_team()
+        return choices, lead
+    return request.models, request.lead
 
 
 def _remember(run: Run) -> None:
@@ -194,7 +241,7 @@ async def models():
 async def plan(request: RunRequest):
     """What the Director intends. Nothing is written by this."""
     try:
-        candidates = select_candidates(await _with_backups(_candidates(request.models, request.lead)),
+        candidates = select_candidates(await _with_backups(_candidates(*(await _team(request)))),
                                        allow_paid=request.allow_paid)
     except NoProviderAvailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -220,7 +267,7 @@ async def start(request: RunRequest):
         raise HTTPException(status_code=400,
                             detail="A project folder is required before anything is written.")
     try:
-        candidates = select_candidates(await _with_backups(_candidates(request.models, request.lead)),
+        candidates = select_candidates(await _with_backups(_candidates(*(await _team(request)))),
                                        allow_paid=request.allow_paid)
     except NoProviderAvailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

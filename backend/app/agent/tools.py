@@ -404,6 +404,18 @@ def save_memory(workspace, content: str, category: str = "general") -> str:
         return f"Failed to save memory: {exc}"
 
 
+def obsidian_search(workspace, query: str) -> str:
+    """Search the person's Obsidian notes (their own knowledge)."""
+    from app.agent import obsidian
+    return _clip(obsidian.search(query))
+
+
+def obsidian_read(workspace, note: str) -> str:
+    """Read one Obsidian note."""
+    from app.agent import obsidian
+    return _clip(obsidian.read(note))
+
+
 def create_skill(workspace, name: str, description: str, steps: str) -> str:
     """Autonomous skill creation from successful work, stored as reusable agent skill."""
     try:
@@ -633,6 +645,10 @@ def run_python(workspace, code: str) -> str:
 
 
 TOOLS: Dict[str, tuple] = {
+    "obsidian_search":  (obsidian_search,  ["query"],
+                         "Search the person's Obsidian notes for their own knowledge, decisions and specs."),
+    "obsidian_read":    (obsidian_read,    ["note"],
+                         "Read one Obsidian note by title or path (from obsidian_search)."),
     "list_files":       (list_files,       ["path"],
                          "List files in the workspace. path is optional."),
     "repo_map":         (repo_map,         ["path"],

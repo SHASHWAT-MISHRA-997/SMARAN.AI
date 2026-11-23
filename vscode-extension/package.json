@@ -2,7 +2,7 @@
   "name": "smaran-ai-codex",
   "displayName": "SMARAN.AI Codex",
   "description": "A coding agent that reads your project, changes files, runs commands and reads the results — one step at a time, in view.",
-  "version": "2.31.0",
+  "version": "2.32.0",
   "publisher": "ShashwatMishra",
   "icon": "media/agent.png",
   "galleryBanner": {
@@ -104,6 +104,16 @@
       {
         "command": "smaran.undoLastChange",
         "title": "SMARAN.AI Codex: Undo the last file change",
+        "category": "SMARAN.AI"
+      },
+      {
+        "command": "smaran.runTeam",
+        "title": "Run with Team (orchestrator)",
+        "category": "SMARAN.AI"
+      },
+      {
+        "command": "smaran.enhancePrompt",
+        "title": "Enhance prompt",
         "category": "SMARAN.AI"
       }
     ],
