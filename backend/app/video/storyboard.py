@@ -114,7 +114,7 @@ def _draw_best_free_scene(
     if cloud_media.nvidia_key() and cloud_media.media_quota_status("nvidia").get("status") == "ready":
         candidates.append(("nvidia", "black-forest-labs/flux.1-dev"))
     if cloud_media.media_quota_status("huggingface").get("status") == "ready":
-        candidates.append(("huggingface", "flux-1-schnell"))
+        candidates.append(("huggingface", "flux-1-krea-dev"))      # photoreal; falls back to dev, then schnell
     candidates.append(("aihorde", "aihorde-flux-schnell"))
 
     made = None

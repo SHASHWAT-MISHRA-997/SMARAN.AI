@@ -107,7 +107,15 @@ def media_quota_status(provider: str) -> Dict[str, str]:
 # Without a key every visitor shares a small daily GPU allowance; a free
 # Hugging Face token (the one chat can use) gives this account its own.
 HF_IMAGE_MODELS = [
-    {"id": "flux-1-schnell", "label": "FLUX.1-schnell", "note": "fast free FLUX images - no key, no watermark",
+    # Photographic people, animals and machines: FLUX.1 Krea-dev is trained
+    # for realism, FLUX.1-dev is the full model; both at 28 steps. schnell
+    # (4 steps) drew blurred faces and toy-like robots (owner, 2026-11-23) and
+    # is kept for Speed and as the fallback when the GPU allowance is used up.
+    {"id": "flux-1-krea-dev", "label": "FLUX.1 Krea (photoreal)", "note": "most realistic people, animals and products - free",
+     "space": "https://black-forest-labs-flux-1-krea-dev.hf.space", "steps": 28, "guidance": 4.5},
+    {"id": "flux-1-dev", "label": "FLUX.1-dev", "note": "high quality, free",
+     "space": "https://black-forest-labs-flux-1-dev.hf.space", "steps": 28, "guidance": 3.5},
+    {"id": "flux-1-schnell", "label": "FLUX.1-schnell", "note": "fastest free FLUX images - no key, no watermark",
      "space": "https://black-forest-labs-flux-1-schnell.hf.space"},
 ]
 CLOUDFLARE_IMAGE_MODELS = [
@@ -271,19 +279,41 @@ QUALITY_STEPS = {"speed": 16, "standard": 28, "quality": 50}
 
 
 def _aihorde_image(prompt: str, aspect: str, out_path: str, note: Callable[[str], None], should_stop: Optional[Callable[[], bool]], seed: int, used: tuple = ("aihorde", "aihorde-flux-schnell")) -> Dict:
-    hw, hh = (576, 320) if aspect == "16:9" else (320, 576) if aspect == "9:16" else (512, 512)
+    # SDXL photoreal models at a real size with faces restored: at 576x320
+    # with whatever model the volunteers had, faces came out blurred and
+    # crooked (owner's screenshot, 2026-11-23). Anonymous requests above a
+    # work budget are refused when the Horde is busy ("KudosUpfront"), so the
+    # request steps down in size and steps instead of failing.
     headers = {"apikey": "0000000000", "Client-Agent": "SMARAN.AI:%s:app" % _app_version()}
-    sub = httpx.post("https://aihorde.net/api/v2/generate/async", headers=headers, json={
-        "prompt": f"{prompt[:850]} ### blurry, cartoon, anime, illustration, painting, low quality, oversaturated, distorted, watermark, text",
-        "params": {"steps": 24, "cfg_scale": 7, "karras": True, "width": hw, "height": hh, "n": 1, "sampler_name": "k_euler_a"},
-        "nsfw": False, "censor_nsfw": True,
-    }, timeout=30)
-    if sub.status_code not in (200, 202):
-        raise CloudMediaError(f"AI Horde is busy ({sub.status_code}).")
+    sizes = {"16:9": [(1024, 576), (896, 512), (768, 448)], "9:16": [(576, 1024), (512, 896), (448, 768)]}
+    ladder = list(zip(sizes.get(aspect, [(832, 832), (768, 768), (640, 640)]), (26, 22, 20)))
+    negative = ("blurry, out of focus, deformed face, asymmetric eyes, crossed eyes, extra fingers, malformed hands, "
+                "extra limbs, cartoon, anime, illustration, painting, toy, plastic, low quality, oversaturated, "
+                "distorted, watermark, text")
+    sub = None
+    for (hw, hh), steps in ladder:
+        sub = httpx.post("https://aihorde.net/api/v2/generate/async", headers=headers, json={
+            "prompt": f"{prompt[:850]} ### {negative}",
+            "params": {"steps": steps, "cfg_scale": 6, "karras": True, "width": hw, "height": hh, "n": 1,
+                       "sampler_name": "k_dpmpp_2m", "post_processing": ["CodeFormers"], "facefixer_strength": 0.75},
+            "models": ["Juggernaut XL", "DreamShaper XL", "SDXL 1.0"],
+            "nsfw": False, "censor_nsfw": True,
+        }, timeout=30)
+        if sub.status_code in (200, 202):
+            break
+        if "KudosUpfront" not in sub.text:
+            break
+    if sub is None or sub.status_code not in (200, 202):
+        detail = ""
+        try:
+            detail = sub.json().get("message", "")[:160]
+        except Exception:  # noqa: BLE001
+            pass
+        raise CloudMediaError(f"AI Horde is busy ({getattr(sub, 'status_code', '?')}). {detail}".strip())
     job_id = sub.json().get("id")
     if not job_id:
         raise CloudMediaError("AI Horde did not start a job.")
-    for _ in range(60):
+    for _ in range(200):          # up to 5 minutes: SDXL + face restoration on volunteer GPUs
         _cancel_wait(1.5, should_stop)
         chk = httpx.get(f"https://aihorde.net/api/v2/generate/check/{job_id}", timeout=15).json()
         if chk.get("faulted"):
@@ -314,6 +344,8 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
         return local_image(model,prompt,aspect,out_path,note,quality,random.randint(1,2**31-1),should_stop,reference_path,reference_strength)
     if reference_path:
         raise CloudMediaError('Reference photos stay on this PC. Choose the local image engine.',retryable=False)
+    from app import realism
+    prompt = realism.enrich(prompt)
     if provider == "gemini":
         result = _gemini_image(model, prompt, aspect, out_path, note, image_size)
         _check_stopped(should_stop)
@@ -366,24 +398,39 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                     continue
                 raise CloudMediaError("Could not reach NVIDIA - check the internet connection and try again.") from exc
     if provider == "huggingface":
-        note("Making it with FLUX.1-schnell on Hugging Face (free, no watermark)…")
-        steps = 4 if quality != "quality" else 8
-        try:
-            found = _gradio(HF_IMAGE_MODELS[0]["space"], "infer",
-                            [prompt[:1500], seed, True, width, height, steps], should_stop, "FLUX.1-schnell")
-            _check_stopped(should_stop)
-            ext = ".webp" if ".webp" in found["url"].lower() else ".png"
-            path = os.path.splitext(out_path)[0] + ext
-            _download(found["url"], path, "FLUX.1-schnell")
-            path = _as_png(path)
-            clear_media_quota("huggingface")
-            return {"path": path, "width": width, "height": height, "seed": seed,
-                    "used": ("huggingface", "flux-1-schnell")}
-        except CloudMediaError as exc:
-            if (should_stop and should_stop()) or str(exc) == "Stopped.":
-                raise
-            note("%s Making it on the free AI Horde instead (no watermark)…" % (str(exc).split(". ")[0].rstrip(".") + "."))
-            return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed, used=("huggingface", "ai-horde-fallback"))
+        by_id = {m["id"]: m for m in HF_IMAGE_MODELS}
+        if quality == "speed" or model == "flux-1-schnell":
+            order = ["flux-1-schnell"]
+        elif model in by_id:
+            order = [model] + [m for m in ("flux-1-krea-dev", "flux-1-dev", "flux-1-schnell") if m != model]
+        else:
+            order = ["flux-1-krea-dev", "flux-1-dev", "flux-1-schnell"]
+        last = None
+        for mid in order:
+            entry = by_id[mid]
+            label = entry["label"]
+            note(f"Making it with {label} on Hugging Face (free, no watermark)…")
+            if mid == "flux-1-schnell":
+                args = [prompt[:1500], seed, True, width, height, 4 if quality != "quality" else 8]
+            else:
+                args = [prompt[:1500], seed, True, width, height, entry["guidance"], entry["steps"] + (12 if quality == "quality" else 0)]
+            try:
+                found = _gradio(entry["space"], "infer", args, should_stop, label)
+                _check_stopped(should_stop)
+                ext = ".webp" if ".webp" in found["url"].lower() else ".png"
+                path = os.path.splitext(out_path)[0] + ext
+                _download(found["url"], path, label)
+                path = _as_png(path)
+                clear_media_quota("huggingface")
+                return {"path": path, "width": width, "height": height, "seed": seed,
+                        "used": ("huggingface", mid)}
+            except CloudMediaError as exc:
+                if (should_stop and should_stop()) or str(exc) == "Stopped.":
+                    raise
+                last = exc
+                note("%s Trying the next free model…" % (str(exc).split(". ")[0].rstrip(".") + "."))
+        note("%s Making it on the free AI Horde instead (no watermark)…" % (str(last).split(". ")[0].rstrip(".") + "."))
+        return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed, used=("huggingface", "ai-horde-fallback"))
     raise CloudMediaError("Choose where to make it.")
 
 
@@ -563,8 +610,11 @@ def _space_error(label: str, payload: str) -> str:
     if not text:
         # A null provider error also occurs during outages. Only mark quota
         # exhausted when the upstream response actually identifies quota.
+        hint = ("" if huggingface_key() else
+                " Without a token everyone on the internet shares one small free allowance, which runs out most "
+                "days - a free Hugging Face token (Settings -> AI Provider) gives you your own and the photoreal models.")
         return (f"{label} on Hugging Face could not finish and did not supply a reason. "
-                "The Space may be busy, unavailable, or out of free GPU time.")
+                f"The Space may be busy, unavailable, or out of free GPU time.{hint}")
     return f"{label} on Hugging Face: {text[:300]}"
 
 
@@ -698,9 +748,9 @@ def _hf_video(model: str, prompt: str, aspect: str, duration: Optional[int], out
                                           start, note, should_stop=should_stop)
                 except CloudMediaError as exc:
                     _check_stopped(should_stop)
-                    note(f"{exc} Painting it with FLUX.1-schnell instead…")
+                    note(f"{exc} Painting it with FLUX.1 Krea instead…")
             if made is None:
-                made = generate_image("huggingface", "flux-1-schnell", prompt, aspect or "16:9",
+                made = generate_image("huggingface", "flux-1-krea-dev", prompt, aspect or "16:9",
                                       start, note, should_stop=should_stop)
             note(f"Bringing it to life with {entry['label']} on Hugging Face (free) - about a minute…")
             found = _animate(entry, made["path"], prompt, seconds, negative, should_stop)
@@ -728,6 +778,13 @@ def generate_video(provider: str, model: str, prompt: str, aspect: str, duration
                    research: Optional[List[Dict]] = None,
                    on_progress: Optional[Callable[[int, int, str], None]] = None) -> Dict:
     _check_stopped(should_stop)
+    # The same photographic guidance as pictures (app/realism.py): real
+    # anatomy and motion for people and animals, real machines, not toys.
+    # Storyboard scenes are pictures, made through generate_image, which adds it.
+    # (Google Veo is left as written: it is photoreal already and may carry dialogue.)
+    if provider == "huggingface":
+        from app import realism
+        prompt = realism.enrich(prompt)
     if provider == "storyboard":
         from app.video import storyboard
         if source_image:

@@ -67,7 +67,7 @@ def test_a_key_uses_flux_on_nvidia_and_says_so(tmp_path, monkeypatch):
 def test_out_of_credit_falls_back_to_the_free_service_and_is_passed_over_next_time(tmp_path, monkeypatch, free_flux):
     use_http(monkeypatch, FakeResponse(402, {"detail": "Payment required"}))
     made = media_router.generate_image("a fox", str(tmp_path / "b.png"))
-    assert made["made_by"] == "FLUX.1-schnell (free cloud)" and free_flux
+    assert made["made_by"] == "FLUX.1 Krea (free cloud)" and free_flux
     assert "FLUX.1-dev (NVIDIA): Payment required" in made["fallback_reason"]
     flux = [s for s in media_router.image_sources() if s["model"] == "black-forest-labs/flux.1-dev"][0]
     assert not flux["usable"] and "credit" in flux["why"]
@@ -85,7 +85,7 @@ def test_without_a_key_the_free_service_makes_it_and_says_so(tmp_path, monkeypat
     said = []
     made = media_router.generate_image("a fox", str(tmp_path / "e.png"), width=1344, height=768, progress=said.append)
     assert calls == [] and free_flux == [("huggingface", "a fox", "16:9")]
-    assert made["made_by"] == "FLUX.1-schnell (free cloud)" and made["fallback_reason"] == ""
+    assert made["made_by"] == "FLUX.1 Krea (free cloud)" and made["fallback_reason"] == ""
     assert any("Hugging Face" in s for s in said)
 
 

@@ -36,7 +36,7 @@ CLOUD_IMAGE_MODELS = (
 #: used when there is no NVIDIA key or NVIDIA fails. It is named wherever it is
 #: used: the prompt goes to Hugging Face (or the AI Horde queue when Hugging
 #: Face's free GPU is used up). No watermark.
-FREE_FLUX_SOURCE = {"provider": "huggingface", "model": "flux-1-schnell", "label": "FLUX.1-schnell (free cloud)",
+FREE_FLUX_SOURCE = {"provider": "huggingface", "model": "flux-1-krea-dev", "label": "FLUX.1 Krea (free cloud)",
                     "sends_to": "Hugging Face, or AI Horde"}
 
 
@@ -179,7 +179,7 @@ def generate_image(prompt: str, out_path: str, *, width: Optional[int] = None,
             if source["provider"] == "huggingface":
                 progress("Making it with %s - the prompt goes to %s." % (source["label"], source["sends_to"]))
                 from app import cloud_media
-                result = cloud_media.generate_image("huggingface", "flux-1-schnell", prompt,
+                result = cloud_media.generate_image("huggingface", "flux-1-krea-dev", prompt,
                                                     _aspect_of(width or 1024, height or 1024), out_path, progress)
             else:
                 progress("Making it with %s - the prompt goes to NVIDIA." % source["label"])
