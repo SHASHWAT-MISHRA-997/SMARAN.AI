@@ -84,6 +84,20 @@ export async function saveBlob(blob, name) {
 
 /** Share a file with another app (phone share sheet, Windows share). Falls back to saving. */
 export async function shareBlob(blob, name, title = '') {
+  // The Android app: its own share sheet (the web view has no file sharing).
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const { device } = await import('./devicePlugin');
+      const data = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onloadend = () => resolve(String(r.result || '').split(',')[1] || '');
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(blob);
+      });
+      const res = await device.shareFile({ data, name: safeName(name), mime: blob.type || 'application/octet-stream', title: title || safeName(name) });
+      if (res?.shared) return true;
+    } catch { /* an older app without shareFile: saved below */ }
+  }
   const file = new File([blob], safeName(name), { type: blob.type || 'application/octet-stream' });
   if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
     try {

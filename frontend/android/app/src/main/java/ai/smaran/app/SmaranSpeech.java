@@ -153,8 +153,13 @@ public class SmaranSpeech extends Plugin {
                         // Transcripts may contain credentials or personal content.
                         // Keep lifecycle diagnostics without writing speech to logcat.
                         Log.i(TAG, "Speech results received (final=" + isFinal + ")");
+                        // The recogniser's confidence in its best guess: noise
+                        // (a cough, a fan) comes back as a short low-confidence word.
+                        float[] scores = bundle == null ? null : bundle.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
+                        double confidence = scores != null && scores.length > 0 ? scores[0] : -1;
                         notifyListeners("recognitionResults", new JSObject()
                             .put("matches", matches == null ? new JSArray() : new JSArray(matches))
+                            .put("confidence", confidence)
                             .put("isFinal", isFinal));
                         if (isFinal) release();
                     }
@@ -198,6 +203,12 @@ public class SmaranSpeech extends Plugin {
                 intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+                // Long dictation: let the person pause to think without the
+                // recogniser deciding they have finished (it ended a turn after
+                // ~1-2 s, and words spoken while it restarted were lost).
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 8000L);
 
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, choice.language);
                 // Use the explicit locale. Automatic language-switch requests are not

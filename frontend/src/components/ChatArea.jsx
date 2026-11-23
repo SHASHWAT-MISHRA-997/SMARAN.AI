@@ -1063,6 +1063,14 @@ const extractBackendMeasurements = (payload = {}) => {
 async function answerFile(msg, bodyEl, format = 'pdf') {
   const firstLine = String(msg.content || '').split('\n').map((line) => line.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) || 'SMARAN.AI answer';
   const title = firstLine.replace(/[*_`[\]]/g, '').slice(0, 80);
+  // A phone with no computer linked makes the file itself (utils/textPdf.js).
+  const { isNativeApp, loadLink } = await import('../utils/hostLink');
+  if (isNativeApp() && !loadLink()?.url) {
+    const { canMakePdf, markdownPdf, markdownDocx } = await import('../utils/textPdf');
+    const base = title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'SMARAN answer';
+    if (canMakePdf(`${title}\n${msg.content}`)) return { blob: markdownPdf(msg.content || '', title), name: `${base}.pdf`, title };
+    return { blob: await markdownDocx(msg.content || '', title), name: `${base}.docx`, title };
+  }
   const response = await fetchWithAuth(`${API_BASE}/api/pages/answer-export`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1360,22 +1368,22 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
                     const pct = Math.min(100, Math.round((used / max) * 100));
                     return (
                       <div className="mt-2 max-w-md rounded-2xl border border-zinc-500/30 bg-zinc-500/5 p-3 text-[11px] text-zinc-700 dark:text-zinc-300" aria-label="Performance">
-                        <div className="grid grid-cols-3 gap-2">
-                          <div>
+                        <div className="grid grid-cols-3 gap-x-3 gap-y-2">
+                          <div className="min-w-0">
                             <div className="text-zinc-600 dark:text-zinc-400">Speed</div>
-                            <div className="text-sm font-bold tabular-nums">{safeToFixed(st.decodeSpeed, 1)} <span className="text-[10px] font-normal">tok/s decode</span></div>
-                            <div className="tabular-nums text-zinc-600 dark:text-zinc-400">TTFT: {Math.round((st.ttft || 0) * 1000)} ms</div>
-                            <div className="tabular-nums text-zinc-600 dark:text-zinc-400">Prefill: {safeToFixed(st.prefillSpeed || 0, 1)} tok/s</div>
+                            <div className="text-sm font-bold tabular-nums">{safeToFixed(st.decodeSpeed, 1)} <span className="whitespace-nowrap text-[10px] font-normal">tok/s</span></div>
+                            <div className="whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400" title="Time to the first word">1st word {Math.round((st.ttft || 0) * 1000)} ms</div>
+                            <div className="whitespace-nowrap tabular-nums text-zinc-600 dark:text-zinc-400" title="How fast your message was read">Read {safeToFixed(st.prefillSpeed || 0, 1)} tok/s</div>
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <div className="text-zinc-600 dark:text-zinc-400">Tokens</div>
-                            <div className="text-sm font-bold tabular-nums">{st.prefillTokens || 0} in / {st.decodeTokens || 0} out</div>
+                            <div className="text-sm font-bold tabular-nums">{st.prefillTokens || 0} <span className="text-[10px] font-normal">in</span> / {st.decodeTokens || 0} <span className="text-[10px] font-normal">out</span></div>
                             <div className="tabular-nums text-zinc-600 dark:text-zinc-400">{used} total</div>
                           </div>
-                          <div>
-                            <div className="text-zinc-600 dark:text-zinc-400">RAM</div>
+                          <div className="min-w-0">
+                            <div className="text-zinc-600 dark:text-zinc-400" title="Memory this app uses now (Android's measurement)">App memory</div>
                             <div className="text-sm font-bold tabular-nums">{Number.isFinite(st.ramMb) ? `${st.ramMb} MB` : '—'}</div>
-                            {Number.isFinite(st.ramPercent) && <div className="tabular-nums text-zinc-600 dark:text-zinc-400">{st.ramPercent}% RAM</div>}
+                            {Number.isFinite(st.ramPercent) && <div className="tabular-nums text-zinc-600 dark:text-zinc-400">{st.ramPercent}% of phone RAM</div>}
                           </div>
                         </div>
                         <div className="mt-2 flex items-center justify-between text-zinc-600 dark:text-zinc-400">
@@ -1385,7 +1393,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
                           <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(2, pct)}%` }} />
                         </div>
                         <div className="mt-1.5 font-mono text-[10px] text-zinc-600 dark:text-zinc-400">
-                          {label} · {msg.onDevice.model} · {(st.backend || '').toUpperCase()}
+                          Measured on this phone · {msg.onDevice.model} · {(st.backend || '').toUpperCase()}
                           {Number.isFinite(msg.onDevice.seconds) ? ` · ${safeToFixed(msg.onDevice.seconds, 1)} s` : ''}
                         </div>
                       </div>

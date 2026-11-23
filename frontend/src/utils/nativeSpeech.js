@@ -103,6 +103,21 @@ export const stopSpeaking = async (invalidate = true) => {
   }
 };
 
+/**
+ * True when a final result is most likely noise, not speech: only filler
+ * sounds, a line speech engines write for silence ("Thank you for watching"),
+ * or one or two words the recogniser itself was unsure of (a cough, a fan).
+ * The rest is cleaned when dictation ends (dictationClean.js).
+ */
+export function isNoise(heard, confidence) {
+  const text = String(heard || '').trim();
+  const words = text.split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  if (words.every((w) => /^(?:u+m+|u+h+m*|e+r+m+|h+m+|a+h+|m+h*m+|o+h+)[,.!?]*$/i.test(w))) return true;
+  if (/^(?:thank you|thanks)( so much)?( for watching| for listening)?[.!]*$|^[\s♪♫.…,-]*$|^\[?(?:music|applause|noise|silence)\]?$/iu.test(text)) return true;
+  return Number.isFinite(confidence) && confidence >= 0 && confidence < 0.3 && words.length <= 2;
+}
+
 export const listen = async ({ language, onText, onEnd, continuous = false }) => {
   if (activeListening) await activeListening.cancel();
   if (!(await ensureMicrophone())) throw new Error('Microphone permission was refused.');
@@ -178,7 +193,9 @@ export const listen = async ({ language, onText, onEnd, continuous = false }) =>
   try {
     handles.push(await speech.addListener('recognitionResults', data => {
       if (finished) return;
-      const heard = data.matches?.[0]?.trim();
+      let heard = data.matches?.[0]?.trim();
+      // A cough or a fan heard as a word: not kept.
+      if (heard && data.isFinal && isNoise(heard, data.confidence)) heard = '';
       if (heard) {
         if (data.isFinal) {
           completedText = completedText ? `${completedText} ${heard}` : heard;

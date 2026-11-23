@@ -742,6 +742,44 @@ public class SmaranDevice extends Plugin {
         }
     }
 
+    /**
+     * A file (a PDF of an answer, a document) to the share sheet: WhatsApp,
+     * Gmail, Drive... The web view has no Web Share for files, so the Share
+     * buttons fell back to saving (owner, 2026-11-23).
+     */
+    @PluginMethod
+    public void shareFile(PluginCall call) {
+        String data = call.getString("data", "");
+        String name = call.getString("name", "SMARAN.AI file").replaceAll("[\\\\/:*?\"<>|]+", "_");
+        String mime = call.getString("mime", "application/octet-stream");
+        if (data == null || data.isEmpty()) {
+            call.resolve(new JSObject().put("shared", false).put("reason", "empty"));
+            return;
+        }
+        try {
+            java.io.File dir = new java.io.File(getContext().getCacheDir(), "shared");
+            dir.mkdirs();
+            java.io.File file = new java.io.File(dir, name);
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                out.write(android.util.Base64.decode(data, android.util.Base64.DEFAULT));
+            }
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                getContext(), getContext().getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND)
+                .setType(mime)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .putExtra(Intent.EXTRA_SUBJECT, call.getString("title", name))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent chooser = Intent.createChooser(send, call.getString("title", "Share"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getContext().startActivity(chooser);
+            call.resolve(new JSObject().put("shared", true));
+        } catch (Exception e) {
+            Log.w(TAG, "could not share the file", e);
+            call.resolve(new JSObject().put("shared", false).put("reason", String.valueOf(e.getMessage())));
+        }
+    }
+
     @PluginMethod
     public void isListeningService(PluginCall call) {
         call.resolve(new JSObject().put("listening", SmaranVoiceService.running));
