@@ -91,6 +91,10 @@ import { chosenVoice, continuousDictation, openMicrophone } from '../utils/voice
 import { haptic } from '../utils/haptics';
 import { applyResearchEvent, isResearchEvent } from '../utils/researchEvents';
 import { SELF_FACTS, asksAboutMaker, makerAnswer } from '../utils/selfFacts.js';
+import { correctNames, vocabulary } from '../utils/voiceVocab.js';
+
+/** Names to spell right in dictation: SMARAN's and the person's saved ones. */
+const dictationWords = () => { try { return vocabulary(JSON.parse(localStorage.getItem('sm_local_facts') || '[]')); } catch { return vocabulary(); } };
 import { useTheme } from '../context/ThemeContext';
 import { computerTaskMessage, computerTaskSpoken, readComputerRun } from '../utils/computerTask.js';
 
@@ -1880,17 +1884,41 @@ const ChatArea = ({
     try { localStorage.setItem('sm_auto_correct', on ? '0' : '1'); } catch { /* private window */ }
     return !on;
   });
+  /* One rewrite, on the computer (app/prompt_enhance.py) or - a phone with
+     no computer - with the phone's own AI and the same rules. Either way the
+     names SMARAN knows are spelt right afterwards: "isamran.ai" and "Sarswar
+     Mishra" survived auto-correct (owner, 2026-11-23). */
+  const polishPrompt = async (text, mode, signal) => {
+    let out = '';
+    if (noBackend()) {
+      const provider = standalone.getProvider();
+      if (!provider) throw new Error('Choose an AI in Settings → AI Provider to use Enhance on this phone.');
+      const rules = mode === 'correct'
+        ? "Correct the spelling, grammar, punctuation and speech-to-text mistakes in the user's message. Do not answer it, do not add or remove meaning, do not rephrase beyond what correction needs, and keep its language (Hinglish stays Hinglish). Keep code, URLs, names and numbers exactly. Return only the corrected message."
+        : "You rewrite a user's request to an AI assistant so the assistant can do it well. You do NOT answer or carry out the request. Fix spelling, grammar and speech-to-text mistakes. Make the goal explicit: what to produce, the format, audience, length and tone when the request implies them. Keep every fact, name, number, file, URL and code exactly as given. Never add facts or requirements the user did not express. Keep the user's language exactly (Hinglish stays Hinglish). Return only the rewritten request, with no preface, no quotes and no explanation.";
+      out = await standalone.streamReply({
+        provider, model: standalone.getModel(), key: standalone.loadKeys()[provider], signal,
+        messages: [{ role: 'system', content: rules }, { role: 'user', content: `<data>${text}</data>` }],
+      });
+      out = String(out || '').replace(/<\/?data>/g, '').replace(/^["“]|["”]$/g, '').trim();
+    } else {
+      const response = await fetchWithAuth(`${API_BASE}/api/prompt/enhance`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+        body: JSON.stringify({ text, mode }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || 'Could not enhance the prompt.');
+      out = data.text || '';
+    }
+    const fixed = correctNames(out || text, dictationWords());
+    return { text: fixed, changed: fixed.trim() !== text.trim() };
+  };
   const enhancePrompt = async () => {
     const text = (input || '').trim();
     if (!text || enhancing) return;
     setEnhancing(true);
     try {
-      const response = await fetchWithAuth(`${API_BASE}/api/prompt/enhance`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, mode: 'enhance' }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || 'Could not enhance the prompt.');
+      const data = await polishPrompt(text, 'enhance');
       if (data.text) setInput(data.text);
       if (!data.changed) notify('Your prompt is already clear.');
     } catch (error) {
@@ -2967,7 +2995,7 @@ const ChatArea = ({
         window.setTimeout(() => {
           const now = inputValueRef.current || '';
           if (!now.startsWith(before)) return;
-          const cleaned = cleanDictation(now.slice(before.length));
+          const cleaned = correctNames(cleanDictation(now.slice(before.length)), dictationWords());
           setInput([before, cleaned].filter(Boolean).join(' ').trim());
         }, 600);
       }
@@ -5056,12 +5084,8 @@ const ChatArea = ({
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 9000);
-        const response = await fetchWithAuth(`${API_BASE}/api/prompt/enhance`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-          body: JSON.stringify({ text: userPrompt, mode: 'correct' }),
-        });
+        const data = await polishPrompt(userPrompt, 'correct', controller.signal);
         clearTimeout(timer);
-        const data = response.ok ? await response.json() : null;
         if (data?.text && data.changed) userPrompt = data.text.trim();
       } catch { /* send what was typed */ }
     }

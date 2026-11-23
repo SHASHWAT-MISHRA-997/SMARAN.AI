@@ -750,6 +750,12 @@ export async function transcribeClip(audioBase64, { signal, phoneModel } = {}) {
   const keys = loadKeys();
   const clean = (t) => String(t || '').replace(/^\s*(transcript(ion)?|text)\s*:\s*/i, '').replace(/^["“]|["”]$/g, '').trim();
   const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
+  // Names a recogniser cannot know (SMARAN, the person's own name...) as a hint,
+  // then near-misses corrected to their listed spelling (utils/voiceVocab.js).
+  const { vocabulary, whisperPrompt, correctNames } = await import('./voiceVocab.js');
+  let savedFacts = [];
+  try { savedFacts = JSON.parse(localStorage.getItem('sm_local_facts') || '[]'); } catch { /* none */ }
+  const words = vocabulary(savedFacts);
   const tries = [];
   if (keys.groq) {
     tries.push(async () => {
@@ -757,6 +763,7 @@ export async function transcribeClip(audioBase64, { signal, phoneModel } = {}) {
       form.append('file', new Blob([bytes], { type: 'audio/wav' }), 'voice.wav');
       form.append('model', 'whisper-large-v3-turbo');
       form.append('response_format', 'json');
+      form.append('prompt', whisperPrompt(words));
       const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${keys.groq}` }, body: form, signal });
       if (!res.ok) throw new Error(`Groq Whisper ${res.status}`);
       return clean((await res.json()).text);
@@ -767,7 +774,7 @@ export async function transcribeClip(audioBase64, { signal, phoneModel } = {}) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(keys.gemini)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
         body: JSON.stringify({ contents: [{ role: 'user', parts: [
-          { text: 'Write down exactly the words spoken in this audio, in the language and script spoken, with punctuation. Output only the words.' },
+          { text: `Write down exactly the words spoken in this audio, in the language and script spoken, with punctuation. Names you may hear: ${words.slice(0, 30).join(', ')}. Output only the words.` },
           { inlineData: { mimeType: 'audio/wav', data: audioBase64 } },
         ] }] }),
       });
@@ -787,9 +794,12 @@ export async function transcribeClip(audioBase64, { signal, phoneModel } = {}) {
       ],
     })));
   }
-  for (const run of tries) {
+  for (const [i, run] of tries.entries()) {
     try {
-      const text = await run();
+      const text = correctNames(await run(), words);
+      // The last clip and what it became, kept on this phone only - so a
+      // wrong transcript can be checked against the audio itself.
+      try { localStorage.setItem('sm_last_voice', JSON.stringify({ at: Date.now(), via: i, text, audio: audioBase64.length < 1_500_000 ? audioBase64 : '' })); } catch { /* full */ }
       if (text) return text;
     } catch (error) {
       if (error?.name === 'AbortError') throw error;

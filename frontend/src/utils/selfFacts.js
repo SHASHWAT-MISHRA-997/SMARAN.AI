@@ -36,6 +36,8 @@ const ABOUT_US = /\b(smaran|you|your|this app|this ai|is app|tum|tumhe|tumko|aap
 
 export function asksAboutMaker(text) {
   const t = String(text || '');
+  // Asked about him by name: "tell me about Shashwat Mishra".
+  if (/\bshashwat\b/i.test(t)) return true;
   return MAKER_WORDS.test(t) && ABOUT_US.test(t) && !/\b(make|build|create|design|develop)\s+(me|a|an|my)\b/i.test(t);
 }
 
