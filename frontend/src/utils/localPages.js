@@ -151,6 +151,75 @@ async function withVisuals(markdown, request, deck) {
 
 const DECK_WORDS = /\b(deck|slides?|presentation|ppt|powerpoint)\b/i;
 
+/* ── research first: resumes and papers (as backend/app/research_writing.py) ── */
+
+const RESUME = /\b(resume|résumé|cv|curriculum vitae|biodata)\b/i;
+const PAPER = /\b(research paper|review paper|review article|survey paper|journal (paper|article)|conference paper|manuscript|thesis|dissertation|literature review|systematic review|academic paper|paper (for|on|about)|research article)\b/i;
+const RESUME_STYLE = { font: 'Calibri', font_size: 11, line_spacing: 1.15, para_spacing: 4, margins: 'normal', columns: 1, heading_numbers: false, page_numbers: 'none', orientation: 'portrait' };
+
+/** Web research from the phone: Gemini with Google Search, when a Gemini key is saved. */
+async function webResearch(question) {
+  const { loadKeys } = await import('./standalone.js');
+  const key = loadKeys().gemini;
+  if (!key) return null;
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(key)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: question }] }], tools: [{ google_search: {} }] }),
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const cand = data.candidates?.[0] || {};
+  const text = (cand.content?.parts || []).map((p) => p.text || '').join('');
+  const sources = (cand.groundingMetadata?.groundingChunks || []).map((c) => c.web).filter(Boolean)
+    .map((w) => ({ title: w.title || w.uri, domain: (w.title || '').includes('.') ? w.title : (() => { try { return new URL(w.uri).hostname; } catch { return 'web'; } })() }));
+  return { text, sources };
+}
+
+async function researchPlan(instruction) {
+  const resume = RESUME.test(instruction);
+  if (!resume && !PAPER.test(instruction)) return null;
+  if (resume) {
+    const role = (/\b(?:as an?|for an?|for the|role of|position of)\s+([A-Za-z][\w /+.-]{2,50}?)(?:\s+(?:at|in|role|position|job)\b|[,.]|$)/i.exec(instruction) || [])[1] || 'the role';
+    const company = (/\b(?:at|with)\s+([A-Z][\w&.+-]*(?:\s+[A-Z][\w&.+-]*){0,4})/.exec(instruction) || [])[1] || '';
+    const found = await webResearch(`What do applicant tracking systems and recruiters${company ? ` at ${company}` : ''} expect in a resume for ${role}? Give the format rules, standard section headings and the most important keywords and skills, briefly.`).catch(() => null);
+    return {
+      kind: 'resume', doc_style: RESUME_STYLE, sources: found?.sources || [],
+      prompt: 'Write an ATS-friendly resume in Markdown. Rules: one column; "# Name" then one contact line; standard headings as "## Summary", "## Skills", "## Experience", "## Projects", "## Education", "## Certifications" (leave out empty ones); no tables, pictures or icons; each job as "### Role - Company (Month Year - Month Year)" with 3-5 bullets starting with an action verb and a measurable result; use the role\'s keywords where true. Use only facts the person gave; a missing fact is a short [placeholder].'
+        + (found?.text ? `\n\nResearch from the web:\n${found.text.slice(0, 4000)}` : '\n\n(Web research needs the computer app or a Gemini key; written from the AI\'s own knowledge.)'),
+    };
+  }
+  const journal = (/\b(?:for|in|to|journal)\s+((?:[A-Z][\w&.+-]*|IEEE|ACM)(?:\s+(?:[A-Z][\w&.+-]*|of|for|and|&|on)){0,6})/.exec(instruction) || [])[1] || '';
+  const topic = ((/\b(?:on|about|regarding|titled|topic)\s+(.{6,140}?)(?:\s+(?:for|in|to be submitted|with)\b|[.;]|$)/i.exec(instruction) || [])[1] || instruction).trim();
+  const found = await webResearch(`Author guidelines of ${journal || 'a typical peer-reviewed journal'}: manuscript structure and sections, one or two columns, citation/reference style, word limit. Answer briefly.`).catch(() => null);
+  const low = `${found?.text || ''} ${journal}`.toLowerCase();
+  const cite = [['ieee', /\bieee\b/], ['vancouver', /vancouver|icmje/], ['harvard', /\bharvard\b/], ['chicago', /\bchicago\b/], ['mla', /\bmla\b/], ['apa', /\bapa\b/]].find(([, re]) => re.test(low))?.[0] || 'apa';
+  const two = /two[- ]column|double[- ]column/.test(low);
+  // Real works from Crossref, into the library on this phone.
+  const { fromCrossref, makeKey } = await import('./citations.js');
+  const refs = [];
+  try {
+    const res = await fetch(`https://api.crossref.org/works?${new URLSearchParams({ 'query.bibliographic': topic.slice(0, 200), rows: '8' })}`, { signal: AbortSignal.timeout(20000) });
+    const library = loadRefs();
+    const taken = new Set(library.map((r) => r.key));
+    for (const w of ((await res.json()).message?.items || []).map(fromCrossref)) {
+      if (!w.title || !w.authors.length) continue;
+      const have = library.find((r) => r.doi && w.doi && r.doi.toLowerCase() === w.doi.toLowerCase());
+      if (have) { refs.push(have); continue; }
+      const ref = { ...w, key: makeKey(w, taken) }; taken.add(ref.key); library.push(ref); refs.push(ref);
+    }
+    saveRefs(library);
+  } catch { /* written without citations */ }
+  const listed = refs.map((r) => `@${r.key}: ${(r.authors || []).slice(0, 3).map((a) => a.family).join('; ')} (${r.year || 'n.d.'}). ${r.title}. ${r.container || ''}`).join('\n');
+  return {
+    kind: 'paper',
+    doc_style: { citation_style: cite, columns: two ? 2 : 1, font: 'Times New Roman', font_size: two ? 10 : 12, line_spacing: two ? 1 : 1.5, margins: 'normal', heading_numbers: true, page_numbers: 'bottom-center' },
+    sources: [...(found?.sources || []), ...refs.map((r) => ({ title: `${r.title} (${r.year || ''})`, domain: 'Crossref' }))],
+    prompt: 'Write the paper in Markdown following the journal guidelines below; else use Abstract, Keywords, Introduction, Related Work, Methodology, Results and Discussion, Conclusion. Sections are "#", subsections "##", without numbers. Cite ONLY the works listed, as [@key] after the sentence they support - never invent a work or a number. Comparisons are a Markdown table with a "Table: ..." line above; a process a ```mermaid flowchart. End with "[[bibliography]]".'
+      + `\n\nWorks you may cite:\n${listed || '(none found - write without citations)'}`
+      + (found?.text ? `\n\nJournal guidelines (web):\n${found.text.slice(0, 3000)}` : ''),
+  };
+}
+
 async function ask(page, body) {
   const deck = page.kind !== 'sheet' && (DECK_WORDS.test(body.instruction) || (String(page.content).match(/^# /gm) || []).length >= 2);
   if (page.kind === 'sheet') {
@@ -162,6 +231,14 @@ async function ask(page, body) {
   }
   let prompt = `Request: ${body.instruction}\n\n<page title="${page.title}">\n${String(page.content || '').slice(-6000)}\n</page>`;
   if (body.selection?.trim()) prompt += `\n\n<selection>\n${body.selection}\n</selection>\n\nRewrite or answer about the selection.`;
+  const plan = deck ? null : await researchPlan(body.instruction);
+  if (plan) {
+    let text = await askModel([{ role: 'system', content: ASK_SYSTEM }, { role: 'user', content: `${prompt}\n\n${plan.prompt}` }]);
+    text = text.replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/, '$1').replace(/!\[[^\]]*\]\([^)]*\)\s*/g, '');
+    if (plan.kind === 'paper' && !text.includes('[[bibliography]]')) text = `${text.trimEnd()}\n\n[[bibliography]]`;
+    const { keepDrawable } = await import('./officeMedia.js');
+    return { text: await keepDrawable(text), model: 'AI', doc_style: plan.doc_style, research: { kind: plan.kind, sources: plan.sources } };
+  }
   prompt += `\n\n${deck ? DECK_FORMAT : ''}${VISUALS}`;
   let text = await askModel([{ role: 'system', content: ASK_SYSTEM }, { role: 'user', content: prompt }]);
   text = text.replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/, '$1');

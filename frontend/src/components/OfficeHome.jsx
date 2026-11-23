@@ -46,7 +46,7 @@ function FileMenu({ page, onTrash, onClose }) {
   </div>;
 }
 
-export default function OfficeHome({ pages, starters = [], onOpen, onNew, onImport, onTrash, onStarter = () => {} }) {
+export default function OfficeHome({ pages, onOpen, onNew, onImport, onTrash }) {
   const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('sm_office_tab') || 'all'; } catch { return 'all'; } });
   const [find, setFind] = useState('');
   const [menu, setMenu] = useState('');
@@ -79,7 +79,6 @@ export default function OfficeHome({ pages, starters = [], onOpen, onNew, onImpo
   }, [pages]);
 
   const blanks = tab === 'all' ? ['doc', 'deck', 'sheet'] : [tab];
-  const shownStarters = starters.filter((s) => tab === 'all' || s.kind === tab);
   const tabs = [['all', 'All'], ['doc', 'Docs'], ['deck', 'Slides'], ['sheet', 'Sheets']];
 
   return <div className="relative flex min-h-full w-full flex-col bg-zinc-50 pb-28 dark:bg-[#0e0f14] sm:pb-10">
@@ -120,16 +119,6 @@ export default function OfficeHome({ pages, starters = [], onOpen, onNew, onImpo
                 <span className={`flex h-12 w-12 items-center justify-center rounded-full text-white ${tint}`}><Plus className="h-6 w-6" /></span>
               </span>
               <span className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-zinc-800 dark:text-zinc-200"><Icon className="h-3.5 w-3.5" /> Blank {one.toLowerCase()}</span>
-            </button>;
-          })}
-          {shownStarters.map((s) => {
-            const { soft, ring } = FILE_KINDS[s.kind];
-            return <button key={s.title} type="button" onClick={() => onStarter(s)} className="w-28 shrink-0 text-left sm:w-36">
-              <span className={`flex aspect-[3/4] flex-col justify-between rounded-xl border bg-white p-2.5 ${ring} shadow-sm hover:shadow-md dark:bg-zinc-900`}>
-                <span className={`self-start rounded-full px-2 py-0.5 text-[10px] font-bold ${soft}`}>{s.badge}</span>
-                <span className="line-clamp-3 text-[11px] leading-snug text-zinc-600 dark:text-zinc-400">{s.desc}</span>
-              </span>
-              <span className="mt-1.5 block truncate text-xs font-semibold text-zinc-800 dark:text-zinc-200">{s.title}</span>
             </button>;
           })}
         </div>

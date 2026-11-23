@@ -1758,14 +1758,22 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
                    "When a slide covers two or three things (AGV and AMR), write each thing's points and put "
                    "ITS OWN picture line right under them, described as that thing - one picture per thing, "
                    "never one picture for the whole slide.")
-    if not sheet:
+    # A resume or a paper: researched on the web first, then written to what
+    # the company, the role or the journal asks (app/research_writing.py).
+    plan = None
+    if not sheet and not deck:
+        from app import research_writing
+        plan = await asyncio.to_thread(research_writing.prepare, body.instruction, user.id)
+    if plan:
+        prompt += "\n\n" + plan["prompt"]
+    if not sheet and not plan:
         # Tables and captions, as real Office decks and documents have
         # (owner, 2026-11-23): numbered "Figure n" / "Table n" by the editor.
         prompt += ("\n\nTables: differences, comparisons, specifications and any data in rows and columns are a "
                    "Markdown table (| Feature | A | B | with a | --- | row), never bullets. Put a line "
                    "'Table: what it compares' right above each table. A picture's description is its caption, "
                    "so write it as a caption (\"Automated guided vehicle carrying pallets\"). No links anywhere.")
-    if not sheet:
+    if not sheet and not plan:
         # Flowcharts, block diagrams and charts, as real Office decks and
         # documents have (owner, 2026-11-22). The editor draws a ```mermaid
         # block and the Word/PowerPoint/PDF export puts in its picture.
@@ -1794,7 +1802,7 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
     reply = re.sub(r"^```(?:markdown|md|csv)?\n([\s\S]*?)\n```$", r"\1", (reply or "").strip())
     if deck:
         reply = as_deck(reply)
-    if not sheet:
+    if not sheet and not plan:
         # The empty media links become real, openly licensed files.
         from app import slide_media
         reply = slide_media.asked_for(reply, body.instruction)
@@ -1805,8 +1813,25 @@ async def ask_ai(page_id: str, body: Ask, user=Depends(_user)):
         reply = await asyncio.to_thread(slide_media.resolve, reply, topic, user.id)
     if sheet:
         reply = sheets.only_new_rows(reply, text)
+    if plan:
+        reply = re.sub(r"!\[[^\]]*\]\([^)]*\)\s*", "", reply)          # no stock pictures in a resume or a paper
+        reply = re.sub(r"</?(?:page|selection)\b[^>]*>\s*", "", reply).strip()   # the prompt's tags echoed back
+        keys = plan.get("keys") or []
+        if plan["kind"] == "paper" and keys and "[@" not in reply:
+            # A small model ignored the works: one pass that only adds [@key] marks.
+            fixed = await _ask_model([
+                {"role": "system", "content": "You add citations to an academic text. Return the full text unchanged "
+                 "except for [@key] marks placed right after sentences a listed work supports. Use only these keys."},
+                {"role": "user", "content": "Works:\n%s\n\nText:\n%s" % (plan.get("listed", ""), reply)}], quick=True)
+            fixed = re.sub(r"^```(?:markdown|md)?\n([\s\S]*?)\n```$", r"\1", (fixed or "").strip())
+            valid = re.findall(r"\[@([\w:-]+)\]", fixed)
+            if valid and all(k in keys for k in valid) and len(fixed) > 0.8 * len(reply):
+                reply = fixed
+        if plan["kind"] == "paper" and "[[bibliography]]" not in reply:
+            reply = reply.rstrip() + "\n\n[[bibliography]]"
     return {"text": reply, "model": _ANSWERED_BY.get(""),
-            **({"style": deck_style("%s %s" % (body.instruction, page.get("title") or ""))} if deck else {})}
+            **({"style": deck_style("%s %s" % (body.instruction, page.get("title") or ""))} if deck else {}),
+            **({"doc_style": clean_doc_style(plan["doc_style"]), "research": {"kind": plan["kind"], "sources": plan["sources"]}} if plan else {})}
 
 
 # --- the deck, changed by asking ---------------------------------------------------

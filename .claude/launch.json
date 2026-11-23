@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend-qa",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--prefix", "frontend", "vite", "frontend", "--port", "5199", "--strictPort"],
+      "port": 5199
+    },
+    {
+      "name": "app-1187-test",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set DATA_DIR=C:\\Users\\shash\\AppData\\Local\\Temp\\smaran-e2e-data&& cd backend && D:\\sbv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 3017"],
+      "port": 3017
+    }
+  ]
+}

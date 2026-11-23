@@ -1,0 +1,77 @@
+"""Scholar: the research assistant's few computer-side helpers.
+
+The research work itself (paper search on OpenAlex and Semantic Scholar, the
+consensus meter, supporting / contrasting citations, literature-review tables,
+chat with a paper) is in frontend/src/utils/scholar.js so the phone, which has
+no backend, runs the same code. The PC adds two things here: the model call,
+through the same models the rest of SMARAN uses, and the text of a PDF.
+"""
+from __future__ import annotations
+
+import io
+import re
+import urllib.request
+from typing import Dict, List
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from app.companion import get_current_user_dep as _user
+
+router = APIRouter(prefix="/api/scholar", tags=["scholar"])
+
+MAX_PDF = 40 * 1024 * 1024
+
+
+class Complete(BaseModel):
+    messages: List[Dict] = Field(..., min_length=1, max_length=40)
+    quick: bool = True
+
+
+@router.post("/complete")
+async def complete(body: Complete, user=Depends(_user)):
+    from app.agent.loop import _ANSWERED_BY, _ask_best_cloud, _ask_model
+    messages = [{"role": m.get("role", "user"), "content": str(m.get("content", ""))[:60000]} for m in body.messages]
+    reply = await _ask_best_cloud(messages, task="writing", wait=15, tries=3)
+    if not reply:
+        reply = await _ask_model(messages, quick=body.quick)
+    if not reply:
+        raise HTTPException(503, "No AI answered. Choose one in Settings → AI Provider.")
+    return {"text": reply.strip(), "model": _ANSWERED_BY.get("")}
+
+
+def pdf_pages(data: bytes) -> List[str]:
+    """The text of each page of a PDF."""
+    from pypdf import PdfReader
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        return [re.sub(r"[ \t]+", " ", (p.extract_text() or "")).strip() for p in reader.pages[:400]]
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(422, "This PDF could not be read (%s)." % type(exc).__name__)
+
+
+@router.post("/pdf")
+async def pdf_upload(file: UploadFile = File(...), user=Depends(_user)):
+    data = await file.read(MAX_PDF + 1)
+    if len(data) > MAX_PDF:
+        raise HTTPException(413, "PDFs up to 40 MB.")
+    return {"name": file.filename, "pages": pdf_pages(data)}
+
+
+class PdfUrl(BaseModel):
+    url: str = Field(..., max_length=2000)
+
+
+@router.post("/pdf-url")
+async def pdf_from_url(body: PdfUrl, user=Depends(_user)):
+    if not re.match(r"^https://", body.url):
+        raise HTTPException(400, "Only https links.")
+    req = urllib.request.Request(body.url, headers={"User-Agent": "SMARAN-Scholar/1.0", "Accept": "application/pdf"})
+    try:
+        with urllib.request.urlopen(req, timeout=40) as res:  # noqa: S310 - https only
+            data = res.read(MAX_PDF + 1)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, "The open-access PDF could not be downloaded (%s)." % type(exc).__name__)
+    if not data.startswith(b"%PDF"):
+        raise HTTPException(422, "That link gives a web page, not a PDF.")
+    return {"pages": pdf_pages(data[:MAX_PDF])}

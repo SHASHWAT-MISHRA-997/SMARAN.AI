@@ -450,6 +450,8 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   }, []);
   // Document layout (Layout tab): font, size, line spacing, page size, margins.
   const [docStyle, setDocStyle] = useState(() => page.doc_style || {});
+  // The meeting recorder shows on a meeting page, or once started from Insert.
+  const [meetingOpen, setMeetingOpen] = useState(() => /meeting/i.test(page.title || ''));
   // The reference library (Mendeley-style citing, owner 2026-11-23).
   const [refs, setRefs] = useState([]);
   const [refsTab, setRefsTab] = useState('');
@@ -710,7 +712,9 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
       const res = await pagesApi(`/${page.id}/ask`, { method: 'POST', body: JSON.stringify({ instruction: ai.instruction, selection: ai.selection }) });
       // A model-written diagram that will not draw is left out, not shown as a syntax error.
       const text = await (await import('../utils/officeMedia')).keepDrawable(res.text || '');
-      setAi((a) => ({ ...a, busy: false, result: text, model: res.model, style: res.style }));
+      setAi((a) => ({ ...a, busy: false, result: text, model: res.model, style: res.style, docStyle: res.doc_style, research: res.research }));
+      // The researched work's references were added to the library: show them.
+      if (res.research) pagesApi('/references').then((r) => setRefs(r.references || [])).catch(() => {});
     } catch (err) {
       setAi((a) => ({ ...a, busy: false, error: err.message }));
     }
@@ -734,6 +738,9 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
       queue({ theme: ai.style.theme, transition: ai.style.transition, animation: ai.style.animation });
       setView('slides');
     }
+    // A researched resume or paper gets the layout its research found:
+    // ATS-safe for a resume; the journal's columns and citation style for a paper.
+    if (ai.docStyle) { const next = { ...docStyle, ...ai.docStyle }; setDocStyle(next); queue({ doc_style: next }); }
     setAi(null);
   };
 
@@ -805,10 +812,21 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
               </button>
             </form>
           )}
-          <WorkingBar busy={Boolean(ai.busy)} label="Writing with AI, finding pictures and drawing diagrams" expectSeconds={90} className="mt-2" />
+          <WorkingBar busy={Boolean(ai.busy)} expectSeconds={/(resume|résumé|cv|paper|thesis|dissertation|manuscript|review)/i.test(ai.instruction || '') ? 200 : 90} className="mt-2"
+                      label={/(resume|résumé|cv)/i.test(ai.instruction || '') ? 'Researching the company, the role and ATS rules on the web, then writing'
+                        : /(paper|thesis|dissertation|manuscript|review)/i.test(ai.instruction || '') ? 'Researching the journal guidelines and published works, then writing'
+                          : 'Writing with AI, finding pictures and drawing diagrams'} />
           {ai.error && <p className="mt-2 text-sm text-rose-500">{ai.error}</p>}
           {ai.result && (
             <>
+              {ai.research && (
+                <details className="mb-2 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-2 text-xs" open>
+                  <summary className="cursor-pointer font-bold">Researched first: {ai.research.sources.length} sources read{ai.docStyle ? ` · layout: ${ai.docStyle.columns === 2 ? 'two columns' : 'one column'}${ai.docStyle.citation_style ? `, ${ai.docStyle.citation_style.toUpperCase()} citations` : ''}` : ''}</summary>
+                  <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
+                    {ai.research.sources.map((src, i) => <li key={i} className="truncate"><span className="text-zinc-500">{src.domain}</span> · {src.title}</li>)}
+                  </ul>
+                </details>
+              )}
               <div className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl bg-zinc-100 p-3 text-sm dark:bg-zinc-800">{ai.result}</div>
               <div className="mt-2 flex items-center justify-between gap-2">
                 <span className="truncate text-[11px] text-zinc-600 dark:text-zinc-400">{ai.model}</span>
@@ -931,7 +949,8 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
                  onSaveAs={saveAsCopy} onExport={exportAs} exporting={exporting}
                  words={wordCount} chars={plainWords.length} onReplaceAll={replaceAll}
                  onAskAi={(instruction) => setAi({ blockKey: blocks[blocks.length - 1].key, selection: '', instruction, busy: false })}
-                 onReferences={(tab) => setRefsTab(tab)} />
+                 onReferences={(tab) => setRefsTab(tab)} onOpenAi={openAi} onPresent={presentNow}
+                 onSlides={themes ? () => setView('slides') : undefined} onMeeting={() => setMeetingOpen(true)} />
       {refsTab && <ReferencesDialog refs={refs} style={docStyle.citation_style || 'apa'} startTab={refsTab} onClose={() => setRefsTab('')}
                                     onChange={setRefs} onCite={(keys) => insertText(`[${keys.map((k) => `@${k}`).join('; ')}]`)} />}
     </div>
@@ -945,43 +964,18 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
            maxWidth: docStyle.orientation === 'landscape' ? 1123 : { a4: 794, letter: 816, wide: 1100 }[docStyle.page_size || 'a4'],
          }}
          className="doc-paper mx-auto rounded-md bg-white pb-24 pt-5 shadow-[0_1px_3px_rgba(0,0,0,0.08),0_12px_40px_-12px_rgba(0,0,0,0.18)] ring-1 ring-zinc-200 sm:min-h-[1056px] sm:pt-8 dark:bg-zinc-900 dark:ring-zinc-800">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3 text-xs text-zinc-600 dark:text-zinc-400 dark:border-zinc-800">
-        <span aria-live="polite">{status}</span>
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={openAi} className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
-            <Sparkles className="h-3.5 w-3.5 text-indigo-500" /> Ask AI
-          </button>
-          {themes && (
-            <button type="button" onClick={() => setView('slides')} title="Edit as slides"
-                    className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
-              <Presentation className="h-3.5 w-3.5 text-violet-500" /> Slides
-            </button>
-          )}
-          <button type="button" onClick={presentNow} title="Present: each # heading is a slide"
-                  className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold hover:bg-zinc-200 dark:hover:bg-zinc-800">
-            <Presentation className="h-3.5 w-3.5 text-indigo-500" /> Present
-          </button>
-          {themes && (
-            <select value={theme} aria-label="Slide theme" title="Slide theme"
-                    onChange={(e) => { setTheme(e.target.value); queue({ theme: e.target.value }); }}
-                    className="rounded-lg bg-transparent px-1 py-1 font-semibold outline-none hover:bg-zinc-200 dark:hover:bg-zinc-800">
-              {Object.entries(themes).map(([id, t]) => <option key={id} value={id}>{t.label}</option>)}
-            </select>
-          )}
-          <PageExportMenu choices={EXPORTS} busy={Boolean(exporting)} onPick={exportAs} />
-        </div>
-      </div>
+      {/* No bar above the page: Ask AI, Slides, Present and Download live in the ribbon (owner, 2026-11-23). */}
       {conflict && (
         <div className="mb-4 flex items-center justify-between rounded-xl border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
           This page was changed in another window. Your last edits here were not saved.
           <button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-amber-500 px-2 py-1 text-xs font-bold text-white">Reload</button>
         </div>
       )}
-      <MeetingBar pageId={page.id} save={save} onEnhanced={(text) => {
+      {meetingOpen && <MeetingBar pageId={page.id} save={save} onEnhanced={(text) => {
         // The notes go on top; what was typed during the meeting stays below them.
         const typed = blocks.some((b) => b.text.trim());
         commit([...parseBlocks(text), ...(typed ? parseBlocks('## My notes') : []), ...(typed ? blocks : [])]);
-      }} />
+      }} />}
       <input value={title} placeholder="Untitled" aria-label="Page title"
              onChange={(e) => { setTitle(e.target.value); onTitle(e.target.value); queue({ title: e.target.value }); }}
              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); moveTo({ key: blocks[0].key, at: 0 }); } }}
@@ -1080,12 +1074,6 @@ function Tree({ pages, parentId, depth, activeId, open, toggle, onOpen, onAdd, o
 }
 
 /** Templates on the Office Suite home, beside the blank files. */
-const STARTERS = [
-  { kind: 'deck', title: 'Executive strategy deck', badge: 'Slides', desc: 'Problem, architecture, roadmap - 4 slides', start: { title: 'Executive AI Strategy Deck', content: '# Executive AI Strategy 2026\n- Vision: Autonomous workflows with verified grounding\n- 10x faster execution across code, research & operations\n\n# Core Problem & Opportunity\n- Fragmented tools slow down engineering and research teams\n- Unified local + cloud neural workspace eliminates context switching\n\n# Architecture & Security\n- Local-first SQLite vault + encrypted credential store\n- Multi-model routing across Ollama, Gemini, Claude & OpenAI\n\n# 90-Day Execution Roadmap\n- [ ] Phase 1: Core workspace & autonomous agents\n- [ ] Phase 2: Team Wi-Fi mesh & mobile companion dispatch\n- [ ] Phase 3: Enterprise KPI telemetry & automated reporting' } },
-  { kind: 'doc', title: 'Architecture RFC', badge: 'Doc', desc: 'Objective, components and a readiness checklist', start: { title: 'System Architecture RFC', content: '# System Architecture RFC\n> Status: Draft · Owner: Engineering Team\n\n## 1. Objective & Scope\nDefine a high-reliability, low-latency autonomous service architecture with strict verification gates.\n\n## 2. Core Components\n- **API Gateway**: FastAPI async streaming endpoints\n- **Agent Loop**: Tool-calling state machine with Smart approval mode\n- **Storage Layer**: Local SQLite + vector hybrid retrieval\n\n## 3. Readiness Checklist\n- [ ] Unit & integration tests passing\n- [ ] Latency benchmarked under p95 target\n- [ ] Security & auth boundary audit complete' } },
-  { kind: 'doc', title: 'Meeting notes', badge: 'Doc', desc: 'Attendees, decisions and action items', meeting: true },
-];
-
 export default function PagesView() {
   const [pages, setPages] = useState(null);
   const [trash, setTrash] = useState([]);
@@ -1339,14 +1327,9 @@ export default function PagesView() {
                   themes={themes} startWithAi={Boolean(current.startWithAi)}
                   onCreateChild={async (parentId) => { const child = await create(parentId); return child; }} />
         ) : (
-          <OfficeHome pages={pages} starters={STARTERS} onOpen={openPage} onTrash={toTrash}
+          <OfficeHome pages={pages} onOpen={openPage} onTrash={toTrash}
                       onImport={() => importInput.current?.click()}
-                      onNew={(kind) => (kind === 'deck' ? addDeck() : kind === 'sheet' ? addSheet() : add(null))}
-                      onStarter={async (s) => {
-                        if (s.meeting) { addMeeting(); return; }
-                        const page = await create(null, s.start);
-                        if (page) setCurrent(page);
-                      }} />
+                      onNew={(kind) => (kind === 'deck' ? addDeck() : kind === 'sheet' ? addSheet() : add(null))} />
         )}
       </main>
     </div>

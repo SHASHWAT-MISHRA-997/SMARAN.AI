@@ -3,7 +3,7 @@ import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Baseline, Bold, CalendarDays, CheckSquare, Code2, Copy,
   Eraser, FileDown, Film, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Printer, Quote, Redo2,
   Replace, Save, Search, SpellCheck, Table2, Workflow, Strikethrough, Subscript, Superscript, Underline, Undo2, Wand2,
-  BookOpen, ListTree, SeparatorHorizontal, Library, BookMarked,
+  BookOpen, ListTree, SeparatorHorizontal, Library, BookMarked, Sparkles, Presentation, Mic,
 } from 'lucide-react';
 import { FONTS, SIZES } from '../utils/richText';
 import { STYLES as CITATION_STYLES } from '../utils/citations';
@@ -43,7 +43,7 @@ const selectCls = 'rounded-md border border-zinc-300 bg-white px-1.5 py-1 text-x
 export default function DocRibbon({
   status, blockType, align, docStyle, onDocStyle, onFormat, onClear, onBlockType, onAlign, onUndo, onRedo, canUndo, canRedo,
   onInsertMedia, onInsertLink, onInsertText, onInsertBlock, onSave, onSaveAs, onExport, exporting, words, chars,
-  onReplaceAll, onAskAi, selectionStyle, onReferences,
+  onReplaceAll, onAskAi, selectionStyle, onReferences, onOpenAi, onPresent, onSlides, onMeeting,
 }) {
   const [tab, setTab] = useState('home');
   const [find, setFind] = useState('');
@@ -78,6 +78,10 @@ export default function DocRibbon({
             <Group label="Print">
               <Tool icon={Printer} label="Print (PDF)" wide disabled={Boolean(exporting)} onClick={() => onExport('pdf')} />
             </Group>
+            <Group label="Show">
+              {onSlides && <Tool icon={Presentation} label="Edit as slides" wide onClick={onSlides} />}
+              {onPresent && <Tool icon={Presentation} label="Present" wide onClick={onPresent} />}
+            </Group>
           </>
         )}
 
@@ -87,6 +91,11 @@ export default function DocRibbon({
               <Tool icon={Undo2} label="Undo (Ctrl+Z)" onClick={onUndo} disabled={!canUndo} />
               <Tool icon={Redo2} label="Redo (Ctrl+Y)" onClick={onRedo} disabled={!canRedo} />
             </Group>
+            {onOpenAi && (
+              <Group label="AI">
+                <Tool icon={Sparkles} label="Ask AI" wide onClick={onOpenAi} />
+              </Group>
+            )}
             <Group label="Font">
               <select aria-label="Font" className={`${selectCls} w-32`} value={selectionStyle?.font || ''}
                       onMouseDown={(e) => e.stopPropagation()}
@@ -154,6 +163,11 @@ export default function DocRibbon({
               <Tool icon={Table2} label="Table" wide onClick={() => onInsertBlock('table')} />
               <Tool icon={Workflow} label="Diagram" wide onClick={() => onInsertBlock('diagram')} />
             </Group>
+            {onMeeting && (
+              <Group label="Meeting">
+                <Tool icon={Mic} label="Record meeting" wide onClick={onMeeting} />
+              </Group>
+            )}
             <Group label="Pages">
               <Tool icon={ListTree} label="Table of contents" wide onClick={() => onInsertText('[[toc]]', true)} />
               <Tool icon={SeparatorHorizontal} label="Page break" wide onClick={() => onInsertText('[[pagebreak]]', true)} />

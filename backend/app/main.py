@@ -10471,6 +10471,8 @@ app.include_router(_design_projects_router)
 from app.custom_agents import router as _custom_agents_router, crm_router as _crm_router  # noqa: E402
 app.include_router(_custom_agents_router)
 app.include_router(_crm_router)
+from app.scholar import router as _scholar_router  # noqa: E402  (research assistant)
+app.include_router(_scholar_router)
 
 
 # Register the SPA fallback last so it cannot swallow model-storage, engine
