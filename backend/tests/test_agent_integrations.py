@@ -117,3 +117,12 @@ def test_code_agent_prefers_an_installed_code_model_that_fits():
     assert _code_model(["gemma4:12b", "qwen2.5-coder:7b"]) == "qwen2.5-coder:7b"
     assert _code_model(["gemma4:12b"]) == ""
     assert _code_model(["nomic-embed-text", "qwen2.5-coder:7b", "qwen2.5-coder:32b"]) == "qwen2.5-coder:7b"
+
+
+def test_every_way_of_asking_who_made_smaran_is_recognised():
+    from app import maker
+    for q in ["Who is the developer of smaran.ai", "who is the founder of SMARAN", "Who created you?", "who made this app",
+              "Who maintains Smaran AI?", "who designed you", "smaran ko kisne banaya", "tumhe kisne banaya",
+              "Who is the owner of Smaran?", "Who built SMARAN.AI?", "who is the maintainer of smaran"]:
+        assert maker.asks_about_maker(q), q
+    assert not maker.asks_about_maker("who is the founder of Tesla")

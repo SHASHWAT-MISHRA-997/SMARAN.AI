@@ -90,7 +90,7 @@ import { applyAgentEvent } from '../utils/agentEvents.js';
 import { chosenVoice, continuousDictation, openMicrophone } from '../utils/voiceSettings.js';
 import { haptic } from '../utils/haptics';
 import { applyResearchEvent, isResearchEvent } from '../utils/researchEvents';
-import { SELF_FACTS } from '../utils/selfFacts.js';
+import { SELF_FACTS, asksAboutMaker, makerAnswer } from '../utils/selfFacts.js';
 import { useTheme } from '../context/ThemeContext';
 import { computerTaskMessage, computerTaskSpoken, readComputerRun } from '../utils/computerTask.js';
 
@@ -4785,6 +4785,9 @@ const ChatArea = ({
        on-phone model echoed the question or ignored it ("my name is Shashwat"
        answered as "my name is Smaran"), and the history kept only the label -
        so "explain what I asked earlier" had nothing to go on (owner, 2026-11-23). */
+    // The clip belongs only to the voice message it was recorded for - a
+    // leftover one rode along with the next typed question (2026-11-23).
+    if (voiceClip && !/^🎤 Voice message/.test(String(prompt || ''))) voiceClip = null;
     if (voiceClip) {
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: 'Listening to your voice message…', isLoading: true } : m)));
       const phoneModel = provider === 'phone' ? model : await standalone.pickDefaultModel('phone').catch(() => '');
@@ -4794,6 +4797,16 @@ const ChatArea = ({
       userMessage = { ...userMessage, content: `🎤 ${heard}` };
       setMessages((prev) => prev.map((m) => (m.id === userMessage.id ? { ...m, content: `🎤 ${heard}` } : m)));
       voiceClip = null;     // answered from the words now, with the whole conversation
+    }
+    // Who made SMARAN: from the verified facts, never the model's guess.
+    if (asksAboutMaker(prompt)) {
+      const text = makerAnswer();
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: text, isLoading: false } : m)));
+      persist(text);
+      setStreaming(false);
+      streamingRef.current = false;
+      if (spoken) { setVoiceAiResponse(text); speakText(text, selectedLanguage); }
+      return;
     }
     // "My name is…", "I work at…": kept for every later chat on this phone.
     if (!deviceRagDocs && localStorage.getItem('sm_memory_enabled') !== 'false') localChat.rememberFactsSaid(prompt);

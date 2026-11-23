@@ -751,15 +751,6 @@ export async function transcribeClip(audioBase64, { signal, phoneModel } = {}) {
   const clean = (t) => String(t || '').replace(/^\s*(transcript(ion)?|text)\s*:\s*/i, '').replace(/^["“]|["”]$/g, '').trim();
   const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
   const tries = [];
-  if (phoneModel) {
-    tries.push(async () => clean(await streamReplyRaw({
-      provider: 'phone', model: phoneModel, key: '', signal, audioBase64,
-      messages: [
-        { role: 'system', content: 'You are a speech-to-text transcriber. Write down exactly the words spoken in the audio, in the language and script they were spoken in, with punctuation. Do not answer, translate, summarise or add anything. If nothing is spoken, write nothing.' },
-        { role: 'user', content: 'Transcribe this audio.' },
-      ],
-    })));
-  }
   if (keys.groq) {
     tries.push(async () => {
       const form = new FormData();
@@ -784,6 +775,17 @@ export async function transcribeClip(audioBase64, { signal, phoneModel } = {}) {
       const data = await res.json();
       return clean((data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join(''));
     });
+  }
+  // The phone's own model last: offline it is the only one, but online the
+  // dedicated transcribers are more exact (it once answered the clip instead).
+  if (phoneModel) {
+    tries.push(async () => clean(await streamReplyRaw({
+      provider: 'phone', model: phoneModel, key: '', signal, audioBase64,
+      messages: [
+        { role: 'system', content: 'You are a speech-to-text transcriber. Write down exactly the words spoken in the audio, in the language and script they were spoken in, with punctuation. Do not answer, translate, summarise or add anything. If nothing is spoken, write nothing.' },
+        { role: 'user', content: 'Transcribe this audio.' },
+      ],
+    })));
   }
   for (const run of tries) {
     try {

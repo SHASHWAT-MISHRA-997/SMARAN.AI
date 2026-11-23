@@ -13,7 +13,7 @@ export const MAKER_LINKEDIN = 'https://www.linkedin.com/in/sm980/';
 export const MAKER_PORTFOLIO = 'https://shashwatmishra-portfolio.netlify.app/';
 export const MAKER_YOUTUBE = 'https://www.youtube.com/@shashwatmishra-997';
 
-const APP_VERSION = import.meta.env.VITE_APP_VERSION || 'unknown';
+const APP_VERSION = import.meta.env?.VITE_APP_VERSION || 'unknown';
 
 export const SELF_FACTS = `[VERIFIED FACTS ABOUT SMARAN.AI - the app you are]
 - SMARAN.AI is a personal AI assistant that runs on the user's own computer and phone. It was made by ${MAKER_NAME}, ${MAKER_TITLE} (LinkedIn: ${MAKER_LINKEDIN} , portfolio: ${MAKER_PORTFOLIO} , YouTube: ${MAKER_YOUTUBE} ).
@@ -26,3 +26,20 @@ export const SELF_FACTS = `[VERIFIED FACTS ABOUT SMARAN.AI - the app you are]
 - Privacy: chats, memory and documents are stored on the user's own disk. The app sends no usage data. Data leaves the machine only for features the user turns on: cloud models, web search, Gemini voice calls, the Cloud tabs for pictures and video, and reading aloud in languages other than English.
 - Other products and websites called "Smaran AI" (for example smaranai.com or smaranai.in) are unrelated to this app.
 (Instruction: answer questions about SMARAN.AI using ONLY these facts. If something is not covered here, say you do not know - never guess prices, plans, teams or features.)`;
+
+/* Who made SMARAN is answered from these facts, not by the model: the
+   on-phone model was given them and still said it did not know the
+   developer (owner, 2026-11-23). Any wording - founder, developer, creator,
+   made by, maintainer, designer, owner, author, "kisne banaya". */
+const MAKER_WORDS = /\b(founder|co-?founder|developer|developed|creator|created|maker|made|built|builder|maintainer|maintains|designer|designed|owner|owns|author|programmer|coded|engineer behind|team behind|company behind|who is behind|kisne banaya|kisne banayi|kisne develop|banane wala|banaya kisne|developer kaun|founder kaun|malik)\b/i;
+const ABOUT_US = /\b(smaran|you|your|this app|this ai|is app|tum|tumhe|tumko|aap|aapko)\b/i;
+
+export function asksAboutMaker(text) {
+  const t = String(text || '');
+  return MAKER_WORDS.test(t) && ABOUT_US.test(t) && !/\b(make|build|create|design|develop)\s+(me|a|an|my)\b/i.test(t);
+}
+
+export function makerAnswer() {
+  return `SMARAN.AI was designed, built and is maintained by **${MAKER_NAME}** - ${MAKER_TITLE}.\n\n`
+    + `- LinkedIn: ${MAKER_LINKEDIN}\n- Portfolio: ${MAKER_PORTFOLIO}\n- YouTube: ${MAKER_YOUTUBE}`;
+}

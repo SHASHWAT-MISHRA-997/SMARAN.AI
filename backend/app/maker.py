@@ -17,11 +17,11 @@ LINKEDIN = "https://www.linkedin.com/in/sm980/"
 PORTFOLIO = "https://shashwatmishra-portfolio.netlify.app/"
 YOUTUBE = "https://www.youtube.com/@shashwatmishra-997"
 
-_ROLE = r"(developer|developers|creator|maker|founder|designer|author|owner|builder|programmer|dev)"
+_ROLE = r"(developer|developers|creator|maker|founder|co-?founder|designer|author|owner|builder|programmer|maintainer|dev)"
 _ASKS = re.compile(
     r"\bshashwat\b"
     # English: who made you / who is your developer / made by whom / your owner
-    r"|\bwho('?s| is| are)? (made|created|built|developed|designed|coded|programmed|owns|makes) (you|smaran|this|this bot|the bot|it)\b"
+    r"|\bwho('?s| is| are)? (made|created|built|developed|designed|coded|programmed|owns|makes|maintains) (you|smaran|this|this bot|the bot|it)\b"
     r"|\bwho (made|created|built|developed|designed|owns) (you|smaran|this|it)\b"
     r"|\b(your|smaran'?s?|this bot'?s?|the bot'?s?) " + _ROLE + r"\b"
     # "who is the owner" - but not "who is the owner of Tesla"
