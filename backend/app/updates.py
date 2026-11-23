@@ -173,7 +173,18 @@ def check(force: bool = False) -> dict:
         # A store copy is updated by its store - and only once the store has
         # approved a version. GitHub is often ahead of that, so asking it would
         # announce an update the store cannot give yet. No feed, no download.
-        return {**channel, **managed, "managed_by_store": True, "current_version": APP_VERSION,
+        # "Check for Updates" opens the store's own update check: that is the
+        # only place a store copy can be updated ("Check for updates kaam nahi
+        # karta", owner 2026-11-24 - the button returned and nothing happened).
+        check_url = managed["store_url"]
+        if managed["store_name"] == "Microsoft Store":
+            check_url = None
+            if force and sys.platform == "win32":
+                try:
+                    os.startfile("ms-windows-store://downloadsandupdates")  # noqa: S606 - fixed store address
+                except OSError:
+                    check_url = STORE_URL
+        return {**channel, **managed, "store_check_url": check_url, "managed_by_store": True, "current_version": APP_VERSION,
                 "latest_version": None, "update_available": False, "checked": True,
                 "store_reason": STORE_MANAGED % managed["store_name"]}
     if store_edition:

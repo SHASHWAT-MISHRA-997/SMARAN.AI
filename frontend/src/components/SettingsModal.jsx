@@ -336,6 +336,11 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     try {
       const data = await checkAppUpdates(force);
       setUpdateInfo(data);
+      // A store copy is updated only by its store: open the store's own
+      // update check rather than return silently.
+      if (force && data.managed_by_store && data.store_check_url) {
+        try { window.open(data.store_check_url, '_blank', 'noopener'); } catch { /* no handler */ }
+      }
       setUpdateCheckedAt(data.checked ? new Date().toLocaleTimeString() : null);
       setDownloaded(data.downloaded_path ? { path: data.downloaded_path } : null);
       setUpdateError(data.checked === false ? (data.reason || "") : "");
@@ -2304,7 +2309,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                               ? `Downloading v${updateInfo?.latest_version} — ${(downloadProgress.written / 1048576).toFixed(0)} of ${(downloadProgress.total / 1048576).toFixed(0)} MB`
                               : `Downloading v${updateInfo?.latest_version}...`)
                           : updateInfo?.managed_by_store
-                            ? updateInfo.store_reason
+                            ? `${updateInfo.store_reason}${updateCheckedAt ? ` Checked at ${updateCheckedAt} - the store's update page was opened.` : ''}`
                           : downloaded
                             ? "Downloaded. Restart to finish installing."
                             : updateInfo?.update_available && updateInfo?.smart_app_control

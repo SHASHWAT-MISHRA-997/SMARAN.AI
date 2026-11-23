@@ -152,7 +152,8 @@ export default function ResearchTools({ run, step, mapPaper, setMapPaper, onOpen
         ))}
         <details className={`${card} p-3 sm:col-span-2`}>
           <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300"><KeyRound className="h-3.5 w-3.5" /> OpenAlex key (optional, for heavy use)</summary>
-          <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Paper data comes from OpenAlex, free. Without a key it shares a small daily allowance with everyone on your internet connection. A free key from openalex.org/settings/api gives you your own. It stays on this device.</p>
+          <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Paper data comes from OpenAlex, free. Without a key it shares a small daily allowance with everyone on your internet connection. A free key gives you your own. It stays on this device.</p>
+          <a href="https://openalex.org/settings/api" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 underline hover:text-indigo-500 dark:text-indigo-400">Get a free OpenAlex key (sign in, then copy the key) &rarr;</a>
           <div className="mt-2 flex gap-2"><input className={input} value={oaKey} onChange={(e) => setOaKey(e.target.value.trim())} placeholder="Paste your OpenAlex key" aria-label="OpenAlex key" />
             <button type="button" className={primary} onClick={() => { try { if (oaKey) localStorage.setItem(S.OPENALEX_KEY, oaKey); else localStorage.removeItem(S.OPENALEX_KEY); } catch { /* private */ } setCopied('key'); setTimeout(() => setCopied(''), 1500); }}>{copied === 'key' ? <Check className="h-4 w-4" /> : 'Save'}</button></div>
         </details>

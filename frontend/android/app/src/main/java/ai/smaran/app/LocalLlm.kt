@@ -69,7 +69,13 @@ object LocalLlm {
         ExperimentalFlags.enableBenchmark = true
         val cache = File(context.cacheDir, "litertlm").apply { mkdirs() }.path
         var lastError: Throwable? = null
-        for (name in listOf("gpu", "cpu")) {
+        // Gemma's .litertlm runs on the GPU within the phone's per-app memory
+        // limit. Qwen, Ministral and LFM copied ~2.4 GB into the app on the
+        // GPU, and ColorOS killed the app for LOW_MEMORY the moment they
+        // loaded ("khali gemma ka model kaam karta hai", owner 2026-11-24).
+        // On the CPU their weights stay memory-mapped from the file.
+        val order = if (File(path).name.lowercase().startsWith("gemma")) listOf("gpu", "cpu") else listOf("cpu", "gpu")
+        for (name in order) {
             try {
                 val backend = if (name == "gpu") Backend.GPU() else Backend.CPU()
                 val config = if (vision) {

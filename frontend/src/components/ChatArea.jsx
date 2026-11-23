@@ -6523,24 +6523,8 @@ const ChatArea = ({
           <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 text-[11px] font-semibold text-zinc-300">
           <Laptop className="h-3.5 w-3.5 text-indigo-400" /> Local
           </span>
-          {/* Both of these used to state things that were not so. With no
-              folder open - which is what /api/workspace/status reports until
-              you pick one - the middle chip still read "SMARAN Workspace" and
-              its tooltip said "Workspace active". And the branch chip printed
-              `git?.branch || 'main'`, so with git null it showed "main": a
-              branch name nothing had read. Now the first says there is no
-              folder, and the second is not rendered at all unless a branch was
-              actually found. */}
-          <button type="button" onClick={onOpenWorkspace}
-            className="inline-flex h-8 max-w-[280px] items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/90 px-2.5 text-[11px] font-semibold text-zinc-200 transition hover:border-indigo-500/60 hover:bg-zinc-800"
-            title={workspaceStatus?.open ? workspaceStatus.root : 'No folder is open, so SMARAN Code works in SMARAN\\Code in your home folder. Click to choose another folder.'}>
-            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span className="truncate">
-              {workspaceStatus?.open
-                ? String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop()
-                : 'SMARAN/Code · choose folder'}
-            </span>
-          </button>
+          {/* The folder picker lives once, in the sidebar's Active Project
+              ("Choose folder repeat ho raha hai", owner 2026-11-24). */}
           {/* Where SMARAN Code's files are, opened in File Explorer. Without it
               there was no way to find them ("it makes nothing in Explorer"). */}
           {activeSection === 'code' && (
