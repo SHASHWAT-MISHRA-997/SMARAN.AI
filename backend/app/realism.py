@@ -69,3 +69,11 @@ def enrich(prompt: str) -> str:
     parts.append(SCENE)
     parts.append(CAMERA)
     return ". ".join(parts)[:1500]
+
+
+def needs_strong_model(prompt: str) -> bool:
+    """People, animals or machines in a photo: the weak backup engine draws
+    blurred, crooked faces and toy robots, so these must not fall back to it."""
+    if styled(prompt):
+        return False
+    return bool(_PEOPLE.search(prompt) or _ANIMALS.search(prompt) or _MACHINES.search(prompt))

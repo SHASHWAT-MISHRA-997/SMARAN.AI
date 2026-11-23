@@ -345,6 +345,7 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
     if reference_path:
         raise CloudMediaError('Reference photos stay on this PC. Choose the local image engine.',retryable=False)
     from app import realism
+    original_prompt = prompt
     prompt = realism.enrich(prompt)
     if provider == "gemini":
         result = _gemini_image(model, prompt, aspect, out_path, note, image_size)
@@ -429,6 +430,14 @@ def generate_image(provider: str, model: str, prompt: str, aspect: str, out_path
                     raise
                 last = exc
                 note("%s Trying the next free model…" % (str(exc).split(". ")[0].rstrip(".") + "."))
+        from app import realism
+        if realism.needs_strong_model(original_prompt):
+            # Owner, 2026-11-23: no blurred or crooked faces, ever. Say so
+            # honestly instead of handing over a poor picture.
+            raise CloudMediaError(
+                "The free photoreal models (FLUX Krea / FLUX.1-dev) are busy or out of shared GPU time, and the backup "
+                "engine draws people, animals and machines poorly, so no picture was made. Add a free Hugging Face "
+                "token (huggingface.co/settings/tokens) or a free NVIDIA key in Settings > AI Provider, or try again later.")
         note("%s Making it on the free AI Horde instead (no watermark)…" % (str(last).split(". ")[0].rstrip(".") + "."))
         return _aihorde_image(prompt, aspect, out_path, note, should_stop, seed, used=("huggingface", "ai-horde-fallback"))
     raise CloudMediaError("Choose where to make it.")
