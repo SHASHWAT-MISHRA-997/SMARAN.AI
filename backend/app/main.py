@@ -1886,7 +1886,17 @@ async def upload_document(
             texts=chunk_texts,
             embeddings=embeddings
         )
-        
+
+        # Its tables, row by row, into the exact-answers database
+        # (app/filedesk.py); a new upload of the same name is a new version.
+        try:
+            from app import filedesk
+            loaded = await asyncio.to_thread(filedesk.ingest, current_user.id, file_path, filename, session_id, db_doc.id)
+            if loaded.get("tables"):
+                logger.info("filedesk: %s -> %s tables, %s rows (version %s)", filename, loaded["tables"], loaded["rows"], loaded.get("version"))
+        except Exception as table_error:  # noqa: BLE001 - the document itself is in
+            logger.warning("filedesk could not read tables from %s: %s", filename, table_error)
+
         return db_doc
     except Exception as e:
         # Keep SQLite, Qdrant, and disk in sync when any ingestion stage fails.
@@ -1929,7 +1939,15 @@ def delete_document(doc_id: int, db: Session = Depends(get_db), current_user: Us
     doc = db.query(Document).filter(Document.id == doc_id, Document.user_id == current_user.id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-        
+
+    # Its tables go too, once no chat holds a file of that name any more.
+    if not db.query(Document).filter(Document.user_id == current_user.id, Document.name == doc.name, Document.id != doc.id).count():
+        try:
+            from app import filedesk
+            filedesk.forget(current_user.id, doc.name)
+        except Exception as table_error:  # noqa: BLE001
+            logger.warning("filedesk forget failed for %s: %s", doc.name, table_error)
+
     # Delete from filesystem
     if os.path.exists(doc.file_path):
         try:
@@ -5933,6 +5951,101 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
             else:
                 yield json.dumps({'error': f'No cloud model could answer. {detail}{more}. Add or fix the provider key in Model Catalog & Matrix, or run a local model instead.'}) + '\n'
                 return
+        # Numbers from the files' tables, computed by a database rather than
+        # read off retrieved text (app/filedesk.py): counts, totals, lists of
+        # pending orders or absent staff are exact, with the source shown.
+        # "What did I ask before?" - answered from this chat's saved messages,
+        # word for word, also after a restart. Strict file mode used to refuse
+        # it, and the number guard below took "pending" in it for a count.
+        if chat_req.rag_enabled and re.search(
+                r"\b(what did i (ask|say)|what (was|were) (my|the) (previous|last|earlier)|(my|our) (previous|last|earlier) (question|conversation|chat)"
+                r"|what have we (talked|discussed)|recap|summari[sz]e (our|this) (chat|conversation)|pehle (kya )?(pucha|poocha|bola)|maine (kya|pehle) (pucha|poocha))\b",
+                normalized_prompt):
+            _hist_db = SessionLocal()
+            try:
+                earlier = _hist_db.query(ChatMessage).filter(ChatMessage.session_id == session.id).order_by(ChatMessage.id.asc()).all()
+            finally:
+                _hist_db.close()
+            pairs, last_q = [], None
+            for m in earlier:
+                if m.role == "user":
+                    last_q = m.content
+                elif last_q is not None:
+                    first = next((ln for ln in (m.content or "").split("\n") if ln.strip()), "")
+                    pairs.append((last_q, first))
+                    last_q = None
+            if pairs:
+                recap = "Here is what you asked earlier in this chat, with the answers given (from the saved conversation):\n\n" + "\n".join(
+                    "%d. **%s**  \n   %s" % (i, q.strip()[:200], a.strip()[:300]) for i, (q, a) in enumerate(pairs[-10:], 1))
+                yield json.dumps({"token": recap}) + "\n"
+                _save_db = SessionLocal()
+                try:
+                    _save_db.add(ChatMessage(session_id=session.id, role="user", content=chat_req.prompt))
+                    _save_db.add(ChatMessage(session_id=session.id, role="assistant", content=recap, references="[]", model_used="Saved conversation"))
+                    _save_db.commit()
+                finally:
+                    _save_db.close()
+                return
+
+        if chat_req.rag_enabled and not file_count_intent:
+            try:
+                from app import filedesk
+                from app.agent.loop import _ask_model, _code_model
+                names = [d.name for d in rag_session_docs] or None
+                if filedesk.catalog(current_user.id, names):
+                    sql_model = _code_model(_installed_ollama_models())
+
+                    async def _desk_ask(messages):
+                        return await _ask_model(messages, sql_model, quick=True) if sql_model else await _ask_model(messages, quick=True)
+                    _hist_db = SessionLocal()
+                    try:
+                        earlier = [{"role": m.role, "content": m.content} for m in _hist_db.query(ChatMessage)
+                                   .filter(ChatMessage.session_id == session.id).order_by(ChatMessage.id.desc()).limit(6).all()][::-1]
+                    finally:
+                        _hist_db.close()
+                    desk = await filedesk.answer(current_user.id, processing_prompt, _desk_ask, names, earlier)
+                    if desk:
+                        desk_text = desk["text"]
+                        yield json.dumps({"token": desk_text}) + "\n"
+                        elapsed = (time.time() - start_time) * 1000.0
+                        yield json.dumps({"response_time_ms": round(elapsed, 1), "model_routed": "Your files' database", "token_count": len(desk_text.split()),
+                                          "prompt_tokens": 0, "total_context": int(settings.MAX_MODEL_LEN), "context_remaining": int(settings.MAX_MODEL_LEN),
+                                          "execution_time_sec": round(elapsed / 1000.0, 2), "tokens_per_sec": 0,
+                                          "local_datetime": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}) + "\n"
+                        _save_db = SessionLocal()
+                        try:
+                            _active = _save_db.query(ChatSession).filter(ChatSession.id == session.id).first()
+                            if _active:
+                                _active.updated_at = datetime.now()
+                            _save_db.add(ChatMessage(session_id=session.id, role="user", content=chat_req.prompt))
+                            _save_db.add(ChatMessage(session_id=session.id, role="assistant", content=desk_text,
+                                                     references=json.dumps(desk["sources"]), response_time_ms=round(elapsed, 1),
+                                                     model_used="Your files' database"))
+                            _save_db.commit()
+                        except Exception as persist_error:  # noqa: BLE001
+                            logger.error("Failed to save the data answer: %s", persist_error)
+                        finally:
+                            _save_db.close()
+                        return
+                    if filedesk.QUANTITATIVE.search(processing_prompt or ""):
+                        # A count or a total the tables could not compute is not
+                        # handed to document search: that guessed "12" where the
+                        # files said 32 (factory test, 2026-11-23).
+                        honest = ("I could not turn this into an exact calculation over the tables in your files, so I will "
+                                  "not guess a number. Try naming the column or value, e.g. \"How many orders have Status "
+                                  "Pending and Customer L&T?\" - or ask what columns the file has.")
+                        yield json.dumps({"token": honest}) + "\n"
+                        _save_db = SessionLocal()
+                        try:
+                            _save_db.add(ChatMessage(session_id=session.id, role="user", content=chat_req.prompt))
+                            _save_db.add(ChatMessage(session_id=session.id, role="assistant", content=honest, references="[]", model_used="Your files' database"))
+                            _save_db.commit()
+                        finally:
+                            _save_db.close()
+                        return
+            except Exception as desk_error:  # noqa: BLE001 - document search answers instead
+                logger.warning("filedesk answer failed, using document search: %s", desk_error)
+
         if file_count_intent:
             exact_count = f"You uploaded {session_file_count} files in this chat."
             yield json.dumps({"token": exact_count}) + "\n"
