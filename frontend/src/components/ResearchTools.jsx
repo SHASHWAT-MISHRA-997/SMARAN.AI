@@ -150,13 +150,31 @@ export default function ResearchTools({ run, step, mapPaper, setMapPaper, onOpen
               <span className="mt-0.5 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">{note}</span></span>
           </button>
         ))}
-        <details className={`${card} p-3 sm:col-span-2`}>
-          <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300"><KeyRound className="h-3.5 w-3.5" /> OpenAlex key (optional, for heavy use)</summary>
-          <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Paper data comes from OpenAlex, free. Without a key it shares a small daily allowance with everyone on your internet connection. A free key gives you your own. It stays on this device.</p>
-          <a href="https://openalex.org/settings/api" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 underline hover:text-indigo-500 dark:text-indigo-400">Get a free OpenAlex key (sign in, then copy the key) &rarr;</a>
-          <div className="mt-2 flex gap-2"><input className={input} value={oaKey} onChange={(e) => setOaKey(e.target.value.trim())} placeholder="Paste your OpenAlex key" aria-label="OpenAlex key" />
-            <button type="button" className={primary} onClick={() => { try { if (oaKey) localStorage.setItem(S.OPENALEX_KEY, oaKey); else localStorage.removeItem(S.OPENALEX_KEY); } catch { /* private */ } setCopied('key'); setTimeout(() => setCopied(''), 1500); }}>{copied === 'key' ? <Check className="h-4 w-4" /> : 'Save'}</button></div>
-        </details>
+        {/* A card that shows where to get the key, not a fold-out with a text
+            link ("redirect clear visible ho", owner 2026-11-24). */}
+        <section className="relative overflow-hidden rounded-2xl border border-indigo-400/40 bg-gradient-to-br from-indigo-600/15 via-violet-600/10 to-cyan-500/10 p-4 shadow-lg shadow-indigo-900/20 sm:col-span-2 dark:border-indigo-500/30">
+          <div aria-hidden className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-violet-500/20 blur-3xl" />
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-900/40"><KeyRound className="h-5 w-5" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-zinc-900 dark:text-white">Your own OpenAlex key
+                <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Free</span>
+                <span className="rounded-full border border-zinc-400/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Optional</span></p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">Without a key, paper searches share a small daily allowance with everyone on your connection. With one, the allowance is yours. The key stays on this device.</p>
+            </div>
+            <a href="https://openalex.org/settings/api" target="_blank" rel="noopener noreferrer"
+              className="group inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-900/40 ring-1 ring-white/20 transition hover:-translate-y-0.5 hover:from-indigo-400 hover:to-violet-500">
+              Get free key <ExternalLink className="h-4 w-4 transition group-hover:translate-x-0.5" />
+            </a>
+          </div>
+          <ol className="relative mt-3 grid gap-1.5 text-[11px] text-zinc-600 sm:grid-cols-3 dark:text-zinc-400">
+            <li><b className="text-indigo-600 dark:text-indigo-300">1.</b> Open the page and sign in (free)</li>
+            <li><b className="text-indigo-600 dark:text-indigo-300">2.</b> Copy the API key shown there</li>
+            <li><b className="text-indigo-600 dark:text-indigo-300">3.</b> Paste it below and press Save</li>
+          </ol>
+          <div className="relative mt-3 flex gap-2"><input className={input} value={oaKey} onChange={(e) => setOaKey(e.target.value.trim())} placeholder="Paste your OpenAlex key" aria-label="OpenAlex key" />
+            <button type="button" className={primary} onClick={() => { try { if (oaKey) localStorage.setItem(S.OPENALEX_KEY, oaKey); else localStorage.removeItem(S.OPENALEX_KEY); } catch { /* private */ } setCopied('key'); setTimeout(() => setCopied(''), 1500); }}>{copied === 'key' ? <><Check className="h-4 w-4" /> Saved</> : 'Save'}</button></div>
+        </section>
       </div>
     );
   }

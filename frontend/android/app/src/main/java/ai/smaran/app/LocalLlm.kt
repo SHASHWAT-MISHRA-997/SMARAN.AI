@@ -74,13 +74,19 @@ object LocalLlm {
         // GPU, and ColorOS killed the app for LOW_MEMORY the moment they
         // loaded ("khali gemma ka model kaam karta hai", owner 2026-11-24).
         // On the CPU their weights stay memory-mapped from the file.
-        val order = if (File(path).name.lowercase().startsWith("gemma")) listOf("gpu", "cpu") else listOf("cpu", "gpu")
+        val isGemma = File(path).name.lowercase().startsWith("gemma")
+        val order = if (isGemma) listOf("gpu", "cpu") else listOf("cpu", "gpu")
         for (name in order) {
             try {
                 val backend = if (name == "gpu") Backend.GPU() else Backend.CPU()
-                val config = if (vision) {
+                // Only Gemma carries an audio encoder: asking LFM2.5-VL for one
+                // failed every photo with "tf_lite_audio_encoder_hw not found".
+                val config = if (vision && isGemma) {
                     EngineConfig(modelPath = path, backend = backend, visionBackend = Backend.GPU(),
                         audioBackend = Backend.CPU(), maxNumTokens = MAX_TOKENS, cacheDir = cache)
+                } else if (vision) {
+                    EngineConfig(modelPath = path, backend = backend, visionBackend = Backend.GPU(),
+                        maxNumTokens = MAX_TOKENS, cacheDir = cache)
                 } else {
                     EngineConfig(modelPath = path, backend = backend, maxNumTokens = MAX_TOKENS, cacheDir = cache)
                 }

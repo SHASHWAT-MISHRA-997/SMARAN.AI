@@ -25,6 +25,7 @@ import hashlib
 import logging
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -64,6 +65,26 @@ TEXT_SUFFIXES = {
     ".gitignore", ".dockerignore", ".editorconfig", "",
 }
 
+
+
+def _known_folder(value_name: str, fallback: Path) -> Path:
+    """Where Windows really keeps Desktop, Documents and Downloads.
+
+    With OneDrive backup they move under OneDrive and the profile's own
+    Desktop is left empty - the picker said "No sub-folders here" on a full
+    desktop (owner, 2026-11-24). Read from the shell's registry setting.
+    """
+    if sys.platform != "win32":
+        return fallback
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+            raw, _ = winreg.QueryValueEx(key, value_name)
+        path = Path(os.path.expandvars(str(raw)))
+        return path if path.is_dir() else fallback
+    except OSError:
+        return fallback
 
 class WorkspaceError(RuntimeError):
     """A failure worth showing the user in the words it happened in."""
@@ -234,7 +255,7 @@ class Workspace:
             # The profile root can be non-enumerable on Windows. Open an
             # ordinary user-visible directory instead of Path.home().
             candidates = [
-                user_profile / "Desktop",
+                _known_folder("Desktop", user_profile / "Desktop"),
                 Path.cwd(),
                 user_profile / "Documents",
             ]
@@ -267,9 +288,9 @@ class Workspace:
             # Somewhere to start rather than the filesystem root.
             "shortcuts": [
                 {"name": n, "path": str(p)} for n, p in (
-                    ("Desktop", user_profile / "Desktop"),
-                    ("Documents", user_profile / "Documents"),
-                    ("Downloads", user_profile / "Downloads"),
+                    ("Desktop", _known_folder("Desktop", user_profile / "Desktop")),
+                    ("Documents", _known_folder("Personal", user_profile / "Documents")),
+                    ("Downloads", _known_folder("{374DE290-123F-4565-9164-39C4925E467B}", user_profile / "Downloads")),
                     ("SMARAN.AI", Path.cwd().parent if Path.cwd().name == "backend" else Path.cwd()),
                 ) if p.is_dir()
             ],

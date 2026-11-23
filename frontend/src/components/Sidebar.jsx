@@ -271,7 +271,11 @@ const Sidebar = ({
         const res = await fetchWithAuth(`${API_BASE}/api/workspace/status`);
         if (!res.ok) return;
         const data = await res.json();
-        if (!cancelled) setOpenProject(data?.open ? data : null);
+        // The status carries only the path; the label is its last part. It
+        // read data.name, which the server never sends, so the sidebar stayed
+        // blank after a folder was chosen ("sync nahi hai", owner 2026-11-24).
+        if (!cancelled) setOpenProject(data?.open && data.root
+          ? { ...data, name: String(data.root).split(/[\\/]/).filter(Boolean).pop() || data.root } : null);
       } catch {
         // No workspace to show is a normal state, not an error to report.
       }

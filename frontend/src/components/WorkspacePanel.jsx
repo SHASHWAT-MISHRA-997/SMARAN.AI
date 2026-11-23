@@ -114,13 +114,17 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
     } catch (e) { setError(e?.message || String(e)); }
   };
   // A sub-folder made from here, then opened into.
+  // Named in a box on the page: window.prompt is blocked in the desktop
+  // window, so "+ New folder" did nothing at all (owner, 2026-11-24).
+  const [newName, setNewName] = useState(null);
   const makeFolder = async () => {
-    const name = (window.prompt('New folder name') || '').trim();
+    const name = (newName || '').trim();
     if (!name || !browser?.path) return;
     if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') { setError('That name cannot be a folder name.'); return; }
     setBusy(true);
     try {
       const made = await call('/mkdir', { method: 'POST', body: JSON.stringify({ parent: browser.path, name }) });
+      setNewName(null);
       await browse(made.path);
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
@@ -196,7 +200,7 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
 
                   <div className="flex items-center gap-2 px-3 py-2">
                     <p className="min-w-0 flex-1 truncate font-mono text-[10px] text-zinc-500">{browser.path}</p>
-                    <button type="button" onClick={makeFolder} disabled={busy}
+                    <button type="button" onClick={() => setNewName(newName === null ? '' : null)} disabled={busy}
                       className="shrink-0 rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:text-white disabled:opacity-40">
                       + New folder
                     </button>
@@ -207,6 +211,19 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
                       </button>
                     )}
                   </div>
+                  {newName !== null && (
+                    <form className="flex items-center gap-2 border-t border-zinc-800 px-3 py-2"
+                      onSubmit={(e) => { e.preventDefault(); makeFolder(); }}>
+                      <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Escape') setNewName(null); }}
+                        placeholder="New folder name" aria-label="New folder name"
+                        className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 outline-none focus:border-cyan-500" />
+                      <button type="submit" disabled={busy || !newName.trim()}
+                        className="shrink-0 rounded-md bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-cyan-500 disabled:opacity-40">Create</button>
+                      <button type="button" onClick={() => setNewName(null)}
+                        className="shrink-0 rounded-md border border-zinc-700 px-2 py-1 text-[11px] font-bold text-zinc-300 hover:text-white">Cancel</button>
+                    </form>
+                  )}
 
                   <div className="max-h-64 overflow-auto border-t border-zinc-800">
                     {browser.parent && (
@@ -278,11 +295,24 @@ const WorkspacePanel = ({ isOpen, onClose }) => {
                 <div className="rounded-xl border border-zinc-800 bg-zinc-900/50">
                   <div className="flex items-center gap-2 px-3 py-2">
                     <p className="min-w-0 flex-1 truncate font-mono text-[10px] text-zinc-500">{browser.path}</p>
-                    <button type="button" onClick={makeFolder} disabled={busy}
+                    <button type="button" onClick={() => setNewName(newName === null ? '' : null)} disabled={busy}
                       className="shrink-0 rounded-md border border-zinc-700 px-2 py-0.5 text-[10px] font-bold text-zinc-300 hover:text-white disabled:opacity-40">
                       + New folder
                     </button>
                   </div>
+                  {newName !== null && (
+                    <form className="flex items-center gap-2 border-t border-zinc-800 px-3 py-2"
+                      onSubmit={(e) => { e.preventDefault(); makeFolder(); }}>
+                      <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Escape') setNewName(null); }}
+                        placeholder="New folder name" aria-label="New folder name"
+                        className="min-w-0 flex-1 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100 outline-none focus:border-cyan-500" />
+                      <button type="submit" disabled={busy || !newName.trim()}
+                        className="shrink-0 rounded-md bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-cyan-500 disabled:opacity-40">Create</button>
+                      <button type="button" onClick={() => setNewName(null)}
+                        className="shrink-0 rounded-md border border-zinc-700 px-2 py-1 text-[11px] font-bold text-zinc-300 hover:text-white">Cancel</button>
+                    </form>
+                  )}
                   <div className="max-h-56 overflow-auto border-t border-zinc-800">
                     {browser.parent && (
                       <button type="button" onClick={() => browse(browser.parent)}
