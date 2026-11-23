@@ -105,6 +105,15 @@ function Meter({ meter, kinds = ['yes', 'possibly', 'no'], title = 'Consensus' }
   );
 }
 
+const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+
+/** A link to where the paper is published, opened in the browser. */
+function SourceLink({ url, label = 'View source' }) {
+  if (!url) return null;
+  return <a href={url} target="_blank" rel="noopener noreferrer" className={ghost} title={url}>
+    <ExternalLink className="h-3.5 w-3.5" /> {label}<span className="max-w-[9rem] truncate font-normal text-zinc-500">{hostOf(url)}</span></a>;
+}
+
 function PaperCard({ p, n, onOpen, picked, onPick, saved, onSave }) {
   return (
     <article className={`${card} p-3.5 sm:p-4`}>
@@ -125,6 +134,7 @@ function PaperCard({ p, n, onOpen, picked, onPick, saved, onSave }) {
           {p.sample && <p className="mt-1 text-xs text-zinc-500">Sample: {p.sample}</p>}
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             <button type="button" className={ghost} onClick={() => onOpen(p)}><BookOpen className="h-3.5 w-3.5" /> Open</button>
+            <SourceLink url={p.url} />
             {onSave && <button type="button" className={ghost} onClick={() => onSave(p)}>{saved ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <BookmarkPlus className="h-3.5 w-3.5" />} {saved ? 'Saved' : 'Save'}</button>}
           </div>
         </div>
@@ -173,7 +183,8 @@ function PaperView({ paper, onBack, onOpen, saved, onSave, run, step }) {
           {paper.pdf && !pages && <button type="button" className={ghost} onClick={() => run(async () => setPages(await S.pdfPages({ url: paper.pdf })), 'Opening the full text')}><FileText className="h-3.5 w-3.5" /> Read full text</button>}
           <button type="button" className={ghost} onClick={() => file.current?.click()}><Upload className="h-3.5 w-3.5" /> Upload PDF</button>
           <input ref={file} type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(async () => setPages(await S.pdfPages({ file: f })), 'Reading the PDF'); }} />
-          {paper.doi && <a className={ghost} href={`https://doi.org/${paper.doi}`} target="_blank" rel="noreferrer"><ExternalLink className="h-3.5 w-3.5" /> Publisher</a>}
+          <SourceLink url={paper.url} label="Published at" />
+          {paper.pdf && <SourceLink url={paper.pdf} label="Free PDF" />}
         </div>
         {pages && <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">Full text loaded: {pages.length} pages. Answers cite pages.</p>}
       </div>
@@ -204,6 +215,7 @@ function PaperView({ paper, onBack, onOpen, saved, onSave, run, step }) {
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STANCE[it.stance].chip}`}>{STANCE[it.stance].label}</span>
             <p className="mt-1.5 text-sm italic text-zinc-700 dark:text-zinc-300">“{it.text}”</p>
             <p className="mt-1 text-xs text-zinc-500">{it.title} {it.year ? `(${it.year})` : ''}</p>
+            {it.url && <div className="mt-2"><SourceLink url={it.url} /></div>}
           </div>)}</>}
       </div>}
 

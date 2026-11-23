@@ -36,3 +36,13 @@ test('review table as a captioned Markdown table', () => {
   assert.match(md, /^Table: Literature review/);
   assert.match(md, /\| Lee et al\. \(2020\) \| RCT \| a \/ b \|/);
 });
+
+test('a small model\'s paragraph still gives a verdict and a finding', async () => {
+  const { judgeLine } = await import('../src/utils/scholar.js');
+  const a = judgeLine('Yes, according to the abstract, AMRs **improve productivity**.\n\nSpecifically, the SHRS protocol improved throughput by 36% compared to a cyclic tour benchmark.');
+  assert.equal(a.answer, 'yes');
+  assert.match(a.finding, /36%/);
+  const b = judgeLine('The study focuses on job satisfaction. The abstract does not directly quantify productivity gains from AMRs.');
+  assert.equal(b.answer, 'unrelated');
+  assert.deepEqual(judgeLine('no | Robots slowed picking by 5% | field study'), { answer: 'no', finding: 'Robots slowed picking by 5%', design: 'field study' });
+});

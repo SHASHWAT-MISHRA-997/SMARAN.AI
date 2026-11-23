@@ -95,6 +95,9 @@ export function paperOf(w) {
     cited: w.cited_by_count || 0,
     abstract: abstractOf(w.abstract_inverted_index),
     doi,
+    // Where the paper really is: its DOI (the publisher's page), else the
+    // landing page the index records, else its OpenAlex record.
+    url: doi ? `https://doi.org/${doi}` : (w.primary_location?.landing_page_url || (w.id ? String(w.id) : '')),
     pdf: w.best_oa_location?.pdf_url || w.open_access?.oa_url || '',
     open: !!w.open_access?.is_oa,
     type: TYPES[w.type] || (w.type ? w.type[0].toUpperCase() + w.type.slice(1) : 'Article'),
@@ -151,6 +154,30 @@ export function asReference(p) {
 
 /* ── the consensus meter ── */
 
+/**
+ * One paper's verdict from a small model's reply, whatever shape it took:
+ * "yes | finding | design", or a paragraph starting "Yes, according to...".
+ */
+export function judgeLine(line) {
+  const text = plain(line).replace(/:\s*•\s*/g, ': ').replace(/\s*•\s*/g, '. ').replace(/\s+/g, ' ').trim();
+  if (text.includes('|')) {
+    const [a, f, d] = text.split('|').map((x) => x.trim());
+    const answer = (/^\W*(yes|possibly|no|unrelated)\b/i.exec(a) || [])[1]?.toLowerCase() || 'unrelated';
+    return { answer, finding: (f || '').slice(0, 300), design: (d || '').slice(0, 60) };
+  }
+  let answer = (/^\W*(yes|possibly|partly|no|unrelated)\b/i.exec(text) || [])[1]?.toLowerCase() || '';
+  if (answer === 'partly') answer = 'possibly';
+  if (/\b(does not|doesn't) (directly )?(address|quantify|measure|state|mention|study)|not directly|focuses on [^.]* rather than/i.test(text)) answer = answer === 'no' ? 'no' : 'unrelated';
+  if (!answer) answer = 'unrelated';
+  // The finding: the first sentence that reports something, without the verdict words.
+  const sentences = text.replace(/^\W*(yes|possibly|partly|no)\b[,.:]?\s*/i, '').split(/(?<=[.!?])\s+/)
+    .map((s) => s.replace(/^(according to|based on) (the )?(provided )?abstract,?\s*/i, '').replace(/^specifically,?\s*/i, '').trim())
+    .filter((s) => s.length > 25 && !/:$/.test(s));
+  const finding = sentences.find((s) => /\d/.test(s)) || sentences.find((s) => /found|show|result|improv|reduc|increas|outperform/i.test(s)) || sentences[0] || '';
+  const design = (/\b(meta-analysis|systematic review|review|survey|simulation|case study|experiment|field study|randomi[sz]ed|interview|model)\b/i.exec(text) || [])[1] || '';
+  return { answer, finding: finding.charAt(0).toUpperCase() + finding.slice(1, 300), design };
+}
+
 const SNAPSHOT_SYSTEM = 'You read research abstracts for a question. For each numbered paper reply in a JSON array, one object per paper: '
   + '{"n": number, "answer": "yes"|"possibly"|"no"|"unrelated", "finding": "its main finding on the question in one plain sentence", '
   + '"design": "study design (e.g. RCT, meta-analysis, survey, simulation, case study, review) or \'\'", "sample": "population and size or \'\'"}. '
@@ -167,7 +194,7 @@ export async function consensus(question, { onStep = () => {}, opts = {} } = {})
   if (!papers.length) return { papers: [], meter: { yes: 0, possibly: 0, no: 0, total: 0 }, summary: 'No papers with abstracts were found. Try other words.' };
   onStep(`Reading ${papers.length} abstracts`, 35);
   const listed = papers.map((p, i) => `[${i + 1}] ${p.title} (${p.year || 'n.d.'})\n${p.abstract.slice(0, 1400)}`).join('\n\n');
-  const judged = jsonOf(await ask([{ role: 'system', content: SNAPSHOT_SYSTEM }, { role: 'user', content: `Question: ${question}\n\n${listed}` }])) || [];
+  const judged = jsonOf(await ask([{ role: 'system', content: SNAPSHOT_SYSTEM }, { role: 'user', content: `Question: ${question}\n\n${listed}` }]).catch(() => '')) || [];
   for (const j of Array.isArray(judged) ? judged : []) {
     const p = papers[(Number(j.n) || 0) - 1];
     if (!p) continue;
@@ -176,16 +203,36 @@ export async function consensus(question, { onStep = () => {}, opts = {} } = {})
     p.design = String(j.design || '').slice(0, 60);
     p.sample = String(j.sample || '').slice(0, 80);
   }
-  const used = papers.filter((p) => p.answer && p.answer !== 'unrelated');
+  // A small model (the phone's own) often cannot fill the form for twelve
+  // papers at once: then each paper is judged alone, in one simple line.
+  if (papers.filter((p) => p.finding).length < Math.ceil(papers.length / 2)) {
+    papers = papers.slice(0, 8);
+    for (const [i, p] of papers.entries()) {
+      if (p.finding) continue;
+      onStep(`Reading paper ${i + 1} of ${papers.length}`, 35 + Math.round((35 * i) / papers.length));
+      const line = await ask([
+        { role: 'system', content: 'Read the abstract and reply in exactly one line: ANSWER | FINDING | DESIGN. ANSWER is yes, possibly, no or unrelated (does this paper support the question?). FINDING is its main finding on the question in one sentence from the abstract. DESIGN is the study type (survey, simulation, case study, experiment, review...). Nothing else.' },
+        { role: 'user', content: `Question: ${question}\n\nTitle: ${p.title}\nAbstract: ${p.abstract.slice(0, 1400)}` },
+      ]).catch(() => '');
+      Object.assign(p, judgeLine(line));
+    }
+  }
+  const used = papers.filter((p) => p.answer && p.answer !== 'unrelated' && p.finding);
   const meter = { yes: 0, possibly: 0, no: 0, total: used.length };
   for (const p of used) meter[p.answer] += 1;
-  onStep('Writing the summary', 70);
-  const summary = await ask([
-    { role: 'system', content: 'Summarise what the research says, in 4-6 sentences of plain language. Use ONLY the findings given; after each claim put the paper number like [3]. Say where papers disagree and what is still unknown. No headings, no list.' },
-    { role: 'user', content: `Question: ${question}\n\n${papers.map((p, i) => (p.finding ? `[${i + 1}] (${p.answer}; ${p.design || 'study'}) ${p.finding}` : '')).filter(Boolean).join('\n')}` },
-  ]);
+  if (!used.length) {
+    onStep('Done', 100);
+    return { papers, meter, summary: 'The papers found do not answer this question directly. Try more specific words, or open a paper below.' };
+  }
+  onStep('Writing the summary', 75);
+  let summary = keepCitations(plain(await ask([
+    { role: 'system', content: 'Summarise what the research says, in 3-6 sentences of plain language. Use ONLY the findings given - never your own knowledge; after each claim put the paper number like [3]. Say where papers disagree. Plain text: no headings, no list, no asterisks.' },
+    { role: 'user', content: `Question: ${question}\n\n${papers.map((p, i) => (used.includes(p) ? `[${i + 1}] (${p.answer}; ${p.design || 'study'}) ${p.finding}` : '')).filter(Boolean).join('\n')}` },
+  ])), papers.length);
+  // A summary that cites no paper is the model's own opinion: the findings instead.
+  if (!/\[\d/.test(summary)) summary = used.map((p) => `${p.finding} [${papers.indexOf(p) + 1}]`).join(' ');
   onStep('Done', 100);
-  return { papers, meter, summary: keepCitations(summary, papers.length) };
+  return { papers, meter, summary };
 }
 
 /** [n] marks only for papers that exist. */
@@ -211,9 +258,9 @@ export async function citationStances(paper, { onStep = () => {} } = {}) {
     id = m?.data?.[0]?.paperId || '';
     if (!id) throw new Error('No citing sentences are known for this paper yet.');
   }
-  const data = await s2Get(`paper/${id}/citations?fields=title,year,contexts,intents&limit=100`);
+  const data = await s2Get(`paper/${id}/citations?fields=title,year,url,externalIds,contexts,intents&limit=100`);
   const rows = (data.data || []).filter((r) => r.contexts?.length).slice(0, 40);
-  const items = rows.map((r) => ({ title: r.citingPaper?.title || '', year: r.citingPaper?.year || '', text: r.contexts[0].slice(0, 500), intents: r.intents || [] }));
+  const items = rows.map((r) => ({ title: r.citingPaper?.title || '', year: r.citingPaper?.year || '', url: r.citingPaper?.externalIds?.DOI ? `https://doi.org/${r.citingPaper.externalIds.DOI}` : (r.citingPaper?.url || ''), text: r.contexts[0].slice(0, 500), intents: r.intents || [] }));
   if (!items.length) return { supporting: 0, contrasting: 0, mentioning: 0, items };
   onStep(`Classifying ${items.length} citations`, 45);
   const judged = jsonOf(await ask([
