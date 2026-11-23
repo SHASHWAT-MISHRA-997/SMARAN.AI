@@ -11,8 +11,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import katex from 'katex';
 import {
-  ArrowLeft, BarChart3, BookOpen, Check, Copy, Download, ExternalLink, FileText, FileUp, GitFork, Loader2,
-  MessageSquare, Network, Send, Sigma, Sparkles, Workflow, X,
+  ArrowLeft, BarChart3, BookOpen, Camera, Check, ClipboardCheck, Copy, Download, ExternalLink, FileText, FileUp, GitFork, KeyRound, Loader2,
+  MessageSquare, Network, Send, ShieldCheck, Sigma, Sparkles, UserRound, Workflow, X,
 } from 'lucide-react';
 import * as S from '../utils/scholar';
 import MermaidDiagram, { mermaidPng } from './MermaidDiagram';
@@ -32,8 +32,24 @@ export const TOOLS = [
   { id: 'diagram', label: 'Text → diagram', note: 'Flowcharts, block diagrams, timelines, mind maps from your text', icon: Workflow, tint: 'from-violet-500 to-fuchsia-600' },
   { id: 'chart', label: 'Chart from data', note: 'Excel or CSV to a chart - every number computed from your file', icon: BarChart3, tint: 'from-amber-500 to-orange-600' },
   { id: 'pdfs', label: 'Chat with PDFs', note: 'Ask across all your PDFs; answers cite file and page', icon: MessageSquare, tint: 'from-rose-500 to-pink-600' },
-  { id: 'equation', label: 'Equation', note: 'Words or LaTeX to a drawn equation; copy for Word', icon: Sigma, tint: 'from-cyan-500 to-blue-600' },
+  { id: 'equation', label: 'Equation', note: 'Words, LaTeX or a photo to a drawn equation; copy for Word', icon: Sigma, tint: 'from-cyan-500 to-blue-600' },
+  { id: 'refcheck', label: 'Reference check', note: 'Every reference checked: real, correct, or retracted', icon: ShieldCheck, tint: 'from-red-500 to-rose-600' },
+  { id: 'author', label: 'Author profile', note: 'h-index, citations, affiliations and papers of any researcher', icon: UserRound, tint: 'from-slate-500 to-zinc-700' },
+  { id: 'submit', label: 'Submission check', note: 'Is your paper ready to send: sections, limits, figures, citations', icon: ClipboardCheck, tint: 'from-lime-500 to-green-600' },
 ];
+
+const LEVEL = {
+  pass: ['bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', 'OK'],
+  info: ['bg-zinc-500/15 text-zinc-700 dark:text-zinc-300', 'Info'],
+  warn: ['bg-amber-500/15 text-amber-700 dark:text-amber-300', 'Check'],
+  fail: ['bg-rose-500/15 text-rose-700 dark:text-rose-300', 'Fix'],
+};
+const REF_STATUS = {
+  ok: ['bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', 'Verified'],
+  retracted: ['bg-rose-600 text-white', 'RETRACTED'],
+  mismatch: ['bg-amber-500/15 text-amber-700 dark:text-amber-300', 'Details differ'],
+  'not-found': ['bg-rose-500/15 text-rose-700 dark:text-rose-300', 'Not found'],
+};
 
 const ROLE = {
   center: { fill: '#6366f1', label: 'This paper' },
@@ -90,6 +106,18 @@ export default function ResearchTools({ run, step, mapPaper, setMapPaper, onOpen
   const [math, setMath] = useState('');
   const [latex, setLatex] = useState('');
   const [copied, setCopied] = useState('');
+  const [refResults, setRefResults] = useState(null);
+  const [authorName, setAuthorName] = useState('');
+  const [authors, setAuthors] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [pages, setPages] = useState(null);
+  const [subPage, setSubPage] = useState('');
+  const [subText, setSubText] = useState('');
+  const [limits, setLimits] = useState({ words: '', abstract: '250' });
+  const [paperType, setPaperType] = useState('article');
+  const [subResult, setSubResult] = useState(null);
+  const [oaKey, setOaKey] = useState(() => { try { return localStorage.getItem(S.OPENALEX_KEY) || ''; } catch { return ''; } });
+  const photoRef = useRef(null);
   const fileRef = useRef(null);
   const pdfRef = useRef(null);
 
@@ -122,6 +150,12 @@ export default function ResearchTools({ run, step, mapPaper, setMapPaper, onOpen
               <span className="mt-0.5 block text-xs leading-snug text-zinc-600 dark:text-zinc-400">{note}</span></span>
           </button>
         ))}
+        <details className={`${card} p-3 sm:col-span-2`}>
+          <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300"><KeyRound className="h-3.5 w-3.5" /> OpenAlex key (optional, for heavy use)</summary>
+          <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">Paper data comes from OpenAlex, free. Without a key it shares a small daily allowance with everyone on your internet connection. A free key from openalex.org/settings/api gives you your own. It stays on this device.</p>
+          <div className="mt-2 flex gap-2"><input className={input} value={oaKey} onChange={(e) => setOaKey(e.target.value.trim())} placeholder="Paste your OpenAlex key" aria-label="OpenAlex key" />
+            <button type="button" className={primary} onClick={() => { try { if (oaKey) localStorage.setItem(S.OPENALEX_KEY, oaKey); else localStorage.removeItem(S.OPENALEX_KEY); } catch { /* private */ } setCopied('key'); setTimeout(() => setCopied(''), 1500); }}>{copied === 'key' ? <Check className="h-4 w-4" /> : 'Save'}</button></div>
+        </details>
       </div>
     );
   }
@@ -251,6 +285,8 @@ export default function ResearchTools({ run, step, mapPaper, setMapPaper, onOpen
           <div className="flex flex-wrap gap-1.5">
             <button type="button" className={primary} disabled={!math.trim() || !!step} onClick={() => run(async () => setLatex(await S.toLatex(math)), 'Writing LaTeX')}><Sparkles className="h-3.5 w-3.5" /> Convert</button>
             <button type="button" className={ghost} disabled={!math.trim()} onClick={() => setLatex(math.trim())}>It is already LaTeX</button>
+            <button type="button" className={ghost} disabled={!!step} onClick={() => photoRef.current?.click()}><Camera className="h-3.5 w-3.5" /> From a photo</button>
+            <input ref={photoRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(async () => { const l = await S.latexFromImage(f); setLatex(l); setMath(l); }, 'Reading the equation'); }} />
           </div>
         </div>
         {latex && <div className={`${card} space-y-2 p-3`}>
@@ -266,6 +302,98 @@ export default function ResearchTools({ run, step, mapPaper, setMapPaper, onOpen
             <button type="button" className={ghost} onClick={() => toDoc('Equation', `$$${latex}$$`)}><FileText className="h-3.5 w-3.5" /> To document</button>
           </div>
         </div>}
+      </>}
+
+      {tool === 'refcheck' && <>
+        <div className={`${card} space-y-2 p-3`}>
+          <p className="text-sm text-zinc-700 dark:text-zinc-300">Checks every reference in your References library against the published record: does it exist, do the title and year match the DOI, and has it been retracted?</p>
+          <button type="button" className={primary} disabled={!!step} onClick={() => run(async (onStep) => {
+            const refs = await pagesApi('/references');
+            const list = Array.isArray(refs) ? refs : refs.references || [];
+            if (!list.length) throw new Error('Your References library is empty. Add references from Research (Save) or the document References tab.');
+            setRefResults(await S.checkReferences(list, { onStep }));
+          }, 'Checking references')}><ShieldCheck className="h-3.5 w-3.5" /> Check my references</button>
+        </div>
+        {refResults && <>
+          <p className="text-xs text-zinc-500">{refResults.filter((r) => r.status === 'ok').length} of {refResults.length} verified · {refResults.filter((r) => r.status === 'retracted').length} retracted · {refResults.filter((r) => r.status === 'not-found').length} not found · {refResults.filter((r) => r.status === 'mismatch').length} with different details</p>
+          {[...refResults].sort((a, b) => ['retracted', 'not-found', 'mismatch', 'ok'].indexOf(a.status) - ['retracted', 'not-found', 'mismatch', 'ok'].indexOf(b.status)).map((r, i) => (
+            <article key={i} className={`${card} p-3`}>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${REF_STATUS[r.status][0]}`}>{REF_STATUS[r.status][1]}</span>
+              <p className="mt-1.5 text-sm font-semibold leading-snug text-zinc-900 dark:text-white">{r.ref.title || '(no title)'}</p>
+              <p className="text-xs text-zinc-500">{(r.ref.authors || []).slice(0, 3).map((a) => a.family).join(', ')} {r.ref.year ? `(${r.ref.year})` : ''} {r.ref.doi ? `· DOI ${r.ref.doi}` : ''}</p>
+              {r.note && <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">{r.note}</p>}
+              {r.found?.doi && <a className={`${ghost} mt-2`} href={`https://doi.org/${r.found.doi}`} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-3.5 w-3.5" /> Published record</a>}
+            </article>))}
+        </>}
+      </>}
+
+      {tool === 'author' && <>
+        <form className={`${card} flex gap-2 p-3`} onSubmit={(e) => { e.preventDefault(); if (authorName.trim()) run(async () => { setProfile(null); setAuthors(await S.findAuthors(authorName.trim())); }, 'Finding researchers'); }}>
+          <input className={input} value={authorName} onChange={(e) => setAuthorName(e.target.value)} placeholder="A researcher's name" aria-label="Researcher's name" />
+          <button type="submit" className={primary} disabled={!authorName.trim() || !!step}><UserRound className="h-4 w-4" /></button>
+        </form>
+        {authors && !profile && (authors.length ? authors.map((a) => (
+          <button key={a.id} type="button" onClick={() => run(async () => setProfile(await S.authorProfile(a)), 'Reading the profile')} className={`${card} block w-full p-3 text-left hover:shadow-md`}>
+            <p className="text-sm font-semibold text-zinc-900 dark:text-white">{a.name}</p>
+            <p className="truncate text-xs text-zinc-500">{a.institution || 'No affiliation recorded'}{a.country ? ` · ${a.country}` : ''}</p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">h-index {a.hIndex ?? '—'} · {(a.works || 0).toLocaleString()} works · {(a.cited || 0).toLocaleString()} citations{a.topics.length ? ` · ${a.topics.slice(0, 2).join(', ')}` : ''}</p>
+          </button>)) : <p className={`${card} p-3 text-sm`}>No researcher found with that name.</p>)}
+        {profile && <div className="space-y-2">
+          <div className={`${card} p-4`}>
+            <h3 className="text-lg font-bold text-zinc-900 dark:text-white">{profile.name}</h3>
+            <p className="text-xs text-zinc-500">{profile.institutions.slice(0, 3).join(' · ') || 'No affiliation recorded'}</p>
+            <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[['h-index', profile.hIndex ?? '—'], ['i10-index', profile.i10 ?? '—'], ['Works', (profile.works || 0).toLocaleString()], ['Citations', (profile.cited || 0).toLocaleString()]].map(([k, v]) => (
+                <div key={k} className="rounded-xl bg-zinc-50 p-2 dark:bg-zinc-800/60"><dt className="text-[10px] text-zinc-500">{k}</dt><dd className="text-base font-bold">{v}</dd></div>))}
+            </dl>
+            {!!profile.perYear.length && <div className="mt-3"><ArtifactRenderer data={{ type: 'bar', title: 'Citations per year', labels: profile.perYear.map((y) => String(y.year)), datasets: [{ label: 'Citations', data: profile.perYear.map((y) => y.cited) }] }} /></div>}
+            {profile.orcid && <a className={`${ghost} mt-2`} href={profile.orcid} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-3.5 w-3.5" /> ORCID</a>}
+          </div>
+          <h4 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">Most cited</h4>
+          {profile.topCited.map((p) => <button key={p.id} type="button" onClick={() => onOpenPaper(p)} className={`${card} block w-full p-3 text-left`}><p className="text-sm font-semibold leading-snug">{p.title}</p><p className="text-xs text-zinc-500">{p.year} · {p.cited.toLocaleString()} citations · {p.venue}</p></button>)}
+          <h4 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">Latest</h4>
+          {profile.latest.map((p) => <button key={p.id} type="button" onClick={() => onOpenPaper(p)} className={`${card} block w-full p-3 text-left`}><p className="text-sm font-semibold leading-snug">{p.title}</p><p className="text-xs text-zinc-500">{p.year} · {p.venue}</p></button>)}
+          <button type="button" className={ghost} onClick={() => setProfile(null)}><ArrowLeft className="h-3.5 w-3.5" /> Other people with this name</button>
+        </div>}
+      </>}
+
+      {tool === 'submit' && <>
+        <div className={`${card} space-y-2 p-3`}>
+          <button type="button" className={ghost} onClick={() => run(async () => { const all = await pagesApi(''); setPages((Array.isArray(all) ? all : all.pages || []).filter((p) => p.kind !== 'sheet' && p.kind !== 'deck')); }, 'Loading your documents')}><FileText className="h-3.5 w-3.5" /> Pick a document from the Office Suite</button>
+          {pages && <select className={input} value={subPage} onChange={(e) => { setSubPage(e.target.value); run(async () => { const p = await pagesApi(`/${e.target.value}`); setSubText(p.content || ''); }, 'Opening'); }} aria-label="Document">
+            <option value="">Choose…</option>{pages.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}</select>}
+          <textarea className={`${input} min-h-[120px] text-xs`} value={subText} onChange={(e) => setSubText(e.target.value)} placeholder="…or paste the paper (Markdown or plain text)" aria-label="Paper text" />
+          <label className="block text-[11px] text-zinc-500">Paper type<select className={input} value={paperType} onChange={(e) => setPaperType(e.target.value)}>
+            <option value="article">Research article (Abstract, Introduction, Methods, Results, Conclusion)</option>
+            <option value="review">Review (Abstract, Introduction, Conclusion)</option>
+            <option value="short">Short paper / letter (Abstract, Introduction, Conclusion)</option></select></label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-[11px] text-zinc-500">Word limit (blank = none)<input className={input} inputMode="numeric" value={limits.words} onChange={(e) => setLimits({ ...limits, words: e.target.value.replace(/\D/g, '') })} /></label>
+            <label className="text-[11px] text-zinc-500">Abstract limit<input className={input} inputMode="numeric" value={limits.abstract} onChange={(e) => setLimits({ ...limits, abstract: e.target.value.replace(/\D/g, '') })} /></label>
+          </div>
+          <button type="button" className={primary} disabled={!subText.trim() || !!step} onClick={() => run(async (onStep) => {
+            const refsRaw = await pagesApi('/references').catch(() => []);
+            const refs = Array.isArray(refsRaw) ? refsRaw : refsRaw.references || [];
+            const items = S.submissionCheck(subText, { wordLimit: Number(limits.words) || 0, abstractLimit: Number(limits.abstract) || 0, refs, needs: paperType === 'article' ? ['abstract', 'introduction', 'methods', 'results', 'conclusion'] : ['abstract', 'introduction', 'conclusion'] });
+            const citedKeys = new Set([...subText.matchAll(/\[@([\w:.-]+)/g)].map((m) => m[1]));
+            const used = refs.filter((r) => citedKeys.has(r.key));
+            if (used.length) {
+              const checked = await S.checkReferences(used, { onStep });
+              const bad = checked.filter((c) => c.status !== 'ok');
+              items.push({ level: bad.some((b) => b.status === 'retracted' || b.status === 'not-found') ? 'fail' : bad.length ? 'warn' : 'pass', item: 'References verified',
+                detail: bad.length ? bad.map((b) => `${REF_STATUS[b.status][1]}: ${b.ref.title}`).join('; ') : `All ${used.length} cited references exist and none is retracted.` });
+            }
+            setSubResult(items);
+          }, 'Checking the paper')}><ClipboardCheck className="h-3.5 w-3.5" /> Check it</button>
+        </div>
+        {subResult && <>
+          <p className="text-xs text-zinc-500">{subResult.filter((r) => r.level === 'fail').length} to fix · {subResult.filter((r) => r.level === 'warn').length} to check · {subResult.filter((r) => r.level === 'pass').length} fine</p>
+          {[...subResult].sort((a, b) => ['fail', 'warn', 'info', 'pass'].indexOf(a.level) - ['fail', 'warn', 'info', 'pass'].indexOf(b.level)).map((r, i) => (
+            <div key={i} className={`${card} flex items-start gap-2 p-3`}>
+              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${LEVEL[r.level][0]}`}>{LEVEL[r.level][1]}</span>
+              <div className="min-w-0"><p className="text-sm font-semibold text-zinc-900 dark:text-white">{r.item}</p><p className="break-words text-xs text-zinc-600 dark:text-zinc-400">{r.detail}</p></div>
+            </div>))}
+        </>}
       </>}
     </div>
   );

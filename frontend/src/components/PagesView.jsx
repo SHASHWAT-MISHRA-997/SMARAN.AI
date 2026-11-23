@@ -178,7 +178,45 @@ function ImageTools({ block, onChange, onRemove, onMove }) {
   );
 }
 
+const AUTOCOMPLETE = 'sm_autocomplete';
+const autocompleteOn = () => { try { return localStorage.getItem(AUTOCOMPLETE) !== 'off'; } catch { return true; } };
+const PROSE = new Set(['paragraph', 'bullet', 'numbered', 'quote']);
+
+/* Writing help as you type (as Jenni AI does): after a pause at the end of a
+   paragraph, the next few words in grey; Tab takes them, typing or Esc drops
+   them. Written from the person's own text - never new facts or citations. */
+function useAutocomplete(block, focused) {
+  const [ghost, setGhost] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const latest = useRef(block.text);
+  latest.current = block.text;
+  useEffect(() => {
+    setGhost('');
+    const text = block.text || '';
+    if (!focused || !PROSE.has(block.type) || !autocompleteOn()) return undefined;
+    if (text.trim().split(/\s+/).length < 6 || /\n\s*$/.test(text)) return undefined;
+    const el = document.activeElement;
+    if (!el || el.tagName !== 'TEXTAREA' || el.selectionStart !== text.length) return undefined;
+    let live = true;
+    const timer = setTimeout(async () => {
+      setThinking(true);
+      try {
+        const { ask } = await import('../utils/scholar');
+        const reply = await ask([
+          { role: 'system', content: "Continue the person's text with the next few words - at most one sentence, under 20 words - in the same language, tone and topic. Never add facts, numbers, names or citations the text does not already support. Reply with only the continuation, no quotes." },
+          { role: 'user', content: text.slice(-1500) },
+        ]);
+        const next = String(reply || '').replace(/^["“'\s]+|["”'\s]+$/g, '').replace(/\s+/g, ' ').slice(0, 220);
+        if (live && latest.current === text && next && !text.trim().endsWith(next)) setGhost(next);
+      } catch { /* no suggestion */ } finally { if (live) setThinking(false); }
+    }, 1500);
+    return () => { live = false; clearTimeout(timer); setThinking(false); };
+  }, [block.text, block.type, focused]);
+  return { ghost, thinking, clear: () => setGhost('') };
+}
+
 function Block({ block, number, figureLabel, cite, headingNo, focused, onFocus, onActivate, onChange, onKeyDown, onOpenPage, registerInput, titles, onRemove, onMove, onResize }) {
+  const suggest = useAutocomplete(block, focused);
   const [liveW, setLiveW] = useState(null);
   const node = useRef(null);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -296,12 +334,33 @@ function Block({ block, number, figureLabel, cite, headingNo, focused, onFocus, 
     : block.type === 'code' ? 'rounded-lg bg-zinc-100 p-3 dark:bg-zinc-900 whitespace-pre-wrap break-words [overflow-wrap:anywhere]' : '';
 
   return (
-    <div className={`flex items-start gap-2 ${frame}`}>
+    <div className={`relative flex items-start gap-2 ${frame}`}>
       {marker}
+      {editing && (suggest.ghost || suggest.thinking) && (
+        <div className="absolute left-0 right-0 top-full z-10 mt-1 rounded-lg border border-indigo-400/30 bg-white/95 px-2.5 py-1.5 text-sm shadow-sm dark:bg-zinc-900/95" aria-live="polite">
+          {suggest.ghost
+            ? <><span className="text-zinc-400 dark:text-zinc-500">{suggest.ghost}</span>
+                <span className="ml-2 whitespace-nowrap text-[11px] text-zinc-500"><kbd className="rounded border border-zinc-300 px-1 dark:border-zinc-600">Tab</kbd> accept · <kbd className="rounded border border-zinc-300 px-1 dark:border-zinc-600">Esc</kbd> dismiss ·{' '}
+                  <button type="button" className="underline" onMouseDown={(e) => { e.preventDefault(); try { localStorage.setItem(AUTOCOMPLETE, 'off'); } catch { /* private */ } suggest.clear(); }}>turn off</button>
+                  {' '}<button type="button" className="ml-1 rounded bg-indigo-600 px-1.5 text-white sm:hidden" onMouseDown={(e) => { e.preventDefault(); const text = block.text || ''; onChange({ text: `${text}${/\s$/.test(text) ? '' : ' '}${suggest.ghost}` }); suggest.clear(); }}>Accept</button></span></>
+            : <span className="text-[11px] text-zinc-500">Suggesting…</span>}
+        </div>
+      )}
       {editing ? (
         <textarea ref={ref} rows={1} value={block.text} spellCheck={block.type !== 'code'}
                   placeholder={focused ? (block.type === 'paragraph' ? "Type '/' for blocks" : BLOCK_TYPES.find((t) => t.type === block.type)?.label) : ''}
-                  onFocus={onFocus} onChange={(e) => onChange({ text: e.target.value })} onKeyDown={onKeyDown}
+                  onFocus={onFocus} onChange={(e) => onChange({ text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (suggest.ghost && e.key === 'Tab') {
+                      e.preventDefault();
+                      const text = block.text || '';
+                      onChange({ text: `${text}${/\s$/.test(text) ? '' : ' '}${suggest.ghost}` });
+                      suggest.clear();
+                      return;
+                    }
+                    if (suggest.ghost && e.key === 'Escape') { e.preventDefault(); suggest.clear(); return; }
+                    onKeyDown?.(e);
+                  }}
                   style={block.align ? { textAlign: block.align } : undefined}
                   className={`w-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-zinc-400 ${style}`} />
       ) : (

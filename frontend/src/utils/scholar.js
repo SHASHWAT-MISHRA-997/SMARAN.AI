@@ -108,7 +108,7 @@ export function paperOf(w) {
 const FIELDS = 'id,doi,display_name,publication_year,authorships,primary_location,cited_by_count,abstract_inverted_index,best_oa_location,open_access,type,topics';
 
 async function openalex(params) {
-  const res = await fetch(`${OPENALEX}/works?${new URLSearchParams({ select: FIELDS, ...params })}`, { signal: AbortSignal.timeout(30000) });
+  const res = await oaFetch(`${OPENALEX}/works?${new URLSearchParams({ select: FIELDS, ...params })}`, { signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`Paper search failed (${res.status}). Try again in a moment.`);
   const data = await res.json();
   return { total: data.meta?.count || 0, papers: (data.results || []).map(paperOf) };
@@ -138,7 +138,7 @@ export function linked(paper, how, page = 1) {
 
 /** The paper behind a DOI. */
 export async function byDoi(doi) {
-  const res = await fetch(`${OPENALEX}/works/doi:${encodeURIComponent(doi.replace(/^https?:\/\/doi\.org\//i, ''))}?select=${FIELDS}`, { signal: AbortSignal.timeout(20000) });
+  const res = await oaFetch(`${OPENALEX}/works/doi:${encodeURIComponent(doi.replace(/^https?:\/\/doi\.org\//i, ''))}?select=${FIELDS}`, { signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error('No paper with that DOI.');
   return paperOf(await res.json());
 }
@@ -410,7 +410,12 @@ export async function literatureReview(question, papers, keys, { onStep = () => 
     { role: 'user', content: `Topic: ${question}\n\nWorks:\n${listed}` },
   ], { onToken });
   const valid = new Set(keys);
-  const clean = text.replace(/\[@([\w:-]+)\]/g, (m, k) => (valid.has(k) ? m : '')).replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/, '$1');
+  // Every key in every citation group checked, "[@a; @b]" too - a mistyped
+  // "@lavika206" slipped through when only single citations were checked.
+  const clean = text.replace(/\[(@[^\]]+)\]/g, (m, inner) => {
+    const keys = inner.split(/\s*;\s*/).map((k) => k.replace(/^@/, '').trim()).filter((k) => valid.has(k));
+    return keys.length ? `[${keys.map((k) => `@${k}`).join('; ')}]` : '';
+  }).replace(/^```(?:markdown|md)?\n([\s\S]*?)\n```$/, '$1');
   return clean.includes('[[bibliography]]') ? clean : `${clean.trim()}\n\n[[bibliography]]`;
 }
 
@@ -446,7 +451,7 @@ export async function paperMap(paper, { onStep = () => {} } = {}) {
   const ids = nodes.map((n) => n.id);
   for (let i = 0; i < ids.length; i += 40) {
     const chunk = ids.slice(i, i + 40);
-    const res = await fetch(`${OPENALEX}/works?${new URLSearchParams({ filter: `openalex_id:${chunk.join('|')}`, select: 'id,referenced_works', per_page: '50' })}`, { signal: AbortSignal.timeout(30000) });
+    const res = await oaFetch(`${OPENALEX}/works?${new URLSearchParams({ filter: `openalex_id:${chunk.join('|')}`, select: 'id,referenced_works', per_page: '50' })}`, { signal: AbortSignal.timeout(30000) });
     if (!res.ok) continue;
     for (const w of (await res.json()).results || []) {
       const from = String(w.id).replace('https://openalex.org/', '');
@@ -512,7 +517,7 @@ export async function journalFinder(abstract, { onStep = () => {} } = {}) {
   const year = new Date().getFullYear();
   let works = [];
   for (const n of [6, 4, 3]) {
-    const res = await fetch(`${OPENALEX}/works?${new URLSearchParams({ search: terms.slice(0, n).join(' '), per_page: '100', filter: `publication_year:${year - 8}-${year}`, select: 'id,display_name,primary_location,publication_year,cited_by_count' })}`, { signal: AbortSignal.timeout(30000) });
+    const res = await oaFetch(`${OPENALEX}/works?${new URLSearchParams({ search: terms.slice(0, n).join(' '), per_page: '100', filter: `publication_year:${year - 8}-${year}`, select: 'id,display_name,primary_location,publication_year,cited_by_count' })}`, { signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw new Error(`The search failed (${res.status}). Try again in a moment.`);
     works = (await res.json()).results || [];
     if (works.length >= 40) break;
@@ -529,7 +534,7 @@ export async function journalFinder(abstract, { onStep = () => {} } = {}) {
   const top = [...venues.values()].sort((a, b) => b.score - a.score).slice(0, 10);
   onStep('Reading each venue’s figures', 60);
   if (top.length) {
-    const r2 = await fetch(`${OPENALEX}/sources?${new URLSearchParams({ filter: `openalex_id:${top.map((v) => v.id).join('|')}`, per_page: '20', select: 'id,display_name,is_oa,is_in_doaj,apc_usd,homepage_url,host_organization_name,summary_stats,works_count' })}`, { signal: AbortSignal.timeout(30000) });
+    const r2 = await oaFetch(`${OPENALEX}/sources?${new URLSearchParams({ filter: `openalex_id:${top.map((v) => v.id).join('|')}`, per_page: '20', select: 'id,display_name,is_oa,is_in_doaj,apc_usd,homepage_url,host_organization_name,summary_stats,works_count' })}`, { signal: AbortSignal.timeout(30000) });
     if (r2.ok) {
       for (const s of (await r2.json()).results || []) {
         const v = top.find((x) => s.id.endsWith(x.id));
@@ -654,4 +659,205 @@ export function keyTerms(text, n = 8) {
     counts.set(w, (counts.get(w) || 0) + 1 + (i < 25 ? 1 : 0) + (w.length > 7 ? 0.5 : 0));
   });
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([w]) => w);
+}
+
+/* ── OpenAlex key (optional) ──
+   Without a key OpenAlex shares one small free daily budget between everyone
+   on the same internet connection (its notice, 2026-11-23). A person who
+   uses Research heavily can add their own free key in Settings; it stays on
+   this device and goes only to OpenAlex. */
+export const OPENALEX_KEY = 'sm_openalex_key';
+export function oaUrl(url) {
+  let key = '';
+  try { key = localStorage.getItem(OPENALEX_KEY) || ''; } catch { /* none */ }
+  return key ? `${url}${url.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(key)}` : url;
+}
+export const oaFetch = (url, init) => fetch(oaUrl(url), init);
+
+/* ── reference check (retracted / not found / wrong details) ── */
+
+const simple = (s) => String(s || '').toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export function titleMatch(a, b) {
+  const x = new Set(simple(a).split(' ').filter((w) => w.length > 2));
+  const y = new Set(simple(b).split(' ').filter((w) => w.length > 2));
+  if (!x.size || !y.size) return 0;
+  let both = 0;
+  for (const w of x) if (y.has(w)) both += 1;
+  return both / Math.max(x.size, y.size);
+}
+
+/**
+ * Each reference checked against the published record: [{ref, status:
+ * 'ok'|'retracted'|'mismatch'|'not-found', found, note}]. A reference whose
+ * DOI leads to a different title, or that cannot be found at all, is said so -
+ * that is how invented or mistyped references are caught.
+ */
+export async function checkReferences(refs, { onStep = () => {} } = {}) {
+  const out = [];
+  for (const [i, ref] of refs.entries()) {
+    onStep(`Checking ${i + 1} of ${refs.length}`, Math.round(5 + (90 * i) / Math.max(1, refs.length)));
+    let found = null;
+    try {
+      if (ref.doi) {
+        const res = await oaFetch(`${OPENALEX}/works/doi:${encodeURIComponent(String(ref.doi).replace(/^https?:\/\/doi\.org\//i, ''))}?select=id,display_name,publication_year,is_retracted,cited_by_count,doi`, { signal: AbortSignal.timeout(20000) });
+        if (res.ok) found = await res.json();
+      }
+      if (!found && ref.title) {
+        const res = await oaFetch(`${OPENALEX}/works?${new URLSearchParams({ search: String(ref.title).slice(0, 250), per_page: '3', select: 'id,display_name,publication_year,is_retracted,cited_by_count,doi' })}`, { signal: AbortSignal.timeout(20000) });
+        if (res.ok) found = ((await res.json()).results || []).sort((a, b) => titleMatch(ref.title, b.display_name) - titleMatch(ref.title, a.display_name))[0] || null;
+        if (found && titleMatch(ref.title, found.display_name) < 0.6) found = null;
+      }
+    } catch { /* checked as not found */ }
+    let status = 'ok'; let note = '';
+    if (!found) { status = 'not-found'; note = 'No published work matches this reference - check the title and DOI, it may be mistyped or invented.'; }
+    else if (found.is_retracted) { status = 'retracted'; note = 'This paper has been RETRACTED. Remove it or cite the retraction.'; }
+    else if (ref.title && titleMatch(ref.title, found.display_name) < 0.5) { status = 'mismatch'; note = `The DOI leads to a different paper: "${found.display_name}".`; }
+    else if (ref.year && found.publication_year && Math.abs(Number(ref.year) - found.publication_year) > 1) { status = 'mismatch'; note = `Year differs: the record says ${found.publication_year}.`; }
+    out.push({ ref, status, note, found: found && { title: found.display_name, year: found.publication_year, cited: found.cited_by_count, doi: (found.doi || '').replace(/^https?:\/\/doi\.org\//i, '') } });
+  }
+  onStep('Done', 100);
+  return out;
+}
+
+/* ── author profiles ── */
+
+/** People matching a name: [{id, name, institution, works, cited, hIndex}]. */
+export async function findAuthors(name) {
+  const res = await oaFetch(`${OPENALEX}/authors?${new URLSearchParams({ search: name, per_page: '8', select: 'id,display_name,works_count,cited_by_count,summary_stats,last_known_institutions,topics' })}`, { signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`The author search failed (${res.status}).`);
+  return ((await res.json()).results || []).map((a) => ({
+    id: String(a.id).replace('https://openalex.org/', ''), name: a.display_name,
+    institution: (a.last_known_institutions || [])[0]?.display_name || '', country: (a.last_known_institutions || [])[0]?.country_code || '',
+    works: a.works_count, cited: a.cited_by_count, hIndex: a.summary_stats?.h_index ?? null, i10: a.summary_stats?.i10_index ?? null,
+    topics: (a.topics || []).slice(0, 4).map((t) => t.display_name),
+  }));
+}
+
+/** One author's profile: figures, citations per year, most cited and latest papers. */
+export async function authorProfile(author) {
+  const [a, top, recent] = await Promise.all([
+    oaFetch(`${OPENALEX}/authors/${author.id}?select=id,display_name,works_count,cited_by_count,summary_stats,last_known_institutions,counts_by_year,topics,orcid`).then((r) => r.json()),
+    openalex({ filter: `author.id:${author.id}`, sort: 'cited_by_count:desc', per_page: '10' }),
+    openalex({ filter: `author.id:${author.id}`, sort: 'publication_date:desc', per_page: '8' }),
+  ]);
+  return {
+    ...author,
+    orcid: a.orcid || '',
+    institutions: (a.last_known_institutions || []).map((i) => i.display_name),
+    perYear: (a.counts_by_year || []).filter((y) => y.year >= new Date().getFullYear() - 10).sort((x, y) => x.year - y.year)
+      .map((y) => ({ year: y.year, works: y.works_count, cited: y.cited_by_count })),
+    topCited: top.papers, latest: recent.papers,
+  };
+}
+
+/* ── submission readiness ── */
+
+const SECTION_NAMES = {
+  abstract: /^abstract$/i, introduction: /^(\d+(\.\d+)*\.?\s*)?introduction$/i,
+  methods: /^(\d+(\.\d+)*\.?\s*)?(methods?|methodology|materials and methods|proposed (method|approach|system)|system (design|model))$/i,
+  results: /^(\d+(\.\d+)*\.?\s*)?(results?( and discussion)?|experiments?|evaluation)$/i,
+  discussion: /^(\d+(\.\d+)*\.?\s*)?(discussion|results and discussion)$/i,
+  conclusion: /^(\d+(\.\d+)*\.?\s*)?(conclusions?|conclusion and future work|summary)$/i,
+  references: /^(references|bibliography|works cited|reference list)$/i,
+};
+
+/**
+ * Is a paper ready to submit? Checks that are counted, not guessed:
+ * words and abstract against the limits, sections present, every figure and
+ * table numbered and referred to in the text, citations matched to the
+ * library and a bibliography, acronyms defined at first use, keywords, and
+ * (with refs) retracted or unverifiable references. [{level, item, detail}]
+ */
+export function submissionCheck(markdown, { wordLimit = 0, abstractLimit = 250, refs = [], needs = ['abstract', 'introduction', 'methods', 'results', 'conclusion'] } = {}) {
+  const text = String(markdown || '');
+  const out = [];
+  const add = (level, item, detail) => out.push({ level, item, detail });
+  const body = text.replace(/```[\s\S]*?```/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ');
+  const words = (body.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+  if (wordLimit) add(words > wordLimit ? 'fail' : 'pass', 'Length', `${words.toLocaleString()} words (limit ${wordLimit.toLocaleString()}).`);
+  else add('info', 'Length', `${words.toLocaleString()} words.`);
+
+  const headings = [...text.matchAll(/^#{1,3}\s+(.+)$/gm)].map((m) => m[1].replace(/[*_`]/g, '').trim());
+  const boldHeads = [...text.matchAll(/^\*\*([^*]{3,40})\*\*\s*$/gm)].map((m) => m[1].trim());
+  const all = [...headings, ...boldHeads];
+  for (const need of needs) {
+    const ok = all.some((h) => SECTION_NAMES[need]?.test(h));
+    add(ok ? 'pass' : 'fail', `${need[0].toUpperCase()}${need.slice(1)} section`, ok ? 'Present.' : 'Missing - most journals require it.');
+  }
+
+  const absMatch = /(?:^#{1,3}\s*abstract\s*$|^\*\*abstract\*\*\s*$)([\s\S]*?)(?=^#{1,3}\s|\n\*\*[A-Z][^*\n]{2,40}\*\*\s*\n|$)/im.exec(text);
+  if (absMatch) {
+    const n = (absMatch[1].match(/[\p{L}\p{N}]+/gu) || []).length;
+    add(abstractLimit && n > abstractLimit ? 'fail' : 'pass', 'Abstract length', `${n} words${abstractLimit ? ` (limit ${abstractLimit})` : ''}.`);
+  }
+  add(/^\s*\**keywords?\**\s*[:—-]/im.test(text) ? 'pass' : 'warn', 'Keywords', /^\s*\**keywords?\**\s*[:—-]/im.test(text) ? 'Present.' : 'No "Keywords:" line - most journals ask for 4-6.');
+
+  // Figures and tables: numbered in order of the editor's captions, each one mentioned in the text.
+  const figs = (text.match(/!\[[^\]]*\]\([^)]+\)|```mermaid/g) || []).length;
+  const tables = (text.match(/^\|[^\n]*\|\s*\n\|\s*:?-{3,}/gm) || []).length;
+  for (const [kind, count, re] of [['Figure', figs, /\b(fig\.?|figure)\s*(\d+)/gi], ['Table', tables, /\btable\s*(\d+)/gi]]) {
+    if (!count) continue;
+    const mentioned = new Set([...body.matchAll(re)].map((m) => Number(m[m.length - 1])));
+    const missing = Array.from({ length: count }, (_, i) => i + 1).filter((n) => !mentioned.has(n));
+    add(missing.length ? 'warn' : 'pass', `${kind}s referred to in the text`,
+      missing.length ? `${kind} ${missing.join(', ')} ${missing.length > 1 ? 'are' : 'is'} never mentioned in the text ("as shown in ${kind} ${missing[0]}").` : `All ${count} are mentioned.`);
+  }
+
+  // Citations
+  const cited = [...new Set([...text.matchAll(/\[@([\w:.-]+)/g)].map((m) => m[1]))];
+  const numeric = (text.match(/\[\d+(?:[,–-]\s*\d+)*\]/g) || []).length;
+  if (!cited.length && !numeric) add('fail', 'Citations', 'No citations found.');
+  else {
+    const keys = new Set(refs.map((r) => r.key));
+    const unknown = cited.filter((k) => refs.length && !keys.has(k));
+    add(unknown.length ? 'fail' : 'pass', 'Citations', unknown.length ? `Not in your References library: ${unknown.map((k) => `@${k}`).join(', ')}.` : `${cited.length || numeric} citations.`);
+  }
+  const hasBib = /\[\[bibliography\]\]/.test(text) || all.some((h) => SECTION_NAMES.references.test(h));
+  add(hasBib ? 'pass' : 'fail', 'Reference list', hasBib ? 'Present.' : 'No reference list - insert one from References → Insert bibliography.');
+
+  // Acronyms: defined - "Autonomous Mobile Robot (AMR)" - before or at first use.
+  const firstUse = new Map();
+  for (const m of body.matchAll(/\b([A-Z]{2,6}s?)\b/g)) if (!firstUse.has(m[1])) firstUse.set(m[1], m.index);
+  const common = new Set(['AI', 'ID', 'OK', 'PDF', 'URL', 'USA', 'UK', 'EU', 'IEEE', 'ACM', 'DOI', 'II', 'III', 'IV']);
+  const undefinedAcr = [...firstUse.entries()].filter(([a, at]) => !common.has(a.replace(/s$/, ''))
+    && !new RegExp(`\\(\\s*${a.replace(/s$/, '')}s?\\s*\\)`).test(body.slice(0, at + a.length + 3))
+    && (body.match(new RegExp(`\\b${a}\\b`, 'g')) || []).length >= 2).map(([a]) => a);
+  if (undefinedAcr.length) add('warn', 'Acronyms', `Not spelled out at first use: ${undefinedAcr.slice(0, 10).join(', ')}.`);
+  else add('pass', 'Acronyms', 'Every repeated acronym is defined at first use.');
+
+  const placeholders = (text.match(/\[(?:placeholder|todo|tbd|citation needed|insert[^\]]*|xx+)\]/gi) || []).length;
+  if (placeholders) add('fail', 'Unfinished parts', `${placeholders} placeholder${placeholders > 1 ? 's' : ''} left ([TODO], [placeholder]...).`);
+  return out;
+}
+
+/* ── equation from a photo ── */
+
+/** LaTeX of the equation in a photo or screenshot, read by a vision model. */
+export async function latexFromImage(file) {
+  const base64 = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+  const prompt = 'Write the mathematical expression in this image as LaTeX. Reply with the LaTeX only - no $ signs, no explanation. If there is no equation, reply NONE.';
+  let keys = {};
+  try { keys = JSON.parse(localStorage.getItem('sm_cloud_keys') || '{}'); } catch { /* none */ }
+  let text = '';
+  if (keys.gemini) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(keys.gemini)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: file.type || 'image/png', data: base64 } }] }] }),
+    });
+    if (res.ok) text = ((await res.json()).candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  }
+  if (!text && !(await noBackend())) {
+    const res = await apiFetch('/api/scholar/vision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: base64, prompt }) });
+    if (res.ok) text = (await res.json()).text || '';
+    else if (res.status === 404 || res.status === 503) throw new Error((await res.json().catch(() => ({}))).detail || 'No vision model is available.');
+  }
+  if (!text) throw new Error('Reading equations from a photo needs a free Gemini key (Settings → AI Provider) or a vision model on the computer (e.g. gemma3 or llava in the Model Hub).');
+  const latex = text.replace(/^```(?:latex|tex)?\s*|\s*```$/g, '').replace(/^\$+|\$+$/g, '').trim();
+  if (/^none$/i.test(latex)) throw new Error('No equation was found in that picture.');
+  return latex;
 }

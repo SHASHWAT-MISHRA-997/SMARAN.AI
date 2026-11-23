@@ -9,6 +9,7 @@ through the same models the rest of SMARAN uses, and the text of a PDF.
 from __future__ import annotations
 
 import io
+import os
 import re
 import urllib.error
 import urllib.request
@@ -103,3 +104,52 @@ async def semantic_scholar(path: str, user=Depends(_user)):
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(502, "The citation service could not be reached (%s)." % type(exc).__name__)
     raise HTTPException(503, "The citation service is busy. Try again in a minute.")
+
+
+class VisionAsk(BaseModel):
+    image: str = Field(..., max_length=20_000_000)     # base64
+    prompt: str = Field(..., max_length=2000)
+
+
+def _vision_model() -> str:
+    """An installed local model that says it can see images (Ollama capabilities)."""
+    import json as _json
+    base = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+    try:
+        with urllib.request.urlopen(base + "/api/tags", timeout=5) as r:     # noqa: S310 - local
+            names = [m["name"] for m in _json.loads(r.read()).get("models", [])]
+    except Exception:  # noqa: BLE001
+        return ""
+    for name in names:
+        try:
+            req = urllib.request.Request(base + "/api/show", _json.dumps({"model": name}).encode(), {"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=10) as r:                  # noqa: S310 - local
+                if "vision" in (_json.loads(r.read()).get("capabilities") or []):
+                    return name
+        except Exception:  # noqa: BLE001
+            continue
+    return ""
+
+
+@router.post("/vision")
+async def vision(body: VisionAsk, user=Depends(_user)):
+    """A question about one picture, answered by a local vision model - here the
+    equation in a photo, written as LaTeX. Nothing leaves this computer."""
+    import asyncio
+    import json as _json
+    model = await asyncio.to_thread(_vision_model)
+    if not model:
+        raise HTTPException(503, "No model on this computer can read pictures. Install one from the Model Hub (gemma3, gemma4, llava or qwen2.5vl).")
+    base = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+    payload = {"model": model, "stream": False, "think": False,
+               "messages": [{"role": "user", "content": body.prompt, "images": [body.image]}]}
+
+    def call():
+        req = urllib.request.Request(base + "/api/chat", _json.dumps(payload).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=300) as r:                        # noqa: S310 - local
+            return _json.loads(r.read())
+    try:
+        data = await asyncio.to_thread(call)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(502, "The vision model did not answer (%s)." % type(exc).__name__)
+    return {"text": (data.get("message") or {}).get("content", "").strip(), "model": model}
