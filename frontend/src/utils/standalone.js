@@ -500,6 +500,8 @@ export function usageFrom(json, into = {}) {
   if (u && (u.prompt_tokens != null || u.completion_tokens != null)) {
     if (u.prompt_tokens != null) into.promptTokens = u.prompt_tokens;
     if (u.completion_tokens != null) into.outputTokens = u.completion_tokens;
+    // Groq says how long the model spent writing - the honest basis for speed.
+    if (Number(u.completion_time) > 0) into.writeSeconds = Number(u.completion_time);
   }
   const g = json?.usageMetadata;
   if (g) {
@@ -532,7 +534,12 @@ async function streamReplyOnce(options) {
     seconds: (ended - started) / 1000,
     promptTokens: usage.promptTokens ?? null,
     outputTokens: usage.outputTokens ?? null,
-    decodeSpeed: usage.outputTokens != null && writing > 0.05 ? usage.outputTokens / writing : null,
+    // Speed from the provider's own writing time when it gives one; else from
+    // what this phone saw, only when there was enough of it to measure - a
+    // reply that arrives in one burst gave "1168 tok/s" over 0.08 s.
+    decodeSpeed: usage.outputTokens != null
+      ? (usage.writeSeconds ? usage.outputTokens / usage.writeSeconds : (writing >= 0.5 ? usage.outputTokens / writing : null))
+      : null,
   });
   return text;
 }
@@ -730,4 +737,68 @@ async function readSse(res, signal, take) {
     }
   }
   return whole;
+}
+
+/**
+ * The words in a recorded voice clip (WAV, base64), from the first
+ * transcriber this phone has: the downloaded on-phone model, Groq's free
+ * Whisper, or Gemini. '' when none is available or nothing was said.
+ * A voice message sent as bare audio to a model that cannot hear (Groq's
+ * gpt-oss) was answered "I can't process voice messages" (owner, 2026-11-23).
+ */
+export async function transcribeClip(audioBase64, { signal, phoneModel } = {}) {
+  const keys = loadKeys();
+  const clean = (t) => String(t || '').replace(/^\s*(transcript(ion)?|text)\s*:\s*/i, '').replace(/^["“]|["”]$/g, '').trim();
+  const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
+  const tries = [];
+  if (phoneModel) {
+    tries.push(async () => clean(await streamReplyRaw({
+      provider: 'phone', model: phoneModel, key: '', signal, audioBase64,
+      messages: [
+        { role: 'system', content: 'You are a speech-to-text transcriber. Write down exactly the words spoken in the audio, in the language and script they were spoken in, with punctuation. Do not answer, translate, summarise or add anything. If nothing is spoken, write nothing.' },
+        { role: 'user', content: 'Transcribe this audio.' },
+      ],
+    })));
+  }
+  if (keys.groq) {
+    tries.push(async () => {
+      const form = new FormData();
+      form.append('file', new Blob([bytes], { type: 'audio/wav' }), 'voice.wav');
+      form.append('model', 'whisper-large-v3-turbo');
+      form.append('response_format', 'json');
+      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${keys.groq}` }, body: form, signal });
+      if (!res.ok) throw new Error(`Groq Whisper ${res.status}`);
+      return clean((await res.json()).text);
+    });
+  }
+  if (keys.gemini) {
+    tries.push(async () => {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(keys.gemini)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [
+          { text: 'Write down exactly the words spoken in this audio, in the language and script spoken, with punctuation. Output only the words.' },
+          { inlineData: { mimeType: 'audio/wav', data: audioBase64 } },
+        ] }] }),
+      });
+      if (!res.ok) throw new Error(`Gemini ${res.status}`);
+      const data = await res.json();
+      return clean((data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join(''));
+    });
+  }
+  for (const run of tries) {
+    try {
+      const text = await run();
+      if (text) return text;
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+    }
+  }
+  return '';
+}
+
+/** True when this phone can turn a voice clip into words. */
+export async function canTranscribe() {
+  const keys = loadKeys();
+  if (keys.groq || keys.gemini) return true;
+  try { return Boolean(await pickDefaultModel('phone')); } catch { return false; }
 }

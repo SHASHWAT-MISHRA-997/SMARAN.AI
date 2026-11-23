@@ -4785,22 +4785,11 @@ const ChatArea = ({
        on-phone model echoed the question or ignored it ("my name is Shashwat"
        answered as "my name is Smaran"), and the history kept only the label -
        so "explain what I asked earlier" had nothing to go on (owner, 2026-11-23). */
-    if (voiceClip && provider === 'phone') {
+    if (voiceClip) {
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: 'Listening to your voice message…', isLoading: true } : m)));
-      let heard = '';
-      try {
-        heard = await standalone.streamReply({
-          provider, model, key, signal: controller.signal, audioBase64: voiceClip,
-          messages: [
-            { role: 'system', content: 'You are a speech-to-text transcriber. Write down exactly the words spoken in the audio, in the language and script they were spoken in, with punctuation. Do not answer, translate, summarise or add anything. If nothing is spoken, write nothing.' },
-            { role: 'user', content: 'Transcribe this audio.' },
-          ],
-        });
-      } catch (error) {
-        if (error?.name === 'AbortError') throw error;
-      }
-      heard = String(heard || '').replace(/^\s*(transcript(ion)?|text)\s*:\s*/i, '').replace(/^["“]|["”]$/g, '').trim();
-      if (!heard) { fail('No words could be heard in that voice message. Try again closer to the microphone.'); return; }
+      const phoneModel = provider === 'phone' ? model : await standalone.pickDefaultModel('phone').catch(() => '');
+      const heard = await standalone.transcribeClip(voiceClip, { signal: controller.signal, phoneModel });
+      if (!heard) { fail('No words could be heard in that voice message, or this phone has nothing to transcribe it with. Download an on-phone model, or add a free Groq or Gemini key, in Settings → AI Provider - or use the microphone button to dictate.'); return; }
       prompt = heard;
       userMessage = { ...userMessage, content: `🎤 ${heard}` };
       setMessages((prev) => prev.map((m) => (m.id === userMessage.id ? { ...m, content: `🎤 ${heard}` } : m)));
