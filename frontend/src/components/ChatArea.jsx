@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
 import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2, AudioLines, Square } from 'lucide-react';
@@ -332,12 +334,15 @@ const MarkdownText = ({ text }) => {
 
     const flushList = (key) => {
       if (currentList) {
+        const ordered = currentList.ordered;
+        const Tag = ordered ? 'ol' : 'ul';
         elements.push(
-          <ul key={`list-${key}`} className="list-disc pl-6 space-y-2 my-4 text-sm text-zinc-950 dark:text-zinc-300 font-semibold">
+          <Tag key={`list-${key}`} start={ordered ? currentList.start : undefined}
+            className={`my-3 space-y-1.5 pl-6 text-[15px] leading-7 text-zinc-800 dark:text-zinc-200 ${ordered ? 'list-decimal marker:font-semibold marker:text-indigo-500' : 'list-disc marker:text-indigo-400'}`}>
             {currentList.map((item, li) => (
-              <li key={li} className="leading-relaxed">{parseInlineFormatting(item)}</li>
+              <li key={li} className="pl-1" style={item.depth ? { marginLeft: `${item.depth * 1.1}rem` } : undefined}>{parseInlineFormatting(item.text)}</li>
             ))}
-          </ul>
+          </Tag>
         );
         currentList = null;
       }
@@ -441,13 +446,35 @@ const MarkdownText = ({ text }) => {
 
       flushTable(lineIdx);
 
-      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-        const itemText = trimmed.substring(2);
+      const bullet = /^(\s*)[-*+]\s+(.*)$/.exec(line);
+      const numbered = /^(\s*)(\d{1,3})[.)]\s+(.*)$/.exec(line);
+      if (bullet || numbered) {
+        const ordered = Boolean(numbered);
+        const depth = Math.min(3, Math.floor(((bullet || numbered)[1] || '').replace(/\t/g, '  ').length / 2));
+        const item = { text: ordered ? numbered[3] : bullet[2], depth };
+        // A numbered list keeps its numbers; a switch of kind starts a new list.
+        if (currentList && currentList.ordered !== ordered && depth === 0) flushList(lineIdx);
         if (!currentList) {
-          currentList = [itemText];
-        } else {
-          currentList.push(itemText);
+          currentList = [];
+          currentList.ordered = ordered;
+          currentList.start = ordered ? Number(numbered[2]) : undefined;
         }
+        currentList.push(item);
+        return;
+      }
+
+      if (/^>\s?/.test(trimmed)) {
+        flushList(lineIdx);
+        elements.push(
+          <blockquote key={lineIdx} className="my-3 border-l-4 border-indigo-400/60 bg-indigo-50/40 py-1.5 pl-4 pr-2 text-[15px] leading-7 text-zinc-700 dark:bg-indigo-500/5 dark:text-zinc-300">
+            {parseInlineFormatting(trimmed.replace(/^>\s?/, ''))}
+          </blockquote>
+        );
+        return;
+      }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+        flushList(lineIdx);
+        elements.push(<hr key={lineIdx} className="my-5 border-zinc-200 dark:border-zinc-800" />);
         return;
       }
 
@@ -458,9 +485,9 @@ const MarkdownText = ({ text }) => {
         if (match) {
           const level = match[1].length;
           const content = match[2];
-          const classes = level === 1 ? "text-xl font-black my-4 text-zinc-950 dark:text-white tracking-wide" :
-                          level === 2 ? "text-lg font-black my-3 text-zinc-950 dark:text-white tracking-wide" :
-                          "text-sm font-black my-2 text-zinc-900 dark:text-zinc-200";
+          const classes = level === 1 ? "mt-6 mb-3 text-[22px] font-bold leading-snug tracking-tight text-zinc-950 dark:text-white" :
+                          level === 2 ? "mt-6 mb-2.5 border-b border-zinc-200 pb-1.5 text-[18px] font-semibold leading-snug tracking-tight text-zinc-950 dark:border-zinc-800 dark:text-white" :
+                          "mt-4 mb-1.5 text-[15.5px] font-semibold text-zinc-900 dark:text-zinc-100";
           elements.push(React.createElement(`h${level}`, { key: lineIdx, className: classes }, parseInlineFormatting(content)));
           return;
         }
@@ -468,7 +495,7 @@ const MarkdownText = ({ text }) => {
 
       if (trimmed) {
         elements.push(
-          <p key={lineIdx} className="my-3 leading-relaxed text-sm text-zinc-950 dark:text-zinc-200 text-left font-semibold">
+          <p key={lineIdx} className="my-2.5 text-left text-[15px] leading-7 text-zinc-800 dark:text-zinc-200">
             {parseInlineFormatting(trimmed)}
           </p>
         );
@@ -489,78 +516,26 @@ const MarkdownText = ({ text }) => {
   );
 };
 
-// Clean LaTeX math syntax into extremely readable presentation text
-const cleanMathFormula = (mathStr) => {
-  let cleaned = mathStr;
-
-  // Strip out LaTeX block and inline math delimiters
-  if (cleaned.startsWith('$$') && cleaned.endsWith('$$')) cleaned = cleaned.slice(2, -2);
-  else if (cleaned.startsWith('$') && cleaned.endsWith('$')) cleaned = cleaned.slice(1, -1);
-  else if (cleaned.startsWith('\\(') && cleaned.endsWith('\\)')) cleaned = cleaned.slice(2, -2);
-  else if (cleaned.startsWith('\\[') && cleaned.endsWith('\\]')) cleaned = cleaned.slice(2, -2);
-
-  // Replace common LaTeX operations and notations with readable symbols.
-  cleaned = cleaned.replace(/\\left|\\right/g, '');
-  cleaned = cleaned.replace(/\\sqrt\{([^{}]+)\}/g, '($1)');
-  cleaned = cleaned.replace(/\\text\{([^}]+)\}/g, '$1'); // Remove \text{...} wrappers
-  cleaned = cleaned.replace(/\\times/g, '  ');
-  cleaned = cleaned.replace(/\\div/g, '  ');
-  cleaned = cleaned.replace(/\\pm/g, '  ');
-  cleaned = cleaned.replace(/\\cdot/g, '  ');
-  cleaned = cleaned.replace(/\\approx/g, '  ');
-  cleaned = cleaned.replace(/\\neq/g, '  ');
-  cleaned = cleaned.replace(/\\leq/g, '  ');
-  cleaned = cleaned.replace(/\\geq/g, '  ');
-  cleaned = cleaned.replace(/\\infty/g, '');
-  cleaned = cleaned.replace(/\\rightarrow/g, '');
-  cleaned = cleaned.replace(/\\sum/g, '');
-  cleaned = cleaned.replace(/\\prod/g, '');
-  cleaned = cleaned.replace(/\\int/g, '');
-
-  // Greek Symbols & SI Units
-  cleaned = cleaned.replace(/\\Delta/g, '');
-  cleaned = cleaned.replace(/\\mu/g, '');
-  cleaned = cleaned.replace(/\\alpha/g, '');
-  cleaned = cleaned.replace(/\\beta/g, '');
-  cleaned = cleaned.replace(/\\gamma/g, '');
-  cleaned = cleaned.replace(/\\theta/g, '');
-  cleaned = cleaned.replace(/\\pi/g, '');
-  cleaned = cleaned.replace(/\\sigma/g, '');
-  cleaned = cleaned.replace(/\\lambda/g, '');
-  cleaned = cleaned.replace(/\\omega/g, '');
-  cleaned = cleaned.replace(/\\phi/g, '');
-  cleaned = cleaned.replace(/\\psi/g, '');
-  cleaned = cleaned.replace(/\\eta/g, '');
-  cleaned = cleaned.replace(/\\rho/g, '');
-  cleaned = cleaned.replace(/\\tau/g, '');
-  cleaned = cleaned.replace(/\\degC/g, 'C');
-  cleaned = cleaned.replace(/\\degree/g, '');
-  cleaned = cleaned.replace(/\\circ/g, '');
-  cleaned = cleaned.replace(/\^\s*/g, '');
-
-  // Fractions: \frac{num}{den} -> (num / den). Repeating handles common nested fractions.
-  for (let i = 0; i < 4; i += 1) {
-    const next = cleaned.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1 / $2)');
-    if (next === cleaned) break;
-    cleaned = next;
-  }
-
-  // Superscripts & Subscripts
-  const superscript = { '0': '', '1': '', '2': '', '3': '', '4': '', '5': '', '6': '', '7': '', '8': '', '9': '', '+': '', '-': '', '=': '', '(': '', ')': '', n: '', i: '' };
-  const toSuperscript = (value) => [...value].map(char => superscript[char] || char).join('');
-  cleaned = cleaned.replace(/\^\{([^}]+)\}/g, (_, value) => toSuperscript(value));
-  cleaned = cleaned.replace(/\^2/g, '');
-  cleaned = cleaned.replace(/\^3/g, '');
-  cleaned = cleaned.replace(/\^x/g, '');
-  cleaned = cleaned.replace(/\^n/g, '');
-
-  // Clean backslashes, escape underscores, spaces
-  cleaned = cleaned.replace(/\\([ _&%#${}])/g, '$1'); 
-  cleaned = cleaned.replace(/\\/g, ''); 
-  cleaned = cleaned.replace(/\*/g, '  ');
-
-  return cleaned.trim();
+/* Maths drawn properly (KaTeX). The old cleaner turned \\times, \\le, \\alpha,
+   \\pi... into empty strings, so "a \\times b \\le \\pi" read "a  b  " - a wrong
+   formula, not just an ugly one (owner, 2026-11-23). */
+const texOf = (raw) => {
+  let t = String(raw || '').trim();
+  if (t.startsWith('$$') && t.endsWith('$$')) t = t.slice(2, -2);
+  else if (t.startsWith('\\[') && t.endsWith('\\]')) t = t.slice(2, -2);
+  else if (t.startsWith('\\(') && t.endsWith('\\)')) t = t.slice(2, -2);
+  else if (t.startsWith('$') && t.endsWith('$')) t = t.slice(1, -1);
+  return t.trim();
 };
+const MathTex = ({ tex, display }) => {
+  let html = '';
+  try { html = katex.renderToString(texOf(tex), { displayMode: display, throwOnError: false, output: 'html', strict: 'ignore', trust: false }); } catch { html = ''; }
+  if (!html) return display ? <div className="my-4 font-mono text-sm">{tex}</div> : <code className="font-mono text-[0.9em]">{tex}</code>;
+  return display
+    ? <div className="my-4 overflow-x-auto overflow-y-hidden rounded-xl bg-zinc-50 px-4 py-3 text-center text-zinc-900 dark:bg-zinc-900/60 dark:text-zinc-100" dangerouslySetInnerHTML={{ __html: html }} />
+    : <span className="text-zinc-900 dark:text-zinc-100" dangerouslySetInnerHTML={{ __html: html }} />;
+};
+
 
 /* Web answers cite their sources as [1], [2]... (backend/app/answer_engine.py).
    The sources of the message being drawn are provided here, and each [n]
@@ -597,7 +572,7 @@ const parseInlineFormatting = (text) => {
     if (link) {
       return (
         <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer"
-          className="font-bold text-indigo-600 underline decoration-indigo-400/50 underline-offset-2 hover:text-indigo-500 dark:text-indigo-300 break-words">
+          className="font-medium text-indigo-600 underline decoration-indigo-400/40 underline-offset-2 hover:decoration-indigo-500 dark:text-indigo-300 break-words">
           {cleanPlainText(link[1])}
         </a>
       );
@@ -607,32 +582,22 @@ const parseInlineFormatting = (text) => {
 
     // Block Math
     if ((part.startsWith('$$') && part.endsWith('$$')) || (part.startsWith('\\[') && part.endsWith('\\]'))) {
-      const cleaned = cleanMathFormula(part);
-      return (
-        <div key={i} className="my-4 p-4 text-center font-serif text-sm md:text-base bg-indigo-50/40 dark:bg-indigo-950/10 border border-indigo-150/80 dark:border-indigo-900/60 rounded-2xl text-indigo-750 dark:text-indigo-400 font-bold shadow-xs select-all">
-          {cleaned}
-        </div>
-      );
+      return <MathTex key={i} tex={part} display />;
     }
 
     // Inline Math
     if ((part.startsWith('$') && part.endsWith('$')) || (part.startsWith('\\(') && part.endsWith('\\)'))) {
-      const cleaned = cleanMathFormula(part);
-      return (
-        <span key={i} className="mx-1 px-1.5 py-0.5 rounded-md font-serif italic text-indigo-750 dark:text-indigo-400 font-bold bg-indigo-50/40 dark:bg-indigo-950/30">
-          {cleaned}
-        </span>
-      );
+      return <MathTex key={i} tex={part} />;
     }
 
     // Bold
     if (part.startsWith('**') && part.endsWith('**')) {
-      return <strong key={i} className="font-black text-zinc-950 dark:text-white">{part.slice(2, -2)}</strong>;
+      return <strong key={i} className="font-semibold text-zinc-950 dark:text-white">{part.slice(2, -2)}</strong>;
     }
 
     // Inline Code
     if (part.startsWith('`') && part.endsWith('`')) {
-      return <code key={i} className="px-1.5 py-0.5 rounded-md bg-zinc-200 dark:bg-zinc-950 border border-zinc-350 dark:border-zinc-850 text-indigo-750 dark:text-indigo-400 font-bold font-mono text-[11px]">{part.slice(1, -1)}</code>;
+      return <code key={i} className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-mono text-[0.86em] text-rose-700 dark:bg-white/[0.07] dark:text-rose-300 break-words">{part.slice(1, -1)}</code>;
     }
 
     return cleanPlainText(part);
