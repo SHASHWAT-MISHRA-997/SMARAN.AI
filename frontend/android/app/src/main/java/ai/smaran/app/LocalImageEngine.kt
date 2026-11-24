@@ -54,37 +54,108 @@ object LocalImageEngine {
         return null
     }
 
-    private fun ensureQnnLibsUnpacked(context: Context): File? {
-        val qnnNames = try {
-            context.assets.list("qnnlibs")?.filter { it.endsWith(".so") }.orEmpty()
-        } catch (_: Throwable) {
-            emptyList()
-        }
-        if (qnnNames.isEmpty()) return null
-        val destDir = File(context.filesDir, "qnnlibs").apply { mkdirs() }
-        for (name in qnnNames) {
-            val out = File(destDir, name)
-            val assetSize = try {
-                context.assets.open("qnnlibs/$name").use { it.available().toLong() }
-            } catch (_: Throwable) {
-                -1L
-            }
-            val needsCopy = !out.isFile || out.length() == 0L || (assetSize > 0L && out.length() != assetSize)
-            if (needsCopy) {
-                try {
-                    context.assets.open("qnnlibs/$name").use { input ->
-                        out.outputStream().use { output -> input.copyTo(output) }
+    /* The Snapdragon NPU runtime (Qualcomm QNN libraries, 138 MB) is not in
+     * the app: every phone downloaded it and only Snapdragon phones can use it
+     * (Play: "significantly increases the size", 2026-11-24). On first NPU use
+     * the phone fetches Local Dream's own published release (57 MB) from its
+     * GitHub page, checks it against this fingerprint, unpacks only
+     * the qnnlibs .so files and deletes the rest. SMARAN never hosts the files. */
+    private const val QNN_SOURCE =
+        "https://github.com/xororz/local-dream/releases/download/v2.8.1/LocalDream_armv8a_2.8.1.apk"
+    private const val QNN_SOURCE_SHA256 = "c8ba61769564ed13bcfb7e13cc48bb3bf6e3f9fd26db132a0bb2d6aa00a31edb"
+    private const val QNN_SOURCE_BYTES = 56_669_009L
+    private const val QNN_FILE_COUNT = 20
+
+    private fun qnnDir(context: Context) = File(context.filesDir, "qnnlibs")
+
+    @JvmStatic
+    fun qnnRuntimeReady(context: Context): Boolean {
+        val dir = qnnDir(context)
+        return File(dir, ".ready").isFile && File(dir, "libQnnHtp.so").isFile
+    }
+
+    /** The NPU runtime folder, downloading it once when missing. Null on failure. */
+    private fun ensureQnnLibsUnpacked(context: Context, listener: Listener? = null): File? {
+        val dir = qnnDir(context)
+        if (qnnRuntimeReady(context)) return dir
+        val part = File(context.cacheDir, "qnn-runtime.apk.part")
+        try {
+            dir.mkdirs()
+            var have = if (part.isFile) part.length() else 0L
+            if (have > QNN_SOURCE_BYTES) { part.delete(); have = 0L }
+            if (have < QNN_SOURCE_BYTES) {
+                var url = URL(QNN_SOURCE)
+                var conn: HttpURLConnection
+                var hops = 0
+                while (true) {
+                    conn = url.openConnection() as HttpURLConnection
+                    conn.instanceFollowRedirects = false
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 60000
+                    if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
+                    val code = conn.responseCode
+                    if (code in 300..399 && hops++ < 8) {
+                        url = URL(url, conn.getHeaderField("Location"))
+                        conn.disconnect()
+                        continue
                     }
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Failed to unpack qnnlib $name: ${t.message}")
+                    if (code != 200 && code != 206) throw IllegalStateException("download refused (HTTP $code)")
+                    if (code == 200) have = 0L
+                    break
+                }
+                conn.inputStream.use { input ->
+                    java.io.FileOutputStream(part, have > 0).use { out ->
+                        val buf = ByteArray(1 shl 16)
+                        var got = have
+                        var lastNote = 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            got += n
+                            if (got - lastNote > 2_000_000L) {
+                                lastNote = got
+                                listener?.onProgress(0, 0, "One-time Snapdragon NPU setup: ${got / 1_000_000} of ${QNN_SOURCE_BYTES / 1_000_000} MB")
+                            }
+                        }
+                    }
                 }
             }
-            out.setReadable(true, true)
-            out.setExecutable(true, true)
+            listener?.onProgress(0, 0, "Checking and unpacking the NPU runtime…")
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            part.inputStream().use { input ->
+                val buf = ByteArray(1 shl 16)
+                while (true) { val n = input.read(buf); if (n <= 0) break; digest.update(buf, 0, n) }
+            }
+            val hex = digest.digest().joinToString("") { "%02x".format(it) }
+            if (hex != QNN_SOURCE_SHA256) {
+                part.delete()
+                throw IllegalStateException("the downloaded file did not match its fingerprint")
+            }
+            var count = 0
+            java.util.zip.ZipFile(part).use { zip ->
+                for (entry in zip.entries()) {
+                    val name = entry.name
+                    if (entry.isDirectory || !name.startsWith("assets/qnnlibs/") || !name.endsWith(".so")) continue
+                    val base = name.substringAfterLast('/')
+                    if (base.isEmpty() || base.contains("..")) continue
+                    val out = File(dir, base)
+                    zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+                    out.setReadable(true, true)
+                    out.setExecutable(true, true)
+                    count++
+                }
+            }
+            part.delete()
+            if (count < QNN_FILE_COUNT) throw IllegalStateException("only $count of $QNN_FILE_COUNT runtime files were found")
+            dir.setReadable(true, true)
+            dir.setExecutable(true, true)
+            File(dir, ".ready").writeText("local-dream v2.8.1\n")
+            return dir
+        } catch (t: Throwable) {
+            Log.w(TAG, "NPU runtime setup failed: ${t.message}")
+            return null
         }
-        destDir.setReadable(true, true)
-        destDir.setExecutable(true, true)
-        return destDir
     }
 
     private fun resolveModelDir(dir: File): File {
@@ -314,7 +385,11 @@ object LocalImageEngine {
         }
         val safeWidth = width.coerceIn(128, 1024)
         val safeHeight = height.coerceIn(128, 1024)
-        val qnnDir = ensureQnnLibsUnpacked(context)
+        val qnnDir = if (model.backend == "npu") ensureQnnLibsUnpacked(context, listener) else null
+        if (model.backend == "npu" && qnnDir == null) {
+            listener.onError("The one-time Snapdragon NPU setup (57 MB) could not finish. Connect to the internet and try again, or pick a CPU model.")
+            return
+        }
         val cmd = mutableListOf(
             bin.absolutePath,
             "--type", backendType,

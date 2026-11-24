@@ -73,7 +73,8 @@ else
   echo "Extracting arm64-v8a MNN/QNN runtime libraries..."
   unzip -o -j "$APK_PATH" "lib/arm64-v8a/libstable_diffusion_core.so" -d "$JNI_OUT"
   chmod 755 "$JNI_OUT/libstable_diffusion_core.so"
-  unzip -o -j "$APK_PATH" "assets/qnnlibs/*.so" -d "$QNN_OUT"
+  # The QNN libraries are no longer bundled: the phone downloads Local Dream's
+  # release on first NPU use (LocalImageEngine.ensureQnnLibsUnpacked).
 
   rm -rf "$WORK_DIR/apk_licenses"
   mkdir -p "$WORK_DIR/apk_licenses"
@@ -86,7 +87,9 @@ fi
 
 cat > "$LICENSE_OUT/NOTICE-local-dream.txt" <<'EOF'
 This build includes the native on-device image diffusion core (`libstable_diffusion_core.so`)
-and Qualcomm AI Engine Direct (QNN) runtime shared libraries (`assets/qnnlibs/*.so`) from:
+from the project below. Its Qualcomm AI Engine Direct (QNN) runtime libraries are not bundled:
+on Snapdragon phones the app downloads them from that project's own release on first use.
+Source:
   xororz/local-dream (v2.8.1) - https://github.com/xororz/local-dream
   License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
 Used strictly for non-commercial open-source distribution in SMARAN.AI, consistent with
@@ -96,10 +99,6 @@ EOF
 
 if [[ ! -f "$JNI_OUT/libstable_diffusion_core.so" ]]; then
   echo "ERROR: Missing $JNI_OUT/libstable_diffusion_core.so"
-  exit 1
-fi
-if [[ ! -f "$QNN_OUT/libQnnHtp.so" ]]; then
-  echo "ERROR: Missing $QNN_OUT/libQnnHtp.so"
   exit 1
 fi
 

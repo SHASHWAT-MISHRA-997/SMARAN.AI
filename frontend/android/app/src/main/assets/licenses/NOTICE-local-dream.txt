@@ -1,0 +1,9 @@
+This build includes the native on-device image diffusion core (libstable_diffusion_core.so)
+from the project below. Its Qualcomm AI Engine Direct (QNN) runtime libraries are not bundled:
+on Snapdragon phones the app downloads them from that project's own release on first use.
+Source:
+  xororz/local-dream (v2.8.1) - https://github.com/xororz/local-dream
+  License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)
+Used strictly for non-commercial open-source distribution in SMARAN.AI, consistent with
+the non-commercial license scope documented in frontend/android/app/build.gradle.
+Qualcomm AI Runtime (QNN) notices are preserved alongside this file in assets/licenses/.
