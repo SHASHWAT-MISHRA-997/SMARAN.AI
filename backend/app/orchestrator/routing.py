@@ -44,9 +44,13 @@ PAID_PROVIDERS = frozenset({
 #: What each role wants from a model. Used to order candidates, never to
 #: invent one: a run with a single provider uses it for everything.
 ROLE_CAPABILITY = {
+    "architect": "reasoning",
     "ui": "long_context",
     "feature": "code",
     "backend": "code",
+    "mobile": "code",
+    "qa": "code",
+    "security": "reasoning",
     "review": "reasoning",
 }
 

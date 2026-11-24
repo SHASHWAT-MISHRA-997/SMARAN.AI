@@ -21,6 +21,17 @@ export interface ServerState {
     problem?: string;
 }
 
+export const MCP_PRESETS: Array<{ id: string; name: string; description: string; target: string; auth?: string }> = [
+    { id: 'github', name: 'GitHub', description: 'Repositories, pull requests, issues, and code search.', target: 'https://api.githubcopilot.com/mcp/', auth: 'GitHub OAuth / PAT' },
+    { id: 'postgres', name: 'PostgreSQL', description: 'Inspect schema and query PostgreSQL databases.', target: 'npx -y @modelcontextprotocol/server-postgres postgresql://localhost/app', auth: 'DATABASE_URL' },
+    { id: 'filesystem', name: 'Filesystem', description: 'Scoped local filesystem operations.', target: 'npx -y @modelcontextprotocol/server-filesystem .', auth: undefined },
+    { id: 'vercel', name: 'Vercel', description: 'Deployments, projects, build logs, and domains.', target: 'https://mcp.vercel.com', auth: 'Vercel OAuth' },
+    { id: 'netlify', name: 'Netlify', description: 'Site builds, previews, and environment variables.', target: 'npx -y @netlify/mcp', auth: 'Netlify Token' },
+    { id: 'linear', name: 'Linear', description: 'Issue tracking, sprints, and project workflows.', target: 'https://mcp.linear.app/mcp', auth: 'Linear OAuth' },
+    { id: 'slack', name: 'Slack', description: 'Channels, threads, and status notifications.', target: 'https://mcp.slack.com/mcp', auth: 'Slack OAuth' },
+    { id: 'docker', name: 'Docker', description: 'Containers, images, and sandbox runtime.', target: 'uvx mcp-server-docker', auth: undefined },
+];
+
 export class McpRegistry {
     private states = new Map<string, ServerState>();
     private connecting?: Promise<void>;

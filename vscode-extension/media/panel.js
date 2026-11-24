@@ -67,6 +67,9 @@
     let presets = [];
     let approvals = [];
     let policy = { reach: 'workspace', approval: 'always' };
+    let autonomy = 'standard';
+    let isBusy = false;
+    let scrollPending = false;
 
     // ── small builders ────────────────────────────────────────────────────
 
@@ -84,7 +87,15 @@
     }
 
     function scroll() {
-        log.scrollTop = log.scrollHeight;
+        if (scrollPending) return;
+        scrollPending = true;
+        const schedule = typeof requestAnimationFrame === 'function'
+            ? requestAnimationFrame
+            : (fn) => setTimeout(fn, 16);
+        schedule(() => {
+            scrollPending = false;
+            log.scrollTop = log.scrollHeight;
+        });
     }
 
     /** How long ago, in the shape a person reads at a glance. */
@@ -608,12 +619,14 @@
     }
 
     function busy(on) {
-        $('send').disabled = on;
-        $('stop').hidden = !on;
-        $('attach').disabled = on;
-        $('beam').hidden = !on;
+        isBusy = Boolean(on);
+        if ($('send')) $('send').disabled = isBusy;
+        if ($('steer')) $('steer').hidden = !isBusy;
+        if ($('stop')) $('stop').hidden = !isBusy;
+        if ($('attach')) $('attach').disabled = isBusy;
+        if ($('beam')) $('beam').hidden = !isBusy;
         // The strip belongs to a run, and goes when the run does.
-        if (!on) setStatus('');
+        if (!isBusy) setStatus('');
     }
 
     // ── screens ───────────────────────────────────────────────────────────
@@ -652,6 +665,10 @@
         if (!text) return;
         task.value = '';
         show('chat');
+        if (isBusy) {
+            vscode.postMessage({ type: 'steer', text });
+            return;
+        }
         // Drawn by the extension, not here. Drawing it locally left the
         // question out of the saved transcript, so reopening a past
         // conversation showed the answers with nothing they were answering.
@@ -659,8 +676,17 @@
     }
 
     $('send').addEventListener('click', send);
+    if ($('steer')) $('steer').addEventListener('click', send);
     $('stop').addEventListener('click', () => vscode.postMessage({ type: 'stop' }));
     $('attach').addEventListener('click', () => vscode.postMessage({ type: 'attach' }));
+    if ($('autonomyChip')) {
+        $('autonomyChip').addEventListener('click', () => {
+            const next = autonomy === 'factory' ? 'standard' : 'factory';
+            autonomy = next;
+            $('autonomyChip').textContent = next === 'factory' ? 'Factory 120' : 'Standard';
+            vscode.postMessage({ type: 'setAutonomy', autonomy: next });
+        });
+    }
 
     /* An image on the clipboard.
      *
@@ -1437,6 +1463,10 @@
                 presets = message.presets || presets;
                 approvals = message.approvals || [];
                 policy = message.policy || policy;
+                autonomy = message.autonomy === 'factory' ? 'factory' : 'standard';
+                if ($('autonomyChip')) {
+                    $('autonomyChip').textContent = autonomy === 'factory' ? 'Factory 120' : 'Standard';
+                }
                 /* The chip has room for one of the two. Reach is the one that
                    can lose work, so that is the one on the button; both are
                    on the tooltip and both are in the menu. */

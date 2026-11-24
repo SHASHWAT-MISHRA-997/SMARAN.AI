@@ -15,12 +15,14 @@ from __future__ import annotations
 import threading
 from typing import Dict, List
 
-KINDS = ("browse", "computer")
-MAX_NOTE = 500
-MAX_WAITING = 5
+KINDS = ("browse", "computer", "code")
+MAX_NOTE = 1000
+MAX_WAITING = 10
 
 _lock = threading.Lock()
 _notes: Dict[str, List[str]] = {kind: [] for kind in KINDS}
+_run_notes: Dict[str, List[str]] = {}
+_cancelled_runs: set[str] = set()
 
 
 def add(kind: str, text: str) -> int:
@@ -46,6 +48,54 @@ def take(kind: str) -> List[str]:
 def clear(kind: str) -> None:
     with _lock:
         _notes[kind] = []
+
+
+def add_for_run(run_id: str, text: str) -> int:
+    """Queue a live steering note for a specific coding agent run_id."""
+    clean_id = str(run_id or "").strip()
+    note = " ".join(str(text or "").split())[:MAX_NOTE]
+    if not clean_id or not note:
+        raise ValueError("Run ID and note are required.")
+    with _lock:
+        waiting = _run_notes.setdefault(clean_id, [])
+        if len(waiting) >= MAX_WAITING:
+            raise ValueError("Too many queued steering notes for this run - wait one step.")
+        waiting.append(note)
+        return len(waiting)
+
+
+def take_for_run(run_id: str) -> List[str]:
+    """Drain queued steering notes for ``run_id``."""
+    clean_id = str(run_id or "").strip()
+    if not clean_id:
+        return []
+    with _lock:
+        return _run_notes.pop(clean_id, [])
+
+
+def cancel_run(run_id: str) -> None:
+    """Mark a running agent run as cancelled so it stops cleanly before the next step."""
+    clean_id = str(run_id or "").strip()
+    if clean_id:
+        with _lock:
+            _cancelled_runs.add(clean_id)
+
+
+def is_cancelled(run_id: str) -> bool:
+    clean_id = str(run_id or "").strip()
+    if not clean_id:
+        return False
+    with _lock:
+        return clean_id in _cancelled_runs
+
+
+def clear_run(run_id: str) -> None:
+    clean_id = str(run_id or "").strip()
+    if not clean_id:
+        return
+    with _lock:
+        _run_notes.pop(clean_id, None)
+        _cancelled_runs.discard(clean_id)
 
 
 def as_history(notes: List[str]) -> List[str]:

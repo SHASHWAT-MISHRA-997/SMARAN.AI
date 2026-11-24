@@ -20,7 +20,7 @@ export const notify = (text) => {
   try { window.dispatchEvent(new CustomEvent(NOTICE_EVENT, { detail: { text } })); } catch { /* no window */ }
 };
 
-const safeName = (name) => String(name || 'SMARAN file').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').slice(0, 150);
+const safeName = (name) => Array.from(String(name || 'SMARAN file'), (ch) => (ch.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(ch) ? '_' : ch)).join('').replace(/_+/g, '_').slice(0, 150);
 
 const toBase64 = (blob) => new Promise((resolve, reject) => {
   const reader = new FileReader();

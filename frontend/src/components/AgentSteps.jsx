@@ -1,22 +1,68 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, XCircle, FileText, Pencil, Terminal, GitBranch, Search, FolderTree, Loader2, ShieldQuestion, ChevronDown, ChevronRight, Brain, Camera } from 'lucide-react';
+import React, { memo, useEffect, useState } from 'react';
+import {
+  Activity,
+  Brain,
+  Camera,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Cpu,
+  FileText,
+  FolderPlus,
+  FolderTree,
+  GitBranch,
+  Layers,
+  ListChecks,
+  Loader2,
+  Pencil,
+  Play,
+  Send,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldQuestion,
+  Square,
+  Terminal,
+  XCircle,
+} from 'lucide-react';
 import { API_BASE } from '../context/AuthContext';
 import { summarize } from '../utils/agentEvents.js';
 
 /**
- * What SMARAN Code did, step by step - the part that makes it a coding agent
- * and not a chat reply. Each tool call is shown with its arguments and what
- * came back; a change waiting for approval shows exactly what it will do,
- * with Allow and Deny.
- *
- *   steps: [{ step, name, arguments, result, status: 'running'|'waiting'|'done'|'declined' }]
- *   runId: the agent run, for /api/agent/approve
+ * What SMARAN Code did, step by step — enterprise agent timeline with live
+ * engineering checklist, multi-edit diff previews, mid-run steering & stop,
+ * explicit Allow/Deny approvals, and 1-click checkpoint Undo.
  */
 
 const ICONS = {
-  read_file: FileText, write_file: Pencil, edit_file: Pencil, run_command: Terminal, git: GitBranch,
-  search: Search, list_files: FolderTree, search_memory: Brain, save_memory: Brain, snapshot: Camera,
-  restore_snapshot: Camera, create_skill: Brain,
+  read_file: FileText,
+  write_file: Pencil,
+  edit_file: Pencil,
+  multi_edit: Layers,
+  create_folder: FolderPlus,
+  run_command: Terminal,
+  run_python: Terminal,
+  git: GitBranch,
+  search: Search,
+  grep_regex: Search,
+  glob_files: FolderTree,
+  list_files: FolderTree,
+  repo_map: FolderTree,
+  diagnostics: Activity,
+  update_todo: ListChecks,
+  scaffold_project: FolderPlus,
+  verify_app: Play,
+  delegate_subagent: Cpu,
+  parallel_subagents: Cpu,
+  search_memory: Brain,
+  save_memory: Brain,
+  snapshot: Camera,
+  restore_snapshot: Camera,
+  create_skill: Brain,
+  architect_plan: Brain,
+  planner_handback: Brain,
+  security_audit: ShieldCheck,
 };
 
 function Detail({ name, args }) {
@@ -28,26 +74,99 @@ function Detail({ name, args }) {
       </div>
     );
   }
-  if (name === 'write_file') {
-    return <pre className="max-h-64 overflow-auto rounded-lg bg-zinc-950 p-2 text-[11px] text-zinc-300 whitespace-pre-wrap">{String(args.content || '').slice(0, 6000)}</pre>;
+  if (name === 'multi_edit') {
+    let list = [];
+    try {
+      list = typeof args.edits === 'string' ? JSON.parse(args.edits) : (Array.isArray(args.edits) ? args.edits : []);
+    } catch {
+      list = [];
+    }
+    if (!Array.isArray(list) || !list.length) {
+      return <pre className="max-h-48 overflow-auto rounded-lg bg-zinc-950 p-2 text-[11px] text-zinc-300 whitespace-pre-wrap">{String(args.edits || '')}</pre>;
+    }
+    return (
+      <div className="space-y-1.5">
+        {list.slice(0, 8).map((ed, idx) => (
+          <div key={idx} className="space-y-1 rounded-lg border border-zinc-800/80 p-1.5">
+            <pre className="overflow-x-auto rounded bg-rose-500/10 p-1.5 text-[11px] text-rose-200 whitespace-pre-wrap">- {ed.find}</pre>
+            <pre className="overflow-x-auto rounded bg-emerald-500/10 p-1.5 text-[11px] text-emerald-200 whitespace-pre-wrap">+ {ed.replace}</pre>
+          </div>
+        ))}
+      </div>
+    );
   }
-  if (name === 'run_command' || name === 'git') {
-    return <pre className="rounded-lg bg-zinc-950 p-2 font-mono text-[11px] text-amber-200 whitespace-pre-wrap">$ {name === 'git' ? `git ${args.subcommand}` : args.command}</pre>;
+  if (name === 'write_file' || name === 'run_python') {
+    const body = name === 'write_file' ? args.content : args.code;
+    return <pre className="max-h-64 overflow-auto rounded-lg bg-zinc-950 p-2 text-[11px] text-zinc-300 whitespace-pre-wrap">{String(body || '').slice(0, 6000)}</pre>;
+  }
+  if (name === 'run_command' || name === 'git' || name === 'verify_app') {
+    const line = name === 'git'
+      ? `git ${args.subcommand || ''}`
+      : name === 'verify_app'
+        ? [args.test_command && `tests: ${args.test_command}`, args.start_command && `serve: ${args.start_command}`, args.url && `probe: ${args.url}`].filter(Boolean).join(' · ')
+        : args.command;
+    return <pre className="rounded-lg bg-zinc-950 p-2 font-mono text-[11px] text-amber-200 whitespace-pre-wrap">$ {line}</pre>;
+  }
+  if (name === 'delegate_subagent' || name === 'parallel_subagents') {
+    return (
+      <pre className="max-h-44 overflow-auto rounded-lg bg-zinc-950 p-2 text-[11px] text-cyan-200 whitespace-pre-wrap">
+        {String(args.instruction || args.tasks || '').slice(0, 3000)}
+      </pre>
+    );
+  }
+  if (name === 'scaffold_project') {
+    return (
+      <div className="rounded-lg bg-zinc-950 px-2.5 py-1.5 text-[11px] text-cyan-200">
+        Template: <span className="font-mono font-bold">{args.template}</span> · App: <span className="font-mono">{args.name || 'app'}</span>
+        {args.path ? <> · Folder: <span className="font-mono">{args.path}</span></> : null}
+      </div>
+    );
   }
   return null;
 }
 
-function Step({ item, runId }) {
+const TodoBoard = memo(function TodoBoard({ todos }) {
+  if (!Array.isArray(todos) || !todos.length) return null;
+  const doneCount = todos.filter((t) => t.status === 'done').length;
+  const pct = Math.round((doneCount / todos.length) * 100);
+  return (
+    <div className="mb-2 rounded-xl border border-cyan-500/30 bg-cyan-950/20 px-3 py-2.5" aria-label="Engineering checklist">
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
+        <span className="flex items-center gap-1.5 font-bold text-cyan-300">
+          <ListChecks className="h-3.5 w-3.5" /> Engineering Checklist
+        </span>
+        <span className="font-mono text-zinc-400">{doneCount}/{todos.length} ({pct}%)</span>
+      </div>
+      <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+        <div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-300" style={{ width: `${pct}%` }} />
+      </div>
+      <ul className="space-y-1 text-[11px]">
+        {todos.map((t, idx) => (
+          <li key={t.id || idx} className="flex items-center gap-2 text-zinc-200">
+            {t.status === 'done' && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
+            {t.status === 'in_progress' && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-400" />}
+            {t.status === 'failed' && <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />}
+            {(!t.status || t.status === 'pending') && <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-500" />}
+            <span className={t.status === 'done' ? 'text-zinc-400 line-through' : t.status === 'in_progress' ? 'font-semibold text-cyan-200' : 'text-zinc-200'}>
+              {t.title}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+});
+
+const Step = memo(function Step({ item, runId }) {
   const [open, setOpen] = useState(item.status === 'waiting');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
-  const Icon = ICONS[item.name] || Terminal;
+  const Icon = item.name === 'security_audit' && item.arguments?.passed === false
+    ? ShieldAlert
+    : (ICONS[item.name] || Terminal);
   const waiting = item.status === 'waiting';
 
-  // A step is drawn when the agent calls the tool, and asks for approval a
-  // moment later. Opening only on first draw left the Allow button inside a
-  // collapsed card, so a run sat waiting for a decision nobody could see.
   useEffect(() => {
     if (waiting) {
       setOpen(true);
@@ -81,7 +200,7 @@ function Step({ item, runId }) {
   }[item.status];
 
   return (
-    <div className={`rounded-xl border ${item.status === 'waiting' ? 'border-amber-500/50 bg-amber-500/5' : 'border-zinc-800 bg-zinc-900/40'}`}>
+    <div className={`rounded-xl border ${waiting ? 'border-amber-500/50 bg-amber-500/5' : 'border-zinc-800 bg-zinc-900/40'}`}>
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 px-3 py-2 text-left">
         {open ? <ChevronDown className="h-3.5 w-3.5 text-zinc-500" /> : <ChevronRight className="h-3.5 w-3.5 text-zinc-500" />}
         <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
@@ -99,35 +218,28 @@ function Step({ item, runId }) {
       {item.status === 'declined' && item.reason && (
         <p className="border-t border-rose-500/20 px-3 py-1.5 text-[11px] text-rose-300">{item.reason}</p>
       )}
-      {/* Outside the collapsible part: a decision is never hidden. */}
       {waiting && (
         <div className="flex flex-wrap items-center gap-2 border-t border-amber-500/30 px-3 py-2">
           <span className="w-full text-[11px] font-bold text-amber-300">SMARAN Code wants to do this. Allow it?{item.reason ? ` (${item.reason})` : ''}</span>
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !busy && runId) decide(!note.trim()); }}
-            placeholder="Optional: tell SMARAN what to do instead, or what to add…"
-            aria-label="Instructions for SMARAN Code"
-            className="min-w-0 flex-1 rounded-lg border border-amber-500/30 bg-black/30 px-2 py-1 text-[11px] text-zinc-100 outline-none focus:border-amber-400"
-          />
-          <button type="button" disabled={busy || !runId} onClick={() => decide(true)} className="rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-black text-white hover:bg-emerald-500 disabled:opacity-50">{note.trim() ? 'Allow + note' : 'Allow'}</button>
-          <button type="button" disabled={busy || !runId} onClick={() => decide(false)} className="rounded-lg border border-rose-500/50 px-3 py-1 text-[11px] font-black text-rose-300 hover:bg-rose-600 hover:text-white disabled:opacity-50">{note.trim() ? 'Do this instead' : 'Deny'}</button>
-          {error && <span className="text-[11px] text-rose-400">{error}</span>}
-          {!runId && <span className="w-full text-[11px] text-rose-400">The run has not said who it is yet - wait a second.</span>}
           <input
             type="text"
             value={note}
             disabled={busy}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => {
-              // Enter sends it with Allow; Shift+Enter with Deny ("do this instead").
-              if (e.key === 'Enter') { e.preventDefault(); decide(!e.shiftKey); }
+              if (e.key === 'Enter' && !busy && runId) {
+                e.preventDefault();
+                decide(!e.shiftKey);
+              }
             }}
-            placeholder="Optional: tell it what to change or do instead (Enter = Allow, Shift+Enter = Deny)"
+            placeholder="Optional note (Enter = Allow, Shift+Enter = Deny / do instead)…"
             aria-label="Instructions to send with your decision"
-            className="w-full rounded-lg border border-amber-500/30 bg-black/30 px-2.5 py-1.5 text-[12px] text-zinc-100 placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-amber-500/30 bg-black/30 px-2.5 py-1.5 text-[12px] text-zinc-100 placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
           />
+          <button type="button" disabled={busy || !runId} onClick={() => decide(true)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-black text-white hover:bg-emerald-500 disabled:opacity-50">{note.trim() ? 'Allow + note' : 'Allow'}</button>
+          <button type="button" disabled={busy || !runId} onClick={() => decide(false)} className="rounded-lg border border-rose-500/50 px-3 py-1.5 text-[11px] font-black text-rose-300 hover:bg-rose-600 hover:text-white disabled:opacity-50">{note.trim() ? 'Do this instead' : 'Deny'}</button>
+          {error && <span className="w-full text-[11px] text-rose-400">{error}</span>}
+          {!runId && <span className="w-full text-[11px] text-rose-400">Waiting for run handshake…</span>}
         </div>
       )}
       {item.note && (
@@ -135,7 +247,71 @@ function Step({ item, runId }) {
       )}
     </div>
   );
-}
+});
+
+const LiveSteerBar = memo(function LiveSteerBar({ runId }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+
+  if (!runId) return null;
+
+  const steer = async (e) => {
+    e.preventDefault();
+    if (!note.trim() || busy) return;
+    setBusy(true);
+    setStatus('');
+    try {
+      const res = await fetch(`${API_BASE}/api/agent/runs/${encodeURIComponent(runId)}/steer`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: note.trim() }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `HTTP ${res.status}`);
+      setNote('');
+      setStatus('Sent to agent — applies before next step.');
+    } catch (err) {
+      setStatus(err.message || 'Could not steer run');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stop = async () => {
+    setBusy(true);
+    try {
+      await fetch(`${API_BASE}/api/agent/runs/${encodeURIComponent(runId)}/cancel`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      setStatus('Stopping after current step…');
+    } catch {
+      setStatus('Stop request failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={steer} className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-950/20 px-2.5 py-2" aria-label="Steer running agent">
+      <input
+        type="text"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder="Steer live while it works (e.g. 'Use SQLite + Tailwind dark mode')…"
+        className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-black/40 px-2.5 py-1 text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400 focus:outline-none"
+      />
+      <button type="submit" disabled={busy || !note.trim()} className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-cyan-500 disabled:opacity-40">
+        <Send className="h-3 w-3" /> Steer
+      </button>
+      <button type="button" onClick={stop} disabled={busy} className="inline-flex items-center gap-1 rounded-lg border border-rose-500/50 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-600 hover:text-white disabled:opacity-40">
+        <Square className="h-3 w-3" /> Stop
+      </button>
+      {status && <span className="w-full text-[10px] text-cyan-300">{status}</span>}
+    </form>
+  );
+});
 
 /** After a run that changed files: what changed, and one click to put it all back. */
 function UndoRun({ runId }) {
@@ -179,18 +355,26 @@ function UndoRun({ runId }) {
           {state === 'working' ? 'Undoing…' : 'Undo this run'}
         </button>
       )}
-      <span className="w-full text-[10px] text-zinc-500">Covers files SMARAN Code wrote or edited. Changes made by commands it ran are not tracked.</span>
+      <span className="w-full text-[10px] text-zinc-500">Covers files SMARAN Code created, scaffolded, wrote, or edited.</span>
       {error && <span className="w-full text-rose-400">{error}</span>}
     </div>
   );
 }
 
-export default function AgentSteps({ steps, runId, live, checkpoint }) {
-  if (!steps?.length) return live ? <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> SMARAN Code is reading the task…</p> : null;
+const AgentSteps = memo(function AgentSteps({ steps, runId, live, checkpoint, todos }) {
+  if (!steps?.length && !todos?.length) {
+    return live
+      ? <p className="flex items-center gap-2 text-xs text-zinc-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> SMARAN Code is planning and reading the workspace…</p>
+      : null;
+  }
   return (
     <div className="mb-3 space-y-1.5" aria-label="SMARAN Code steps">
-      {steps.map((item) => <Step key={item.step} item={item} runId={runId} />)}
+      <TodoBoard todos={todos} />
+      {(steps || []).map((item) => <Step key={item.step} item={item} runId={runId} />)}
+      {live && <LiveSteerBar runId={runId} />}
       {checkpoint && !live && <UndoRun runId={checkpoint} />}
     </div>
   );
-}
+});
+
+export default AgentSteps;

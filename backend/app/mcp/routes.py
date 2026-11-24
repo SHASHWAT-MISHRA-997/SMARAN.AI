@@ -143,6 +143,27 @@ CATALOGUE = [
 ]
 
 
+MCP_PRESETS = [
+    {"id": "github", "name": "GitHub", "description": "Repositories, pull requests, issues, code search via GitHub hosted MCP.", "target": "https://api.githubcopilot.com/mcp/", "auth": "GitHub OAuth / PAT"},
+    {"id": "postgres", "name": "PostgreSQL", "description": "Read-only schema inspection and SQL queries against Postgres.", "target": "npx -y @modelcontextprotocol/server-postgres postgresql://localhost/app", "auth": "DATABASE_URL"},
+    {"id": "filesystem", "name": "Filesystem", "description": "Sandboxed file read/write tools inside a permitted root.", "target": "npx -y @modelcontextprotocol/server-filesystem .", "auth": None},
+    {"id": "vercel", "name": "Vercel", "description": "Deployments, build logs, projects, and domains via Vercel MCP.", "target": "https://mcp.vercel.com", "auth": "Vercel OAuth"},
+    {"id": "netlify", "name": "Netlify", "description": "Site builds, deploy previews, functions, and environment config.", "target": "npx -y @netlify/mcp", "auth": "Netlify Token"},
+    {"id": "linear", "name": "Linear", "description": "Issues, cycles, and sprint planning in Linear.", "target": "https://mcp.linear.app/mcp", "auth": "Linear OAuth"},
+    {"id": "slack", "name": "Slack", "description": "Read/search channels & threads and post updates.", "target": "https://mcp.slack.com/mcp", "auth": "Slack OAuth PKCE"},
+    {"id": "docker", "name": "Docker", "description": "Manage local containers, images, and Compose stacks.", "target": "uvx mcp-server-docker", "auth": None},
+]
+
+
+@router.get("/presets")
+async def presets():
+    """Curated enterprise MCP connector presets (GitHub, DB, Deploy, Issues, Slack, Docker)."""
+    configured = manager.load()
+    return {
+        "presets": [{**entry, "already_added": entry["id"] in configured} for entry in MCP_PRESETS]
+    }
+
+
 @router.get("/catalogue")
 async def catalogue():
     """Servers worth adding, and whether each is already configured."""

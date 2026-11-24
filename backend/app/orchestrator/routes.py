@@ -205,6 +205,32 @@ async def roles():
                      "whose claims overlap never run at the same time.")}
 
 
+class Handoff(BaseModel):
+    request: str = Field(..., min_length=1, max_length=20000)
+    root: str = Field("", max_length=1000)
+
+
+#: Requests handed over by the editor extension, waiting for the window.
+_handoffs: List[dict] = []
+
+
+@router.post("/handoff")
+async def handoff(item: Handoff):
+    """The VS Code extension asks for a Team run here. Starting one is kept
+    to the signed-in window (local_guard), so this only queues the request:
+    the window opens the Director with it filled in and the person presses
+    Start. Nothing is read, written or sent to a model by this call."""
+    del _handoffs[:-4]  # a few at most; an old one is not worth keeping
+    _handoffs.append({"request": item.request, "root": item.root})
+    return {"queued": True}
+
+
+@router.get("/handoff")
+async def take_handoff():
+    """The window collects the next handed-over request, once."""
+    return _handoffs.pop(0) if _handoffs else {}
+
+
 @router.get("/models")
 async def models():
     """Local models, plus cloud models from the keys saved in Settings."""

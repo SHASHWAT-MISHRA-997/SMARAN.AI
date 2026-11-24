@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence
 
 from . import prompts
-from .graph import GraphError, Task, TaskGraph, TaskState, build_graph, scopes_conflict
+from .graph import GraphError, READ_ONLY_ROLES, Task, TaskGraph, TaskState, build_graph, scopes_conflict
 from .routing import Candidate, Completion, NoProviderAvailable, Router, select_candidates
 
 logger = logging.getLogger("orchestrator.run")
@@ -319,7 +319,11 @@ class Run:
                       "%s tried to write %s, which it does not own. Discarded."
                       % (task.title, path), task=task.id, path=path)
 
-        if not kept and not handoff["notes"]:
+        notes = handoff["notes"]
+        if task.role in READ_ONLY_ROLES and not notes and (completion.text or "").strip():
+            notes = completion.text.strip()[:1500]
+
+        if not kept and not notes:
             self.graph.fail(
                 task.id,
                 "%s replied without any files or notes." % completion.candidate.label,
@@ -327,14 +331,17 @@ class Run:
             self.emit("task-failed", "%s produced nothing." % task.title, task=task.id)
             return
 
-        try:
-            applied = await asyncio.to_thread(self._stage, task, kept)
-        except RunError as exc:
-            self.graph.fail(task.id, str(exc))
-            self.emit("task-failed", "%s: %s" % (task.title, exc), task=task.id)
-            return
+        if not kept:
+            applied = False
+        else:
+            try:
+                applied = await asyncio.to_thread(self._stage, task, kept)
+            except RunError as exc:
+                self.graph.fail(task.id, str(exc))
+                self.emit("task-failed", "%s: %s" % (task.title, exc), task=task.id)
+                return
 
-        summary = handoff["notes"] or "Wrote %d file(s)." % len(kept)
+        summary = notes or "Wrote %d file(s)." % len(kept)
         if refused:
             summary += "\n(%d file(s) outside its scope were discarded.)" % len(refused)
         self.graph.finish(task.id, summary)
@@ -463,6 +470,29 @@ class Run:
                            "problems": ["The review could not be run: %s" % exc],
                            "next_steps": [], "owner": None}
             self.emit("review-failed", str(exc))
+
+        sec_findings: List[dict] = []
+        if touched:
+            try:
+                from app.plugins.strix_security import _scan_text
+                for path, body in touched.items():
+                    for finding in _scan_text(body):
+                        if finding.get("severity") in ("critical", "high"):
+                            sec_findings.append({**finding, "file": path})
+            except Exception:  # noqa: BLE001
+                pass
+        if isinstance(self.review, dict):
+            self.review["security_findings"] = sec_findings[:20]
+            crit = [f for f in sec_findings if f.get("severity") == "critical"]
+            if crit:
+                problems = list(self.review.get("problems") or [])
+                for item in crit[:5]:
+                    problems.append("Security (%s:%s [%s]): %s" % (
+                        item.get("file"), item.get("line", "?"), item.get("rule"), item.get("explanation", ""),
+                    ))
+                self.review["problems"] = problems
+                if self.review.get("verdict") == "pass":
+                    self.review["verdict"] = "changes-needed"
 
         if reviewer and reviewer.state is TaskState.READY:
             self.graph.finish(reviewer.id, self.review.get("summary", ""))

@@ -172,7 +172,7 @@ export function judgeLine(line) {
   // The finding: the first sentence that reports something, without the verdict words.
   const sentences = text.replace(/^\W*(yes|possibly|partly|no)\b[,.:]?\s*/i, '').split(/(?<=[.!?])\s+/)
     .map((s) => s.replace(/^(according to|based on) (the )?(provided )?abstract,?\s*/i, '').replace(/^specifically,?\s*/i, '').trim())
-    .filter((s) => s.length > 25 && !/:$/.test(s));
+    .filter((s) => s.length > 25 && !s.endsWith(':'));
   const finding = sentences.find((s) => /\d/.test(s)) || sentences.find((s) => /found|show|result|improv|reduc|increas|outperform/i.test(s)) || sentences[0] || '';
   const design = (/\b(meta-analysis|systematic review|review|survey|simulation|case study|experiment|field study|randomi[sz]ed|interview|model)\b/i.exec(text) || [])[1] || '';
   return { answer, finding: finding.charAt(0).toUpperCase() + finding.slice(1, 300), design };

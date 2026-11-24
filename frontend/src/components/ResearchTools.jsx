@@ -186,7 +186,7 @@ export default function ResearchTools({ run, step, mapPaper, setMapPaper, onOpen
       {back}
 
       {tool === 'map' && <>
-        {!mapPaper && <form className={`${card} flex gap-2 p-3`} onSubmit={(e) => { e.preventDefault(); if (mapQuery.trim()) run(async (onStep) => {
+        {!mapPaper && <form className={`${card} flex gap-2 p-3`} onSubmit={(e) => { e.preventDefault(); if (mapQuery.trim()) run(async () => {
           const found = /^10\.\d{4,}\//.test(mapQuery.trim()) ? await S.byDoi(mapQuery.trim()) : (await S.search(mapQuery.trim(), { per: 1, sort: 'cited' })).papers[0];
           if (!found) throw new Error('No paper found. Try its exact title or DOI.');
           setMapPaper(found);

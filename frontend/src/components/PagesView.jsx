@@ -3,7 +3,6 @@ import {
   FileText, Plus, Trash2, Search, ChevronRight, ChevronDown, RotateCcw, Sparkles, Loader2, X, FilePlus2, Presentation,
   Sheet, Upload, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { exportPage, meetingsApi, pagesApi, usePageSave } from '../utils/pagesApi';
-import PageExportMenu from './PageExportMenu';
 import MeetingBar from './MeetingBar';
 import { BLOCK_TYPES, DECK_TEMPLATE, mediaKind, newBlock, newDiagram, newTable, pageLink, parseBlocks, serializeBlocks, shortcutFor, splitSlides } from '../utils/pageBlocks';
 
@@ -448,7 +447,7 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   // A deck opens as slides (DeckView), PowerPoint-style; Outline is the
   // text editor below. It used to open only as a long document.
   const [view, setView] = useState(() => {
-    const headings = String(page.content || '').split('\n').filter((line) => /^# /.test(line)).length;
+    const headings = String(page.content || '').split('\n').filter((line) => line.startsWith('# ')).length;
     return startWithAi || headings >= 2 || /\b(deck|slides?|presentation|ppt)\b/i.test(page.title || '') ? 'slides' : 'outline';
   });
   const inputs = useRef(new Map());
@@ -829,8 +828,6 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const EXPORTS = [['pdf', 'PDF document'], ['docx', 'Word'], ['md', 'Markdown'], ['pptx', 'PowerPoint slides'], ['slides', 'PDF slides'],
-    ['send-slack', 'Send to Slack'], ['send-telegram', 'Send to Telegram']];
   const aiPanel = ai && (
 
         <div className="fixed inset-x-0 bottom-4 z-30 mx-auto w-[min(640px,calc(100%-2rem))] rounded-2xl border border-zinc-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
@@ -1014,7 +1011,6 @@ function Editor({ page, onSaved, onOpenPage, onCreateChild, onTitle, titles, the
                                     onChange={setRefs} onCite={(keys) => insertText(`[${keys.map((k) => `@${k}`).join('; ')}]`)} />}
     </div>
     <div style={{
-           maxWidth: { a4: 794, letter: 816, wide: 1100 }[docStyle.page_size || 'a4'],
            fontFamily: docStyle.font ? `${docStyle.font}, Inter, system-ui, sans-serif` : undefined,
            fontSize: docStyle.font_size ? `${docStyle.font_size / 0.75}px` : '15px',
            lineHeight: docStyle.line_spacing ? String(docStyle.line_spacing * 1.15) : '1.75',

@@ -58,7 +58,8 @@ def test_execute_refuses_even_when_called_directly(tmp_path):
 def test_roles_set_tools_and_a_brief():
     d = dots.create("Watcher", "Watch the Pune weather alerts", role="monitor")
     assert d["role"] == "monitor" and d["tools"] == ["web", "notes", "browser"]
-    assert set(dots.allowed_tools(d)) == {"list_files", "repo_map", "read_file", "search", "web_search", "write_file", "edit_file",
+    assert set(dots.allowed_tools(d)) == {"list_files", "repo_map", "read_file", "search", "glob_files", "grep_regex",
+                                         "update_todo", "web_search", "write_file", "edit_file",
                                          "multi_edit", "create_folder",
                                          "browser_open", "browser_read", "browser_click", "browser_type",
                                          "browser_scroll", "browser_back"}
@@ -78,7 +79,8 @@ def test_tools_can_be_chosen_and_are_checked():
 
 def test_a_dot_made_before_roles_keeps_every_tool():
     old = {"id": "abcdefgh", "name": "Old", "goal": "g", "every_minutes": 60}
-    assert set(dots.allowed_tools(old)) == set(toolbox.TOOLS)
+    # Every tool but the ones that start more agents unwatched.
+    assert set(dots.allowed_tools(old)) == set(toolbox.TOOLS) - dots.NEVER_FOR_DOTS
 
 
 def test_a_check_in_runs_with_the_dots_tools(monkeypatch):

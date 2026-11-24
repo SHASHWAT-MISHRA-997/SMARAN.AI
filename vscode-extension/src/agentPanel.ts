@@ -68,6 +68,8 @@ export class AgentPanel implements vscode.WebviewViewProvider {
     private view?: vscode.WebviewView;
     private stopRequested = false;
     private busy = false;
+    private steeringQueue: string[] = [];
+    private autonomy: 'standard' | 'factory' = 'standard';
 
     /** MCP servers stay open for the window, not per conversation: they are
      *  processes, and one per question would leave a pile of them running. */
@@ -141,6 +143,20 @@ export class AgentPanel implements vscode.WebviewViewProvider {
                 // ever: stopping has to answer the question it is waiting on.
                 this.pendingApproval?.(false);
                 this.pendingApproval = undefined;
+                break;
+
+            case 'steer': {
+                const text = String(message.text || '').trim();
+                if (this.busy && text) {
+                    this.steeringQueue.push(text.slice(0, 1000));
+                    this.record({ kind: 'note', title: `Queued for next step: ${text.slice(0, 120)}` });
+                }
+                break;
+            }
+
+            case 'setAutonomy':
+                this.autonomy = message.autonomy === 'factory' ? 'factory' : 'standard';
+                await this.announce();
                 break;
 
             /* Both dials in one message. A preset sets a pair, and setting
@@ -544,6 +560,7 @@ export class AgentPanel implements vscode.WebviewViewProvider {
             approvals: APPROVALS,
             policy: this.policy(),
             policyLabel: describePolicy(this.policy()),
+            autonomy: this.autonomy,
         });
     }
 
@@ -982,6 +999,8 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                 this.attachments
                     .filter((a) => a.image && a.mime)
                     .map((a) => ({ data: a.image as string, mime: a.mime as string })),
+                false,
+                { autonomy: this.autonomy, dualModel: this.autonomy === 'factory', takeSteering: () => this.steeringQueue.splice(0) },
             )) {
                 this.record(this.asEntry(event, folder));
                 // Through the app, the model is picked per request: the chip
@@ -1031,6 +1050,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                 void this.sessions.save(this.session, this.syncConfig());
             }
             this.busy = false;
+            this.steeringQueue = [];
             this.pendingApproval = undefined;
             this.attachments = [];
             this.post({ type: 'attachments', files: [] });
@@ -1235,9 +1255,11 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     <div class="row">
       <button id="attach" class="ghost" title="Attach a file">+</button>
       <button id="modeChip" class="ghost mode" title="What it may touch, and when it asks">This project</button>
+      <button id="autonomyChip" class="ghost mode" title="Toggle Standard (60 steps) vs Software Factory (120 steps + QA)">Standard</button>
       <span class="spacer"></span>
       <button id="modelChip" class="ghost model" title="Provider and model">no model</button>
       <button id="send" title="Ctrl+Enter">Send</button>
+      <button id="steer" class="ghost" hidden title="Send live instruction to the running agent">Steer</button>
       <button id="stop" class="ghost" hidden>Stop</button>
     </div>
     <div id="modeMenu" class="menu" hidden></div>

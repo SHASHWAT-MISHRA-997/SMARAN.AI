@@ -140,7 +140,7 @@ def _anthropic(model: str, key: str, messages: List[Dict]) -> str:
     system = "\n".join(m["content"] for m in messages if m["role"] == "system")
     conversation = [{"role": m["role"], "content": m["content"]}
                     for m in messages if m["role"] != "system"]
-    payload: Dict = {"model": model, "messages": conversation, "max_tokens": 4096,
+    payload: Dict = {"model": model, "messages": conversation, "max_tokens": 8192,
                      "temperature": 0.2}
     if system:
         payload["system"] = system
@@ -170,7 +170,7 @@ def _ollama(model: str, messages: List[Dict], stop: Optional[threading.Event] = 
         settings.OLLAMA_URL.rstrip("/") + "/api/chat",
         data=json.dumps({"model": model, "messages": messages, "stream": True,
                          **({"think": False} if quick else {}),
-                         "options": {"temperature": 0.2, "num_predict": 2048,
+                         "options": {"temperature": 0.2, "num_predict": 2048 if quick else 4096,
                                      "num_ctx": AGENT_CONTEXT,
                                      # A tool call ends the turn. Small models
                                      # kept writing after it - once for 2048

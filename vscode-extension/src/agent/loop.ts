@@ -277,9 +277,30 @@ export function endsOnClosedArgument(text: string, name: string, args: Record<st
 
 /** Arguments a call may leave out. */
 export function isOptionalArg(name: string, argument: string): boolean {
-    return (name === 'list_files' && argument === 'path')
-        || (name === 'browser_type' && argument === 'enter')
-        || (name === 'edit_file' && argument === 'replace_all');
+    if (name === 'list_files' || name === 'glob_files' || name === 'diagnostics') {
+        return argument === 'path';
+    }
+    if (name === 'repo_map') {
+        return argument === 'path' || argument === 'include_graph';
+    }
+    if (name === 'read_file') {
+        return argument === 'start_line' || argument === 'end_line';
+    }
+    if (name === 'grep_regex') {
+        return argument === 'path' || argument === 'file_pattern' || argument === 'context_lines';
+    }
+    if (name === 'edit_file') {
+        return argument === 'replace_all';
+    }
+    if (name === 'scaffold_project') {
+        return argument === 'path' || argument === 'name';
+    }
+    if (name === 'verify_app') {
+        return argument === 'start_command' || argument === 'url' || argument === 'test_command' || argument === 'startup_wait' || argument === 'browser_check';
+    }
+    return (name === 'browser_type' && argument === 'enter')
+        || (name === 'browser_key' && argument === 'times')
+        || (name === 'browser_scroll' && argument === 'direction');
 }
 
 /** Where a tool call starts, in either spelling, or -1. */
@@ -324,7 +345,7 @@ export function proseBefore(text: string): string {
 
 /** Argument values: code must survive exactly, a path must not keep a newline. */
 function keep(key: string, value: string): string {
-    return ['content', 'find', 'replace'].includes(key) ? value : value.trim();
+    return ['content', 'find', 'replace', 'edits'].includes(key) ? value : value.trim();
 }
 
 /* Arguments written as JSON.
@@ -786,6 +807,54 @@ export function describedButUnwritten(reply: string, root: string): string[] {
     return missing;
 }
 
+const STATIC_SECURITY_RULES: Array<{ rule: string; severity: 'critical' | 'high'; rx: RegExp; note: string }> = [
+    { rule: 'arbitrary-execution', severity: 'critical', rx: /\b(?:eval|exec)\s*\(|\bnew\s+Function\s*\(/, note: 'Avoid dynamic code evaluation (eval/exec/new Function).' },
+    { rule: 'shell-injection', severity: 'critical', rx: /\bos\.(?:system|popen)\s*\(|subprocess\.\w+\([^)]*shell\s*=\s*True/s, note: 'Avoid shell execution with interpolated input.' },
+    { rule: 'sql-injection', severity: 'critical', rx: /(?:execute|executemany)\s*\(\s*f['"]/, note: 'Use parameterized SQL queries instead of f-strings.' },
+    { rule: 'unsafe-deserialisation', severity: 'high', rx: /\byaml\.load\s*\((?![^)]*(?:SafeLoader|CSafeLoader))/, note: 'Use yaml.safe_load instead of yaml.load.' },
+    { rule: 'hardcoded-secret', severity: 'high', rx: /\b(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{30,})\b/, note: 'Move credentials to environment variables.' },
+    { rule: 'xss', severity: 'high', rx: /\.innerHTML\s*=(?!=)/, note: 'Avoid direct innerHTML assignment with untrusted content.' },
+];
+
+function scanTouchedSecurity(root: string, relPaths: Set<string>): Array<{ file: string; line: number; rule: string; severity: string; note: string }> {
+    const findings: Array<{ file: string; line: number; rule: string; severity: string; note: string }> = [];
+    for (const rel of relPaths) {
+        if (!rel) continue;
+        try {
+            const full = path.resolve(root, rel);
+            if (!fs.existsSync(full) || fs.statSync(full).size > 250_000) continue;
+            const lines = fs.readFileSync(full, 'utf8').split('\n');
+            for (const item of STATIC_SECURITY_RULES) {
+                for (let idx = 0; idx < lines.length; idx += 1) {
+                    if (item.rx.test(lines[idx])) {
+                        findings.push({ file: rel, line: idx + 1, rule: item.rule, severity: item.severity, note: item.note });
+                        break;
+                    }
+                }
+            }
+        } catch {
+            /* skip unreadable path */
+        }
+    }
+    return findings;
+}
+
+const FACTORY_DIRECTIVE = `
+
+[SOFTWARE FACTORY AUTONOMY MODE]
+You are operating in Software Factory mode (extended budget) for end-to-end engineering:
+1. Explore first: call list_files, repo_map, glob_files, grep_regex, or read_file (using start_line/end_line for large files) before editing.
+2. Track milestones with the todo tool and keep them up to date as you finish each part.
+3. Prefer scaffold_project when bootstrapping a new app, use multi_edit for multi-block edits, and write complete production-grade code with real error handling and tests.
+4. Always run diagnostics, tests (run_command), or verify_app before finishing to prove your code works.`;
+
+export interface RunOptions {
+    autonomy?: 'standard' | 'factory';
+    takeSteering?: () => string[];
+    dualModel?: boolean;
+    plannerModel?: Choice;
+}
+
 export async function* run(
     task: string,
     root: string,
@@ -805,6 +874,7 @@ export async function* run(
        is, because a sub-agent that ends by asking a follow-up question has
        asked it of a conversation that is already gone. */
     asDelegate = false,
+    options?: RunOptions,
 ): AsyncGenerator<AgentEvent> {
     const preamble = policy.reach === 'read'
         // Told, as well as enforced. Refusing a write the model did not know
@@ -836,10 +906,13 @@ ${extra}`
         yield { type: 'note', text: `Following ${house.from.join(' and ')}` };
     }
 
+    const autonomy = options?.autonomy === 'factory' ? 'factory' : 'standard';
+
     const messages: Message[] = [
         {
             role: 'system',
             content: SYSTEM.replace('%TOOLS%', toolList) + preamble + identify(choice)
+                + (autonomy === 'factory' ? FACTORY_DIRECTIVE : '')
                 + (asDelegate ? `
 
 ${DELEGATE_SYSTEM}` : '')
@@ -923,9 +996,16 @@ ${DELEGATE_SYSTEM}` : '')
 
     try {
 
-    const limit = asDelegate ? DELEGATE_STEPS : MAX_STEPS;
+    const limit = asDelegate ? DELEGATE_STEPS : (autonomy === 'factory' ? 120 : MAX_STEPS);
+    const useDual = Boolean(options?.dualModel) && !asDelegate && policy.reach !== 'read';
     let malformedReplies = 0;
     let nudges = 0;   // "act, do not describe" reminders used
+    let verifyNudges = 0;
+    let replanCount = 0;
+    let consecutiveFailures = 0;
+    let editedSinceVerify = false;
+    let securityCheckedForEdit = false;
+    const filesWritten = new Set<string>();
     let callsTried = 0;     // tool calls the model made, run or not
     let declinedAny = false; // the person said no, or a call was refused
     let checkedAsked = 0;     // times the task's named files were checked before "done"
@@ -935,9 +1015,34 @@ ${DELEGATE_SYSTEM}` : '')
     const recentSignatures: string[] = [];   // the last twelve calls, for cycles
     let previewShown = false;
     let filesChanged = 0;        // successful writes, so a look after one is not a repeat
+
+    if (useDual) {
+        try {
+            const archPlan = (await complete([
+                { role: 'system', content: 'You are the Principal Architect. Produce a concise file-by-file architecture, edge cases, and verification plan before coding starts. Do not call tools.' },
+                { role: 'user', content: task },
+            ], options?.plannerModel || choice)).trim();
+            if (archPlan) {
+                yield { type: 'note', text: `Architect plan ready:\n${archPlan.slice(0, 1200)}` };
+                messages.push({ role: 'user', content: `[ARCHITECT PLAN — follow this architecture and verify edge cases]\n${archPlan.slice(0, 3000)}` });
+            }
+        } catch {
+            /* non-fatal: executor proceeds directly */
+        }
+    }
+
     for (let step = 1; step <= limit; step += 1) {
         if (stopped()) {
             return;
+        }
+
+        const steering = options?.takeSteering?.() || [];
+        if (steering.length) {
+            yield { type: 'note', text: `Steered live: ${steering.join(' · ')}` };
+            messages.push({
+                role: 'user',
+                content: steering.map((s) => `THE PERSON SAID WHILE YOU WORKED (follow it from now on): ${s}`).join('\n'),
+            });
         }
 
         yield { type: 'thinking', step };
@@ -1134,6 +1239,35 @@ ${DELEGATE_SYSTEM}` : '')
                     continue;
                 }
             }
+            if (autonomy === 'factory' && policy.reach !== 'read' && filesWritten.size && !securityCheckedForEdit) {
+                securityCheckedForEdit = true;
+                const sec = scanTouchedSecurity(root, filesWritten);
+                const crit = sec.filter((s) => s.severity === 'critical');
+                yield {
+                    type: 'note',
+                    text: crit.length
+                        ? `Security review flagged ${crit.length} critical issue(s) (${crit.map((c) => `${c.file}:${c.line} ${c.rule}`).slice(0, 4).join(', ')}).`
+                        : `Security review passed on ${filesWritten.size} modified file(s).`,
+                };
+                if (crit.length && verifyNudges < 2 && !declinedAny) {
+                    verifyNudges += 1;
+                    messages.push({ role: 'assistant', content: reply });
+                    messages.push({
+                        role: 'user',
+                        content: `Security review flagged critical issue(s):\n${crit.map((c) => `- ${c.file}:${c.line} [${c.rule}]: ${c.note}`).join('\n')}\nFix them, then run diagnostics and tests.`,
+                    });
+                    continue;
+                }
+            }
+            if (autonomy === 'factory' && policy.reach !== 'read' && editedSinceVerify && verifyNudges < 2 && !declinedAny) {
+                verifyNudges += 1;
+                messages.push({ role: 'assistant', content: reply });
+                messages.push({
+                    role: 'user',
+                    content: 'Before finishing in Software Factory mode, run diagnostics and tests (run_command or verify_app) to verify your latest changes pass cleanly.',
+                });
+                continue;
+            }
             yield { type: 'message', text: reply };
             yield { type: 'done', steps: step, toolsUsed: performed, text: reply };
             return;
@@ -1156,7 +1290,7 @@ ${DELEGATE_SYSTEM}` : '')
         let result: string;
         let prepared: PreparedChange | undefined;
         let preparationError: string | undefined;
-        if (decision.act !== 'refuse' && ['write_file', 'edit_file'].includes(call.name)) {
+        if (decision.act !== 'refuse' && ['write_file', 'edit_file', 'multi_edit'].includes(call.name)) {
             try {
                 prepared = prepareFileChange(call.name, call.args, root);
                 call.preview = prepared.preview;
@@ -1172,14 +1306,14 @@ ${DELEGATE_SYSTEM}` : '')
         } else if (decision.act === 'refuse') {
             yield { type: 'refused', name: call.name, because: decision.because, step };
             declinedAny = true;
-            if (call.name === 'write_file' || call.name === 'edit_file') declinedWrite = true;
+            if (['write_file', 'edit_file', 'multi_edit', 'scaffold_project'].includes(call.name)) declinedWrite = true;
             result = decision.because;
         } else if (decision.act === 'ask' && !(await approve(call, decision.because))) {
             const declined = 'The person declined that. Do not repeat it - either '
                 + 'do the work another way, or stop and say what you would have done.';
             yield { type: 'refused', name: call.name, because: 'You said no.', step };
             declinedAny = true;
-            if (call.name === 'write_file' || call.name === 'edit_file') declinedWrite = true;
+            if (['write_file', 'edit_file', 'multi_edit', 'scaffold_project'].includes(call.name)) declinedWrite = true;
             result = declined;
         } else {
             if (stopped()) {
@@ -1208,9 +1342,17 @@ ${DELEGATE_SYSTEM}` : '')
             performed.push(call.name);
             // A click or a keypress changes the page as much as a write
             // changes the file: Gemini clicked 7, x, 8, = between checks.
-            if (/^(write_file|edit_file|browser_click|browser_type|browser_key)$/.test(call.name)
+            if (/^(write_file|edit_file|multi_edit|scaffold_project|browser_click|browser_type|browser_key)$/.test(call.name)
                     && !/^[a-z_]+ failed:/.test(String(result))) {
                 filesChanged += 1;
+            }
+            if (/^(write_file|edit_file|multi_edit|scaffold_project)$/.test(call.name)
+                    && !/^[a-z_]+ failed:/.test(String(result))) {
+                editedSinceVerify = true;
+                securityCheckedForEdit = false;
+                if (call.args.path && call.name !== 'scaffold_project') filesWritten.add(String(call.args.path));
+            } else if (/^(diagnostics|verify_app|run_command|browser_check)$/.test(call.name)) {
+                editedSinceVerify = false;
             }
             if (call.name === 'todo') {
                 // The list itself, for the panel to draw in place. The result
@@ -1238,6 +1380,7 @@ ${DELEGATE_SYSTEM}` : '')
         // no failed requests" from browser_check was counted as a failure.
         const failed = /(^|\n)[a-z_]+ failed:|(^|\n)error\b|not found|appears \d+ times|could not|does not exist|^exit code [1-9]/i
             .test(String(result).replace(/no errors[^\n]*/gi, ''));
+        consecutiveFailures = failed ? consecutiveFailures + 1 : 0;
         // Any identical call with an identical result, not only a failing one:
         // list_files ran 24 times in a row with the same answer each time.
         // And not only back to back: a model cycled open_browser,
@@ -1251,7 +1394,7 @@ ${DELEGATE_SYSTEM}` : '')
         // only to know it landed. Echoing a 250-line file back doubled every
         // later request, and Groq refused one as too large (HTTP 413).
         let told = String(result);
-        if (call.name === 'write_file' || call.name === 'edit_file') {
+        if (call.name === 'write_file' || call.name === 'edit_file' || call.name === 'multi_edit') {
             const lines = told.split('\n');
             if (lines.length > 42) {
                 told = lines.slice(0, 40).join('\n') + `\n...(${lines.length - 40} more diff lines shown to the person, not repeated here)`;
@@ -1295,6 +1438,23 @@ ${DELEGATE_SYSTEM}` : '')
                 ? `The model repeated the same failing ${call.name} three times (${String(result).slice(0, 160)}). Stopped so it does not loop; files written so far are kept. A stronger model usually gets past this.`
                 : `The model ran the same ${call.name} three times with the same result. Stopped so it does not loop; nothing was lost. A stronger model usually gets past this.` };
             return;
+        }
+
+        if ((autonomy === 'factory' || useDual) && consecutiveFailures >= 2 && replanCount < 2) {
+            replanCount += 1;
+            consecutiveFailures = 0;
+            try {
+                const revised = (await complete([
+                    { role: 'system', content: 'You are the Principal Planner reviewing two consecutive failures. Identify the root cause and propose a concrete recovery strategy without calling tools.' },
+                    { role: 'user', content: `Task: ${task}\n\nLatest failure:\n${String(result).slice(0, 2000)}` },
+                ], options?.plannerModel || choice)).trim();
+                if (revised) {
+                    yield { type: 'note', text: `Planner hand-back #${replanCount}:\n${revised.slice(0, 900)}` };
+                    feedback += `\n\n[PLANNER HAND-BACK REVIEW #${replanCount} — follow this revised approach]\n${revised.slice(0, 2000)}`;
+                }
+            } catch {
+                /* proceed with raw feedback */
+            }
         }
 
         // The arrow back. Without these two lines this is 1.5.0 again.

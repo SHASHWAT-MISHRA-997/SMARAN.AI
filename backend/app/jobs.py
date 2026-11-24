@@ -18,12 +18,50 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import secrets
 import time
+from pathlib import Path
 from typing import AsyncIterator, Dict, List, Optional
 
 KEEP_FINISHED_SECONDS = 3600
 MAX_JOBS = 200
+_DURABLE_KINDS = {"agent"}
+_PERSIST_INTERVAL = 1.0
+
+
+def _durable_dir() -> Path:
+    from app.config import settings
+    d = Path(settings.DATA_DIR) / "durable_jobs"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _persist_job(job: "Job", force: bool = False) -> None:
+    if job.kind not in _DURABLE_KINDS and not job.meta.get("durable"):
+        return
+    now = time.time()
+    if not force and (now - job._last_persisted) < _PERSIST_INTERVAL:
+        return
+    job._last_persisted = now
+    payload = {
+        "id": job.id,
+        "kind": job.kind,
+        "meta": job.meta,
+        "done": job.done,
+        "error": job.error,
+        "started": job.started,
+        "finished": job.finished,
+        "lines": job.lines[-400:],
+    }
+    try:
+        dest = _durable_dir() / f"{job.id}.json"
+        tmp = _durable_dir() / f"{job.id}.tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh)
+        os.replace(tmp, dest)
+    except OSError:
+        pass
 
 
 class Job:
@@ -36,6 +74,7 @@ class Job:
         self.error = ""
         self.started = time.time()
         self.finished: Optional[float] = None
+        self._last_persisted = 0.0
         self._changed = asyncio.Event()
         self.task: Optional[asyncio.Task] = None
 
@@ -45,6 +84,7 @@ class Job:
 
     def _push(self, line: str) -> None:
         self.lines.append(line if line.endswith("\n") else line + "\n")
+        _persist_job(self, force=False)
         self._changed.set()
 
 
@@ -88,8 +128,10 @@ def start(kind: str, stream: AsyncIterator[str], meta: Optional[Dict] = None) ->
         finally:
             job.done = True
             job.finished = time.time()
+            _persist_job(job, force=True)
             job._changed.set()
 
+    _persist_job(job, force=True)
     job.task = asyncio.get_running_loop().create_task(run())
 
     def ended(task):
@@ -100,6 +142,7 @@ def start(kind: str, stream: AsyncIterator[str], meta: Optional[Dict] = None) ->
             job.finished = time.time()
             if task.cancelled() and not job.error:
                 job.error = "Stopped."
+            _persist_job(job, force=True)
             job._changed.set()
 
     job.task.add_done_callback(ended)
@@ -161,3 +204,65 @@ def cancel(job_id: str) -> bool:
         return False
     job.task.cancel()
     return True
+
+
+def _annotate_durable(data: Dict) -> Dict:
+    jid = str(data.get("id") or "")
+    done = bool(data.get("done"))
+    active_in_mem = jid in _jobs and not _jobs[jid].done
+    interrupted = (not done) and (not active_in_mem)
+    resumable = interrupted or bool(data.get("error"))
+    return {
+        **data,
+        "interrupted": interrupted,
+        "resumable": resumable,
+    }
+
+
+def get_durable(job_or_run_id: str) -> Optional[Dict]:
+    """Load a persisted durable job by job id or run_id."""
+    target = str(job_or_run_id or "").strip()
+    if not target:
+        return None
+    direct = _durable_dir() / f"{target}.json"
+    if direct.is_file():
+        try:
+            with open(direct, encoding="utf-8") as fh:
+                return _annotate_durable(json.load(fh))
+        except (OSError, ValueError):
+            pass
+    for path in sorted(_durable_dir().glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            if str((data.get("meta") or {}).get("run_id") or "") == target:
+                return _annotate_durable(data)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def list_durable(limit: int = 50) -> List[Dict]:
+    """List newest persisted durable jobs with interrupted/resumable flags."""
+    out: List[Dict] = []
+    files = sorted(_durable_dir().glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for path in files[:max(1, min(200, int(limit or 50)))]:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                raw = json.load(fh)
+            ann = _annotate_durable(raw)
+            out.append({
+                "id": ann.get("id"),
+                "kind": ann.get("kind"),
+                "meta": ann.get("meta") or {},
+                "done": bool(ann.get("done")),
+                "error": ann.get("error") or "",
+                "started": ann.get("started"),
+                "finished": ann.get("finished"),
+                "lines_count": len(ann.get("lines") or []),
+                "interrupted": ann.get("interrupted", False),
+                "resumable": ann.get("resumable", False),
+            })
+        except (OSError, ValueError):
+            continue
+    return out

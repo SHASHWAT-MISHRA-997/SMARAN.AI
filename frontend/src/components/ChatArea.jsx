@@ -3,7 +3,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
-import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, FolderOpen, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2, AudioLines, Square, Users } from 'lucide-react';
+import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2, AudioLines, Square, Users } from 'lucide-react';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
@@ -1193,7 +1193,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
             </div>
           ) : (
             <>
-              {msg.agentSteps && <AgentSteps steps={msg.agentSteps} runId={msg.agentRunId} live={msg.isLoading} checkpoint={msg.agentCheckpoint} />}
+              {msg.agentSteps && <AgentSteps steps={msg.agentSteps} runId={msg.agentRunId} live={msg.isLoading} checkpoint={msg.agentCheckpoint} todos={msg.agentTodos} />}
               {/* What the web research is doing, while it does it - searching,
                   which pages are being read - instead of a silent wait. */}
               {msg.isLoading && !msg.content && msg.researchSteps?.length > 0 && (
@@ -1640,7 +1640,7 @@ const ChatArea = ({
   turboMode,
   onTogglePanel,
   onOpenModelHub,
-  onOpenWorkspace,
+  onOpenWorkspace: _onOpenWorkspace,
   onEnsureSession,
   onNavigate,
   liveVisionRequested,
@@ -1880,6 +1880,10 @@ const ChatArea = ({
   // Code's Team switch: a request goes to the orchestrator team (Director).
   const [codeTeam, setCodeTeam] = useState(() => {
     try { return localStorage.getItem('sm_code_team') === '1'; } catch { return false; }
+  });
+  // Autonomy level: 'standard' (48 turns) vs 'factory' (120 turns Full Software Factory + QA gate).
+  const [codeAutonomy, setCodeAutonomy] = useState(() => {
+    try { return localStorage.getItem('sm_code_autonomy') === 'factory' ? 'factory' : 'standard'; } catch { return 'standard'; }
   });
   const [autoCorrect, setAutoCorrect] = useState(() => {
     try { return localStorage.getItem('sm_auto_correct') === '1'; } catch { return false; }
@@ -3884,8 +3888,9 @@ const ChatArea = ({
               if (isAgent) {
                 if (ev.type === 'run') update((m) => ({ ...m, agentRunId: ev.id }));
                 else if (ev.type === 'checkpoint') update((m) => ({ ...m, agentCheckpoint: ev.run_id }));
+                else if (ev.type === 'todo' && Array.isArray(ev.todos)) update((m) => ({ ...m, agentTodos: ev.todos }));
                 else if (ev.type === 'message') { text = text ? `${text}\n\n${ev.text}` : ev.text; update((m) => ({ ...m, content: text, isLoading: false })); }
-                else if (['tool_call', 'approval_needed', 'approval', 'tool_result'].includes(ev.type)) {
+                else if (['tool_call', 'approval_needed', 'approval', 'tool_result', 'plan', 'replan', 'security_review'].includes(ev.type)) {
                   if (ev.type === 'approval_needed') haptic('attention');
                   steps = applyAgentEvent(steps, ev);
                   const snapshot = steps;
@@ -4822,7 +4827,7 @@ const ChatArea = ({
        so "explain what I asked earlier" had nothing to go on (owner, 2026-11-23). */
     // The clip belongs only to the voice message it was recorded for - a
     // leftover one rode along with the next typed question (2026-11-23).
-    if (voiceClip && !/^🎤 Voice message/.test(String(prompt || ''))) voiceClip = null;
+    if (voiceClip && !String(prompt || '').startsWith('🎤 Voice message')) voiceClip = null;
     if (voiceClip) {
       setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, content: 'Listening to your voice message…', isLoading: true } : m)));
       const phoneModel = provider === 'phone' ? model : await standalone.pickDefaultModel('phone').catch(() => '');
@@ -4948,12 +4953,45 @@ const ChatArea = ({
       .slice(-8)
       .map((m) => ({ role: m.role, content: String(m.content).slice(0, 4000) }));
     const update = (fn) => setMessages((prev) => prev.map((m) => (m.id === assistantId ? fn(m) : m)));
-    update((m) => ({ ...m, agentSteps: [], agentRunId: null, content: '' }));
+    update((m) => ({ ...m, agentSteps: [], agentRunId: null, agentTodos: [], content: '' }));
 
     let said = '';
     let failure = '';
     let steps = [];
+    let todos = [];
+    let runId = null;
+    let checkpointId = null;
     let answeredBy = '';
+    let rafId = 0;
+
+    const flushUI = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      const snapSteps = steps;
+      const snapTodos = todos;
+      const snapSaid = said;
+      const snapRunId = runId;
+      const snapCp = checkpointId;
+      update((m) => ({
+        ...m,
+        agentSteps: snapSteps,
+        agentTodos: snapTodos,
+        agentRunId: snapRunId ?? m.agentRunId,
+        agentCheckpoint: snapCp ?? m.agentCheckpoint,
+        content: snapSaid,
+      }));
+    };
+
+    const scheduleUI = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        flushUI();
+      });
+    };
+
     try {
       const res = await fetch(`${API_BASE}/api/agent/run`, {
         method: 'POST',
@@ -4967,6 +5005,7 @@ const ChatArea = ({
           root: workspaceStatus?.root || '',
           history,
           session_id: sessionId || undefined,
+          autonomy_level: codeAutonomy,
           // No mode sent: the backend follows the Approval button as it is at
           // each step, so switching it during a run takes effect.
         }),
@@ -4981,46 +5020,62 @@ const ChatArea = ({
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() || '';
+        let dirty = false;
+        let urgent = false;
         for (const line of lines) {
           if (!line.trim()) continue;
           let event;
           try { event = JSON.parse(line); } catch { continue; }
           if (event.type === 'run') {
-            update((m) => ({ ...m, agentRunId: event.id }));
+            runId = event.id;
+            urgent = true;
           } else if (event.type === 'checkpoint') {
-            update((m) => ({ ...m, agentCheckpoint: event.run_id }));
+            checkpointId = event.run_id;
+            dirty = true;
+          } else if (event.type === 'todo' && Array.isArray(event.todos)) {
+            todos = event.todos;
+            dirty = true;
+          } else if (event.type === 'steered' && Array.isArray(event.notes)) {
+            said = `${said ? `${said}\n\n` : ''}> **Steered live:** ${event.notes.join(' · ')}`;
+            dirty = true;
           } else if (event.type === 'message') {
             said = said ? `${said}\n\n${event.text}` : event.text;
-            update((m) => ({ ...m, content: said }));
+            dirty = true;
           } else if (event.type === 'error') {
             failure = event.message;
+            urgent = true;
           } else if (event.type === 'done' && event.model) {
-            // Which model did the work, as the backend reports it - the card
-            // said "AI model: -" for every coding run.
             answeredBy = event.model;
-          } else if (['tool_call', 'approval_needed', 'approval', 'tool_result'].includes(event.type)) {
-            if (event.type === 'approval_needed') haptic('attention');
+          } else if (['tool_call', 'approval_needed', 'approval', 'tool_result', 'plan', 'replan', 'security_review'].includes(event.type)) {
+            if (event.type === 'approval_needed') {
+              haptic('attention');
+              urgent = true;
+            } else {
+              dirty = true;
+            }
             if (String(event.name || '').startsWith('browser_')) {
               setIsCodeBrowserOpen(true);
               window.dispatchEvent(new CustomEvent('smaran:code-browser-refresh'));
             }
             steps = applyAgentEvent(steps, event);
-            const snapshot = steps;
-            update((m) => ({ ...m, agentSteps: snapshot }));
           }
         }
+        if (urgent) flushUI();
+        else if (dirty) scheduleUI();
       }
+      flushUI();
     } catch (err) {
+      flushUI();
       failure = err.message || String(err);
     }
 
-    const changed = steps.filter((s) => s.status === 'done' && ['write_file', 'edit_file'].includes(s.name))
-      .map((s) => s.arguments?.path).filter(Boolean);
+    const changed = steps.filter((s) => s.status === 'done' && ['write_file', 'edit_file', 'multi_edit', 'scaffold_project'].includes(s.name))
+      .map((s) => s.arguments?.path || s.arguments?.name).filter(Boolean);
     let content = said || (failure ? '' : 'Done.');
     if (failure) content = `${content ? `${content}\n\n` : ''}**Stopped:** ${failure}`;
     if (changed.length) content += `\n\n**Files changed:** ${[...new Set(changed)].map((p) => `\`${p}\``).join(', ')}`;
     const elapsed = Math.round(performance.now() - started);
-    update((m) => ({ ...m, content, isLoading: false, response_time_ms: elapsed,
+    update((m) => ({ ...m, content, agentSteps: steps, agentTodos: todos, isLoading: false, response_time_ms: elapsed,
       ...(answeredBy ? { backendModel: answeredBy, modelUsed: answeredBy, measurementSource: 'reported by the agent run' } : {}) }));
     releaseSend(sendId);
     haptic(failure ? 'error' : 'success');
@@ -6586,6 +6641,28 @@ const ChatArea = ({
             >
               <Shield className="h-3.5 w-3.5" />
               <span>Approval: {{ manual: 'Manual', smart: 'Smart', off: 'Off' }[approvalMode]}</span>
+            </button>
+          )}
+          {activeSection === 'code' && (
+            <button
+              type="button"
+              onClick={() => setCodeAutonomy((lvl) => {
+                const next = lvl === 'factory' ? 'standard' : 'factory';
+                try { localStorage.setItem('sm_code_autonomy', next); } catch { /* private */ }
+                return next;
+              })}
+              aria-pressed={codeAutonomy === 'factory'}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition cursor-pointer ${
+                codeAutonomy === 'factory'
+                  ? 'border-fuchsia-500/70 bg-fuchsia-950/50 text-fuchsia-200 shadow-[0_0_12px_rgba(217,70,239,0.2)]'
+                  : 'border-zinc-700/80 bg-zinc-900/90 text-zinc-300 hover:border-fuchsia-500/50 hover:bg-zinc-800'
+              }`}
+              title={codeAutonomy === 'factory'
+                ? 'Software Factory ON (up to 120 steps, scaffolding, diagnostics & end-to-end verification gate). Click for Standard Agent.'
+                : 'Standard Agent (up to 48 focused steps). Click for Software Factory mode (full-stack apps + QA verification).'}
+            >
+              <Cpu className="h-3.5 w-3.5 text-fuchsia-400" />
+              <span>{codeAutonomy === 'factory' ? 'Factory · 120' : 'Standard'}</span>
             </button>
           )}
         </div>

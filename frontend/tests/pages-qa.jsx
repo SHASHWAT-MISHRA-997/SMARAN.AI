@@ -33,7 +33,7 @@ window.fetch = async (input, init = {}) => {
   const path = new URL(url, window.location.origin).pathname;
   if (!path.startsWith('/api/')) return realFetch(input, init);
   const method = (init.method || 'GET').toUpperCase();
-  if (path === '/api/pages' && method === 'GET') return json({ pages: Object.values(PAGES).map(({ content, ...p }) => p), trash: [] });
+  if (path === '/api/pages' && method === 'GET') return json({ pages: Object.values(PAGES).map(({ content: _content, ...p }) => p), trash: [] });
   if (path === '/api/pages/themes') return json({ themes: THEMES, default: 'midnight' });
   if (path === '/api/pages/recipes') return json({ recipes: [] });
   const one = /^\/api\/pages\/([a-z0-9]+)$/.exec(path);

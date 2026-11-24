@@ -48,7 +48,8 @@ TERMINAL = {TaskState.DONE, TaskState.FAILED, TaskState.BLOCKED, TaskState.CANCE
 #: The roles the director assigns. Kept as a closed set because the prompts
 #: differ per role, and a model that invents "devops" would otherwise get a
 #: task with no instructions attached to it.
-ROLES = ("ui", "feature", "backend", "review")
+ROLES = ("architect", "ui", "feature", "backend", "mobile", "qa", "security", "review")
+READ_ONLY_ROLES = ("review", "security", "architect")
 
 _WILDCARDS = "*?["
 
@@ -208,9 +209,8 @@ class TaskGraph:
                     raise GraphError(
                         "Task %r depends on %r, which does not exist."
                         % (task.id, need))
-            if not task.scopes and task.role != "review":
-                # A reviewer reads everything and writes nothing, so it is the
-                # one role allowed to claim no files.
+            if not task.scopes and task.role not in READ_ONLY_ROLES:
+                # Read-only specialists (architect, security, review) claim no files.
                 raise GraphError(
                     "Task %r claims no files, so nothing it writes could be "
                     "applied." % task.id)

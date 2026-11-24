@@ -222,18 +222,20 @@ class SubagentManager:
     async def run_parallel(self, tasks: List[SubagentTask],
                            model: str = "", provider: str = "",
                            api_key: str = "",
-                           root: str = "") -> List[Dict]:
+                           root: str = "",
+                           roots: Optional[List[str]] = None) -> List[Dict]:
         """Run multiple subagents in parallel and collect results."""
         results: List[Dict] = []
 
-        async def _collect(task: SubagentTask):
+        async def _collect(idx: int, task: SubagentTask):
             events = []
-            async for event in self.run_subagent(task, model, provider, api_key, root):
+            task_root = roots[idx] if (roots and idx < len(roots)) else root
+            async for event in self.run_subagent(task, model, provider, api_key, task_root):
                 events.append(event)
             return events
 
         gathered = await asyncio.gather(
-            *[_collect(task) for task in tasks],
+            *[_collect(i, task) for i, task in enumerate(tasks)],
             return_exceptions=True,
         )
 

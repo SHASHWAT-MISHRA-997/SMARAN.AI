@@ -11,15 +11,6 @@ import './extensionsWorkspace.css';
 /** No computer behind the phone, so nothing on this screen can run. */
 const noBackend = () => isNativeApp() && !loadLink()?.url;
 
-async function fetch(url, options) {
-  const response = await fetchWithAuth(url, options);
-  if (!response.ok) {
-    const body = await response.clone().json().catch(() => null);
-    throw new Error(typeof body?.detail === 'string' ? body.detail : `Request failed (${response.status}).`);
-  }
-  return response;
-}
-
 const MANAGE_FILTERS = [
   { id: 'plugin', label: 'Plugins', icon: Blocks },
   { id: 'skill', label: 'Skills', icon: Sparkles },

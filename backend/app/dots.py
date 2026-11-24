@@ -56,16 +56,20 @@ _ID = re.compile(r"^[A-Za-z0-9_-]{6,32}$")
 TOOL_GROUPS = {
     "web": ("Search the web", ("web_search",)),
     "notes": ("Write notes in its own folder", ("write_file", "edit_file", "multi_edit", "create_folder")),
-    "memory": ("Read and save SMARAN memory", ("search_memory", "save_memory")),
+    "memory": ("Read and save SMARAN memory and Obsidian notes", ("search_memory", "save_memory", "obsidian_search", "obsidian_read")),
     "integrations": ("Plugins and connected apps", ("integrations", "use_integration")),
-    "commands": ("Run commands", ("run_command", "run_python", "start_process", "read_process", "stop_process")),
+    "commands": ("Run commands", ("run_command", "run_python", "start_process", "read_process", "stop_process", "diagnostics", "verify_app", "scaffold_project")),
     "git": ("Git", ("git",)),
     "skills": ("Save reusable skills", ("create_skill",)),
     "snapshots": ("Snapshots of its folder", ("snapshot", "restore_snapshot")),
     "browser": ("Use its own browser", ("browser_open", "browser_read", "browser_click", "browser_type",
                                         "browser_scroll", "browser_back")),
 }
-ALWAYS = ("list_files", "repo_map", "read_file", "search")
+ALWAYS = ("list_files", "repo_map", "read_file", "search", "glob_files", "grep_regex", "update_todo")
+
+#: Never given to a dot: a job running on its own would start more agents,
+#: unwatched. They stay with SMARAN Code, where a person is present.
+NEVER_FOR_DOTS = frozenset({"delegate_subagent", "parallel_subagents"})
 
 #: Specialists, OpenDots-style: what a dot is for, how it works, what it may use.
 ROLES = {

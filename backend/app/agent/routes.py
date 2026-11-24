@@ -45,6 +45,11 @@ class AgentRequest(BaseModel):
     # manual | smart | off. Left empty, the saved setting is used; the older
     # ask_for_approval flag still means manual.
     approval_mode: Optional[str] = None
+    # standard (48 steps) | factory (120 steps, full software factory + QA gate).
+    autonomy_level: str = "standard"
+    dual_model: Optional[bool] = None
+    planner_model: str = ""
+    planner_provider: str = ""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -226,11 +231,41 @@ def settle_for_mode() -> int:
     return settled
 
 
-@router.post("/run")
-async def agent_run(request: AgentRequest):
-    """Carry out the task, streaming each step as it happens."""
-    run_id = secrets.token_urlsafe(12)
+class SteerRunRequest(BaseModel):
+    note: str = Field(..., min_length=1, max_length=2000)
+
+
+@router.post("/runs/{run_id}/steer")
+async def steer_run(run_id: str, req: SteerRunRequest, _user=Depends(get_current_user_dep)):
+    """Queue a live mid-run instruction for a running coding agent."""
+    from app import agent_steer
+    try:
+        queued = agent_steer.add_for_run(run_id, req.note)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "run_id": run_id, "queued": queued}
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel_run(run_id: str, _user=Depends(get_current_user_dep)):
+    """Request clean cancellation of a running coding agent and unblock any pending approval."""
+    from app import agent_steer
+    agent_steer.cancel_run(run_id)
+    for key in [k for k in _approvals if k.startswith(run_id + ":")]:
+        pending = _approvals.pop(key, None)
+        if pending and not pending["future"].done():
+            pending["future"].set_result({"approve": False, "note": "Stopped by the user."})
+    return {"ok": True, "run_id": run_id, "cancelled": True}
+
+
+def _start_agent_stream(request: AgentRequest, run_id_override: str = "") -> StreamingResponse:
+    run_id = run_id_override or secrets.token_urlsafe(12)
     from app.agent import safety
+
+    autonomy = (request.autonomy_level or "standard").strip().lower()
+    if autonomy not in ("standard", "factory"):
+        raise HTTPException(status_code=400, detail="autonomy_level must be 'standard' or 'factory'.")
+    use_dual = request.dual_model if request.dual_model is not None else (autonomy == "factory")
 
     # "live": each step follows the mode as it is set now, so switching the
     # Approval button during a run takes effect on the next step. A caller
@@ -254,7 +289,7 @@ async def agent_run(request: AgentRequest):
         from app import dot_computer
         from app.agent import tools as toolbox
         cb_token = dot_computer._CODE_BROWSER.set(True)
-        yield json.dumps({"type": "run", "id": run_id, "mode": mode}) + "\n"
+        yield json.dumps({"type": "run", "id": run_id, "mode": mode, "autonomy": autonomy}) + "\n"
         said: List[str] = []
         steps: List[str] = []
         failure = ""
@@ -263,6 +298,10 @@ async def agent_run(request: AgentRequest):
                                         request.provider, request.api_key,
                                         request.root,
                                         approve=approve, mode=mode, run_id=run_id,
+                                        autonomy_level=autonomy,
+                                        dual_model=use_dual,
+                                        planner_model=request.planner_model,
+                                        planner_provider=request.planner_provider,
                                         tools=list(toolbox.TOOLS.keys())):
                 kind = event.get("type")
                 if kind == "message":
@@ -280,8 +319,6 @@ async def agent_run(request: AgentRequest):
             try:
                 dot_computer._CODE_BROWSER.reset(cb_token)
             except ValueError:
-                # Closed from another task (the job was cancelled): the
-                # variable lives in that run's own context and goes with it.
                 pass
             for key in [k for k in _approvals if k.startswith(run_id + ":")]:
                 pending = _approvals.pop(key, None)
@@ -290,12 +327,107 @@ async def agent_run(request: AgentRequest):
             if request.session_id:
                 _save_run(request.session_id, request.task, said, steps, failure, request.model)
 
-    # A job (app/jobs.py): switching conversations or starting another task
-    # no longer stops this run; the page can attach to it again.
     from app import jobs
     job = jobs.start("agent", stream(), {"session_id": request.session_id or None, "run_id": run_id,
                                          "root": request.root, "task": request.task[:200]})
     return StreamingResponse(jobs.follow(job), media_type="application/x-ndjson")
+
+
+@router.post("/run")
+async def agent_run(request: AgentRequest):
+    """Carry out the task, streaming each step as it happens."""
+    return _start_agent_stream(request)
+
+
+class ResumeRunRequest(BaseModel):
+    model: str = ""
+    provider: str = ""
+    api_key: str = ""
+    autonomy_level: str = "factory"
+
+
+@router.get("/jobs/durable")
+async def get_durable_jobs(limit: int = 50, _user=Depends(get_current_user_dep)):
+    """List crash-safe durable coding agent runs and whether any interrupted run can resume."""
+    from app import jobs
+    return {"jobs": jobs.list_durable(limit=limit)}
+
+
+@router.post("/runs/{run_id}/resume")
+async def resume_durable_run(run_id: str, req: Optional[ResumeRunRequest] = None, _user=Depends(get_current_user_dep)):
+    """Resume an interrupted or failed durable coding run from its saved progress."""
+    from app import jobs
+    saved = jobs.get_durable(run_id)
+    if not saved:
+        raise HTTPException(status_code=404, detail="No durable run found for that id.")
+    meta = saved.get("meta") or {}
+    orig_task = str(meta.get("task") or "Continue the interrupted engineering task.")
+    trace: List[str] = []
+    for raw_line in (saved.get("lines") or [])[-30:]:
+        try:
+            ev = json.loads(raw_line)
+            if ev.get("type") == "tool_call":
+                trace.append(f"- tool_call {ev.get('name')} {ev.get('arguments')}")
+            elif ev.get("type") == "tool_result":
+                trace.append(f"- result {ev.get('name')}: {str(ev.get('result') or '')[:160]}")
+        except ValueError:
+            continue
+    resumed_prompt = (
+        f"[RESUMED DURABLE RUN {run_id}]\n"
+        f"Original task: {orig_task}\n"
+        + ("Recent steps before interruption:\n" + "\n".join(trace[-12:]) + "\n" if trace else "")
+        + "Inspect workspace files on disk and finish any remaining verification/implementation cleanly."
+    )
+    cfg = req or ResumeRunRequest()
+    return _start_agent_stream(AgentRequest(
+        task=resumed_prompt,
+        model=cfg.model,
+        provider=cfg.provider,
+        api_key=cfg.api_key,
+        root=str(meta.get("root") or ""),
+        session_id=meta.get("session_id"),
+        autonomy_level=cfg.autonomy_level,
+    ))
+
+
+@router.get("/governance/audit")
+async def governance_audit(limit: int = 100, _user=Depends(get_current_user_dep)):
+    """Read the persistent governance audit log of gated/refused/approved agent actions."""
+    from app.agent import safety
+    return {"entries": safety.get_audit_log(limit=limit)}
+
+
+class EvalRunRequest(BaseModel):
+    task_ids: Optional[List[str]] = None
+    category: str = ""
+    limit: int = Field(5, ge=1, le=20)
+    model: str = ""
+    provider: str = ""
+    api_key: str = ""
+    autonomy_level: str = "factory"
+
+
+@router.get("/eval/tasks")
+async def eval_tasks(category: str = ""):
+    """List built-in SWE-bench style benchmark tasks and categories."""
+    from app.agent import eval_harness
+    tasks = eval_harness.list_tasks(category=category)
+    return {"total": len(tasks), "tasks": tasks}
+
+
+@router.post("/eval/run")
+async def eval_run(req: EvalRunRequest, _user=Depends(get_current_user_dep)):
+    """Execute the coding benchmark suite and return Pass@1, latency, and step metrics."""
+    from app.agent import eval_harness
+    return await eval_harness.run_benchmark(
+        task_ids=req.task_ids,
+        category=req.category,
+        limit=req.limit,
+        model=req.model,
+        provider=req.provider,
+        api_key=req.api_key,
+        autonomy_level=req.autonomy_level,
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -510,17 +642,25 @@ class SandboxConfigUpdate(BaseModel):
     timeout_seconds: Optional[int] = None
 
 
-@router.get("/sandbox/status")
-async def get_sandbox_status():
-    """Get current sandbox isolation mode and security configuration."""
-    from app.agent.sandbox import get_sandbox
-    sb = get_sandbox()
+def _sandbox_payload(sb) -> Dict[str, Any]:
+    from app.agent import docker_sandbox
+    docker_ok, docker_info = docker_sandbox.docker_available()
     return {
         "mode": sb.config.mode.value,
         "timeout_seconds": sb.config.timeout_seconds,
         "allowed_hosts": sb.config.allowed_hosts,
         "snapshots_count": len(sb.list_snapshots()),
+        "docker_available": docker_ok,
+        "docker_version": docker_info if docker_ok else "",
+        "docker_image": sb.config.docker_image,
     }
+
+
+@router.get("/sandbox/status")
+async def get_sandbox_status():
+    """Get current sandbox isolation mode and security configuration."""
+    from app.agent.sandbox import get_sandbox
+    return _sandbox_payload(get_sandbox())
 
 
 @router.put("/sandbox/config")
@@ -531,13 +671,7 @@ async def update_sandbox_config(req: SandboxConfigUpdate, _user=Depends(get_curr
         configure_sandbox(mode=req.mode, timeout_seconds=req.timeout_seconds)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    sb = get_sandbox()
-    return {
-        "mode": sb.config.mode.value,
-        "timeout_seconds": sb.config.timeout_seconds,
-        "allowed_hosts": sb.config.allowed_hosts,
-        "snapshots_count": len(sb.list_snapshots()),
-    }
+    return _sandbox_payload(get_sandbox())
 
 
 @router.get("/sandbox/snapshots")
@@ -561,9 +695,42 @@ def create_snapshot(req: SnapshotCreateRequest):
 @router.post("/sandbox/restore")
 def restore_snapshot(req: SnapshotRestoreRequest):
     """Restore workspace to a saved snapshot."""
-    from app.agent.sandbox import get_sandbox
-    res = get_sandbox().restore_snapshot(req.snapshot_id, req.root)
+    from app.agent import sandbox
+    res = sandbox.get_sandbox().restore_snapshot(req.snapshot_id, req.root)
     return res
+
+
+def _resolve_worktree_root(root: str) -> str:
+    from app.agent import tools as toolbox
+    try:
+        ws = toolbox.workspace_for(root)
+        return str(ws.root)
+    except toolbox.ToolError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/worktrees")
+async def list_agent_worktrees(root: str = "", _user=Depends(get_current_user_dep)):
+    """List isolated Git worktrees created for coding agents on this workspace."""
+    from app.agent import worktree
+    resolved = _resolve_worktree_root(root)
+    return {
+        "root": resolved,
+        "git_repo": worktree.is_git_repo(resolved),
+        "worktrees": worktree.list_worktrees(resolved),
+    }
+
+
+@router.delete("/worktrees/{wt_id}")
+async def delete_agent_worktree(wt_id: str, root: str = "", _user=Depends(get_current_user_dep)):
+    """Clean up an isolated Git worktree and its temporary branch."""
+    from app.agent import worktree
+    resolved = _resolve_worktree_root(root)
+    try:
+        worktree.remove_worktree(resolved, wt_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"removed": True, "id": wt_id}
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -261,7 +261,7 @@ async function deckCommand(page, body) {
   const look = readLook(command);
   const text = String(page.content || '');
   const slides = text.split(/\n(?=# )/);
-  const cover = /^# /.test(slides[0] || '') ? '' : slides.shift();
+  const cover = (slides[0] || '').startsWith('# ') ? '' : slides.shift();
   if (/\b(duplicates?|duplicated|copies|repeated|same)\b/i.test(command) && /\b(delete|remove|drop|clean|hata|mita)/i.test(command)) {
     const seen = new Set();
     const kept = slides.filter((s) => { const f = s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); if (seen.has(f)) return false; seen.add(f); return true; });

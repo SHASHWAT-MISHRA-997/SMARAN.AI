@@ -9,7 +9,20 @@ function DirectorLauncher({ onOpen }) {
   React.useEffect(() => {
     const open = () => onOpen();
     window.addEventListener('smaran:director-run', open);
-    return () => window.removeEventListener('smaran:director-run', open);
+    // Requests handed over by the VS Code extension's Run with Team.
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/orchestrator/handoff`, { credentials: 'include' });
+        const item = res.ok ? await res.json() : null;
+        if (item?.request) {
+          onOpen();
+          setTimeout(() => window.dispatchEvent(new CustomEvent('smaran:director-run',
+            { detail: { request: item.request, root: item.root, confirm: true } })), 300);
+        }
+      } catch { /* app restarting */ }
+    }, 3000);
+    return () => { window.removeEventListener('smaran:director-run', open); clearInterval(timer); };
   }, [onOpen]);
   return null;
 }

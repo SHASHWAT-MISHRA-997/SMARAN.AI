@@ -38,10 +38,12 @@ MODES = ("manual", "smart", "off")
 DEFAULTS = {"approval_mode": "smart", "allowlist": [], "redact_secrets": True}
 _lock = threading.Lock()
 
-READ_ONLY = {"list_files", "read_file", "search", "search_memory", "web_search", "read_process",
-             # Stopping only ever ends a process this agent started itself.
-             "stop_process"}
-FILE_CHANGES = {"write_file", "edit_file", "create_folder"}
+READ_ONLY = {
+    "list_files", "read_file", "search", "search_memory", "web_search",
+    "read_process", "stop_process", "repo_map", "glob_files", "grep_regex",
+    "diagnostics", "update_todo", "obsidian_search", "obsidian_read",
+}
+FILE_CHANGES = {"write_file", "edit_file", "multi_edit", "create_folder", "scaffold_project"}
 #: A dot's own browser. Looking needs no one's leave; clicking and typing go on
 #: without asking in smart mode because the browser itself refuses what cannot
 #: be undone (pay, send, delete...) and never types a password or card number.
@@ -191,11 +193,41 @@ def decide(name: str, arguments: Dict, mode: Optional[str] = None,
         command = str(arguments.get("command", ""))
     elif name == "git":
         command = "git " + str(arguments.get("subcommand", ""))
+    elif name == "verify_app":
+        start_cmd = str(arguments.get("start_command", "")).strip()
+        test_cmd = str(arguments.get("test_command", "")).strip()
+        url = str(arguments.get("url", "")).strip()
+        for piece in (start_cmd, test_cmd, url):
+            why = refusal(piece)
+            if why:
+                return {"verdict": "refuse", "reason": "Refused in every mode: this %s." % why}
+        if url:
+            from urllib.parse import urlparse
+            parsed = urlparse(url if "://" in url else f"http://{url}")
+            host = (parsed.hostname or "").lower()
+            if host not in ("127.0.0.1", "localhost", "::1"):
+                return {"verdict": "refuse", "reason": "verify_app may only probe localhost/127.0.0.1 dev servers."}
+            port_str = str(parsed.port or "")
+            if port_str and port_str in _SMARAN_PORTS.split("|"):
+                return {"verdict": "refuse", "reason": "Refused in every mode: calls SMARAN's own server."}
+        if mode == "off":
+            return {"verdict": "allow", "reason": "Approval is off."}
+        if mode == "manual":
+            return {"verdict": "ask", "reason": "Manual approval: verify_app launches or tests the project."}
+        cmds = [c for c in (start_cmd, test_cmd) if c]
+        if all(command_is_safe(c, allowlist) for c in cmds):
+            return {"verdict": "allow", "reason": "All verification commands are on the safe list."}
+        return {"verdict": "ask", "reason": "Verification runs a custom command not on the known-safe list."}
+
     why = refusal(command) if command else None
     if why:
         return {"verdict": "refuse", "reason": "Refused in every mode: this %s." % why}
     if name in READ_ONLY or name in BROWSING_LOOK:
         return {"verdict": "allow", "reason": "Reading changes nothing."}
+    if name in ("delegate_subagent", "parallel_subagents"):
+        if mode == "manual":
+            return {"verdict": "ask", "reason": "Manual approval: delegating work to a subagent."}
+        return {"verdict": "allow", "reason": "Subagent runs inside workspace safety and command limits."}
     if name == "integrations":
         return {"verdict": "allow", "reason": "Listing what is switched on changes nothing."}
     if name == "use_integration":
@@ -262,6 +294,71 @@ def redact(text: str) -> str:
     for pattern in _SECRETS:
         out = pattern.sub("[REDACTED]", out)
     return out
+
+
+def _audit_path() -> str:
+    os.makedirs(settings.DATA_DIR, exist_ok=True)
+    return os.path.join(settings.DATA_DIR, "code_governance_audit.json")
+
+
+def record_audit(
+    run_id: str,
+    step: int,
+    tool: str,
+    verdict: str,
+    reason: str = "",
+    approved: Optional[bool] = None,
+    note: str = "",
+) -> Dict:
+    """Persist an enterprise governance event (refused/asked/approved decision)."""
+    import time as _time
+    entry = {
+        "t": int(_time.time()),
+        "run_id": str(run_id or "")[:64],
+        "step": int(step or 0),
+        "tool": str(tool or "")[:80],
+        "verdict": str(verdict or "")[:32],
+        "reason": str(reason or "")[:300],
+        "approved": approved,
+        "note": str(note or "")[:300],
+    }
+    with _lock:
+        path = _audit_path()
+        try:
+            with open(path, encoding="utf-8") as fh:
+                entries = json.load(fh)
+            if not isinstance(entries, list):
+                entries = []
+        except (OSError, ValueError):
+            entries = []
+        entries.append(entry)
+        entries = entries[-200:]
+        try:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(entries, fh)
+            os.replace(tmp, path)
+        except OSError:
+            pass
+    try:
+        from app import guardian
+        guardian.record("code_governance", f"{tool}:{verdict}")
+    except Exception:  # noqa: BLE001
+        pass
+    return entry
+
+
+def get_audit_log(limit: int = 100) -> List[Dict]:
+    """Return newest governance decisions first."""
+    with _lock:
+        try:
+            with open(_audit_path(), encoding="utf-8") as fh:
+                entries = json.load(fh)
+            if not isinstance(entries, list):
+                return []
+            return list(reversed(entries))[:max(1, min(200, int(limit or 100)))]
+        except (OSError, ValueError):
+            return []
 
 
 def jev_caution(name: str, arguments: Dict, task: str = "") -> Optional[str]:

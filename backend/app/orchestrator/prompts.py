@@ -55,9 +55,13 @@ specialists editing one file will silently overwrite each other, so every task
 must claim the files it alone will write.
 
 Available roles:
+  architect system design, contracts, schema planning (read-only; "scopes": [])
   ui        layout, components, styling, markup
   feature   application behaviour that spans the interface and the data
   backend   servers, APIs, storage, build and tooling
+  mobile    React Native / Expo / mobile screens and native flows
+  qa        automated unit, integration, and E2E test suites
+  security  static security and vulnerability audit (read-only; "scopes": [])
   review    reads everything and writes nothing; there is exactly one, and it
             depends on every other task
 
@@ -78,7 +82,7 @@ Requirements:
 - scopes are file paths or glob patterns, relative to the project root. Two
   tasks must never claim paths that can match the same file.
 - depends_on holds ids of tasks that must finish first. No cycles.
-- The review task has "scopes": [].
+- The review, security, and architect tasks use "scopes": [].
 - Prefer few, well-separated tasks over many overlapping ones.
 - Use exactly the file names and folders the request names. If it names
   none, keep a small project flat at the root (index.html, style.css,

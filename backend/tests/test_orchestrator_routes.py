@@ -29,7 +29,7 @@ def client():
 
 def test_roles_describe_how_work_is_split(client):
     body = client.get("/api/orchestrator/roles").json()
-    assert {r["name"] for r in body["roles"]} == {"ui", "feature", "backend", "review"}
+    assert {r["name"] for r in body["roles"]} == {"architect", "ui", "feature", "backend", "mobile", "qa", "security", "review"}
     assert "claims the files" in body["note"]
 
 

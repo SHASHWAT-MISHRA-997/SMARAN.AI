@@ -41,7 +41,7 @@ const BACKGROUND_LABELS = { gradient: 'Gradient', solid: 'Solid', mesh: 'Mesh', 
 
 export default function DeckView({
   title, onTitle, blocks, commit, themes, theme, onTheme, transition, onTransition, animation, onAnimation,
-  onPresent, onOutline, onAskAi, titles, startWithCommand = '', background = 'gradient', onBackground = () => {}, onCommand, onUploadMedia,
+  onPresent, onOutline, onAskAi: _onAskAi, titles, startWithCommand = '', background = 'gradient', onBackground = () => {}, onCommand, onUploadMedia,
 }) {
   // Insert > Picture / Video / GIF from this computer, onto the current slide.
   const mediaInput = useRef(null);

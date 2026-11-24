@@ -139,7 +139,7 @@ export async function addMediaToDeck(deck, topic, request, { signal, onProgress 
   const jobs = [];
   blocks.forEach((block, b) => {
     const lines = block.split('\n');
-    const hasFigure = lines.some((l) => /^```mermaid/i.test(l.trim()) || /^\|/.test(l.trim()) || /^<!-- diagram:/.test(l.trim()));
+    const hasFigure = lines.some((l) => /^```mermaid/i.test(l.trim()) || l.trim().startsWith('|') || l.trim().startsWith('<!-- diagram:'));
     let empty = 0;
     lines.forEach((line, l) => {
       const m = MEDIA_LINE.exec(line.trim());
@@ -213,7 +213,7 @@ export function cleanText(line) {
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\*\*|__|`/g, '')
     .replace(/^\s*(?:[-*•–—]+|\d+[.)])\s+/, '')
-    .replace(/^[\s✅❌✔️☑️⚠️👉➡️🔹🔸▪️•]+/u, '')
+    .replace(/^(?:\s|✅|❌|✔️|☑️|⚠️|👉|➡️|🔹|🔸|▪️|•|\uFE0F)+/u, '')
     .replace(/^\s*\|+|\|+\s*$/g, '')
     .replace(/\s*\|\s*/g, ' – ')
     .replace(/&#\d+;/g, '')

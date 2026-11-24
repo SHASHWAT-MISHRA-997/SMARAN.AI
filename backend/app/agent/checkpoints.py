@@ -11,6 +11,7 @@ page says so next to the Undo button.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import re
@@ -24,6 +25,9 @@ from app.config import settings
 KEEP_RUNS = 50
 _RUN_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _lock = threading.Lock()
+#: Bound by loop.run so write_file / create_folder / scaffold_project / subagents
+#: automatically snapshot originals for 1-click Undo.
+ACTIVE_RUN_ID: "contextvars.ContextVar[str]" = contextvars.ContextVar("smaran_active_run_id", default="")
 
 
 def _base() -> str:

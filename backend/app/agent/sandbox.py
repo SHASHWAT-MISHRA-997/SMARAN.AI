@@ -31,6 +31,7 @@ class SandboxMode(str, Enum):
     OFF = "off"              # No sandboxing — commands run directly
     PERMISSIVE = "permissive"  # Timeout + output capture, no filesystem isolation
     STRICT = "strict"        # Restricted environment and PATH, not OS isolation
+    DOCKER = "docker"        # Isolated Docker container (Hostinger KVM 4 / Docker hosts)
 
 
 @dataclass
@@ -39,6 +40,9 @@ class SandboxConfig:
     mode: SandboxMode = SandboxMode.PERMISSIVE
     timeout_seconds: int = 120
     max_output_bytes: int = 100_000
+    docker_image: str = field(default_factory=lambda: os.getenv("SMARAN_SANDBOX_IMAGE", "python:3.11-slim"))
+    docker_memory: str = field(default_factory=lambda: os.getenv("SMARAN_SANDBOX_MEMORY", "2g"))
+    docker_cpus: str = field(default_factory=lambda: os.getenv("SMARAN_SANDBOX_CPUS", "2.0"))
     allowed_hosts: List[str] = field(default_factory=lambda: [
         "127.0.0.1", "localhost", "github.com", "pypi.org",
         "npmjs.org", "registry.npmjs.org",
@@ -174,7 +178,38 @@ class Sandbox:
         if self.config.mode == SandboxMode.PERMISSIVE:
             return self._run_permissive(command, cwd, env)
 
+        if self.config.mode == SandboxMode.DOCKER:
+            return self._run_docker(command, cwd, env)
+
         return self._run_strict(command, cwd, env)
+
+    def _run_docker(self, command: str, cwd: str,
+                    env: Optional[Dict]) -> CommandResult:
+        """Run inside an ephemeral Docker container, or fall back cleanly to strict mode."""
+        from app.agent import docker_sandbox
+
+        available, reason = docker_sandbox.docker_available()
+        if not available:
+            res = self._run_strict(command, cwd, env)
+            prefix = f"[Docker unavailable ({reason}) — ran in strict local sandbox]\n"
+            return CommandResult(
+                returncode=res.returncode,
+                stdout=prefix + (res.stdout or ""),
+                stderr=res.stderr,
+                timed_out=res.timed_out,
+                blocked=res.blocked,
+                block_reason=res.block_reason,
+            )
+        return docker_sandbox.run_in_docker(
+            command,
+            cwd,
+            timeout=self.config.timeout_seconds,
+            max_bytes=self.config.max_output_bytes,
+            image=self.config.docker_image,
+            memory_limit=self.config.docker_memory,
+            cpus=self.config.docker_cpus,
+            env=env,
+        )
 
     def run_command(self, command: str, cwd: str, env: Optional[Dict] = None) -> CommandResult:
         """Alias for run to maintain compatibility with tools."""

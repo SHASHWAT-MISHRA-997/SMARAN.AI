@@ -180,6 +180,7 @@ const DirectorPanel = ({ isOpen, onClose }) => {
   // build, from your local models and saved cloud keys.
   const [autoTeam, setAutoTeam] = useState(true);
   const pendingStart = useRef(false);
+  const rootFromHandoff = useRef('');
   const [allowPaid, setAllowPaid] = useState(false);
   const [applyChanges, setApplyChanges] = useState(false);
   const [run, setRun] = useState(null);
@@ -212,7 +213,7 @@ const DirectorPanel = ({ isOpen, onClose }) => {
       .then((r) => (r.ok ? r.json() : null))
       // Follows the folder chosen in the sidebar every time it opens
       // ("Director sync nahi hai", owner 2026-11-24).
-      .then((status) => { if (status?.root) setRoot(status.root); })
+      .then((status) => { if (status?.root && !rootFromHandoff.current) setRoot(status.root); })
       .catch(() => {});
     return undefined;
   }, [isOpen]);
@@ -224,7 +225,10 @@ const DirectorPanel = ({ isOpen, onClose }) => {
       setRequest(text);
       setAutoTeam(true);
       setAllowPaid(true);
-      pendingStart.current = true;
+      if (event.detail?.root) { rootFromHandoff.current = event.detail.root; setRoot(event.detail.root); }
+      // From VS Code the person presses Start here (confirm); from Code's
+      // Team switch, sending was the confirmation.
+      pendingStart.current = !event.detail?.confirm;
     };
     window.addEventListener('smaran:director-run', take);
     return () => window.removeEventListener('smaran:director-run', take);

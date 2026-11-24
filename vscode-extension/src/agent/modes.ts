@@ -135,10 +135,13 @@ export const FROM_MODE: Record<ModeId, Policy> = {
 };
 
 /** Tools that change something. Everything else runs unasked, always. */
-export const MUTATING = new Set(['write_file', 'edit_file', 'run_command', 'git', 'browser_click', 'browser_type']);
+export const MUTATING = new Set([
+    'write_file', 'edit_file', 'multi_edit', 'scaffold_project',
+    'run_command', 'git', 'verify_app', 'browser_click', 'browser_type',
+]);
 
 /** Tools that run a shell. These are the ones reach cannot actually contain. */
-export const SHELL = new Set(['run_command', 'git']);
+export const SHELL = new Set(['run_command', 'git', 'verify_app']);
 
 /**
  * A tool from an MCP server, by the name the model calls it.
@@ -232,7 +235,11 @@ export function decide(policy: Policy, name: string, args: Record<string, string
             : { act: 'ask', because: 'a tool from an MCP server' };
     }
 
-    const command = name === 'git' ? `git ${args.subcommand ?? ''}` : (args.command ?? '');
+    const command = name === 'git'
+        ? `git ${args.subcommand ?? ''}`
+        : name === 'verify_app'
+            ? [args.start_command, args.test_command].filter(Boolean).join(' && ')
+            : (args.command ?? '');
     const shell = SHELL.has(name);
     const risk = shell ? riskOf(command) : undefined;
 

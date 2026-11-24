@@ -49,6 +49,19 @@ export async function runTeam(request: string, apply: boolean): Promise<void> {
             body: JSON.stringify({ request, root: folder, models: [], auto_team: true, allow_paid: true, apply_changes: apply }),
         });
     } catch (err: any) {
+        // Starting a run is kept to the signed-in SMARAN window (it reads and
+        // writes the project). Hand the request over: the window opens the
+        // Director with it filled in, and Start is pressed there.
+        if (/signed-in SMARAN window/i.test(String(err?.message))) {
+            try {
+                await call('/api/orchestrator/handoff', { method: 'POST', body: JSON.stringify({ request, root: folder }) });
+                out.appendLine('→ Sent to the SMARAN.AI window. Press "Start the run" in the Director there; the files land in this folder.');
+                vscode.window.showInformationMessage('Sent to SMARAN.AI: press "Start the run" in the Director window that opened.');
+                return;
+            } catch (handErr: any) {
+                err = handErr;
+            }
+        }
         const msg = /fetch failed|ECONNREFUSED|abort/i.test(String(err?.message))
             ? `SMARAN.AI is not running at ${backend()}. Start the app, then try again.` : String(err?.message || err);
         out.appendLine(`✖ ${msg}`);

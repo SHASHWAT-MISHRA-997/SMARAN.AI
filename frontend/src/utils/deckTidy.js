@@ -3,7 +3,7 @@
 const LABEL = /^\*{0,2}\s*(title|subtitle|visuals?|image|key (talking )?points|talking points|speaker notes|notes|content|bullets?|description|summary|explanation|details?)\s*:?\s*\*{0,2}\s*:?\s*/i;
 const SLIDE_MARK = /^(?:#{1,4}\s*)?\*{0,2}\s*slide\s*\d+\s*[:.\-–—]\s*(.+?)\s*\*{0,2}\s*$/i;
 /** "(Visual Suggestion: ...)", "*[Image: ...]*", "**Visual idea** - ..." - the model's note to itself. */
-export const isVisualNote = (line) => /^[\s*_>(\[-]*(visual|image|picture|photo|graphic|illustration)s?\s*(suggestion|idea|note|description|prompt|cue)?s?\s*[*_]*\s*[:\]\-–]/i.test(String(line || ''));
+export const isVisualNote = (line) => /^[\s*_>([-]*(visual|image|picture|photo|graphic|illustration)s?\s*(suggestion|idea|note|description|prompt|cue)?s?\s*[*_]*\s*[:\]\-–]/i.test(String(line || ''));
 const plain = (line) => line.replace(/\*\*|__/g, '').replace(/&#\d+;/g, '').replace(/^[#\s]+/, '').trim();
 
 /**
@@ -77,8 +77,8 @@ export function tidyDeck(text) {
     current.skipVisual = false;
     if (/^\(?\s*\[?\s*(visual|image|picture|photo|graphic|illustration|diagram)s?\s*(suggestion|idea|note|description|prompt)?s?\s*[:\]]/i.test(point)) point = '';
     // "Pros (Strengths):" - a heading inside the slide, not a point.
-    if (/:$/.test(point) && point.split(/\s+/).length <= 4) point = '';
-    point = point.replace(/^[✅❌⚠️✔️•\s]+/u, '').trim();
+    if (point.endsWith(':') && point.split(/\s+/).length <= 4) point = '';
+    point = point.replace(/^(?:\s|✅|❌|⚠️|✔️|•|\uFE0F)+/u, '').trim();
     if (point && points() < 5) add({ type: 'point', text: point.length > 140 ? `${point.slice(0, 137)}…` : point });
     if (media && figures() < 3) add({ type: 'media', text: `![${media[1].toLowerCase()}: ${plain(media[2]).replace(/[[\]]/g, '')}](${media[3].trim()})` });
   }

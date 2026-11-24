@@ -15,7 +15,7 @@ export const STYLES = [
   ['vancouver', 'Vancouver'], ['chicago', 'Chicago (author-date)'],
 ];
 export const NUMERIC = new Set(['ieee', 'vancouver']);
-export const CITE = /\[@([A-Za-z0-9_:.\-]+(?:\s*;\s*@[A-Za-z0-9_:.\-]+)*)\]/g;
+export const CITE = /\[@([A-Za-z0-9_:.-]+(?:\s*;\s*@[A-Za-z0-9_:.-]+)*)\]/g;
 
 const initial = (given = '') => given.split(/[\s.-]+/).filter(Boolean).map((g) => `${g[0].toUpperCase()}.`).join(' ');
 const initialsTight = (given = '') => given.split(/[\s.-]+/).filter(Boolean).map((g) => g[0].toUpperCase()).join('');

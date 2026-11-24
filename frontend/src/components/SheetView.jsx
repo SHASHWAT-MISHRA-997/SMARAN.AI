@@ -299,7 +299,7 @@ export default function SheetView({ page, onSaved, onTitle }) {
     const next = { ...prev };
     for (let r = bx.top; r <= bx.bottom; r += 1) for (let c = bx.left; c <= bx.right; c += 1) {
       const id = cellId(r, c);
-      const f = cleanFormat({ ...(next[id] || {}), ...patch });
+      const f = cleanFormat({ ...next[id], ...patch });
       if (Object.keys(f).length) next[id] = f; else delete next[id];
     }
     return next;
