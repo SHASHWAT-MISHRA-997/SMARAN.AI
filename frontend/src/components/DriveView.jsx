@@ -57,7 +57,11 @@ export function DrivePreview({ item, onClose }) {
   const [html, setHtml] = useState('');
   useEffect(() => {
     setHtml('');
-    if (item?.mime !== 'text/html') return;
+    if (item?.mime !== 'text/html') return undefined;
+    if (typeof item?.html === 'string') {
+      setHtml(item.html || '<p>This file is empty.</p>');
+      return undefined;
+    }
     // Shown from its text in a sandbox with nothing allowed - no scripts, no
     // origin of its own. Framed by address it rendered blank in the app.
     const controller = new AbortController();
@@ -77,14 +81,15 @@ export function DrivePreview({ item, onClose }) {
     return () => window.removeEventListener('keydown', close);
   }, [item, onClose]);
   if (!item) return null;
-  const url = fileUrl(item.id);
+  const url = item?.localUrl || fileUrl(item.id);
+  const downloadHref = item?.localUrl || fileUrl(item.id, true);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
       <div className="flex h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white dark:bg-zinc-950" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
           <p className="truncate text-sm font-bold">{item.name}</p>
           <div className="flex gap-2">
-            <a href={fileUrl(item.id, true)} className="rounded-lg border border-zinc-300 px-2.5 py-1 text-xs dark:border-zinc-700">Save a copy</a>
+            <a href={downloadHref} download={item.localUrl ? item.name : undefined} className="rounded-lg border border-zinc-300 px-2.5 py-1 text-xs dark:border-zinc-700">Save a copy</a>
             <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1"><X className="h-4 w-4" /></button>
           </div>
         </div>

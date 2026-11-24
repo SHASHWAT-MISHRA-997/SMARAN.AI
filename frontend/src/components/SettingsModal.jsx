@@ -1369,9 +1369,10 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                           href={p.billingUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="mt-1.5 inline-block text-[11px] font-bold text-rose-600 dark:text-rose-400 underline"
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-500 to-orange-500 px-3 py-1.5 text-[11px] font-black text-white shadow-md shadow-rose-900/30 ring-1 ring-white/20 transition hover:-translate-y-0.5"
                         >
-                          {pHealth.state === 'no_credit' ? 'Add credits on provider site ↗' : 'Check quota / plan ↗'}
+                          <span>{pHealth.state === 'no_credit' ? 'Add credits on provider site' : 'Check quota / plan'}</span>
+                          <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
 
@@ -1436,9 +1437,10 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                           href={p.keyUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-xs font-bold text-indigo-600 dark:text-indigo-400 underline"
+                          className="sm-key-cta relative inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 via-violet-600 to-indigo-600 px-3.5 py-2 text-xs font-black text-white shadow-md shadow-indigo-900/30 ring-1 ring-white/20 transition hover:-translate-y-0.5"
                         >
-                          Get key
+                          <span>Get free API key</span>
+                          <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       </div>
                     </div>
@@ -1932,8 +1934,9 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                             <span className="block text-[10px] text-zinc-600 dark:text-zinc-400 mt-0.5">Cloud provider · {health?.media_detail || health?.words || 'key saved'}</span>
                             {needsAttention && health?.billing_url && (
                               <a href={health.billing_url} target="_blank" rel="noopener noreferrer"
-                                 className="mt-1 inline-block text-[10px] font-bold text-indigo-500 underline">
-                                {effectiveState === 'no_credit' ? 'Add credits on provider site ↗' : 'Check usage / quota ↗'}
+                                 className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-500 to-violet-600 px-2.5 py-1 text-[10.5px] font-black text-white shadow-sm ring-1 ring-white/20 transition hover:-translate-y-0.5">
+                                <span>{effectiveState === 'no_credit' ? 'Add credits on provider site' : 'Check usage / quota'}</span>
+                                <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
                           </div>

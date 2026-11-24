@@ -17,13 +17,8 @@ export const meetingsApi = (path, options) => apiAt('/api/meetings', path, optio
 
 export async function uploadMeetingRecording(pageId, payload) {
   if (noBackend()) {
-    const clean = String(payload?.browser_transcript || '').trim();
-    if (!clean) throw new Error('No speech captured in offline mode.');
-    const key = `smaran_page_transcript_${pageId}`;
-    const prev = localStorage.getItem(key) || '';
-    const next = prev ? `${prev}\n\n**You** (00:00): ${clean}` : `**You** (00:00): ${clean}`;
-    localStorage.setItem(key, next);
-    return { phase: 'done', page_id: pageId, transcript: next, error: '' };
+    const { uploadLocalMeetingRecording } = await import('./phoneStudios.js');
+    return uploadLocalMeetingRecording(pageId, payload);
   }
   return meetingsApi(`/${encodeURIComponent(pageId)}/upload`, {
     method: 'POST',
@@ -37,6 +32,10 @@ async function apiAt(base, path, options = {}) {
   if (noBackend() && base === '/api/pages') {
     const { localPagesApi } = await import('./localPages.js');
     return localPagesApi(path, options);
+  }
+  if (noBackend() && base === '/api/meetings') {
+    const { phoneMeetingsApi } = await import('./phoneStudios.js');
+    return phoneMeetingsApi(path, options);
   }
   const res = await fetchWithAuth(`${API_BASE}${base}${path}`, {
     ...options,

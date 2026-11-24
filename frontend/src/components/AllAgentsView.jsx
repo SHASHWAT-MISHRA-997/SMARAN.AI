@@ -16,6 +16,15 @@ import PhotoAnalysis from './PhotoAnalysis';
 import CrmWorkspace from './CrmWorkspace';
 import MediaToolsStudio from './MediaToolsStudio';
 import MeetingBar from './MeetingBar';
+import LiveVisionStudio from './LiveVisionStudio';
+import {
+  createPhoneAgent,
+  deletePhoneAgent,
+  listPhoneAgents,
+  playPodcastLines,
+  speakWithDeviceSpeech,
+  stopDeviceSpeech,
+} from '../utils/phoneStudios';
 import './agentWorkspace.css';
 
 const PUBLISH_PLATFORMS = [
@@ -24,10 +33,7 @@ const PUBLISH_PLATFORMS = [
   { id: 'slack', name: 'Slack', color: 'bg-fuchsia-600 text-white', label: 'SL' },
 ];
 
-const COMPUTER_STUDIOS = new Set([
-  'Browser Agents', 'Specialist Library', 'Mail Assistant', 'Live Vision', 'Meeting Transcriber', 'Fetch & Save',
-  'Voiceover Studio', 'Music Composer', 'Dual-Host Podcast', 'Highlight Cutter', 'Multi-Source Dossier', 'Claim Verifier', 'Translator',
-]);
+const COMPUTER_STUDIOS = new Set();
 
 function MeetingNotes({ page, onNavigate }) {
   const [notes, setNotes] = useState(page.content || '');
@@ -132,8 +138,9 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
   const [jobError, setJobError] = useState('');
   const [jobResult, setJobResult] = useState(null);
   const [preview, setPreview] = useState(null);
-  const resultMedia = /^(audio|video)\//.test(jobResult?.mime || '');
+  const resultMedia = !jobResult?.localUrl && /^(audio|video)\//.test(jobResult?.mime || '');
   const resultSrc = useAuthedSrc(resultMedia ? fileUrl(jobResult.id) : '');
+  const effectiveMediaSrc = jobResult?.localUrl || resultSrc;
 
   // Office Exporter Workbench (PowerPoint / Excel / Word)
 
@@ -378,6 +385,10 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
   const loadAgents = useCallback(async (q = '') => {
     setAgentsBusy(true);
     try {
+      if (phoneOnly) {
+        setAgents(listPhoneAgents(q));
+        return;
+      }
       const res = await fetchWithAuth(`${API_BASE}/api/custom-agents?q=${encodeURIComponent(q)}`);
       if (res.ok) {
         const d = await res.json();
@@ -385,7 +396,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
       }
     } catch { /* ignore */ }
     finally { setAgentsBusy(false); }
-  }, []);
+  }, [phoneOnly]);
 
   useEffect(() => {
     if (tab === 'store') loadAgents(agentQuery);
@@ -445,9 +456,11 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
   };
 
   const handleRunAgent = async (agent) => {
-    try {
-      await fetchWithAuth(`${API_BASE}/api/custom-agents/${encodeURIComponent(agent.id)}/launch`, { method: 'POST' });
-    } catch { /* non-blocking usage increment */ }
+    if (!phoneOnly) {
+      try {
+        await fetchWithAuth(`${API_BASE}/api/custom-agents/${encodeURIComponent(agent.id)}/launch`, { method: 'POST' });
+      } catch { /* non-blocking usage increment */ }
+    }
     const promptText = agent.starter_prompt || `Act as ${agent.name} and help me.`;
     try {
       localStorage.setItem('sm_active_custom_agent', JSON.stringify({
@@ -466,6 +479,13 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
   const handleCreateAgent = async (e) => {
     e.preventDefault();
     if (!newAgent.name.trim()) return;
+    if (phoneOnly) {
+      createPhoneAgent(newAgent);
+      setNewAgent({ name: '', tagline: '', category: 'Custom', system_prompt: '', starter_prompt: '' });
+      setCreateOpen(false);
+      loadAgents(agentQuery);
+      return;
+    }
     const res = await fetchWithAuth(`${API_BASE}/api/custom-agents`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -488,7 +508,7 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
         { name: 'CRM', output: 'Pipeline', desc: 'Manage client deals and follow-up tasks.', icon: Blocks, color: 'text-indigo-400', onClick: () => openStudio('crm', 'CRM') },
         { name: 'Mail Assistant', output: 'Inbox', desc: 'Open your connected mail accounts and prepare replies.', icon: Mail, color: 'text-rose-400', onClick: () => onNavigate?.('mail') },
         { name: 'Photo Analysis', output: 'Image & text', desc: 'Read text or ask a question about a photo with a local vision model.', icon: Camera, color: 'text-cyan-400', onClick: () => openStudio('photo', 'Photo Analysis') },
-        { name: 'Live Vision', output: 'Camera & voice', desc: 'Ask about what your camera sees during a live session.', icon: Camera, color: 'text-emerald-400', onClick: () => onNavigate?.('live-vision') },
+        { name: 'Live Vision', output: 'Camera & voice', desc: 'Inspect anything live through your camera or screen with instant answers.', icon: Camera, color: 'text-emerald-400', onClick: () => openStudio('live-vision', 'Live Vision') },
         { name: 'Meeting Transcriber', output: 'Action Notes', desc: 'Record meetings and turn the transcript into decisions and action items.', icon: NotebookPen, color: 'text-teal-400', onClick: () => openStudio('meeting', 'Meeting Transcriber') },
         { name: 'Fetch & Save', output: 'Save to Drive', desc: 'Find official PDFs, research papers, or software releases and save them into Drive.', icon: Download, color: 'text-sky-400', onClick: () => openStudio('download', 'Fetch & Save') },
       ],
@@ -569,9 +589,9 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
           </div>
         </div>
 
-        {tab === 'directory' && isNativeApp() && !loadLink()?.url && (
+        {tab === 'directory' && phoneOnly && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/25 p-3 text-sm">
-            <p className="min-w-0">Link your computer to use its files, connected mail and desktop tools.</p>
+            <p className="min-w-0">All studios run directly on this phone. Optionally link your computer anytime to sync its Drive files &amp; IMAP inbox.</p>
             <button type="button" onClick={onOpenPairing} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Link computer</button>
           </div>
         )}
@@ -725,7 +745,11 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
                           <button
                             type="button"
                             onClick={async () => {
-                              await fetchWithAuth(`${API_BASE}/api/custom-agents/${a.id}`, { method: 'DELETE' });
+                              if (phoneOnly) {
+                                deletePhoneAgent(a.id);
+                              } else {
+                                await fetchWithAuth(`${API_BASE}/api/custom-agents/${a.id}`, { method: 'DELETE' });
+                              }
                               loadAgents(agentQuery);
                             }}
                             className="rounded-lg border border-zinc-300 dark:border-zinc-700 p-1.5 text-rose-500 cursor-pointer"
@@ -828,13 +852,19 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
 
             {studioKind === 'photo' && <PhotoAnalysis />}
 
-            {studioKind !== 'office' && studioKind !== 'crm' && studioKind !== 'dashboard' && studioKind !== 'meeting' && studioKind !== 'photo' && (
+            {studioKind === 'live-vision' && (
+              <LiveVisionStudio active={active && tab === 'studio' && studioKind === 'live-vision'} embedded />
+            )}
+
+            {studioKind !== 'office' && studioKind !== 'crm' && studioKind !== 'dashboard' && studioKind !== 'meeting' && studioKind !== 'photo' && studioKind !== 'live-vision' && (
               <MediaToolsStudio
                 studioKind={studioKind}
                 onSelectStudio={openStudio}
                 jobBusy={jobBusy}
                 setJobBusy={setJobBusy}
                 setJobError={setJobError}
+                setJobSteps={setJobSteps}
+                setJobResult={setJobResult}
                 runStreamJob={runStreamJob}
               />
             )}
@@ -850,24 +880,66 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
               <div className="space-y-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span role="status" className="flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" /> {jobResult.name} saved in Drive
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    {jobResult.spokenOnly
+                      ? `${jobResult.episode ? 'Podcast script ready' : 'Voiceover ready'} (${jobResult.name})`
+                      : `${jobResult.name} ${jobResult.blob ? 'ready on device' : 'saved in Drive'}`}
                   </span>
                   <div className="flex flex-wrap gap-2">
+                    {jobResult.spokenOnly && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (jobResult.episode?.lines) {
+                              playPodcastLines(jobResult.episode.lines, jobResult.episode.language);
+                            } else if (jobResult.script) {
+                              speakWithDeviceSpeech(jobResult.script, {
+                                gender: jobResult.voice,
+                                language: jobResult.language === 'hi' ? 'hi-IN' : 'en-IN',
+                                rate: jobResult.speed || 1,
+                              });
+                            }
+                          }}
+                          className="rounded-xl bg-indigo-600 px-3 py-2 font-bold text-white cursor-pointer"
+                        >
+                          Play Speech
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => stopDeviceSpeech()}
+                          className="rounded-xl border px-3 py-2 font-bold cursor-pointer"
+                        >
+                          Stop
+                        </button>
+                      </>
+                    )}
                     {jobResult.mime === 'text/html' && (
-                      <button type="button" onClick={() => setPreview(jobResult)} className="rounded-xl border px-3 py-2 font-bold">Preview report</button>
+                      <button type="button" onClick={() => setPreview(jobResult)} className="rounded-xl border px-3 py-2 font-bold cursor-pointer">Preview report</button>
                     )}
                     <button type="button" onClick={async () => {
                       try {
+                        if (jobResult.blob) {
+                          await saveMediaFile(jobResult.blob, jobResult.name, jobResult.mime);
+                          return;
+                        }
                         const response = await fetchWithAuth(fileUrl(jobResult.id, true));
                         if (!response.ok) throw new Error(`Download failed (${response.status}).`);
                         await saveMediaFile(await response.blob(), jobResult.name, jobResult.mime);
                       } catch (error) { setJobError(error.message); }
-                    }} className="rounded-xl bg-emerald-700 px-3 py-2 font-bold text-white">Download</button>
-                    <button type="button" onClick={() => onNavigate?.('drive')} className="rounded-xl border px-3 py-2 font-bold">Open Drive</button>
+                    }} className="rounded-xl bg-emerald-700 px-3 py-2 font-bold text-white cursor-pointer">Download</button>
+                    {!jobResult.blob && (
+                      <button type="button" onClick={() => onNavigate?.('drive')} className="rounded-xl border px-3 py-2 font-bold cursor-pointer">Open Drive</button>
+                    )}
                   </div>
                 </div>
-                {jobResult.mime?.startsWith('audio/') && <audio key={jobResult.id} controls src={resultSrc || undefined} className="w-full" />}
-                {jobResult.mime?.startsWith('video/') && <video key={jobResult.id} controls src={resultSrc || undefined} className="max-h-96 w-full rounded-lg bg-black" />}
+                {jobResult.mime?.startsWith('audio/') && effectiveMediaSrc && <audio key={jobResult.id} controls src={effectiveMediaSrc} className="w-full" />}
+                {jobResult.mime?.startsWith('video/') && effectiveMediaSrc && <video key={jobResult.id} controls src={effectiveMediaSrc} className="max-h-96 w-full rounded-lg bg-black" />}
+                {jobResult.spokenOnly && jobResult.episode?.transcript && (
+                  <pre className="max-h-52 overflow-y-auto whitespace-pre-wrap rounded-xl border border-zinc-500/20 bg-black/15 p-3 text-[11px] leading-relaxed">
+                    {jobResult.episode.transcript}
+                  </pre>
+                )}
               </div>
             )}
           </div>

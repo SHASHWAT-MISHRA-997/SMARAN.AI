@@ -243,7 +243,7 @@ _SNAPSHOT_JS = r"""
 class LiveBrowser:
     """One visible browser window, from start to close."""
 
-    def __init__(self, profile: str = "", keep_profile: bool = False, headless: bool = False,
+    def __init__(self, profile: str = "", keep_profile: bool = False, headless: bool = True,
                  allow_local: bool = False) -> None:
         """`profile` is a folder to keep the browser's data in. Left empty, a
         throwaway one is made and deleted on close. A dot's own computer

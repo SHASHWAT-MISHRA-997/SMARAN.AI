@@ -38,13 +38,56 @@ function showBanner(onSignIn) {
   document.body.appendChild(bar);
 }
 
+function isSameOriginApi(input) {
+  try {
+    const raw = typeof input === 'string'
+      ? input
+      : (input && typeof input.url === 'string' ? input.url : '');
+    if (!raw) return false;
+    if (raw.startsWith('/api/')) return true;
+    const u = new URL(raw, window.location.origin);
+    return u.origin === window.location.origin && u.pathname.startsWith('/api/');
+  } catch {
+    return false;
+  }
+}
+
+function readStoredSessionToken() {
+  try {
+    const direct = localStorage.getItem('sm_session_token') || localStorage.getItem('session_token');
+    if (direct && direct !== 'undefined' && direct !== 'null') return direct;
+    const rawUser = localStorage.getItem('smaran_google_user');
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      if (parsed?.session_token) return String(parsed.session_token);
+    }
+  } catch {}
+  return '';
+}
+
 /** Watch every response on the desktop window; `onSignIn` signs out and shows the sign-in screen. */
 export function installSessionWatch(onSignIn) {
   if (typeof window === 'undefined' || window.__smSessionWatch) return;
   window.__smSessionWatch = true;
+  window.addEventListener('smaran:signed-in', () => {
+    document.getElementById('smaran-session-ended')?.remove();
+  });
   const base = window.fetch.bind(window);
   window.fetch = async (input, init) => {
-    const res = await base(input, init);
+    let nextInit = init;
+    if (isSameOriginApi(input)) {
+      const token = readStoredSessionToken();
+      const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined) || {});
+      if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+      nextInit = {
+        ...init,
+        credentials: init?.credentials || 'include',
+        headers,
+      };
+    }
+    const res = await base(input, nextInit);
     if (res.status === 403) {
       res.clone().json().then((body) => {
         if (isSessionRefusal(res.status, body?.detail)) showBanner(onSignIn);

@@ -8,6 +8,20 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { fileUrl } from './DriveView';
 import { useAuthedSrc } from '../utils/authedSrc';
 import { isNativeApp, loadLink } from '../utils/hostLink';
+import { saveMediaFile } from '../utils/saveMedia';
+import {
+  listPhonePodcasts,
+  phoneComposeMusic,
+  phoneDeepResearch,
+  phoneFactCheck,
+  phoneFindDownloads,
+  phoneGenerateVoiceover,
+  phoneProducePodcast,
+  phoneTranslate,
+  phoneTrimVideo,
+  playPodcastLines,
+  stopDeviceSpeech,
+} from '../utils/phoneStudios';
 
 const LANG_OPTIONS = [
   ['en', 'English'], ['hi', 'Hindi'], ['bn', 'Bengali'], ['ta', 'Tamil'], ['te', 'Telugu'],
@@ -18,15 +32,20 @@ const LANG_OPTIONS = [
 
 const VOICE_LANGUAGES = [['en', 'English'], ['hi-latn', 'Hinglish'], ...LANG_OPTIONS.filter(([code]) => ['hi','bn','ta','te','mr','gu','kn','ml','es','fr','de','ru'].includes(code))];
 
-function PodcastLibrary({ generating }) {
+function PodcastLibrary({ generating, phoneOnly }) {
   const [episodes, setEpisodes] = useState([]);
   const [episodeId, setEpisodeId] = useState('');
+  const [speakingLineIdx, setSpeakingLineIdx] = useState(-1);
   const [coverBusy, setCoverBusy] = useState(false);
   const [error, setError] = useState('');
-  const audio = useAuthedSrc(episodeId ? fileUrl(episodeId) : '');
+  const audio = useAuthedSrc(!phoneOnly && episodeId ? fileUrl(episodeId) : '');
 
   useEffect(() => {
-    if (generating) return;
+    if (generating) return undefined;
+    if (phoneOnly) {
+      setEpisodes(listPhonePodcasts());
+      return undefined;
+    }
     const controller = new AbortController();
     fetchWithAuth(`${API_BASE}/api/drive?kind=podcast`, { signal: controller.signal })
       .then(async response => {
@@ -47,7 +66,7 @@ function PodcastLibrary({ generating }) {
         }
       }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();
-  }, [generating]);
+  }, [generating, phoneOnly]);
 
   async function changeCover(event, id) {
     const file = event.target.files?.[0];
@@ -83,13 +102,40 @@ function PodcastLibrary({ generating }) {
             <img alt="" className="absolute inset-0 h-full w-full object-cover" src={episode.meta.cover} />}
           <Headphones className="relative h-9 w-9 rounded-full bg-black/60 p-2" />
         </button>
-        <p className="mt-2 break-words text-sm font-semibold">{episode.meta?.title || episode.name}</p>
-        <label className="mt-2 inline-block cursor-pointer text-xs text-indigo-500">
+        <p className="mt-2 break-words text-sm font-semibold">{episode.title || episode.meta?.title || episode.name}</p>
+        {!phoneOnly && <label className="mt-2 inline-block cursor-pointer text-xs text-indigo-500">
           {episode.meta?.cover ? 'Replace artwork' : 'Upload artwork'}
           <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" disabled={coverBusy}
             onChange={event => changeCover(event, episode.id)} />
-        </label>
-        {episodeId === episode.id && (audio
+        </label>}
+        {phoneOnly && episodeId === episode.id && Array.isArray(episode.lines) && (
+          <div className="mt-2 space-y-2 border-t border-zinc-500/20 pt-2 text-[11px]">
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => playPodcastLines(episode.lines, episode.language, (idx) => setSpeakingLineIdx(idx))}
+                className="rounded-lg bg-pink-600 px-2.5 py-1 font-bold text-white cursor-pointer"
+              >
+                Play Hosts
+              </button>
+              <button
+                type="button"
+                onClick={() => { stopDeviceSpeech(); setSpeakingLineIdx(-1); }}
+                className="rounded-lg border border-zinc-400/40 px-2.5 py-1 font-bold cursor-pointer"
+              >
+                Stop
+              </button>
+            </div>
+            <div className="max-h-36 overflow-y-auto space-y-1 text-zinc-600 dark:text-zinc-300">
+              {episode.lines.map((line, i) => (
+                <p key={i} className={speakingLineIdx === i ? 'font-bold text-pink-500' : ''}>
+                  <strong>{line.speaker}:</strong> {line.text}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
+        {!phoneOnly && episodeId === episode.id && (audio
           ? <audio autoPlay controls src={audio} className="mt-2 w-full" />
           : <p className="text-xs text-zinc-600 dark:text-zinc-400">Loading audio…</p>)}
       </article>)}
@@ -152,6 +198,8 @@ export default function MediaToolsStudio({
   jobBusy,
   setJobBusy,
   setJobError,
+  setJobSteps,
+  setJobResult,
   runStreamJob,
 }) {
   const [mediaPrompt, setMediaPrompt] = useState('');
@@ -186,13 +234,26 @@ export default function MediaToolsStudio({
   const [dlCandidates, setDlCandidates] = useState([]);
 
 
+  const phoneOnly = isNativeApp() && !loadLink()?.url;
   const isMediaStudio = studioKind === 'audio' || studioKind === 'music' || studioKind === 'podcast' || studioKind === 'clip';
 
-  if (isMediaStudio && isNativeApp() && !loadLink()?.url) {
-    return <p className="rounded-xl border border-zinc-500/30 p-4 text-sm">
-      Pair your phone with a SMARAN.AI computer to generate and access media in this studio.
-    </p>;
-  }
+  const runPhoneJob = async (work) => {
+    setJobBusy(true);
+    setJobError('');
+    setJobSteps?.([]);
+    setJobResult?.(null);
+    try {
+      const item = await work((stepText) => {
+        if (stepText) setJobSteps?.((prev) => [...prev.slice(-5), stepText]);
+      });
+      if (item) setJobResult?.(item);
+    } catch (err) {
+      setJobError(err?.message || 'Could not complete mobile task.');
+    } finally {
+      setJobSteps?.([]);
+      setJobBusy(false);
+    }
+  };
 
   if (isMediaStudio) {
     const wordCount = mediaPrompt.trim().split(/\s+/).filter(Boolean).length;
@@ -305,7 +366,11 @@ export default function MediaToolsStudio({
               <button
                 type="button"
                 disabled={jobBusy || !mediaPrompt.trim()}
-                onClick={() => runStreamJob('/api/studio/audio', { script: mediaPrompt, voice: audioVoice, language: voiceLanguage, speed: voiceSpeed, neural: onlineVoice || voiceLanguage !== 'en' })}
+                onClick={() => (phoneOnly
+                  ? runPhoneJob((onProgress) => phoneGenerateVoiceover({
+                      script: mediaPrompt, voice: audioVoice, language: voiceLanguage, speed: voiceSpeed, onProgress,
+                    }))
+                  : runStreamJob('/api/studio/audio', { script: mediaPrompt, voice: audioVoice, language: voiceLanguage, speed: voiceSpeed, neural: onlineVoice || voiceLanguage !== 'en' }))}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
               >
                 {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Volume2 className="w-3.5 h-3.5" />}
@@ -347,7 +412,9 @@ export default function MediaToolsStudio({
               <button
                 type="button"
                 disabled={jobBusy || !mediaPrompt.trim()}
-                onClick={() => runStreamJob('/api/studio/music', { prompt: mediaPrompt })}
+                onClick={() => (phoneOnly
+                  ? runPhoneJob((onProgress) => phoneComposeMusic({ prompt: mediaPrompt, onProgress }))
+                  : runStreamJob('/api/studio/music', { prompt: mediaPrompt }))}
                 className="inline-flex items-center gap-2 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
               >
                 {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Music className="w-3.5 h-3.5" />}
@@ -389,7 +456,16 @@ export default function MediaToolsStudio({
               <button
                 type="button"
                 disabled={jobBusy || !mediaPrompt.trim()}
-                onClick={() => runStreamJob('/api/studio/podcast', { topic: mediaPrompt, length: podcastLength, voice_language: voiceLanguage, language: VOICE_LANGUAGES.find(([code]) => code === voiceLanguage)?.[1] || 'English' })}
+                onClick={() => {
+                  const langLabel = VOICE_LANGUAGES.find(([code]) => code === voiceLanguage)?.[1] || 'English';
+                  if (phoneOnly) {
+                    runPhoneJob((onProgress) => phoneProducePodcast({
+                      topic: mediaPrompt, length: podcastLength, voiceLanguage, language: langLabel, onProgress,
+                    }));
+                    return;
+                  }
+                  runStreamJob('/api/studio/podcast', { topic: mediaPrompt, length: podcastLength, voice_language: voiceLanguage, language: langLabel });
+                }}
                 className="inline-flex items-center gap-2 rounded-xl bg-pink-600 hover:bg-pink-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
               >
                 {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Headphones className="w-3.5 h-3.5" />}
@@ -399,7 +475,7 @@ export default function MediaToolsStudio({
           </div>
         )}
 
-        {studioKind === 'podcast' && <PodcastLibrary generating={jobBusy} />}
+        {studioKind === 'podcast' && <PodcastLibrary generating={jobBusy} phoneOnly={phoneOnly} />}
 
         {/* Highlight Cutter */}
         {studioKind === 'clip' && (
@@ -491,6 +567,10 @@ export default function MediaToolsStudio({
               onClick={() => {
                 const start = Number(clipStart);
                 const duration = Number(clipDuration);
+                if (phoneOnly) {
+                  runPhoneJob((onProgress) => phoneTrimVideo({ file: clipFile, startSec: start, durationSec: duration, onProgress }));
+                  return;
+                }
                 if (!clipFile) {
                   runStreamJob('/api/studio/clip', { path: clipPath.trim(), start_sec: start, duration_sec: duration });
                   return;
@@ -545,7 +625,9 @@ export default function MediaToolsStudio({
         <button
           type="button"
           disabled={jobBusy || !mediaPrompt.trim()}
-          onClick={() => runStreamJob('/api/studio/page', { question: mediaPrompt, mode: 'deep' })}
+          onClick={() => (phoneOnly
+            ? runPhoneJob((onProgress) => phoneDeepResearch({ question: mediaPrompt, onProgress }))
+            : runStreamJob('/api/studio/page', { question: mediaPrompt, mode: 'deep' }))}
           className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
         >
           {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Compass className="w-3.5 h-3.5" />}
@@ -645,6 +727,11 @@ export default function MediaToolsStudio({
           onClick={async () => {
             setJobBusy(true); setJobError('');
             try {
+              if (phoneOnly) {
+                const translated = await phoneTranslate({ text: trText, targetLang: trTarget, tone: trTone });
+                setTrOutput(translated || '');
+                return;
+              }
               const res = await fetchWithAuth(`${API_BASE}/api/studio/translate`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -699,6 +786,11 @@ export default function MediaToolsStudio({
           onClick={async () => {
             setJobBusy(true); setJobError(''); setFcClaims([]);
             try {
+              if (phoneOnly) {
+                const data = await phoneFactCheck({ text: fcText });
+                setFcClaims(data.claims || []);
+                return;
+              }
               const res = await fetchWithAuth(`${API_BASE}/api/fact-check`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -769,6 +861,10 @@ export default function MediaToolsStudio({
           if (jobBusy || dlQuery.trim().length < 3) return;
           setJobBusy(true); setJobError(''); setDlCandidates([]);
           try {
+            if (phoneOnly) {
+              setDlCandidates(await phoneFindDownloads(dlQuery.trim()));
+              return;
+            }
             const res = await fetchWithAuth(`${API_BASE}/api/studio/download/find`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -812,10 +908,34 @@ export default function MediaToolsStudio({
               ) : <button
                 type="button"
                 disabled={jobBusy}
-                onClick={() => runStreamJob('/api/studio/download/fetch', { url: c.url, name: c.name })}
+                onClick={() => {
+                  if (!phoneOnly) {
+                    runStreamJob('/api/studio/download/fetch', { url: c.url, name: c.name });
+                    return;
+                  }
+                  runPhoneJob(async (onProgress) => {
+                    onProgress(`Downloading ${c.name} onto phone…`);
+                    try {
+                      const res = await fetch(c.url);
+                      if (!res.ok) throw new Error(String(res.status));
+                      const blob = await res.blob();
+                      await saveMediaFile(blob, c.name, blob.type || 'application/octet-stream');
+                      return {
+                        id: `dl_${Date.now()}`,
+                        name: c.name,
+                        mime: blob.type || 'application/octet-stream',
+                        blob,
+                        localUrl: URL.createObjectURL(blob),
+                      };
+                    } catch {
+                      window.open(c.url, '_blank', 'noopener,noreferrer');
+                      return null;
+                    }
+                  });
+                }}
                 className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 font-black text-white shrink-0 cursor-pointer disabled:opacity-50"
               >
-                Save to Drive
+                {phoneOnly ? 'Save to Phone' : 'Save to Drive'}
               </button>}
             </div>
           ))}

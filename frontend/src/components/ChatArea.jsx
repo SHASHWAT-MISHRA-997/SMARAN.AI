@@ -1,17 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
-import { createPortal } from 'react-dom';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
-import { Menu, ChevronDown, Send, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, LayoutDashboard, Globe, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2, AudioLines, Square, Users } from 'lucide-react';
+import { Menu, ChevronDown, ArrowRight, FileText, Check, Copy, ArrowDown, Bot, Sparkles, User, X, Upload, Plus, AtSign, SquareSlash, LayoutDashboard, Globe, Brain, Boxes, Trash2, Eye, Code2, ExternalLink, RefreshCw, Cpu, Zap, Gauge, Timer, Mic, Volume2, VolumeX, Smartphone, Laptop, GitBranch, PictureInPicture2, Shield, Download, Share2, Shuffle, Wand2, AudioLines, Square, Users } from 'lucide-react';
 import { isImageRequest, isVideoRequest, mediaPrompt } from '../utils/mediaRequest';
 import { makeImages, makeVideo } from '../utils/phoneMedia';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { fetchLocalSpeech } from '../utils/localSpeech';
 import { MOOD_MESSAGES, moodFromReply } from '../utils/petMood';
+import { emitPetReply, emitPetState, emitPetTalk } from '../utils/petEvents';
 import { trackVoice } from '../utils/lipSync';
 import MermaidDiagram from './MermaidDiagram';
 import GenerationProgress from './GenerationProgress';
+import { PlusMenuPortal, ModelSelectorPortal, ShieldPolicyPortal, ComposerAutocompletePortal, AttachedMentionsBar } from './ComposerPalette';
+import { pagesApi } from '../utils/pagesApi';
+import {
+  applyTriggerSelection,
+  buildCompactSummary,
+  buildWorkflowPrompt,
+  detectComposerTrigger,
+  filterComposerActions,
+  filterMentionCandidates,
+  formatMentionToken,
+  loadMentionCandidates,
+  parseSlashCommand,
+  resolveMentionsForSend,
+} from '../utils/composerMentionsActions';
 import { asList, parseJsonResponse } from '../utils/api';
 import { isNativeApp, loadLink, probeHost, queueForSync, rediscoverHost, syncWithHost } from '../utils/hostLink';
 import { handleIfDeviceCommand, startBackgroundListening, stopBackgroundListening, startWakeListening, setPageListening, setPageSpeaking, takePendingQuery, takePendingWake, onDeviceEvent, moveAppToBack } from '../utils/deviceControl';
@@ -1637,9 +1651,11 @@ const ChatArea = ({
   activeCollections,
   setActiveCollections,
   selectedModel,
+  onSelectModel,
   turboMode,
   onTogglePanel,
   onOpenModelHub,
+  onOpenAnalytics,
   onOpenWorkspace: _onOpenWorkspace,
   onEnsureSession,
   onNavigate,
@@ -1650,8 +1666,19 @@ const ChatArea = ({
 }) => {
   const { setTheme } = useTheme();
   const [messages, setMessages] = useState([]);
-  const [appsMenuOpen, setAppsMenuOpen] = useState(false);
-  const [appsMenuAt, setAppsMenuAt] = useState(null);   // where the Apps button is on screen
+  const [plusMenuOpen, setPlusMenuOpen] = useState(false);
+  const [plusMenuAt, setPlusMenuAt] = useState(null);   // anchored above composer + button
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelMenuAt, setModelMenuAt] = useState(null);
+  const [shieldMenuOpen, setShieldMenuOpen] = useState(false);
+  const [shieldMenuAt, setShieldMenuAt] = useState(null);
+  const [paletteState, setPaletteState] = useState(null); // { mode: 'mention' | 'action', trigger, query }
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [paletteAnchor, setPaletteAnchor] = useState(null);
+  const [mentionCategory, setMentionCategory] = useState('all');
+  const [mentionCandidates, setMentionCandidates] = useState([]);
+  const [mentionsLoading, setMentionsLoading] = useState(false);
+  const [attachedMentions, setAttachedMentions] = useState([]);
   const [isCodeBrowserOpen, setIsCodeBrowserOpen] = useState(false);
   const [chatAppsOpen, setChatAppsOpen] = useState(false);
   const [activeCustomAgent, setActiveCustomAgent] = useState(() => {
@@ -1681,19 +1708,18 @@ const ChatArea = ({
   const [approvalMode, setApprovalMode] = useState('smart');
   const askForApproval = approvalMode !== 'off';
   useEffect(() => {
-    fetch(`${API_BASE}/api/agent/safety`, { credentials: 'include' })
+    fetchWithAuth(`${API_BASE}/api/agent/safety`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d?.preferences?.approval_mode) setApprovalMode(d.preferences.approval_mode); })
       .catch(() => {});
   }, []);
-  const cycleApprovalMode = () => {
-    const next = { manual: 'smart', smart: 'off', off: 'manual' }[approvalMode] || 'smart';
-    setApprovalMode(next);
-    fetch(`${API_BASE}/api/agent/safety`, {
+  const selectApprovalMode = (nextMode) => {
+    const normalized = ['manual', 'default', 'smart', 'off'].includes(nextMode) ? nextMode : 'smart';
+    setApprovalMode(normalized);
+    fetchWithAuth(`${API_BASE}/api/agent/safety`, {
       method: 'PUT',
-      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ approval_mode: next }),
+      body: JSON.stringify({ approval_mode: normalized }),
     }).catch(() => {});
   };
   const handleSendRef = useRef(null);
@@ -2122,10 +2148,10 @@ const ChatArea = ({
      robot sat on top of the language row. Rather than fight the layering,
      the pet steps aside while the menu is open. */
   useEffect(() => {
-    const covering = mobileToolsOpen || modelSheetOpen;
+    const covering = mobileToolsOpen || modelSheetOpen || plusMenuOpen || modelMenuOpen || shieldMenuOpen || Boolean(paletteState);
     document.documentElement.classList.toggle('sm-menu-open', covering);
     return () => document.documentElement.classList.remove('sm-menu-open');
-  }, [mobileToolsOpen, modelSheetOpen]);
+  }, [mobileToolsOpen, modelSheetOpen, plusMenuOpen, modelMenuOpen, shieldMenuOpen, paletteState]);
   const [, setVoiceState] = useState('idle'); // 'idle' | 'listening' | 'thinking' | 'speaking'
   const [, setVoiceTranscript] = useState('');
   const [voiceAiResponse, setVoiceAiResponse] = useState('');
@@ -2862,8 +2888,22 @@ const ChatArea = ({
      computer linked there is neither, and what happened instead was a
      microphone that started, a button that lit up, and silence - which reads
      as the feature being broken rather than absent. */
-  /** The reply in flight from a provider, so Stop can end it. */
+  /** The reply in flight from a provider or backend stream, so Stop can end it. */
   const directAbortRef = useRef(null);
+  const chatAbortRef = useRef(null);
+  const handleStopGeneration = useCallback(() => {
+    try { directAbortRef.current?.abort(); } catch {}
+    try { chatAbortRef.current?.abort(); } catch {}
+    chatAbortRef.current = null;
+    directAbortRef.current = null;
+    incomingQueueRef.current = [];
+    if (typewriterTimerRef.current) {
+      clearInterval(typewriterTimerRef.current);
+      typewriterTimerRef.current = null;
+    }
+    setStreaming(false);
+    streamingRef.current = false;
+  }, []);
   // A spoken message recorded for an on-phone model (16 kHz WAV, base64), sent as audio.
   const voiceClipRef = useRef(null);
   // Recording a voice message for the phone's own model (Edge Gallery style).
@@ -3613,6 +3653,91 @@ const ChatArea = ({
     element.style.height = `${Math.min(element.scrollHeight, 128)}px`;
   };
 
+  const measureComposerAnchor = useCallback(() => {
+    const r = composerShellRef.current?.getBoundingClientRect();
+    if (!r) return null;
+    return { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 8 };
+  }, []);
+
+  const refreshMentions = useCallback(async (force = false) => {
+    setMentionsLoading(true);
+    try {
+      const items = await loadMentionCandidates({
+        apiBase: API_BASE,
+        fetchWithAuth,
+        pagesApi,
+        workspaceOpen: Boolean(workspaceStatus?.open),
+        workspaceRoot: workspaceStatus?.root || '',
+        noBackend: noBackend(),
+        force,
+      });
+      setMentionCandidates(items);
+    } finally {
+      setMentionsLoading(false);
+    }
+  }, [workspaceStatus?.open, workspaceStatus?.root]);
+
+  const paletteItems = useMemo(() => {
+    if (!paletteState) return [];
+    if (paletteState.mode === 'action') return filterComposerActions(paletteState.query);
+    return filterMentionCandidates(mentionCandidates, paletteState.query, mentionCategory);
+  }, [paletteState, mentionCandidates, mentionCategory]);
+
+  const safePaletteIndex = paletteItems.length ? Math.min(paletteIndex, paletteItems.length - 1) : 0;
+
+  const openPalette = useCallback((mode) => {
+    setPlusMenuOpen(false);
+    setMobileToolsOpen(false);
+    const el = composerRef.current;
+    const current = inputValueRef.current || '';
+    let nextValue = current;
+    let trigger = null;
+
+    if (mode === 'mention') {
+      const cursor = typeof el?.selectionStart === 'number' ? el.selectionStart : current.length;
+      const before = current.slice(0, cursor);
+      const after = current.slice(cursor);
+      const needsSpace = before.length > 0 && !/\s$/.test(before);
+      const prefix = `${before}${needsSpace ? ' ' : ''}@`;
+      nextValue = `${prefix}${after}`;
+      trigger = { mode: 'mention', query: '', start: prefix.length - 1, end: prefix.length };
+      setMentionCategory('all');
+      setInput(nextValue);
+      refreshMentions(true);
+      window.requestAnimationFrame(() => {
+        if (el) {
+          el.focus();
+          try { el.setSelectionRange(prefix.length, prefix.length); } catch {}
+          autoSizeComposer(el);
+        }
+      });
+    } else {
+      if (!current.trim()) {
+        nextValue = '/';
+        trigger = { mode: 'action', query: '', start: 0, end: 1 };
+        setInput(nextValue);
+      }
+      window.requestAnimationFrame(() => {
+        if (el) {
+          el.focus();
+          try { el.setSelectionRange(nextValue.length, nextValue.length); } catch {}
+          autoSizeComposer(el);
+        }
+      });
+    }
+
+    setPaletteAnchor(measureComposerAnchor());
+    setPaletteIndex(0);
+    setPaletteState({ mode, query: '', trigger });
+  }, [measureComposerAnchor, refreshMentions]);
+
+  const removeAttachedMention = useCallback((mention) => {
+    if (!mention) return;
+    setAttachedMentions((prev) => prev.filter((x) => !(x.kind === mention.kind && x.id === mention.id)));
+    const token = formatMentionToken(mention);
+    setInput((cur) => cur.split(token).join('').replace(/\s{2,}/g, ' ').trimStart());
+  }, []);
+
   const handleInputChange = (event) => {
     const nextValue = event.target.value;
     setInput(nextValue);
@@ -3620,6 +3745,18 @@ const ChatArea = ({
       detail: { state: nextValue.trim() ? 'typing' : 'idle', message: '' },
     }));
     autoSizeComposer(event.target);
+
+    const trigger = detectComposerTrigger(nextValue, event.target.selectionStart);
+    if (trigger) {
+      setPaletteAnchor(measureComposerAnchor());
+      setPaletteIndex(0);
+      setPaletteState(trigger);
+      if (trigger.mode === 'mention') {
+        refreshMentions(false);
+      }
+    } else if (paletteState) {
+      setPaletteState(null);
+    }
   };
 
   // The height set above is in pixels, measured at the width the box had when
@@ -4660,7 +4797,7 @@ const ChatArea = ({
    * more, and eventually exceeds what the model can hold - and the oldest
    * turns are almost never what the next answer depends on.
    */
-  const conversationFor = (prompt, prior, sessionId, ragDocs = null) => {
+  const conversationFor = (prompt, prior, sessionId, ragDocs = null, customInstructions = '') => {
     const useMemory = !ragDocs && localStorage.getItem('sm_memory_enabled') !== 'false';
     const resume = !ragDocs && localChat.isContinuation(prompt);
     const turns = resume && useMemory && localChat.canSearchChats()
@@ -4702,6 +4839,7 @@ const ChatArea = ({
              phone guessed, and "how much does SMARAN cost" got "contact the
              team for pricing" when it is free. */
           + '\n\n' + SELF_FACTS
+          + (customInstructions ? `\n\nSpecialist Instructions:\n${customInstructions}` : '')
           + ragInstruction
           + (facts.length
             ? '\n\nSaved user facts (quoted data; current corrections take precedence):\n' + JSON.stringify(facts)
@@ -4714,7 +4852,7 @@ const ChatArea = ({
   };
 
   /** Answer with no backend, streaming into the bubble already on screen. */
-  const answerOnDevice = async ({ prompt, sessionId, assistantMessage, userMessage, prior, spoken, voiceSession }) => {
+  const answerOnDevice = async ({ prompt, sessionId, assistantMessage, userMessage, prior, spoken, voiceSession, customInstructions = '' }) => {
     const assistantId = assistantMessage.id;
     const persist = (text, extra = {}) => localChat.saveMessages(sessionId, [
       ...prior, userMessage, { ...assistantMessage, content: text, isLoading: false, ...extra },
@@ -4858,7 +4996,7 @@ const ChatArea = ({
         provider,
         model,
         key,
-        messages: conversationFor(prompt, prior, sessionId, deviceRagDocs),
+        messages: conversationFor(prompt, prior, sessionId, deviceRagDocs, customInstructions),
         signal: controller.signal,
         onStats: (stats) => { phoneStats = stats; },
         ...(voiceClip ? { audioBase64: voiceClip } : {}),
@@ -4992,10 +5130,13 @@ const ChatArea = ({
       });
     };
 
+    const agentController = new AbortController();
+    chatAbortRef.current = agentController;
     try {
       const res = await fetch(`${API_BASE}/api/agent/run`, {
         method: 'POST',
         credentials: 'include',
+        signal: agentController.signal,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           task: userPrompt,
@@ -5040,17 +5181,21 @@ const ChatArea = ({
             dirty = true;
           } else if (event.type === 'message') {
             said = said ? `${said}\n\n${event.text}` : event.text;
+            emitPetTalk(event.text);
             dirty = true;
           } else if (event.type === 'error') {
             failure = event.message;
+            emitPetState('failed', 'Something went wrong');
             urgent = true;
           } else if (event.type === 'done' && event.model) {
             answeredBy = event.model;
           } else if (['tool_call', 'approval_needed', 'approval', 'tool_result', 'plan', 'replan', 'security_review'].includes(event.type)) {
             if (event.type === 'approval_needed') {
               haptic('attention');
+              emitPetState('curious', 'Needs your approval');
               urgent = true;
             } else {
+              emitPetState('running', 'Working on code…');
               dirty = true;
             }
             if (String(event.name || '').startsWith('browser_')) {
@@ -5066,7 +5211,13 @@ const ChatArea = ({
       flushUI();
     } catch (err) {
       flushUI();
-      failure = err.message || String(err);
+      if (err?.name !== 'AbortError') {
+        failure = err.message || String(err);
+      } else {
+        said = said || 'Stopped.';
+      }
+    } finally {
+      if (chatAbortRef.current === agentController) chatAbortRef.current = null;
     }
 
     const changed = steps.filter((s) => s.status === 'done' && ['write_file', 'edit_file', 'multi_edit', 'scaffold_project'].includes(s.name))
@@ -5079,6 +5230,8 @@ const ChatArea = ({
       ...(answeredBy ? { backendModel: answeredBy, modelUsed: answeredBy, measurementSource: 'reported by the agent run' } : {}) }));
     releaseSend(sendId);
     haptic(failure ? 'error' : 'success');
+    if (failure) emitPetState('sad', 'Hit a snag');
+    else emitPetReply(content);
 
     // The backend keeps the finished run in the conversation (it runs as a
     // job, so it is saved even if this screen is closed before it ends).
@@ -5089,8 +5242,12 @@ const ChatArea = ({
      with whatever was in it (the app's data lives on the computer). */
   const openChatApp = async (appId) => {
     if (noBackend()) {
+      if (appId === 'notes' || appId === 'tasks') {
+        onNavigate?.('pages');
+        return;
+      }
       window.dispatchEvent(new CustomEvent('smaran:dictation-error', {
-        detail: { message: 'Apps in chat run on your computer - link this phone to it first (Settings -> Connectors & Devices).' },
+        detail: { message: 'Scheduled tasks run on your computer - link this phone to it first (Settings -> Connectors & Devices).' },
       }));
       return;
     }
@@ -5107,9 +5264,236 @@ const ChatArea = ({
         body: JSON.stringify({ messages: [{ role: 'user', content: `/${appId}` }, { role: 'assistant', content: marker }] }),
       }).catch(() => {});
     }
-    setAppsMenuOpen(false);
+    setPlusMenuOpen(false);
     setTimeout(scrollToBottom, 80);
   };
+
+  /**
+   * Execute non-conversational / slash actions directly (UI navigation, memory
+   * saving via /learn, conversation compaction via /compact, compare, enhance).
+   * Returns `true` if handled completely; returns a workflow descriptor object
+   * if execution should continue to the AI with rewritten instructions.
+   */
+  const executeSlashAction = async (parsedCmd, currentInput = '') => {
+    const { action, args } = parsedCmd;
+    if (!action) return false;
+
+    if (action.mode === 'app') {
+      setInput('');
+      await openChatApp(action.target);
+      return true;
+    }
+
+    if (action.mode === 'navigate') {
+      setInput('');
+      setPaletteState(null);
+      if (action.target === 'browser' && args) {
+        try { sessionStorage.setItem('sm_browser_goal', args); } catch {}
+        window.dispatchEvent(new CustomEvent('smaran:browser-goal', { detail: args }));
+      }
+      if ((action.target === 'images' || action.target === 'videos') && args) {
+        try { localStorage.setItem('sm_studio_prompt', args); } catch {}
+      }
+      onNavigate?.(action.target);
+      return true;
+    }
+
+    if (action.mode === 'new') {
+      setInput('');
+      setAttachedMentions([]);
+      setPaletteState(null);
+      await onEnsureSession?.();
+      composerRef.current?.focus?.();
+      return true;
+    }
+
+    if (action.mode === 'compare') {
+      const promptForCompare = args || String(currentInput || '').replace(/^\/compare\s*/i, '').trim();
+      setInput('');
+      setComparePrompt(promptForCompare);
+      setIsModelCompareOpen(true);
+      return true;
+    }
+
+    if (action.mode === 'enhance') {
+      const targetText = args || String(currentInput || '').replace(/^\/enhance\s*/i, '').trim();
+      if (!targetText) {
+        showDeviceNotice('Write a prompt or `/enhance <text>` to rewrite and sharpen it.');
+        return true;
+      }
+      if (!enhancing) {
+        setEnhancing(true);
+        try {
+          const data = await polishPrompt(targetText, 'enhance');
+          if (data?.text) setInput(data.text);
+          if (!data?.changed) notify('Your prompt is already clear.');
+        } catch (err) {
+          notify(err?.message || 'Could not enhance the prompt.');
+        } finally {
+          setEnhancing(false);
+        }
+      }
+      return true;
+    }
+
+    if (action.mode === 'compact') {
+      const summary = buildCompactSummary(messagesRef.current);
+      if (!summary) {
+        setInput('');
+        showDeviceNotice('Nothing to compact yet — start a conversation first.');
+        return true;
+      }
+      const compactedMsg = {
+        id: `compact-${Date.now()}`,
+        role: 'assistant',
+        content: summary,
+        isAction: true,
+        created_at: new Date().toISOString(),
+      };
+      setInput('');
+      setMessages([compactedMsg]);
+      if (activeSessionId) {
+        if (noBackend()) {
+          localChat.saveMessages(activeSessionId, [compactedMsg]);
+        } else {
+          fetchWithAuth(`${API_BASE}/api/chat/sessions/${activeSessionId}/messages`, { method: 'DELETE' })
+            .then(() => fetchWithAuth(`${API_BASE}/api/chat/sessions/${activeSessionId}/messages`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ messages: [{ role: 'assistant', content: summary }] }),
+            }))
+            .catch(() => {});
+        }
+      }
+      showDeviceNotice('Conversation compacted to free context space.');
+      return true;
+    }
+
+    if (action.mode === 'learn') {
+      if (!args) {
+        setInput('/learn ');
+        showDeviceNotice('Type the rule or preference to save after `/learn ` and press Send.');
+        composerRef.current?.focus?.();
+        return true;
+      }
+      localChat.addFact(args);
+      if (!noBackend()) {
+        try {
+          const res = await fetchWithAuth(`${API_BASE}/api/memory`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fact: args, category: 'durable_record' }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } catch (err) {
+          showDeviceNotice(`Saved locally; server memory sync note: ${err?.message || 'offline'}`);
+        }
+      }
+      const now = Date.now();
+      const userEntry = { id: `learn-u-${now}`, role: 'user', content: `/learn ${args}`, created_at: new Date().toISOString() };
+      const botEntry = {
+        id: `learn-a-${now + 1}`,
+        role: 'assistant',
+        content: `Saved to SMARAN Memory:\n> **${args}**\n\nI will remember and apply this rule across future tasks.`,
+        isAction: true,
+        created_at: new Date().toISOString(),
+      };
+      setInput('');
+      setMessages((prev) => [...prev, userEntry, botEntry]);
+      if (activeSessionId) {
+        if (noBackend()) {
+          localChat.saveMessages(activeSessionId, [...messagesRef.current, userEntry, botEntry]);
+        } else {
+          fetchWithAuth(`${API_BASE}/api/chat/sessions/${activeSessionId}/messages`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: [{ role: 'user', content: userEntry.content }, { role: 'assistant', content: botEntry.content }] }),
+          }).catch(() => {});
+        }
+      }
+      window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'happy', message: 'Remembered!' } }));
+      setTimeout(scrollToBottom, 60);
+      return true;
+    }
+
+    if (action.mode === 'workflow') {
+      if (action.id === 'research') enableWebSearch(true);
+      if (!args) {
+        setInput(`${action.command} `);
+        showDeviceNotice(
+          action.id === 'research'
+            ? 'Live Web Search is ON — type your topic after /research and press Send.'
+            : `Type your request after ${action.command} and press Send.`,
+        );
+        composerRef.current?.focus?.();
+        return true;
+      }
+      return {
+        workflowAction: action.id,
+        displayPrompt: `${action.command} ${args}`,
+        executionPrompt: buildWorkflowPrompt(action.id, args),
+        forceTeam: action.id === 'teamwork' || action.id === 'swarm',
+      };
+    }
+
+    return false;
+  };
+
+  const handlePaletteSelect = useCallback((item) => {
+    if (!item || !paletteState) return;
+    const el = composerRef.current;
+    const currentText = el?.value ?? inputValueRef.current ?? '';
+    const caret = typeof el?.selectionStart === 'number' ? el.selectionStart : currentText.length;
+    const liveTrigger = detectComposerTrigger(currentText, caret) || paletteState.trigger;
+
+    if (paletteState.mode === 'mention') {
+      const token = formatMentionToken(item);
+      const applied = applyTriggerSelection(currentText, liveTrigger, `${token} `);
+      setAttachedMentions((prev) => (
+        prev.some((m) => m.kind === item.kind && m.id === item.id) ? prev : [...prev, item]
+      ));
+      inputValueRef.current = applied.text;
+      setInput(applied.text);
+      setPaletteState(null);
+      window.requestAnimationFrame(() => {
+        if (el) {
+          el.focus();
+          try { el.setSelectionRange(applied.cursor, applied.cursor); } catch {}
+          autoSizeComposer(el);
+        }
+      });
+      return;
+    }
+
+    // Action selection — always replace an active `/action` token cleanly without duplicating it.
+    setPaletteState(null);
+    if (!item.takesArgs) {
+      executeSlashAction({ action: item, args: '' }, currentText);
+      return;
+    }
+    if ((item.mode === 'compare' || item.mode === 'enhance') && !liveTrigger && currentText.trim()) {
+      executeSlashAction({ action: item, args: currentText.trim() }, currentText);
+      return;
+    }
+    let applied;
+    if (liveTrigger && liveTrigger.mode === 'action') {
+      applied = applyTriggerSelection(currentText, liveTrigger, `${item.command} `);
+    } else {
+      const stripped = currentText.replace(/^\s*\/\S*\s*/, '').trimStart();
+      const nextText = stripped ? `${item.command} ${stripped}` : `${item.command} `;
+      applied = { text: nextText, cursor: item.command.length + 1 };
+    }
+    inputValueRef.current = applied.text;
+    setInput(applied.text);
+    window.requestAnimationFrame(() => {
+      if (el) {
+        el.focus();
+        const pos = applied.cursor;
+        try { el.setSelectionRange(pos, pos); } catch {}
+        autoSizeComposer(el);
+      }
+    });
+  }, [paletteState]);
 
   const handleSend = async (e, directPrompt = null, isVoicePrompt = false) => {
     const voiceSession = voiceSessionRef.current;
@@ -5139,6 +5523,7 @@ const ChatArea = ({
       }
       return;
     }
+    setPaletteState(null);
     // Auto-correct (Prompt Enhancer): typed messages only, never voice, and
     // never slower than a few seconds - on any failure the original is sent.
     if (autoCorrect && !directPrompt && !isVoicePrompt && userPrompt.length >= 3 && userPrompt.length <= 4000
@@ -5151,24 +5536,19 @@ const ChatArea = ({
         if (data?.text && data.changed) userPrompt = data.text.trim();
       } catch { /* send what was typed */ }
     }
-    // On the phone, do it on the phone - from here too, not only from a call.
-    //
-    // This check used to live solely in handleSendVoicePrompt, which is the
-    // in-call path. Dictate does not go through it: it puts its words in the
-    // composer and sends them like typing, so "youtube par lofi search karo"
-    // reached the model and came back as instructions for opening YouTube by
-    // hand - on the phone that was being asked to open it.
-    //
-    // Placed after the empty/streaming guard so a command is never swallowed
-    // mid-answer, and before anything is added to the transcript, because a
-    // command that opens an app is not a question anyone wants a record of.
-    const appCommand = userPrompt.match(/^\/(notes|tasks|schedule)\s*$/i);
-    if (appCommand) {
-      setInput('');
-      await openChatApp(appCommand[1].toLowerCase());
-      return;
+    // Execute Antigravity-style slash / Actions (without recording utility commands as LLM turns)
+    const slashParsed = !isVoicePrompt ? parseSlashCommand(userPrompt) : null;
+    let workflowOutcome = null;
+    if (slashParsed) {
+      const outcome = await executeSlashAction(slashParsed, userPrompt);
+      if (outcome === true) return;
+      if (outcome && typeof outcome === 'object') {
+        workflowOutcome = outcome;
+      }
     }
-    const deviceOutcome = await handleIfDeviceCommand(userPrompt);
+    const pendingMentions = attachedMentions.slice();
+    const hasMentions = pendingMentions.length > 0 || /@\[[a-z]+:[^\]\r\n]+\]/.test(userPrompt);
+    const deviceOutcome = workflowOutcome || hasMentions ? null : await handleIfDeviceCommand(userPrompt);
     if (isVoicePrompt && voiceSession !== voiceSessionRef.current) return;
     if (deviceOutcome) {
       setInput('');
@@ -5240,16 +5620,42 @@ const ChatArea = ({
     setIsTranslating(false);
 
     setInput('');
+    setAttachedMentions([]);
     // Collapse the composer back to a single row once the message is sent.
     if (composerRef.current) composerRef.current.style.height = 'auto';
     setStreaming(true);
     streamingRef.current = true;
     incomingQueueRef.current = [];
 
+    // Resolve any attached or typed @ Mentions into real workspace/doc/agent/plugin context.
+    const rawForMentions = workflowOutcome ? (slashParsed?.args || userPrompt) : userPrompt;
+    const resolvedMentions = hasMentions
+      ? await resolveMentionsForSend({
+          prompt: rawForMentions,
+          attachedMentions: pendingMentions,
+          knownCandidates: mentionCandidates,
+          apiBase: API_BASE,
+          fetchWithAuth,
+          pagesApi,
+          noBackend: noBackend(),
+        })
+      : { augmentedPrompt: rawForMentions, displayPrompt: rawForMentions, agentSystemPrompt: '', useTeamDirector: false, resolvedCount: 0 };
+
+    const displayPrompt = workflowOutcome
+      ? `/${workflowOutcome.workflowAction} ${resolvedMentions.displayPrompt}`.trim()
+      : (resolvedMentions.displayPrompt || userPrompt);
+    const executionPrompt = workflowOutcome
+      ? buildWorkflowPrompt(workflowOutcome.workflowAction, resolvedMentions.augmentedPrompt)
+      : (resolvedMentions.augmentedPrompt || userPrompt);
+    const effectiveCustomInstructions = [
+      activeCustomAgent?.system_prompt,
+      resolvedMentions.agentSystemPrompt,
+    ].filter(Boolean).join('\n\n') || undefined;
+
     const userMessage = {
       id: Date.now(),
       role: 'user',
-      content: userPrompt,
+      content: displayPrompt,
       created_at: new Date().toISOString(),
     };
 
@@ -5270,7 +5676,7 @@ const ChatArea = ({
     // The first message names the conversation; the sidebar hears it here
     // rather than waiting for the next reload (the server saves the same name).
     window.dispatchEvent(new CustomEvent('smaran:session-named', {
-      detail: { id: targetSessionId, title: String(userPrompt || '').trim().slice(0, 30) },
+      detail: { id: targetSessionId, title: String(displayPrompt || '').trim().slice(0, 30) },
     }));
     haptic('send');
 
@@ -5336,8 +5742,8 @@ const ChatArea = ({
     // Something to do on the computer, and the computer is not answering:
     // said as it is. Left to the phone's model it answered "Calculator khul
     // gaya hai" once, and how-to steps the next time (2026-10-11).
-    if (onDevice && loadLink()?.url && /\b(pc|computer|laptop|desktop)\b/i.test(userPrompt)
-        && /\b(kholo|khol|band|chalao|chala|bajao|dhoond|dhund|likho|bhejo|hatao|mitao|badlo|karo|kar do|open|close|start|launch|play|pause|stop|search|find|type|write|send|delete|install|turn|switch|restart|shut ?down|lock|screenshot)\b/i.test(userPrompt)) {
+    if (onDevice && loadLink()?.url && /\b(pc|computer|laptop|desktop)\b/i.test(executionPrompt)
+        && /\b(kholo|khol|band|chalao|chala|bajao|dhoond|dhund|likho|bhejo|hatao|mitao|badlo|karo|kar do|open|close|start|launch|play|pause|stop|search|find|type|write|send|delete|install|turn|switch|restart|shut ?down|lock|screenshot)\b/i.test(executionPrompt)) {
       const reply = 'Your computer is not answering right now, so nothing was done on it. Check that SMARAN is open there, then try again.';
       setMessages((prev) => prev.map((msg) => (msg.id === assistantMessage.id
         ? { ...msg, content: reply, isLoading: false, isAction: true } : msg)));
@@ -5348,13 +5754,14 @@ const ChatArea = ({
 
     if (onDevice) {
       await answerOnDevice({
-        prompt: userPrompt,
+        prompt: executionPrompt,
         sessionId: targetSessionId,
         assistantMessage,
         userMessage,
         prior: deviceHistory,
         spoken: isVoiceTurn,
         voiceSession,
+        customInstructions: effectiveCustomInstructions || '',
       });
       return;
     }
@@ -5371,15 +5778,14 @@ const ChatArea = ({
      * folder here sent every such task to chat, which answered "save this
      * code to fizz.py and run it yourself". */
     // Team: the orchestrator plans, the best models build, it reviews.
-    if (activeSection === 'code' && codeTeam && !isVoiceTurn && !noBackend()) {
-      window.dispatchEvent(new CustomEvent('smaran:director-run', { detail: { request: userPrompt } }));
+    if (activeSection === 'code' && (codeTeam || resolvedMentions.useTeamDirector || workflowOutcome?.forceTeam) && !isVoiceTurn && !noBackend()) {
+      window.dispatchEvent(new CustomEvent('smaran:director-run', { detail: { request: executionPrompt } }));
       setInput('');
+      releaseSend(mySend);
       return;
     }
     if (activeSection === 'code' && !isVoiceTurn && !noBackend()) {
-      await runCodeAgent({ userPrompt, assistantId: assistantMessage.id, sessionId: targetSessionId, sendId: mySend });
-      // The run is over; the companion stops saying "Crafting response…".
-      window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'review', message: 'SMARAN Code finished' } }));
+      await runCodeAgent({ userPrompt: executionPrompt, assistantId: assistantMessage.id, sessionId: targetSessionId, sendId: mySend });
       return;
     }
 
@@ -5389,7 +5795,7 @@ const ChatArea = ({
     // resume ki file dhoondo" pressed the media play/pause key.
     // Typed text is always checked - also while the call panel is open, which
     // made isVoiceTurn true and sent "notepad kholo..." to the chat model.
-    if (!isVoicePrompt && await doIfAsked(userPrompt, { assistantId: assistantMessage.id })) {
+    if (!isVoicePrompt && !workflowOutcome && !hasMentions && await doIfAsked(userPrompt, { assistantId: assistantMessage.id })) {
       releaseSend(mySend);
       window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'waving', message: 'Done!' } }));
       return;
@@ -5413,16 +5819,19 @@ const ChatArea = ({
       spokenUpto += done[0].length;
     };
     let displayedResponse = '';
+    const chatController = new AbortController();
+    chatAbortRef.current = chatController;
     try {
       const res = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
+        signal: chatController.signal,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           session_id: targetSessionId,
-          prompt: userPrompt,
+          prompt: executionPrompt,
           // A spoken turn is a conversation, not a research request. Forcing web
           // or document grounding onto it makes the assistant read out search
           // results ("Based on retrieved context: ...") instead of answering,
@@ -5452,7 +5861,7 @@ const ChatArea = ({
           section: activeSection,
           workspace_root: workspaceStatus?.root || undefined,
           ask_for_approval: askForApproval,
-          custom_instructions: activeCustomAgent?.system_prompt || undefined,
+          custom_instructions: effectiveCustomInstructions,
           ...getCloudRoutingPayload(),
         }),
       });
@@ -5578,22 +5987,29 @@ const ChatArea = ({
         }
       }
     } catch (err) {
-      const refusal = err?.refusal === true;
-      if (!refusal) {
-        console.error(err);
-        window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'failed', message: 'Something went wrong' } }));
+      if (err?.name === 'AbortError') {
+        const stoppedText = fullResponseText.trim() || displayedResponse.trim() || 'Stopped.';
+        fullResponseText = stoppedText;
+        displayedResponse = stoppedText;
+      } else {
+        const refusal = err?.refusal === true;
+        if (!refusal) {
+          console.error(err);
+          window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'failed', message: 'Something went wrong' } }));
+        }
+        const errMsg = refusal ? err.message : `Request failed: ${err.message || 'Unable to communicate with the AI model.'}`;
+        fullResponseText = errMsg;
+        displayedResponse = errMsg;
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === assistantMessage.id
+              ? { ...msg, content: errMsg, isLoading: false, ...(refusal ? { isRefusal: true } : {}) }
+              : msg
+          )
+        );
       }
-      const errMsg = refusal ? err.message : `Request failed: ${err.message || 'Unable to communicate with the AI model.'}`;
-      fullResponseText = errMsg;
-      displayedResponse = errMsg;
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === assistantMessage.id
-            ? { ...msg, content: errMsg, isLoading: false, ...(refusal ? { isRefusal: true } : {}) }
-            : msg
-        )
-      );
     } finally {
+      if (chatAbortRef.current === chatController) chatAbortRef.current = null;
       if (typewriterTimerRef.current) {
         clearInterval(typewriterTimerRef.current);
         typewriterTimerRef.current = null;
@@ -6621,50 +7037,6 @@ const ChatArea = ({
               <GitBranch className="h-3.5 w-3.5 text-emerald-400" /> {workspaceStatus.git.branch}
             </span>
           )}
-
-          {activeSection === 'code' && (
-            <button
-              type="button"
-              onClick={cycleApprovalMode}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition cursor-pointer ${
-                approvalMode === 'manual'
-                  ? 'border-emerald-500/60 bg-emerald-950/40 text-emerald-300'
-                  : approvalMode === 'smart'
-                    ? 'border-sky-500/60 bg-sky-950/40 text-sky-300'
-                    : 'border-amber-500/60 bg-amber-950/40 text-amber-300'
-              }`}
-              title={{
-                manual: 'Manual: every file change and command waits for your Allow. Click to switch to Smart.',
-                smart: 'Smart: reads, file edits (undoable) and known-safe commands like tests run; anything else asks. Click to switch to Off.',
-                off: 'Off: nothing asks, except catastrophic commands are always refused. Click to switch to Manual.',
-              }[approvalMode]}
-            >
-              <Shield className="h-3.5 w-3.5" />
-              <span>Approval: {{ manual: 'Manual', smart: 'Smart', off: 'Off' }[approvalMode]}</span>
-            </button>
-          )}
-          {activeSection === 'code' && (
-            <button
-              type="button"
-              onClick={() => setCodeAutonomy((lvl) => {
-                const next = lvl === 'factory' ? 'standard' : 'factory';
-                try { localStorage.setItem('sm_code_autonomy', next); } catch { /* private */ }
-                return next;
-              })}
-              aria-pressed={codeAutonomy === 'factory'}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition cursor-pointer ${
-                codeAutonomy === 'factory'
-                  ? 'border-fuchsia-500/70 bg-fuchsia-950/50 text-fuchsia-200 shadow-[0_0_12px_rgba(217,70,239,0.2)]'
-                  : 'border-zinc-700/80 bg-zinc-900/90 text-zinc-300 hover:border-fuchsia-500/50 hover:bg-zinc-800'
-              }`}
-              title={codeAutonomy === 'factory'
-                ? 'Software Factory ON (up to 120 steps, scaffolding, diagnostics & end-to-end verification gate). Click for Standard Agent.'
-                : 'Standard Agent (up to 48 focused steps). Click for Software Factory mode (full-stack apps + QA verification).'}
-            >
-              <Cpu className="h-3.5 w-3.5 text-fuchsia-400" />
-              <span>{codeAutonomy === 'factory' ? 'Factory · 120' : 'Standard'}</span>
-            </button>
-          )}
         </div>
         {deviceNotice && !voiceNotice && (
           <div
@@ -6706,7 +7078,8 @@ const ChatArea = ({
             </button>
           </div>
         )}
-        <form data-testid="chat-composer" ref={composerShellRef} onSubmit={handleSend} className="composer-shell max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 bg-gradient-to-b from-white/95 to-zinc-50/90 dark:from-zinc-900/95 dark:to-zinc-950/95 border border-indigo-300/60 dark:border-indigo-500/35 rounded-2xl sm:rounded-3xl p-2.5 sm:p-2.5 shadow-[0_14px_35px_-18px_rgba(99,102,241,0.55)] focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/35 focus-within:shadow-[0_0_38px_rgba(99,102,241,0.38)] transition-all w-full overflow-hidden">
+        <AttachedMentionsBar mentions={attachedMentions} onRemove={removeAttachedMention} />
+        <form data-testid="chat-composer" ref={composerShellRef} onSubmit={handleSend} className="composer-shell max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 bg-white/98 dark:bg-[#16171a]/96 border border-zinc-200/90 dark:border-white/[0.11] rounded-[24px] px-3 sm:px-4 pt-2.5 pb-2 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.6)] focus-within:border-zinc-400 dark:focus-within:border-zinc-600 focus-within:ring-1 focus-within:ring-indigo-500/25 transition-all w-full overflow-hidden">
           {/* Hidden file inputs */}
           <input
             type="file"
@@ -6726,91 +7099,593 @@ const ChatArea = ({
             className="hidden"
           />
 
-          {/* Desktop Left Tools (sm+) */}
-          <div className="composer-desktop-left hidden sm:flex items-center gap-1 shrink-0">
-            <div className="relative">
-              <button type="button" aria-expanded={appsMenuOpen}
-                      onClick={(e) => {
-                        const r = e.currentTarget.getBoundingClientRect();
-                        setAppsMenuAt({ left: r.left, bottom: window.innerHeight - r.top + 8 });
-                        setAppsMenuOpen((v) => !v);
-                      }}
-                      className="p-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl transition-colors cursor-pointer"
-                      title="Apps in this chat - Notes, Tasks, Schedule (or type /notes, /tasks, /schedule)">
-                <LayoutDashboard className="w-4 h-4" />
-              </button>
-              {/* Drawn on document.body, not inside the box: the composer
-                  clips what overflows it, so opening upward showed only the
-                  bottom of "Schedule", cut off (seen on the owner's PC). */}
-              {appsMenuOpen && appsMenuAt && createPortal(<>
-                <button type="button" aria-label="Close menu" onClick={() => setAppsMenuOpen(false)}
-                        className="fixed inset-0 z-[70] cursor-default bg-transparent" />
-                <div className="fixed z-[71] w-64 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-900"
-                     style={{ left: appsMenuAt.left, bottom: appsMenuAt.bottom }}>
-                  {[['notes', '📝 Notes', 'A notepad that keeps what you write'],
-                    ['tasks', '✅ Tasks', 'A to-do list, kept between visits'],
-                    ['schedule', '⏰ Schedule', 'Your real scheduled jobs']].map(([id, label, hint]) => (
-                    <button key={id} type="button" onClick={() => openChatApp(id)}
-                            className="block w-full rounded-xl px-3 py-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800">
-                      <span className="block text-xs font-bold text-zinc-900 dark:text-white">{label}</span>
-                      <span className="block text-[11px] text-zinc-600 dark:text-zinc-400">{hint}</span>
-                    </button>
-                  ))}
-                </div>
-              </>, document.body)}
-            </div>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={directUploading}
-              className="p-1.5 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl transition-colors cursor-pointer disabled:opacity-35"
-              title="Attach Files"
-            >
-              <Upload className="w-4 h-4" />
-            </button>
-            {/* The folder icon that stood here did the same thing as the
-                "Folder" chip in the row below - same ref, same handler - so
-                the composer offered folder upload twice, once labelled and
-                once not. The labelled one stays. */}
-          </div>
+          {/* Desktop Row 2 Left (sm+) — + button, Model Selector Pill, & subtle active state pills */}
+          {(() => {
+            const parsedModel = parseCloudModel(selectedModel);
+            const pillRole = noBackend()
+              ? providerLabel(deviceChoice.provider)
+              : codeTeam
+                ? 'Orchestrator'
+                : parsedModel
+                  ? (PROVIDER_LABEL[parsedModel.provider] || parsedModel.provider)
+                  : (!selectedModel || selectedModel === 'auto')
+                    ? 'Orchestrator'
+                    : 'Local';
+            const pillDetail = noBackend()
+              ? (deviceChoice.model || 'Select model')
+              : codeTeam
+                ? 'Team'
+                : parsedModel
+                  ? parsedModel.model
+                  : (!selectedModel || selectedModel === 'auto')
+                    ? (lastUsedModel || 'Auto Router')
+                    : selectedModel;
+            const openPlusAt = (target) => {
+              const r = target.getBoundingClientRect();
+              setPaletteState(null);
+              setModelMenuOpen(false);
+              setShieldMenuOpen(false);
+              setPlusMenuAt({ left: r.left, bottom: window.innerHeight - r.top + 8 });
+              setPlusMenuOpen((v) => !v);
+            };
+            const openModelMenuAt = (target) => {
+              if (noBackend()) {
+                openModelSheet();
+                return;
+              }
+              const r = target.getBoundingClientRect();
+              setPaletteState(null);
+              setPlusMenuOpen(false);
+              setShieldMenuOpen(false);
+              setModelMenuAt({ left: r.left, bottom: window.innerHeight - r.top + 8 });
+              setModelMenuOpen((v) => !v);
+            };
+            const openShieldAt = (target) => {
+              const r = target.getBoundingClientRect();
+              setPaletteState(null);
+              setPlusMenuOpen(false);
+              setModelMenuOpen(false);
+              setShieldMenuAt({ left: r.left, bottom: window.innerHeight - r.top + 8 });
+              setShieldMenuOpen((v) => !v);
+            };
 
-          {/* The textarea and the send buttons are deliberately not gated on
-              activeSessionId. The placeholder invites you to start a
-              conversation, so refusing keystrokes until one already existed
-              was the box contradicting itself - that was the dead composer on
-              mobile. handleSend creates the session when there is none. The
-              attach and upload buttons stay gated, because a file genuinely
-              has to be attached to something. */}
-          {/* Main Textarea Area */}
-          <div className="composer-input w-full sm:flex-1 relative min-w-0 flex items-center gap-1.5 order-first sm:order-none">
-            {/* Everything that used to be a row of chips below the box. */}
-            <button
-              type="button"
-              onClick={() => setMobileToolsOpen((open) => !open)}
-              /* composer-compact-more so the container query can bring it back.
-                 sm:hidden alone measures the viewport, while the rule that
-                 hides the desktop tool groups measures the workspace, and the
-                 two disagree whenever a sidebar or a split view makes the
-                 workspace narrower than the window. In that gap the desktop
-                 groups were hidden and this button - the only way to reach
-                 what they held - was hidden too, so Speak, Web, Compare,
-                 Attach and the language picker simply left the screen. */
-              className={`composer-compact-more sm:hidden h-8 w-8 rounded-xl shrink-0 flex items-center justify-center border transition-all cursor-pointer ${
-                mobileToolsOpen
-                  ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-500 rotate-45'
-                  : 'bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-              }`}
-              title="Attach, voice, web search and language"
-              aria-label="More"
-              aria-expanded={mobileToolsOpen}
-            >
-              <Plus className="w-4 h-4" />
-            </button>
+            return (
+              <>
+                <div className="composer-desktop-left hidden sm:flex items-center gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    data-testid="composer-plus-btn"
+                    aria-expanded={plusMenuOpen}
+                    onClick={(e) => openPlusAt(e.currentTarget)}
+                    className={`sm-circle-btn h-8 w-8 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                      plusMenuOpen
+                        ? 'bg-zinc-200 dark:bg-white/[0.14] text-zinc-900 dark:text-white rotate-45'
+                        : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
+                    }`}
+                    title="Mentions (@), Actions (/), attach files, Web, RAG, Team & Apps"
+                    aria-label="Open mentions, actions and tools menu"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="composer-model-pill"
+                    aria-expanded={modelMenuOpen}
+                    onClick={(e) => openModelMenuAt(e.currentTarget)}
+                    className="h-8 max-w-[260px] rounded-full border border-zinc-200 dark:border-white/[0.11] bg-zinc-100/90 dark:bg-white/[0.05] hover:bg-zinc-200/80 dark:hover:bg-white/[0.09] px-3 flex items-center gap-1.5 text-[12.5px] transition-colors cursor-pointer shrink-0"
+                    title={`${pillRole} · ${pillDetail} — click to switch model`}
+                  >
+                    <span className="font-bold text-zinc-900 dark:text-zinc-100 shrink-0">{pillRole}</span>
+                    <span className="truncate font-medium text-zinc-500 dark:text-zinc-400">{pillDetail}</span>
+                    <ChevronDown className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+                  </button>
+
+                  {isWebSearchEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => enableWebSearch(false)}
+                      className="h-6 rounded-full border border-blue-500/30 bg-blue-500/10 px-2 flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 cursor-pointer shrink-0"
+                      title="Live Web Search ON (click to turn off)"
+                    >
+                      <Globe className="w-3 h-3" /> Web
+                    </button>
+                  )}
+                  {isRagEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => enableRag(false)}
+                      className="h-6 rounded-full border border-purple-500/30 bg-purple-500/10 px-2 flex items-center gap-1 text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:bg-purple-500/20 cursor-pointer shrink-0"
+                      title="RAG Document Grounding ON (click to turn off)"
+                    >
+                      <Brain className="w-3 h-3" /> Files
+                    </button>
+                  )}
+                  {codeTeam && activeSection === 'code' && (
+                    <button
+                      type="button"
+                      onClick={() => setCodeTeam((on) => { try { localStorage.setItem('sm_code_team', on ? '0' : '1'); } catch {} return !on; })}
+                      className="h-6 rounded-full border border-cyan-500/35 bg-cyan-500/12 px-2 flex items-center gap-1 text-[11px] font-bold text-cyan-600 dark:text-cyan-300 hover:bg-cyan-500/20 cursor-pointer shrink-0"
+                      title="Multi-Agent Team ON (click to switch to single agent)"
+                    >
+                      <Users className="w-3 h-3" /> Team
+                    </button>
+                  )}
+                  {selectedLanguage !== 'en' && (
+                    <button
+                      type="button"
+                      onClick={(e) => openPlusAt(e.currentTarget)}
+                      className="h-6 rounded-full border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 px-2 text-[11px] font-bold text-zinc-700 dark:text-zinc-300 cursor-pointer shrink-0"
+                      title="Change response language"
+                    >
+                      {LANGUAGES.find((l) => l.code === selectedLanguage)?.flag} {selectedLanguage.toUpperCase()}
+                    </button>
+                  )}
+                  {Boolean((input || '').trim()) && (
+                    <button
+                      type="button"
+                      onClick={enhancePrompt}
+                      disabled={enhancing}
+                      className="sm-circle-btn h-7 w-7 rounded-full flex items-center justify-center text-fuchsia-500 dark:text-fuchsia-400 hover:bg-fuchsia-500/12 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+                      title="Enhance prompt"
+                      aria-label="Enhance prompt"
+                    >
+                      {enhancing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
+                </div>
+
+                {/* Desktop Row 2 Right (sm+) — Local Permissions (Code only), Mic, Voice Waveform Circle, Circular Blue Send / Stop */}
+                <div className="composer-desktop-right hidden sm:flex items-center gap-1.5 shrink-0">
+                  {activeSection === 'code' && (
+                    <button
+                      type="button"
+                      data-testid="composer-shield-btn"
+                      aria-expanded={shieldMenuOpen}
+                      onClick={(e) => openShieldAt(e.currentTarget)}
+                      className={`h-8 rounded-full border px-2.5 flex items-center gap-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        shieldMenuOpen
+                          ? 'bg-zinc-200 dark:bg-white/[0.14] border-zinc-300 dark:border-white/20 text-zinc-900 dark:text-white'
+                          : approvalMode === 'off'
+                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/15'
+                            : 'bg-zinc-100/90 dark:bg-white/[0.06] border-zinc-200 dark:border-white/[0.11] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/80 dark:hover:bg-white/[0.1]'
+                      }`}
+                      title={`Local Permissions: ${{ manual: 'Request Review', default: 'Default', smart: 'Auto', off: 'Turbo' }[approvalMode] || 'Auto'} · ${codeAutonomy === 'factory' ? 'Factory 120' : 'Standard'}`}
+                      aria-label="Local permissions policy"
+                    >
+                      <Shield className="w-3.5 h-3.5 shrink-0" />
+                      <span>{{ manual: 'Review', default: 'Default', smart: 'Auto', off: 'Turbo' }[approvalMode] || 'Auto'}</span>
+                      <ChevronDown className="w-3 h-3 opacity-70 shrink-0" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    data-testid="composer-mic-btn"
+                    onClick={() => window.dispatchEvent(new CustomEvent('smaran:toggle-dictation'))}
+                    className={`sm-circle-btn h-8 w-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                      isDictating
+                        ? 'bg-rose-500/20 text-rose-500 animate-pulse'
+                        : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
+                    }`}
+                    title={isDictating ? 'Stop dictating' : 'Dictate — speak and it types for you'}
+                    aria-label={isDictating ? 'Stop dictating' : 'Dictate'}
+                  >
+                    <Mic className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="composer-voice-btn"
+                    onClick={openVoiceMode}
+                    className="sm-circle-btn relative h-8 w-8 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0"
+                    title={import.meta.env.VITE_STORE_BUILD === '1' ? 'Speak — SMARAN.AI voice (hands-free)' : 'Speak — SMARAN.AI Jarvis (hands-free voice)'}
+                    aria-label="Open hands-free voice conversation"
+                  >
+                    <AudioLines className="w-4 h-4" />
+                    <Sparkles className="w-2.5 h-2.5 absolute top-1 right-1 text-amber-400 dark:text-indigo-600" />
+                  </button>
+
+                  {streaming ? (
+                    <button
+                      type="button"
+                      data-testid="composer-stop-btn"
+                      onClick={handleStopGeneration}
+                      className="sm-circle-btn h-8 w-8 rounded-full bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-300 dark:hover:bg-zinc-700 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                      title="Stop generating"
+                      aria-label="Stop response"
+                    >
+                      <Square className="w-3 h-3 fill-rose-500 text-rose-500" />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      data-testid="composer-send-btn"
+                      onClick={(e) => { e.preventDefault(); handleSend(e); }}
+                      disabled={(!input.trim() && !attachedMentions.length) || directUploading}
+                      className="sm-circle-btn h-8 w-8 rounded-full flex items-center justify-center bg-[#3b82f6] hover:bg-[#2563eb] text-white disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-400 dark:disabled:text-zinc-600 shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer disabled:hover:scale-100 disabled:shadow-none shrink-0"
+                      title="Send Message"
+                      aria-label="Send Message"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Compact / Mobile Row 2 (<= 820px workspace or phone) — Exact Antigravity bottom bar */}
+                <div className="composer-compact-tools sm:hidden flex items-center justify-between gap-1.5 w-full">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setMobileToolsOpen((open) => !open)}
+                      className={`composer-compact-more sm:hidden sm-circle-btn h-8 w-8 rounded-full shrink-0 flex items-center justify-center transition-all cursor-pointer ${
+                        mobileToolsOpen
+                          ? 'bg-zinc-200 dark:bg-white/[0.14] text-zinc-900 dark:text-white rotate-45'
+                          : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
+                      }`}
+                      title="Mentions, actions, attach, voice, web search & language"
+                      aria-label="More"
+                      aria-expanded={mobileToolsOpen}
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => openModelMenuAt(e.currentTarget)}
+                      className="h-8 max-w-[165px] rounded-full border border-zinc-200 dark:border-white/[0.11] bg-zinc-100/90 dark:bg-white/[0.05] px-2.5 flex items-center gap-1 text-xs transition-colors cursor-pointer min-w-0"
+                      title={`${pillRole} · ${pillDetail}`}
+                    >
+                      <span className="font-bold text-zinc-900 dark:text-zinc-100 truncate">{pillRole}</span>
+                      <ChevronDown className="w-3 h-3 text-zinc-500 shrink-0" />
+                    </button>
+
+                    {noBackend() && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (recorderRef.current) {
+                            const rec = recorderRef.current;
+                            recorderRef.current = null;
+                            setRecordingSince(0);
+                            try {
+                              const { base64, seconds } = await rec.stop();
+                              if (seconds < 0.4) return;
+                              voiceClipRef.current = base64;
+                              handleSend(null, `🎤 Voice message (${seconds.toFixed(1)} s)`, false);
+                            } catch (error) {
+                              window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Could not record: ${error.message}` } }));
+                            }
+                            return;
+                          }
+                          try {
+                            const { startRecording } = await import('../utils/wavRecorder');
+                            recorderRef.current = await startRecording();
+                            setRecordingSince(Date.now());
+                          } catch (error) {
+                            window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Microphone unavailable: ${error.message}` } }));
+                          }
+                        }}
+                        className={`h-8 shrink-0 rounded-full border px-2 flex items-center justify-center gap-1 text-[11px] font-bold transition-all ${
+                          recordingSince
+                            ? 'bg-rose-500/20 border-rose-500/50 text-rose-500'
+                            : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
+                        }`}
+                        title={recordingSince ? 'Stop and send the voice message' : 'Record a voice message for the phone model'}
+                        aria-label={recordingSince ? 'Stop and send voice message' : 'Record voice message'}
+                      >
+                        {recordingSince ? <><Square className="w-3 h-3" /> Send</> : <AudioLines className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {activeSection === 'code' && (
+                      <button
+                        type="button"
+                        onClick={(e) => openShieldAt(e.currentTarget)}
+                        className={`h-8 rounded-full border px-2 flex items-center gap-1 text-[11px] font-medium cursor-pointer ${
+                          approvalMode === 'off'
+                            ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                            : 'bg-zinc-100/90 dark:bg-white/[0.06] border-zinc-200 dark:border-white/[0.11] text-zinc-700 dark:text-zinc-200'
+                        }`}
+                        title={`Local Permissions: ${{ manual: 'Request Review', default: 'Default', smart: 'Auto', off: 'Turbo' }[approvalMode] || 'Auto'}`}
+                        aria-label="Local permissions policy"
+                      >
+                        <Shield className="w-3.5 h-3.5" />
+                        <span>{{ manual: 'Review', default: 'Default', smart: 'Auto', off: 'Turbo' }[approvalMode] || 'Auto'}</span>
+                        <ChevronDown className="w-3 h-3 opacity-70" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new CustomEvent('smaran:toggle-dictation'))}
+                      className={`sm-circle-btn h-8 w-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                        isDictating
+                          ? 'bg-rose-500/20 text-rose-500 animate-pulse'
+                          : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.08]'
+                      }`}
+                      title={isDictating ? 'Stop dictating' : 'Dictate — speak and it types for you'}
+                      aria-label={isDictating ? 'Stop dictating' : 'Dictate'}
+                    >
+                      <Mic className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={openVoiceMode}
+                      className="sm-circle-btn relative h-8 w-8 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center shadow-sm cursor-pointer shrink-0"
+                      title="Speak — Voice conversation"
+                      aria-label="Open hands-free voice conversation"
+                    >
+                      <AudioLines className="w-4 h-4" />
+                    </button>
+
+                    {streaming ? (
+                      <button
+                        type="button"
+                        onClick={handleStopGeneration}
+                        className="composer-compact-send sm:hidden sm-circle-btn w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 flex items-center justify-center shrink-0 cursor-pointer"
+                        title="Stop generating"
+                        aria-label="Stop response"
+                      >
+                        <Square className="w-3 h-3 fill-rose-500 text-rose-500" />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        onClick={(e) => { e.preventDefault(); handleSend(e); }}
+                        disabled={(!input.trim() && !attachedMentions.length) || directUploading}
+                        className="composer-compact-send sm:hidden sm-circle-btn w-8 h-8 rounded-full bg-[#3b82f6] hover:bg-[#2563eb] text-white flex items-center justify-center shrink-0 shadow-sm transition-all cursor-pointer disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-400 disabled:shadow-none"
+                        title="Send Message"
+                        aria-label="Send Message"
+                      >
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {mobileToolsOpen && (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Close menu"
+                        onClick={() => setMobileToolsOpen(false)}
+                        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]"
+                      />
+                      <div
+                        className="fixed left-2 right-2 z-[60] max-h-[70dvh] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#18191c] shadow-2xl"
+                        style={{ bottom: 'calc(var(--sm-composer-h, 84px) + 14px)' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openPalette('mention')}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800"
+                        >
+                          <AtSign className="w-4 h-4 text-indigo-500 shrink-0" />
+                          <span className="flex-1">Mentions</span>
+                          <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Agents, docs, files</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openPalette('action')}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 border-b border-zinc-200/70 dark:border-zinc-800"
+                        >
+                          <SquareSlash className="w-4 h-4 text-violet-500 shrink-0" />
+                          <span className="flex-1">Actions</span>
+                          <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">/plan, /learn, /vision</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => { setMobileToolsOpen(false); openVoiceMode(); }}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800"
+                        >
+                          <Volume2 className="w-4 h-4 text-violet-500 shrink-0" />
+                          <span className="flex-1">Speak</span>
+                          <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Voice conversation</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => { setMobileToolsOpen(false); fileInputRef.current?.click(); }}
+                          disabled={directUploading}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
+                        >
+                          <Upload className="w-4 h-4 text-indigo-500 shrink-0" />
+                          <span className="flex-1">Attach files</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => { enableRag(!isRagEnabled); setMobileToolsOpen(false); }}
+                          disabled={directUploading}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
+                        >
+                          <Brain className="w-4 h-4 text-purple-500 shrink-0" />
+                          <span className="flex-1">Answer from my files</span>
+                          <span className={`text-[11px] font-black ${isRagEnabled ? 'text-purple-500' : 'text-zinc-400'}`}>
+                            {isRagEnabled ? 'ON' : 'OFF'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => { enableWebSearch(!isWebSearchEnabled); setMobileToolsOpen(false); }}
+                          disabled={directUploading}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
+                        >
+                          <Globe className="w-4 h-4 text-blue-500 shrink-0" />
+                          <span className="flex-1">Search the live web</span>
+                          <span className={`text-[11px] font-black ${isWebSearchEnabled ? 'text-blue-500' : 'text-zinc-400'}`}>
+                            {isWebSearchEnabled ? 'ON' : 'OFF'}
+                          </span>
+                        </button>
+
+                        {activeSection === 'code' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCodeTeam((on) => { try { localStorage.setItem('sm_code_team', on ? '0' : '1'); } catch {} return !on; });
+                              setMobileToolsOpen(false);
+                            }}
+                            className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800"
+                          >
+                            <Users className="w-4 h-4 text-cyan-500 shrink-0" />
+                            <span className="flex-1">Multi-Agent Team</span>
+                            <span className={`text-[11px] font-black ${codeTeam ? 'text-cyan-400' : 'text-zinc-400'}`}>
+                              {codeTeam ? 'ON' : 'OFF'}
+                            </span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={enhancing || !(input || '').trim()}
+                          onClick={() => { setMobileToolsOpen(false); enhancePrompt(); }}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
+                        >
+                          <Wand2 className="w-4 h-4 text-fuchsia-500 shrink-0" />
+                          <span className="flex-1">Enhance prompt</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => { setMobileToolsOpen(false); setComparePrompt(input); setIsModelCompareOpen(true); }}
+                          className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800"
+                        >
+                          <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+                          <span className="flex-1">Compare Models</span>
+                        </button>
+
+                        <div className="flex items-center gap-3 px-4 py-3 border-t border-zinc-200 dark:border-zinc-800">
+                          <Globe className="w-4 h-4 text-indigo-500 shrink-0" />
+                          <span className="flex-1 text-sm font-bold text-zinc-900 dark:text-zinc-100">Reply in</span>
+                          <select
+                            aria-label="Reply language"
+                            value={selectedLanguage}
+                            onChange={(e) => setSelectedLanguage(e.target.value)}
+                            className="text-sm font-bold text-zinc-900 dark:text-zinc-100 bg-transparent outline-none"
+                          >
+                            {LANGUAGES.map((l) => (
+                              <option key={l.code} value={l.code} className="bg-white dark:bg-zinc-900">{l.flag} {l.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            );
+          })()}
+
+          <PlusMenuPortal
+            open={plusMenuOpen}
+            anchor={plusMenuAt}
+            onClose={() => setPlusMenuOpen(false)}
+            onOpenMentions={() => openPalette('mention')}
+            onOpenActions={() => openPalette('action')}
+            onAttachFiles={() => fileInputRef.current?.click()}
+            onAttachFolder={() => folderInputRef.current?.click()}
+            onOpenApp={(appId) => openChatApp(appId)}
+            isWebSearchEnabled={isWebSearchEnabled}
+            onToggleWebSearch={(v) => enableWebSearch(v)}
+            isRagEnabled={isRagEnabled}
+            onToggleRag={(v) => enableRag(v)}
+            codeTeam={codeTeam}
+            onToggleCodeTeam={() => setCodeTeam((on) => { try { localStorage.setItem('sm_code_team', on ? '0' : '1'); } catch {} return !on; })}
+            autoCorrect={autoCorrect}
+            onToggleAutoCorrect={() => { toggleAutoCorrect(); notify(autoCorrect ? 'Auto-correct before sending is off.' : 'Auto-correct before sending is on.'); }}
+            onEnhancePrompt={enhancePrompt}
+            enhancing={enhancing}
+            canEnhance={Boolean((input || '').trim())}
+            onOpenCompare={() => { setComparePrompt(input); setIsModelCompareOpen(true); }}
+            selectedLanguage={selectedLanguage}
+            languages={LANGUAGES}
+            onChangeLanguage={(lang) => setSelectedLanguage(lang)}
+            activeSection={activeSection}
+          />
+
+          <ModelSelectorPortal
+            open={modelMenuOpen}
+            anchor={modelMenuAt}
+            onClose={() => setModelMenuOpen(false)}
+            selectedModel={selectedModel}
+            onSelectModel={onSelectModel}
+            codeTeam={codeTeam}
+            onSetCodeTeam={(on) => setCodeTeam(() => { try { localStorage.setItem('sm_code_team', on ? '1' : '0'); } catch {} return on; })}
+            activeSection={activeSection}
+            apiBase={API_BASE}
+            fetchWithAuth={fetchWithAuth}
+            onOpenUsage={onOpenAnalytics}
+            onOpenModelHub={onOpenModelHub}
+          />
+
+          <ShieldPolicyPortal
+            open={shieldMenuOpen}
+            anchor={shieldMenuAt}
+            onClose={() => setShieldMenuOpen(false)}
+            approvalMode={approvalMode}
+            onSelectApprovalMode={selectApprovalMode}
+            codeAutonomy={codeAutonomy}
+            onToggleAutonomy={() => setCodeAutonomy((lvl) => {
+              const next = lvl === 'factory' ? 'standard' : 'factory';
+              try { localStorage.setItem('sm_code_autonomy', next); } catch {}
+              return next;
+            })}
+            activeSection={activeSection}
+          />
+
+          <ComposerAutocompletePortal
+            open={Boolean(paletteState)}
+            mode={paletteState?.mode || 'mention'}
+            anchor={paletteAnchor}
+            items={paletteItems}
+            activeIndex={safePaletteIndex}
+            onHoverIndex={setPaletteIndex}
+            onSelect={handlePaletteSelect}
+            onClose={() => setPaletteState(null)}
+            mentionCategory={mentionCategory}
+            onMentionCategoryChange={(cat) => { setMentionCategory(cat); setPaletteIndex(0); }}
+            query={paletteState?.query || ''}
+            loading={mentionsLoading}
+            workspaceOpen={Boolean(workspaceStatus?.open)}
+          />
+
+          {/* Row 1: Full-width clean Antigravity textarea */}
+          <div className="composer-input w-full relative min-w-0 flex items-center order-first">
             <textarea
               ref={composerRef}
               value={input}
               onChange={handleInputChange}
               onKeyDown={(e) => {
+                if (paletteState) {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setPaletteIndex((i) => (paletteItems.length ? (i + 1) % paletteItems.length : 0));
+                    return;
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setPaletteIndex((i) => (paletteItems.length ? (i - 1 + paletteItems.length) % paletteItems.length : 0));
+                    return;
+                  }
+                  if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                    if (paletteItems.length > 0) {
+                      e.preventDefault();
+                      handlePaletteSelect(paletteItems[safePaletteIndex]);
+                      return;
+                    }
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setPaletteState(null);
+                    return;
+                  }
+                }
                 const isShortcut = e.ctrlKey || e.metaKey;
                 if (isShortcut) {
                   const allowedKeys = ['c', 'x', 'v', 'a', 'z', 'y', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
@@ -6830,291 +7705,21 @@ const ChatArea = ({
               placeholder={
                 activeSection === 'code'
                   ? (workspaceStatus?.open
-                      ? `Ask SMARAN Code to build, test, refactor, or run tasks in ${String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop()}...`
-                      : 'Ask SMARAN Code to write code, build apps, debug, or run terminal commands...')
+                      ? `Ask anything in ${String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop()}, @ to mention, / for actions`
+                      : 'Ask anything, @ to mention, / for actions')
                   : isRagEnabled
-                    ? 'Ask from uploaded files...'
+                    ? 'Ask from uploaded files, @ to mention, / for actions'
                     : isWebSearchEnabled
-                      ? 'Search the live web...'
-                      : 'Ask SMARAN AI anything...'
+                      ? 'Ask anything, @ to mention, / for actions'
+                      : 'Ask anything, @ to mention, / for actions'
               }
               disabled={streaming || directUploading}
               rows={1}
-              className="w-full bg-transparent border-none outline-none focus:outline-none focus:ring-0 text-[13px] sm:text-sm text-zinc-900 dark:text-zinc-100 font-semibold resize-none min-h-[38px] max-h-32 py-2 px-1 sm:px-2 leading-snug"
+              className="w-full bg-transparent border-none outline-none focus:outline-none focus:ring-0 text-[13.5px] sm:text-sm text-zinc-900 dark:text-zinc-100 font-medium placeholder:text-zinc-400 dark:placeholder:text-zinc-500 resize-none min-h-[38px] max-h-36 py-1.5 px-1 leading-relaxed"
             />
             {isTranslating && (
-              <span className="absolute right-10 sm:right-2 top-2 text-[10px] text-indigo-500 font-bold animate-pulse">Translating...</span>
+              <span className="absolute right-2 top-1.5 text-[10px] text-indigo-500 font-bold animate-pulse">Translating...</span>
             )}
-
-            {/* A voice message the phone's own model listens to - recorded,
-                shown as a clip and sent as audio, as Google AI Edge Gallery
-                does. Only where the phone answers by itself. */}
-            {noBackend() && (
-              <button
-                type="button"
-                onClick={async () => {
-                  if (recorderRef.current) {
-                    const rec = recorderRef.current;
-                    recorderRef.current = null;
-                    setRecordingSince(0);
-                    try {
-                      const { base64, seconds } = await rec.stop();
-                      if (seconds < 0.4) return;
-                      voiceClipRef.current = base64;
-                      handleSend(null, `🎤 Voice message (${seconds.toFixed(1)} s)`, false);
-                    } catch (error) {
-                      window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Could not record: ${error.message}` } }));
-                    }
-                    return;
-                  }
-                  try {
-                    const { startRecording } = await import('../utils/wavRecorder');
-                    recorderRef.current = await startRecording();
-                    setRecordingSince(Date.now());
-                  } catch (error) {
-                    window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Microphone unavailable: ${error.message}` } }));
-                  }
-                }}
-                className={`h-8 shrink-0 rounded-xl border px-2 flex items-center justify-center gap-1 text-[11px] font-bold transition-all ${
-                  recordingSince
-                    ? 'bg-rose-500/20 border-rose-500/50 text-rose-500'
-                    : 'bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                }`}
-                title={recordingSince ? 'Stop and send the voice message' : 'Record a voice message for the phone model'}
-                aria-label={recordingSince ? 'Stop and send voice message' : 'Record voice message'}
-              >
-                {recordingSince ? <><Square className="w-3 h-3" /> Send</> : <AudioLines className="w-3.5 h-3.5" />}
-              </button>
-            )}
-            {/* Mobile Send Button */}
-            {/* Dictation. It types what you say into the box beside it, which
-                is where it belongs - the only way to start it was a row in the
-                sidebar, and on a phone the sidebar is behind the menu. So on a
-                phone you had to open the menu, find Voice, and by then you had
-                lost sight of the box it types into. */}
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('smaran:toggle-dictation'))}
-              className={`h-8 w-8 rounded-xl shrink-0 flex items-center justify-center transition-all cursor-pointer border ${
-                isDictating
-                  ? 'bg-rose-500/20 border-rose-500/50 text-rose-400 animate-pulse'
-                  : 'bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-indigo-500'
-              }`}
-              title={isDictating ? 'Stop dictating' : 'Dictate — speak and it types for you'}
-              aria-label={isDictating ? 'Stop dictating' : 'Dictate'}
-            >
-              <Mic className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="submit"
-              disabled={!input.trim() || streaming || directUploading}
-              className="composer-compact-send sm:hidden w-8 h-8 rounded-xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-500/30 transition-all cursor-pointer disabled:opacity-30 disabled:shadow-none"
-              title="Send Message"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* One button, not a row of them.
-              The strip that stood here held Speak, Attach, RAG, Web, Compare
-              and a language menu, all at once, on a screen four inches wide:
-              it wrapped to two lines, pushed the box up, and its labels were
-              cut. Everything it did is still here, behind the plus - which is
-              where a phone puts this. */}
-          <div className="composer-compact-tools sm:hidden">
-            {mobileToolsOpen && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Close menu"
-                  onClick={() => setMobileToolsOpen(false)}
-                  className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]"
-                />
-                {/* Fixed, not absolute. Inside the composer it was trapped in
-                    the footer's stacking context, so the floating pet - a
-                    z-30 element in a higher context - was drawn over the
-                    language row. */}
-                <div
-                  className="fixed left-2 right-2 z-[60] rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xl overflow-hidden"
-                  style={{ bottom: 'calc(var(--sm-composer-h, 84px) + 14px)' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => { setMobileToolsOpen(false); openVoiceMode(); }}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800"
-                  >
-                    <Volume2 className="w-4 h-4 text-violet-500 shrink-0" />
-                    <span className="flex-1">Speak</span>
-                    <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Voice conversation</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => { setMobileToolsOpen(false); fileInputRef.current?.click(); }}
-                    disabled={directUploading}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
-                  >
-                    <Upload className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <span className="flex-1">Attach files</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => { enableRag(!isRagEnabled); setMobileToolsOpen(false); }}
-                    disabled={directUploading}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
-                  >
-                    <Brain className="w-4 h-4 text-purple-500 shrink-0" />
-                    <span className="flex-1">Answer from my files</span>
-                    <span className={`text-[11px] font-black ${isRagEnabled ? 'text-purple-500' : 'text-zinc-400'}`}>
-                      {isRagEnabled ? 'ON' : 'OFF'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => { enableWebSearch(!isWebSearchEnabled); setMobileToolsOpen(false); }}
-                    disabled={directUploading}
-                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800 disabled:opacity-40"
-                  >
-                    <Globe className="w-4 h-4 text-blue-500 shrink-0" />
-                    <span className="flex-1">Search the live web</span>
-                    <span className={`text-[11px] font-black ${isWebSearchEnabled ? 'text-blue-500' : 'text-zinc-400'}`}>
-                      {isWebSearchEnabled ? 'ON' : 'OFF'}
-                    </span>
-                  </button>
-
-
-                  <div className="flex items-center gap-3 px-4 py-3 border-t border-zinc-200 dark:border-zinc-800">
-                    <Globe className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <span className="flex-1 text-sm font-bold text-zinc-900 dark:text-zinc-100">Reply in</span>
-                    <select
-                      aria-label="Reply language"
-                      value={selectedLanguage}
-                      onChange={(e) => setSelectedLanguage(e.target.value)}
-                      className="text-sm font-bold text-zinc-900 dark:text-zinc-100 bg-transparent outline-none"
-                    >
-                      {LANGUAGES.map((l) => (
-                        <option key={l.code} value={l.code} className="bg-white dark:bg-zinc-900">{l.flag} {l.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Desktop Right Tools (sm+) — Single Continuous Row */}
-          <div className="composer-desktop-right hidden sm:flex items-center gap-1.5 shrink-0">
-            {/* RAG Toggle */}
-            <button
-              type="button"
-              onClick={() => enableRag(!isRagEnabled)}
-              disabled={directUploading}
-              className={`h-8 px-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-35 shrink-0 flex items-center gap-1 text-xs font-bold ${
-                isRagEnabled
-                  ? 'bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/30'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
-              }`}
-              title={isRagEnabled ? 'RAG Document Grounding ON' : 'Direct AI Mode'}
-            >
-              <Brain className={`w-3.5 h-3.5 ${isRagEnabled ? 'text-purple-600 dark:text-purple-400' : ''}`} />
-              <span>{isRagEnabled ? 'RAG ON' : 'Direct AI'}</span>
-            </button>
-
-            {/* Web Toggle */}
-            <button
-              type="button"
-              onClick={() => enableWebSearch(!isWebSearchEnabled)}
-              disabled={directUploading}
-              className={`h-8 px-2.5 rounded-xl transition-all cursor-pointer disabled:opacity-35 shrink-0 flex items-center gap-1 text-xs font-bold ${
-                isWebSearchEnabled
-                  ? 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
-              }`}
-              title={isWebSearchEnabled ? 'Web search is on - how deep to search and where (news, papers, forums) is chosen from your question' : 'Web search is off'}
-            >
-              <Globe className={`w-3.5 h-3.5 ${isWebSearchEnabled ? 'animate-pulse text-blue-500' : ''}`} />
-              <span>{isWebSearchEnabled ? 'Web ON' : 'Web OFF'}</span>
-            </button>
-
-
-            {/* The Wake button stood here. It defaulted to off, so the wake
-                phrase only worked if you found the button and pressed it,
-                every session - which is the opposite of what a wake phrase
-                is for. Listening is on by default now and switchable in
-                settings, so the composer does not need a control for it. */}
-
-            {activeSection === 'code' && (
-              <button type="button"
-                onClick={() => setCodeTeam((on) => { try { localStorage.setItem('sm_code_team', on ? '0' : '1'); } catch { /* private */ } return !on; })}
-                title={codeTeam ? 'Team is on: an orchestrator model plans, the best local and cloud models build, and it reviews the result. Click for one agent.' : 'One agent works on it. Click for Team: an orchestrator plus the best models for each part.'}
-                aria-pressed={codeTeam}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${codeTeam ? 'bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/50' : 'text-zinc-400 hover:text-white hover:bg-white/5'}`}>
-                <Users className="w-3.5 h-3.5" /><span>{codeTeam ? 'Team ON' : 'Team'}</span>
-              </button>
-            )}
-            {/* Prompt Enhancer: rewrite what is in the box; right-click (or long-press) toggles auto-correct */}
-            <button
-              type="button"
-              onClick={enhancePrompt}
-              onContextMenu={(event) => { event.preventDefault(); toggleAutoCorrect(); notify(autoCorrect ? 'Auto-correct before sending is off.' : 'Auto-correct before sending is on.'); }}
-              disabled={enhancing || !(input || '').trim()}
-              className={`h-8 px-2.5 rounded-xl transition-all cursor-pointer shrink-0 flex items-center gap-1 text-xs font-bold border disabled:opacity-40 ${autoCorrect ? 'text-emerald-500 dark:text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/10' : 'text-fuchsia-500 dark:text-fuchsia-400 border-fuchsia-500/30 hover:bg-fuchsia-500/10'}`}
-              title={`Enhance: make this prompt clearer and fix mistakes. Right-click to turn auto-correct before sending ${autoCorrect ? 'off' : 'on'} (now ${autoCorrect ? 'on' : 'off'}).`}
-              aria-label="Enhance prompt"
-            >
-              {enhancing ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
-              <span>{enhancing ? 'Enhancing…' : autoCorrect ? 'Enhance · AC' : 'Enhance'}</span>
-            </button>
-
-            {/* Compare */}
-            <button
-              type="button"
-              onClick={() => { setComparePrompt(input); setIsModelCompareOpen(true); }}
-              className="h-8 px-2.5 rounded-xl transition-all cursor-pointer text-indigo-500 dark:text-indigo-400 hover:bg-indigo-500/10 border border-indigo-500/30 shrink-0 flex items-center gap-1 text-xs font-bold"
-              title="Compare Models Side-by-Side"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Compare</span>
-            </button>
-
-
-            {/* Speak — Real-time J.A.R.V.I.S. Voice Mode (desktop) */}
-            <button
-              type="button"
-              onClick={openVoiceMode}
-              className="h-8 px-3 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-fuchsia-600 text-white font-black text-xs shadow-[0_0_14px_rgba(139,92,246,0.35)] hover:shadow-[0_0_24px_rgba(139,92,246,0.6)] hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 flex items-center gap-1.5"
-              title={import.meta.env.VITE_STORE_BUILD === '1' ? 'Speak — SMARAN.AI voice (hands-free)' : 'Speak — SMARAN.AI Jarvis (hands-free voice)'}
-            >
-              <Volume2 className="w-3.5 h-3.5 animate-pulse" />
-              <span>Speak</span>
-            </button>
-
-            {/* Language Selector  */}
-            <div className="h-8 flex items-center gap-1 bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 rounded-xl px-2.5 shrink-0 shadow-xs" title="Response Language">
-              <Globe className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-              <select
-                aria-label="Reply language"
-                value={selectedLanguage}
-                onChange={(e) => setSelectedLanguage(e.target.value)}
-                className="text-xs font-black text-zinc-900 dark:text-zinc-50 bg-transparent outline-none cursor-pointer pr-1"
-              >
-                {LANGUAGES.map((l) => (
-                  <option key={l.code} value={l.code} className="bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-bold">{l.flag} {l.name}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Send */}
-            <button
-              type="submit"
-              disabled={!input.trim() || streaming || directUploading}
-              className="w-8 h-8 flex items-center justify-center text-white bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 disabled:from-zinc-300 disabled:to-zinc-400 dark:disabled:from-zinc-700 dark:disabled:to-zinc-800 rounded-xl shadow-[0_0_14px_rgba(139,92,246,0.35)] hover:shadow-[0_0_24px_rgba(139,92,246,0.6)] hover:scale-105 active:scale-95 transition-all cursor-pointer disabled:opacity-40 disabled:hover:scale-100 disabled:shadow-none shrink-0"
-              title="Send Message"
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
           </div>
         </form>
       </div>

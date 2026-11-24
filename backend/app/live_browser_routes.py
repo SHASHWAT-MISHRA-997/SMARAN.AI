@@ -131,6 +131,8 @@ async def browse(body: BrowseRequest, current_user=Depends(get_current_user)):
     if body.target == "code":
         from . import dot_computer
         browser = _CodeBrowser(dot_computer.get("code_workspace"))
+    else:
+        browser = live_browser.LiveBrowser(headless=True)
 
     def work() -> None:
         try:

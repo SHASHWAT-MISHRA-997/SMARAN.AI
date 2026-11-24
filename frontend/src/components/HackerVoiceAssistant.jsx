@@ -398,6 +398,16 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
   const liveSessionRef = useRef(null);
   const [speechBus, setSpeechBus] = useState(null);
   const [visionMode, setVisionMode] = useState('off');
+  const visionPreviewRef = useRef(null);
+  useEffect(() => {
+    const el = visionPreviewRef.current;
+    if (!el) return;
+    const stream = visionMode !== 'off' ? liveSessionRef.current?.getVisionStream?.() : null;
+    if (el.srcObject !== (stream || null)) {
+      el.srcObject = stream || null;
+      if (stream) el.play?.().catch(() => {});
+    }
+  }, [visionMode, liveActive]);
 
   // Character choice is remembered. Gemini Live's reference voice is derived
   // from that character, so a stale device preference cannot change timbre.
@@ -1190,7 +1200,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
    * The watchdog has already waited 850 ms, so this is on top of that. It is
    * an upper bound and is usually not reached: the recogniser commits as soon
    * as it is sure, and this returns the moment it does. */
-  const FINAL_TRANSCRIPT_GRACE_MS = 600;
+  const FINAL_TRANSCRIPT_GRACE_MS = 320;
 
   useEffect(() => { isOpenRef.current = isOpen; }, [isOpen]);
 
@@ -1586,6 +1596,10 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     setChatHistory((prev) => [...prev, { role: 'user', text: query }]);
     setVoiceState('thinking');
     voiceStateRef.current = 'thinking';
+    if (liveActiveRef.current && liveSessionRef.current) {
+      liveSessionRef.current.sendText(query);
+      return;
+    }
     stopSpeaking();
     stopRecognition();
 
@@ -1691,10 +1705,18 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
       engine: voiceEngine,
       onStateChange: (state) => {
         setLiveState(state);
-        if (state === 'speaking') {
+        if (state === 'connecting') {
+          setVoiceState('connecting');
+          voiceStateRef.current = 'connecting';
+        } else if (state === 'thinking') {
+          setVoiceState('thinking');
+          voiceStateRef.current = 'thinking';
+        } else if (state === 'speaking') {
           setVoiceState('speaking');
+          voiceStateRef.current = 'speaking';
         } else if (state === 'listening') {
-          setVoiceState('listening');
+          setVoiceState(isMutedRef.current ? 'muted' : 'listening');
+          voiceStateRef.current = isMutedRef.current ? 'muted' : 'listening';
         } else if (state === 'closed' || state === 'error') {
           liveSessionRef.current = null;
           setLiveActive(false);
@@ -1704,13 +1726,42 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         }
       },
       onLevel: (level) => setMicVolume(level),
+      onUserTranscript: (heard) => {
+        const piece = String(heard || '').trim();
+        if (!piece) return;
+        setHeardNothing(false);
+        setVadStatus('speech-detected');
+        const combined = transcriptRef.current
+          ? `${transcriptRef.current.trim()} ${piece}`
+          : piece;
+        transcriptRef.current = combined;
+        setTranscript(combined);
+      },
       onText: (text) => {
+        const pendingUser = transcriptRef.current.trim();
+        if (pendingUser) {
+          transcriptRef.current = '';
+          setTranscript('');
+        }
+        setChatHistory((prev) => {
+          const next = pendingUser ? [...prev, { role: 'user', text: pendingUser }] : prev;
+          const last = next[next.length - 1];
+          if (last && last.role === 'assistant' && last.streaming) {
+            return [...next.slice(0, -1), { ...last, text: last.text + text }];
+          }
+          return [...next, { role: 'assistant', text, streaming: true }];
+        });
+      },
+      onTurnComplete: () => {
+        transcriptRef.current = '';
+        setTranscript('');
+        setVadStatus('ready');
         setChatHistory((prev) => {
           const last = prev[prev.length - 1];
           if (last && last.role === 'assistant' && last.streaming) {
-            return [...prev.slice(0, -1), { ...last, text: last.text + text }];
+            return [...prev.slice(0, -1), { ...last, streaming: false }];
           }
-          return [...prev, { role: 'assistant', text, streaming: true }];
+          return prev;
         });
       },
       onError: (message) => {
@@ -1736,6 +1787,10 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
 
     liveSessionRef.current = session;
     setLiveActive(true);
+    setLiveState('connecting');
+    setVoiceState('connecting');
+    voiceStateRef.current = 'connecting';
+    setMicStatus('granted');
     setVoiceIssue('');
     liveStartFailedRef.current = false;
     const persona = personaFor(showAvatar, avatarId);
@@ -1819,6 +1874,24 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
   }, [stopLiveSession]);
 
   const toggleMute = () => {
+    if (liveActiveRef.current && liveSessionRef.current) {
+      const nextMuted = !isMuted;
+      isMutedRef.current = nextMuted;
+      setIsMuted(nextMuted);
+      liveSessionRef.current.setMuted(nextMuted);
+      if (nextMuted) {
+        setVoiceState('muted');
+        voiceStateRef.current = 'muted';
+        setMicVolume(0);
+      } else {
+        setVoiceIssue('');
+        setHeardNothing(false);
+        const resumed = liveState === 'speaking' ? 'speaking' : 'listening';
+        setVoiceState(resumed);
+        voiceStateRef.current = resumed;
+      }
+      return;
+    }
     if (isMuted) {
       isMutedRef.current = false;
       setIsMuted(false);
@@ -1842,14 +1915,8 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
   };
 
   const answersOffline = isNativeApp() && (getProvider() === 'phone' || hasOfflineModel);
+  const liveHearingText = (transcript || interimTranscript || '').trim();
   const liveVoiceStatus = (() => {
-    // Ahead of everything except the microphone conditions below it, which are
-    // local and remain true offline. Without this the line went on reporting
-    // that it was waiting for a model response that could not arrive.
-    // With the phone's own model chosen nothing needs the network: hearing
-    // (the offline speech pack), answering (LocalLlm) and speaking (the
-    // phone's voice) all happen here. AMARYA, MYRA and the Energy Core read
-    // "Offline" with the internet off although every step still worked.
     if (!online && !answersOffline && micStatus !== 'denied' && voiceState !== 'muted') {
       return {
         label: 'Offline',
@@ -1859,7 +1926,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         icon: 'error',
       };
     }
-    if (isSpeakingAudio || voiceState === 'speaking') {
+    if (isSpeakingAudio || voiceState === 'speaking' || liveState === 'speaking') {
       return {
         label: 'Playing response audio',
         detail: 'Assistant audio playback is active.',
@@ -1867,10 +1934,10 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         icon: 'speaking',
       };
     }
-    if (voiceState === 'thinking') {
+    if (voiceState === 'thinking' || liveState === 'thinking') {
       return {
         label: 'Waiting for model response',
-        detail: 'The captured prompt was sent; no response timing is assumed.',
+        detail: 'The captured prompt was sent; generating a spoken reply.',
         tone: 'cyan',
         icon: 'loading',
       };
@@ -1891,6 +1958,30 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         icon: 'muted',
       };
     }
+    if (liveActive) {
+      if (liveState === 'connecting' || voiceState === 'connecting') {
+        return {
+          label: 'Connecting live voice…',
+          detail: 'Opening real-time two-way voice stream.',
+          tone: 'cyan',
+          icon: 'loading',
+        };
+      }
+      if (micVolume >= 12 || Boolean(liveHearingText)) {
+        return {
+          label: 'Hearing you…',
+          detail: liveHearingText || 'Microphone is picking up your voice live.',
+          tone: 'emerald',
+          icon: 'listening',
+        };
+      }
+      return {
+        label: 'Listening — speak anytime',
+        detail: 'Real-time two-way voice stream is active.',
+        tone: 'emerald',
+        icon: 'listening',
+      };
+    }
     if (micStatus === 'requesting' || voiceState === 'permission') {
       return {
         label: 'Waiting for microphone permission',
@@ -1909,12 +2000,6 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     }
     const nativeRecognizerFailed = isNativeApp()
       && (recognizerStatus === 'unavailable' || recognizerStatus === 'error' || recognizerStatus === 'denied');
-    /* Which failure-shaped condition is actually true, decided in one place.
-     *
-     * The ordering used to fold uploadStatus === 'error' in with a denied
-     * microphone, so a missing transcription endpoint - the ordinary state of
-     * an unpaired phone - reported "Voice input unavailable" over a working
-     * microphone. voiceOutcomeKind is unit tested for exactly that case. */
     const outcome = voiceOutcomeKind({
       micStatus, voiceState, uploadStatus, heardNothing, nativeRecognizerFailed,
     });
@@ -1926,8 +2011,6 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         icon: 'error',
       };
     }
-    // Heard nothing. Ordinary, recoverable, and still listening - so it says
-    // that, rather than borrowing the language of a failure.
     if (outcome === 'no-speech') {
       return {
         label: 'Listening — speak anytime',
@@ -1936,8 +2019,6 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         icon: 'listening',
       };
     }
-    // The fallback route is missing or refused. Worth saying, because it is a
-    // reduced capability, but the call is still running on the recogniser.
     if (outcome === 'transcriber-unavailable') {
       return {
         label: 'Recorded-audio transcription unavailable',
@@ -1947,9 +2028,10 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         icon: 'listening',
       };
     }
-    if (vadStatus === 'speech-detected' || voiceState === 'capturing') {
+    if (vadStatus === 'speech-detected' || voiceState === 'capturing'
+        || ((vadStatus === 'ready' || recognizerStatus === 'active' || recorderStatus === 'recording') && micVolume >= 14)) {
       return {
-        label: 'Speech detected',
+        label: 'Hearing you…',
         detail: recognizerStatus === 'active'
           ? 'Listening — waiting for you to finish speaking.'
           : 'Local audio capture detected speech and is waiting for silence before transcription.',
@@ -1959,7 +2041,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     }
     if (recognizerStatus === 'active' && voiceState === 'listening') {
       return {
-        label: 'Listening',
+        label: 'Listening — speak anytime',
         detail: `Microphone granted; recognition locale ${getRecognitionLang(selectedLanguage)} is active.`,
         tone: 'emerald',
         icon: 'listening',
@@ -1968,7 +2050,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     if (recorderStatus === 'recording') {
       const vadReady = vadStatus === 'ready';
       return {
-        label: vadReady ? 'Local recorder and VAD ready' : 'Local audio recorder active',
+        label: vadReady ? 'Listening — speak anytime' : 'Local audio recorder active',
         detail: vadReady
           ? (recognizerStatus === 'unavailable' || recognizerStatus === 'error' || recognizerStatus === 'denied'
               ? (recognizerIssue || 'Live recognition is unavailable; recorded audio is transcribed locally instead.')
@@ -1994,23 +2076,32 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     };
   })();
 
-  // Capture state changes many times a second, so the label is held briefly
-  // before it switches. Without this the status text visibly flickers
-  // between "Listening" and "Speech detected" while the user is talking.
   const [shownVoiceStatus, setShownVoiceStatus] = useState(liveVoiceStatus);
   useEffect(() => {
     if (liveVoiceStatus.label === shownVoiceStatus.label
         && liveVoiceStatus.detail === shownVoiceStatus.detail) return undefined;
-    // Problems and playback are shown at once; everything else settles first.
-    const immediate = liveVoiceStatus.icon === 'error' || liveVoiceStatus.icon === 'speaking';
+    const immediateLabels = new Set([
+      'Hearing you…',
+      'Listening — speak anytime',
+      'Listening',
+      'Waiting for model response',
+      'Playing response audio',
+      'Microphone muted',
+      'Connecting live voice…',
+    ]);
+    const immediate = liveVoiceStatus.icon === 'error'
+      || liveVoiceStatus.icon === 'speaking'
+      || shownVoiceStatus.label === 'Voice session idle'
+      || shownVoiceStatus.label === 'Connecting live voice…'
+      || immediateLabels.has(liveVoiceStatus.label);
     if (immediate) {
       setShownVoiceStatus(liveVoiceStatus);
       return undefined;
     }
-    const timer = window.setTimeout(() => setShownVoiceStatus(liveVoiceStatus), 450);
+    const timer = window.setTimeout(() => setShownVoiceStatus(liveVoiceStatus), 320);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveVoiceStatus.label]);
+  }, [liveVoiceStatus.label, liveVoiceStatus.detail]);
 
   const currentVoiceStatus = shownVoiceStatus;
 
@@ -2161,7 +2252,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[9px] text-zinc-400 sm:text-[10px]">
               <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${statusDotClasses[currentVoiceStatus.tone]} ${currentVoiceStatus.icon === 'loading' || currentVoiceStatus.icon === 'listening' ? 'animate-pulse' : ''}`} />
-              <span className="truncate">{cameraCall && noBackend() ? 'Pair with a computer for live camera' : currentVoiceStatus.label}</span>
+              <span className={`truncate ${statusToneClasses[currentVoiceStatus.tone]}`}>{cameraCall && noBackend() ? 'Pair with a computer for live camera' : currentVoiceStatus.label}</span>
             </p>
           </div>
         </div>
@@ -2260,8 +2351,8 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
           <CharacterScene
             character={avatarId === 'evelyn' ? 'amarya' : 'myra'}
             voiceState={voiceState === 'speaking' || liveState === 'speaking' ? 'speaking'
-              : voiceState === 'thinking' || liveState === 'connecting' ? 'thinking'
-                : voiceState === 'listening' || liveState === 'listening' ? 'listening' : 'idle'}
+              : voiceState === 'thinking' || liveState === 'connecting' || liveState === 'thinking' ? 'thinking'
+                : voiceState === 'listening' || liveState === 'listening' || liveActive ? 'listening' : 'idle'}
             voiceLevel={micVolume}
           />
         ) : (
@@ -2269,20 +2360,31 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         )}
 
         {/* Everything in front of the room is laid out in flow rather than
-            stacked on one rectangle.
-
-            The character used to fill `absolute inset-0` while the caption sat
-            absolutely at 18% and the message box at a fixed offset from the
-            bottom, so the words she was saying were drawn across her face and
-            the only remedy was to guess a pixel offset - which then broke at a
-            different height or orientation. These are separate boxes now: the
-            figure gets the room that is left after the words and the controls
-            have taken theirs, so they cannot overlap at any size. */}
+            stacked on one rectangle. */}
         <div className="voice-stage absolute inset-0 flex flex-col">
         <div className="voice-main flex-1 min-h-0 flex flex-col overflow-hidden">
 
         {/* The character */}
         <div key={showAvatar ? avatarId : 'core'} className="voice-figure character-enter relative flex-1 min-h-[180px] w-full h-full">
+          {visionMode !== 'off' && (
+            <div className="absolute right-4 top-3 z-20 w-36 sm:w-48 overflow-hidden rounded-2xl border border-cyan-400/40 bg-black/80 shadow-[0_8px_32px_rgba(0,0,0,0.65)] backdrop-blur-md">
+              <video ref={visionPreviewRef} autoPlay playsInline muted className="aspect-video w-full object-cover" />
+              <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-mono text-cyan-300 bg-black/70">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                  {visionMode === 'camera' ? 'CAMERA LIVE' : 'SCREEN SHARED'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => liveSessionRef.current?.stopVision()}
+                  className="text-zinc-400 hover:text-white cursor-pointer"
+                  title="Stop sharing"
+                >
+                  Stop
+                </button>
+              </div>
+            </div>
+          )}
           {!showAvatar ? (
             <div className="w-full h-full flex items-center justify-center">
               <EnergyCore
@@ -2302,27 +2404,21 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
               speechSource={speechBus?.node || null}
               speechContext={speechBus?.context || null}
               isSpeaking={voiceState === 'speaking' || liveState === 'speaking'}
-              isListening={voiceState === 'listening' || liveState === 'listening'}
-              isThinking={voiceState === 'thinking' || liveState === 'connecting'}
+              isListening={voiceState === 'listening' || liveState === 'listening' || liveActive}
+              isThinking={voiceState === 'thinking' || liveState === 'connecting' || liveState === 'thinking'}
               mood={faceMood}
             />
           ) : (
             <AvatarVideo
               characterId={avatarId}
               isSpeaking={voiceState === 'speaking' || liveState === 'speaking'}
-              isThinking={voiceState === 'thinking' || liveState === 'connecting'}
+              isThinking={voiceState === 'thinking' || liveState === 'connecting' || liveState === 'thinking'}
             />
           )}
         </div>
 
-        {/* What the assistant just said, in a box of its own beneath her.
-            Always in the DOM, because a live region that is created when the
-            first words arrive announces nothing; with no words it has no
-            content and so takes no height, and the figure above gets the
-            space back. */}
+        {/* What the assistant just said, in a box of its own beneath her. */}
         <div
-          /* Shrinks and scrolls rather than spilling onto the message box
-             below, as a long error did on a phone (2026-11-17). */
           className={`voice-caption shrink min-h-0 max-h-[38%] overflow-hidden px-6 sm:px-12 flex justify-center ${
             latestSpokenLine ? 'py-2' : ''
           }`}
@@ -2335,17 +2431,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
               aria-live="polite"
               className="text-center text-lg sm:text-2xl md:text-3xl leading-relaxed font-medium text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.9)]"
             >
-              {/* The words already said, then the rest - the way a lyric line
-                  fills in as it is sung. Both halves stay in one <p> so the
-                  text wraps as a single paragraph; two elements would break the
-                  line at the boundary, which moves as the voice advances.
-
-                  aria-live reads the paragraph, and splitting the text does not
-                  change what it contains, so a screen reader is unaffected. */}
               {spokenSoFar ? <span className="voice-caption-said">{spokenSoFar}</span> : null}
-              {/* Zero-width, and where the voice currently is. The scroll
-                  effect measures this rather than counting characters, so it
-                  stays correct however the paragraph happens to wrap. */}
               {latestSpokenLine ? <span ref={spokenEdgeRef} aria-hidden="true">{'​'}</span> : null}
               <span className="voice-caption-ahead">{spokenAhead}</span>
             </p>
@@ -2354,31 +2440,73 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
 
         </div>{/* /voice-main */}
 
-        {/* Status and the message box, below both. Safe-area aware, so the
-            gesture bar does not sit on the send button. */}
+        {/* Live audio waveform + live user transcript (replaces duplicate status pill). */}
         <div className="voice-footer shrink-0 flex flex-col items-center gap-2 px-4 pb-2">
 
-        {/* Live status, kept small and out of the way; clickable to retry when paused. */}
-        <button
-          type="button"
-          onClick={allowMicrophone}
-          className="voice-glass flex items-center gap-2 px-3 py-1 rounded-full text-[10px] font-mono font-bold transition hover:bg-white/10"
-        >
-          <span className={`${statusToneClasses[currentVoiceStatus.tone]} flex items-center gap-1.5`}>
-            {currentVoiceStatus.icon === 'loading' ? (
-              <RefreshCw className="w-3 h-3 animate-spin" />
-            ) : currentVoiceStatus.icon === 'muted' ? (
-              <MicOff className="w-3 h-3" />
-            ) : (
-              <span className={`w-2 h-2 rounded-full ${statusDotClasses[currentVoiceStatus.tone]} ${currentVoiceStatus.icon === 'listening' ? 'animate-pulse' : ''}`} />
-            )}
-            {currentVoiceStatus.label.toUpperCase()}
-          </span>
-        </button>
+        {(() => {
+          const needsRecovery = !micIsBlockedByOrigin() && (
+            micStatus === 'denied' || micStatus === 'error' || micStatus === 'unavailable'
+            || recognizerStatus === 'unavailable' || recognizerStatus === 'error' || recognizerStatus === 'denied' || recognizerStatus === 'no-speech'
+          );
+          const isSpeakingNow = isSpeakingAudio || voiceState === 'speaking' || liveState === 'speaking';
+          const isThinkingNow = voiceState === 'thinking' || liveState === 'thinking' || liveState === 'connecting';
+          const activeEnergy = isMuted ? 0 : isSpeakingNow ? 55 : Math.max(8, micVolume);
+          const barWeights = [0.35, 0.6, 0.85, 0.7, 1.0, 0.9, 1.0, 0.72, 0.88, 0.58, 0.35];
+          const barColor = isMuted
+            ? 'bg-zinc-600'
+            : isSpeakingNow
+              ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.5)]'
+              : isThinkingNow
+                ? 'bg-sky-400 animate-pulse'
+                : micVolume >= 12 || Boolean(liveHearingText)
+                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.55)]'
+                  : 'bg-emerald-400/55';
+          return (
+            <div className="voice-glass flex items-center gap-3 px-3.5 py-1.5 rounded-full max-w-xl">
+              <div className="flex items-center gap-[3px] h-4" aria-hidden="true">
+                {barWeights.map((weight, idx) => {
+                  const pct = isMuted ? 20 : Math.min(100, Math.max(18, Math.round(activeEnergy * weight)));
+                  return (
+                    <span
+                      key={idx}
+                      className={`w-[3px] rounded-full transition-all duration-100 ${barColor}`}
+                      style={{ height: `${pct}%` }}
+                    />
+                  );
+                })}
+              </div>
+              {liveHearingText ? (
+                <span className="truncate max-w-[56vw] text-xs font-medium text-emerald-200">
+                  “{liveHearingText}”
+                </span>
+              ) : isThinkingNow ? (
+                <span className="flex items-center gap-1.5 text-[11px] font-mono text-sky-300">
+                  <RefreshCw className="w-3 h-3 animate-spin" /> Thinking…
+                </span>
+              ) : isSpeakingNow ? (
+                <span className="text-[11px] font-mono text-amber-300">Speaking…</span>
+              ) : needsRecovery ? (
+                <button
+                  type="button"
+                  onClick={allowMicrophone}
+                  className="text-[11px] font-mono font-bold text-amber-300 hover:text-white cursor-pointer"
+                >
+                  {isNativeApp() && micStatus === 'denied' ? 'Tap to allow microphone' : 'Tap to resume mic'}
+                </button>
+              ) : isMuted ? (
+                <span className="flex items-center gap-1 text-[11px] font-mono text-zinc-400">
+                  <MicOff className="w-3 h-3" /> Muted
+                </span>
+              ) : (
+                <span className="text-[11px] font-mono text-emerald-300/90">
+                  {micVolume >= 12 ? 'Hearing you…' : 'Speak naturally'}
+                </span>
+              )}
+            </div>
+          );
+        })()}
 
-        {/* Message box, centred under the character. Hidden while pinned:
-            at 300 wide it covered her completely, and typing is what the full
-            window is for - the small one is for talking. */}
+        {/* Message box, centred under the character. */}
         <div className="pip-hide w-full flex justify-center">
           <form onSubmit={handleManualTextSubmit} className="w-full max-w-2xl flex items-center gap-2">
             <input
@@ -2404,47 +2532,22 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
       </div>
 
 
-      {/* Call bar.
-
-          Modelled on a phone call rather than a toolbar: one large primary
-          action in the middle that starts or ends the conversation, and the
-          rest as small round toggles around it. The previous row of seven
-          identical pills gave no sense of which control mattered. */}
+      {/* Call bar. */}
       <div className="voice-callbar voice-glass voice-glass-deep relative z-10 border-x-0 border-b-0 px-4 pb-4 pt-3 sm:px-8">
 
-        {/* One line of status, centred above the controls. */}
-        <div className="voice-callbar-status mb-3 flex justify-center">
-          <span className={`flex items-center gap-2 text-[11px] font-medium ${statusToneClasses[currentVoiceStatus.tone]}`}>
-            {currentVoiceStatus.icon === 'loading' ? (
-              <RefreshCw className="h-3 w-3 animate-spin" />
-            ) : (
-              <span className={`h-1.5 w-1.5 rounded-full bg-current ${liveActive ? 'animate-pulse' : ''}`} />
-            )}
-            <span className="max-w-[70vw] truncate" title={currentVoiceStatus.detail}>
-              {currentVoiceStatus.label}
-            </span>
-            {/* A refused microphone used to be a dead end: the message sat
-                there and the only way out was to close and reopen. On Windows
-                the refusal is often a race rather than a decision - the
-                desktop shell grants WebView2 the microphone a second or two
-                after the window appears, and a request made before that is
-                denied by default. Asking again usually just works. */}
-            {/* Not offered when the origin is the reason. Asking again cannot
-                make http into https, and a button that will never work is
-                worse than no button. */}
-            {!micIsBlockedByOrigin()
-              && (micStatus === 'denied' || micStatus === 'error' || micStatus === 'unavailable'
-                || recognizerStatus === 'unavailable' || recognizerStatus === 'error' || recognizerStatus === 'denied' || recognizerStatus === 'no-speech') && (
-              <button
-                type="button"
-                onClick={allowMicrophone}
-                className="ml-1 shrink-0 rounded-md border border-white/25 px-2 py-0.5 text-[10px] font-bold text-white/90 transition hover:bg-white/10"
-              >
-                {isNativeApp() && micStatus === 'denied' ? 'Allow microphone' : 'Try again'}
-              </button>
-            )}
-          </span>
-        </div>
+        {!micIsBlockedByOrigin()
+          && (micStatus === 'denied' || micStatus === 'error' || micStatus === 'unavailable'
+            || recognizerStatus === 'unavailable' || recognizerStatus === 'error' || recognizerStatus === 'denied' || recognizerStatus === 'no-speech') && (
+          <div className="voice-callbar-status mb-2.5 flex justify-center">
+            <button
+              type="button"
+              onClick={allowMicrophone}
+              className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/20 cursor-pointer"
+            >
+              {isNativeApp() && micStatus === 'denied' ? 'Allow microphone' : 'Try microphone again'}
+            </button>
+          </div>
+        )}
 
         {currentVoiceStatus.icon === 'error' && (
           <p role="status" className="mb-3 mx-auto max-w-xl text-center text-xs leading-relaxed text-rose-200 break-words">

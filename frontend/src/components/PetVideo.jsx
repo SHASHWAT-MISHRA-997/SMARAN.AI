@@ -22,9 +22,9 @@ const CLIP_FOR = {
  * clips render their idle.webp still driven by the CSS .pet-render--*
  * animations below, avoiding 404 fetches and keeping pet switching instant. */
 const AVAILABLE_CLIPS = {
-  luna: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
-  blaze: new Set(['idle', 'happy', 'sad', 'talking', 'thinking', 'surprised']),
-  fenn: new Set(['idle', 'happy', 'sad', 'talking', 'thinking']),
+  luna: new Set(['idle', 'happy', 'sad', 'talking', 'thinking', 'surprised', 'wave']),
+  blaze: new Set(['idle', 'happy', 'sad', 'talking', 'thinking', 'surprised', 'wave']),
+  fenn: new Set(['idle', 'happy', 'sad', 'talking', 'thinking', 'surprised', 'wave']),
 };
 
 export default function PetVideo({ pet, size = 120, activity = 'idle', still = false }) {

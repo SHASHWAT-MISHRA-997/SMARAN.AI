@@ -10,7 +10,7 @@
  * in the packaged desktop window and made spoken input silently do nothing.
  */
 
-import { companionHeaders } from './companionAuth';
+import { companionHeaders } from './companionAuth.js';
 import { openMicrophone } from './voiceSettings.js';
 
 const INPUT_SAMPLE_RATE = 16000;
@@ -68,7 +68,21 @@ export class LiveVoiceSession {
     this.visionStream = null;
     this.visionVideo = null;
     this.visionTimer = null;
+    this.muted = false;
     this.closed = false;
+  }
+
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+    try {
+      this.micStream?.getAudioTracks().forEach((track) => {
+        track.enabled = !this.muted;
+      });
+    } catch { /* ignore track state errors */ }
+  }
+
+  getVisionStream() {
+    return this.visionStream;
   }
 
   _emit(state) {
@@ -161,6 +175,9 @@ export class LiveVoiceSession {
       case 'ready':
         this._emit('listening');
         break;
+      case 'thinking':
+        this._emit('thinking');
+        break;
       case 'audio':
         // More audio arrived, so any pending "she has finished" is wrong.
         this._cancelEndOfSpeech();
@@ -168,7 +185,15 @@ export class LiveVoiceSession {
         this._emit('speaking');
         break;
       case 'text':
-        this.handlers.onText?.(payload.text);
+      case 'assistant_transcript':
+        if (payload.role === 'user') {
+          this.handlers.onUserTranscript?.(payload.text);
+        } else {
+          this.handlers.onText?.(payload.text);
+        }
+        break;
+      case 'user_transcript':
+        this.handlers.onUserTranscript?.(payload.text);
         break;
       // Gemini asked SMARAN to do something (backend do_on_computer /
       // smaran_control): one of the app's own controls, or a step of a task
@@ -192,6 +217,7 @@ export class LiveVoiceSession {
         // the character said one line and then stood still while the voice
         // carried on: the animation follows this state, and the state had
         // already moved on.
+        this.handlers.onTurnComplete?.();
         this._emitWhenPlaybackEnds();
         break;
       case 'error':
@@ -209,27 +235,33 @@ export class LiveVoiceSession {
     this.sourceNode = this.inputContext.createMediaStreamSource(this.micStream);
 
     this.analyser = this.inputContext.createAnalyser();
-    this.analyser.fftSize = 256;
+    this.analyser.fftSize = 512;
     this.sourceNode.connect(this.analyser);
 
-    // ScriptProcessor is deprecated but is the one node available in every
-    // engine this app ships to, including the packaged desktop window.
-    this.processor = this.inputContext.createScriptProcessor(4096, 1, 1);
+    // 1024 samples (~64 ms at 16 kHz) streams words promptly instead of buffering 256 ms chunks.
+    this.processor = this.inputContext.createScriptProcessor(1024, 1, 1);
     this.processor.onaudioprocess = (event) => {
-      if (this.closed || this.socket?.readyState !== WebSocket.OPEN) return;
+      if (this.closed || this.muted || this.socket?.readyState !== WebSocket.OPEN) return;
       const samples = event.inputBuffer.getChannelData(0);
       this.socket.send(JSON.stringify({ type: 'audio', data: toBase64(floatToPcm16(samples)) }));
     };
     this.sourceNode.connect(this.processor);
     this.processor.connect(this.inputContext.destination);
 
-    const levels = new Uint8Array(this.analyser.frequencyBinCount);
+    const samples = new Float32Array(this.analyser.fftSize);
     this.levelTimer = window.setInterval(() => {
       if (!this.analyser) return;
-      this.analyser.getByteFrequencyData(levels);
-      const average = levels.reduce((sum, value) => sum + value, 0) / levels.length;
-      this.handlers.onLevel?.(Math.min(100, Math.round(average * 1.6)));
-    }, 100);
+      if (this.muted) {
+        this.handlers.onLevel?.(0);
+        return;
+      }
+      this.analyser.getFloatTimeDomainData(samples);
+      let energy = 0;
+      for (let i = 0; i < samples.length; i += 1) energy += samples[i] * samples[i];
+      const db = 10 * Math.log10(energy / Math.max(1, samples.length) + 1e-12);
+      const level = Math.max(0, Math.min(100, Math.round((db + 65) * 1.9)));
+      this.handlers.onLevel?.(level);
+    }, 50);
   }
 
   _cancelEndOfSpeech() {

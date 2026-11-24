@@ -1,11 +1,13 @@
 import { studioOptions } from '../utils/studioOptions';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Cloud, HardDrive, Loader2, AlertCircle, Square, Play, Download, Sparkles, FileCode2 } from 'lucide-react';
+import { Cloud, HardDrive, Loader2, AlertCircle, Square, Play, Download, Sparkles, FileCode2, SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { useAuthedSrc } from '../utils/authedSrc';
 import StudioJobProgress from './StudioJobProgress';
 import StockMediaPanel from './StockMediaPanel';
 import LocalDreamPanel from './LocalDreamPanel';
+import ApiKeyPortalCard from './ApiKeyPortalCard';
+import { emitPetState } from '../utils/petEvents';
 
 function AuthedMedia({ video, url, alt, ...rest }) {
   const src = useAuthedSrc(url);
@@ -37,6 +39,22 @@ const KINDS = {
 };
 
 const SMART_ENGINE_PROVIDERS = new Set(['huggingface', 'aihorde', 'nvidia', 'cloudflare', 'storyboard']);
+
+function hostLabelFor(url) {
+  try {
+    const u = new URL(url);
+    return `${u.host}${u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '')}`;
+  } catch {
+    return '';
+  }
+}
+
+function themeForProvider(id) {
+  if (id === 'nvidia') return 'emerald';
+  if (id === 'huggingface') return 'amber';
+  if (id === 'cloudflare') return 'cloudflare';
+  return 'indigo';
+}
 
 function displayEngineLabel(where, providerId) {
   const id = String(where || providerId || '').trim().toLowerCase();
@@ -191,8 +209,16 @@ export default function CloudVideo({ kind = 'video' }) {
         else {
           localStorage.removeItem(`sm_studio_job_${kind}`);
           setStopping(false);
-          if (record.status === 'completed' || record.status === 'stopped') setLibraryRevision(v => v + 1);
-          if (record.status === 'failed') setError(record.error || `The ${K.noun} was not made.`);
+          if (record.status === 'completed') {
+            setLibraryRevision(v => v + 1);
+            emitPetState('happy', `Your ${K.noun} is ready!`);
+          } else if (record.status === 'stopped') {
+            setLibraryRevision(v => v + 1);
+            emitPetState('idle', '');
+          } else if (record.status === 'failed') {
+            setError(record.error || `The ${K.noun} was not made.`);
+            emitPetState('sad', `Couldn't finish that ${K.noun}`);
+          }
         }
       } catch (err) {
         if (!alive.current || epoch !== watchEpoch.current) return;
@@ -227,6 +253,7 @@ export default function CloudVideo({ kind = 'video' }) {
     stopPending.current = false;
     setStopping(false);
     setError('');
+    emitPetState('running', `Creating your ${K.noun}…`);
     setJob({
       status: 'running',
       started: Date.now() / 1000,
@@ -359,28 +386,33 @@ export default function CloudVideo({ kind = 'video' }) {
   if (!info) return <p className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" /> Checking what can make it…</p>;
 
 
-  /* Providers that need a key, each with a box to paste it in. Shown on its
-     own when nothing can answer yet, and folded under the form otherwise. */
+  /* Providers that need a key, each with a highlighted redirect portal card. */
   const missing = (info.providers || []).filter((p) => !p.ready || !p.models?.length);
   const keyPanel = missing.length > 0 && (
-    <div className="space-y-2">
+    <div className="space-y-3">
       {missing.map((p) => (
-        <div key={p.id} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-          <p className="text-xs font-bold text-zinc-900 dark:text-white">{p.label} <span className="font-normal text-zinc-600 dark:text-zinc-400">- {p.cost}</span></p>
-          <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">{p.why}</p>
-          <div className="mt-2 flex gap-2">
-            <input type="password" autoComplete="off" value={keyDrafts[p.key_provider] || ''} placeholder={`Paste your ${p.label} key`}
-                   onChange={(e) => setKeyDrafts((d) => ({ ...d, [p.key_provider]: e.target.value }))}
-                   className={`${field} flex-1 font-mono text-xs`} />
-            <button type="button" onClick={() => saveKey(p.key_provider)} disabled={keyBusy === p.key_provider || !(keyDrafts[p.key_provider] || '').trim()}
-                    className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
-              {keyBusy === p.key_provider ? 'Checking…' : 'Save'}
-            </button>
-          </div>
-          <a href={p.key_url} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-[11px] font-bold text-indigo-500">Where do I get one?</a>
-        </div>
+        <ApiKeyPortalCard
+          key={p.id}
+          theme={themeForProvider(p.id)}
+          title={p.label}
+          subtitle={p.why}
+          badges={[
+            { label: p.cost || 'API key', tone: /free/i.test(p.cost || '') ? 'free' : 'highlight' },
+            ...(p.key_optional ? [{ label: 'Optional', tone: 'optional' }] : []),
+          ]}
+          ctaLabel={/free/i.test(p.cost || '') ? `Get free ${p.label} key` : `Open ${p.label} API keys`}
+          ctaHost={hostLabelFor(p.key_url)}
+          url={p.key_url}
+          value={keyDrafts[p.key_provider] || ''}
+          onChange={(val) => setKeyDrafts((d) => ({ ...d, [p.key_provider]: val }))}
+          onSave={() => saveKey(p.key_provider)}
+          placeholder={`Paste your ${p.label} key`}
+          ariaLabel={`${p.label} API key`}
+          busy={keyBusy === p.key_provider}
+          note={keyNote}
+          steps={['Open provider console', 'Copy your API key', 'Paste below & press Save']}
+        />
       ))}
-      {keyNote && <p className="text-[11px] text-zinc-600 dark:text-zinc-400">{keyNote}</p>}
     </div>
   );
 
@@ -398,8 +430,16 @@ export default function CloudVideo({ kind = 'video' }) {
     const depleted = p.status === 'quota_used' || p.status === 'no_credit' || p.status === 'refused';
     return (
       <button key={p.id} type="button" onClick={() => setProvider(p.id)} disabled={running}
-              className={`rounded-full border px-3 py-1 text-xs font-bold transition ${provider === p.id ? 'border-indigo-500 bg-indigo-600 text-white' : depleted ? 'border-amber-500/40 text-amber-600 dark:text-amber-300' : 'border-zinc-300 text-zinc-600 hover:border-indigo-400 dark:border-zinc-700 dark:text-zinc-300'}`}>
-        {p.label} <span className="font-normal opacity-80">· {depleted ? (p.status === 'no_credit' ? 'no credit' : p.status === 'refused' ? 'key issue' : 'quota used') : p.cost}</span>
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                provider === p.id
+                  ? 'border-indigo-400/70 bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-900/35 ring-1 ring-white/20'
+                  : depleted
+                    ? 'border-amber-500/45 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                    : 'border-zinc-300 bg-white/80 text-zinc-700 hover:border-indigo-400 hover:text-indigo-600 dark:border-zinc-700/80 dark:bg-zinc-900/80 dark:text-zinc-300 dark:hover:border-indigo-400/60 dark:hover:text-white'
+              }`}>
+        <span className={`h-1.5 w-1.5 rounded-full ${provider === p.id ? 'bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.9)]' : depleted ? 'bg-amber-400' : 'bg-zinc-400 dark:bg-zinc-500'}`} />
+        <span>{p.label}</span>
+        <span className="font-normal opacity-80">· {depleted ? (p.status === 'no_credit' ? 'no credit' : p.status === 'refused' ? 'key issue' : 'quota used') : p.cost}</span>
       </button>
     );
   };
@@ -695,11 +735,13 @@ export default function CloudVideo({ kind = 'video' }) {
               ? <><Cloud className="h-3.5 w-3.5" />{`The prompt goes to Gemini (${chosen?.cost || 'paid'}); the ${K.noun} is saved on this computer.`}</>
               : <><Cloud className="h-3.5 w-3.5" />SMARAN Smart Engine researches your prompt, chooses the best available engine automatically, and saves the result on this computer.</>}
         </p>
-        <details className="pt-1 text-xs">
-          <summary className="cursor-pointer font-bold text-zinc-600 dark:text-zinc-400">
-            Advanced Engine Settings (Optional)
+        <details className="group pt-1 text-xs">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-50/80 px-3 py-2 font-bold text-zinc-700 transition hover:border-indigo-400/50 hover:text-indigo-600 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300 dark:hover:border-indigo-500/40 dark:hover:text-white">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-500 dark:text-indigo-400" />
+            <span>Advanced Engine Settings (Optional)</span>
+            <ChevronDown className="h-3.5 w-3.5 opacity-60 transition-transform duration-200 group-open:rotate-180" />
           </summary>
-          <div className="mt-3 space-y-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
+          <div className="mt-3 space-y-3.5 rounded-2xl border border-indigo-500/20 bg-gradient-to-b from-zinc-50/90 to-white/95 p-4 shadow-sm dark:border-indigo-500/25 dark:from-zinc-900/85 dark:to-zinc-950/95">
             <div className="flex flex-wrap gap-2">
               {(freeUsable.length ? freeUsable : usable).map(pill)}
               {freeUsable.length > 0 && paidUsable.length > 0 && (
@@ -711,7 +753,7 @@ export default function CloudVideo({ kind = 'video' }) {
                 )
               )}
             </div>
-            <label className="block text-xs font-bold text-zinc-600 dark:text-zinc-400">Model
+            <label className="block text-xs font-bold text-zinc-600 dark:text-zinc-300">Model
               <select value={model} onChange={(e) => setModel(e.target.value)} disabled={running} className={`${field} mt-1 text-xs`}>
                 {(chosen?.models || []).map((m) => (
                   <option key={m.id} value={m.id}>{m.label || m.id}{m.note ? ` - ${m.note}` : ''}{m.description ? ` - ${m.description.slice(0, 70)}` : ''}</option>
@@ -719,38 +761,50 @@ export default function CloudVideo({ kind = 'video' }) {
               </select>
             </label>
             {chosen?.key_optional && !chosen.has_key && (
-              <div className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-                <p className="font-bold text-zinc-700 dark:text-zinc-300">More free {K.noun}s each day - add an optional {chosen.label} token</p>
-                <p className="my-1 text-[11px] text-zinc-600 dark:text-zinc-400">Without one, everyone on your internet connection shares a few minutes of free GPU a day. An optional token gives your account its own. It stays on this computer.</p>
-                <div className="flex gap-2">
-                  <input type="password" autoComplete="off" value={keyDrafts[chosen.key_provider] || ''} placeholder={`Paste your ${chosen.label} token`}
-                         onChange={(e) => setKeyDrafts((d) => ({ ...d, [chosen.key_provider]: e.target.value }))}
-                         className={`${field} flex-1 font-mono text-xs`} />
-                  <button type="button" onClick={() => saveKey(chosen.key_provider)} disabled={keyBusy === chosen.key_provider || !(keyDrafts[chosen.key_provider] || '').trim()}
-                          className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
-                    {keyBusy === chosen.key_provider ? 'Checking…' : 'Save'}
-                  </button>
-                </div>
-                <a href={chosen.key_url} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-[11px] font-bold text-indigo-500">Get a free token (read access is enough)</a>
-                {keyNote && <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">{keyNote}</p>}
-              </div>
+              <ApiKeyPortalCard
+                theme="amber"
+                title={`More free ${K.noun}s each day — optional ${chosen.label} token`}
+                subtitle="Without one, everyone on your internet connection shares a few minutes of free GPU a day. An optional token gives your account its own dedicated allowance."
+                badges={[
+                  { label: 'Free · No card', tone: 'free' },
+                  { label: 'Optional', tone: 'optional' },
+                  { label: 'Read access is enough', tone: 'info' },
+                ]}
+                ctaLabel={`Get free ${chosen.label} token`}
+                ctaHost={hostLabelFor(chosen.key_url)}
+                url={chosen.key_url}
+                value={keyDrafts[chosen.key_provider] || ''}
+                onChange={(val) => setKeyDrafts((d) => ({ ...d, [chosen.key_provider]: val }))}
+                onSave={() => saveKey(chosen.key_provider)}
+                placeholder={`Paste your ${chosen.label} token`}
+                ariaLabel={`${chosen.label} token`}
+                busy={keyBusy === chosen.key_provider}
+                note={keyNote}
+                steps={['Open Hugging Face tokens', 'Create a free Read token', 'Paste below & press Save']}
+              />
             )}
             {keyPanel}
             {kind === 'image' && !hasCloudflare && (
-              <div className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-                <p className="text-xs font-bold text-zinc-900 dark:text-white">Cloudflare Workers AI <span className="font-normal text-zinc-600 dark:text-zinc-400">- free tier (10k neurons/day)</span></p>
-                <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">Optional extra FLUX.1-schnell &amp; SDXL-Lightning fallback. Paste as <code className="font-mono">ACCOUNT_ID:API_TOKEN</code>.</p>
-                <div className="mt-2 flex gap-2">
-                  <input type="password" autoComplete="off" value={keyDrafts.cloudflare || ''} placeholder="ACCOUNT_ID:API_TOKEN"
-                         onChange={(e) => setKeyDrafts((d) => ({ ...d, cloudflare: e.target.value }))}
-                         className={`${field} flex-1 font-mono text-xs`} />
-                  <button type="button" onClick={() => saveKey('cloudflare')} disabled={keyBusy === 'cloudflare' || !(keyDrafts.cloudflare || '').trim()}
-                          className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
-                    {keyBusy === 'cloudflare' ? 'Checking…' : 'Save'}
-                  </button>
-                </div>
-                <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-[11px] font-bold text-indigo-500">Get Account ID &amp; Workers AI Token ↗</a>
-              </div>
+              <ApiKeyPortalCard
+                theme="cloudflare"
+                title="Cloudflare Workers AI"
+                subtitle="Optional extra FLUX.1-schnell & SDXL-Lightning fallback for ultra-fast generation."
+                badges={[
+                  { label: 'Free Tier · 10k neurons/day', tone: 'free' },
+                  { label: 'Optional', tone: 'optional' },
+                ]}
+                formatHint="Paste as ACCOUNT_ID:API_TOKEN"
+                ctaLabel="Get Account ID & Workers AI Token"
+                ctaHost="dash.cloudflare.com"
+                url="https://dash.cloudflare.com/"
+                value={keyDrafts.cloudflare || ''}
+                onChange={(val) => setKeyDrafts((d) => ({ ...d, cloudflare: val }))}
+                onSave={() => saveKey('cloudflare')}
+                placeholder="ACCOUNT_ID:API_TOKEN"
+                ariaLabel="Cloudflare Workers AI credentials"
+                busy={keyBusy === 'cloudflare'}
+                steps={['Open Cloudflare Dashboard', 'Copy Account ID & AI Token', 'Paste ACCOUNT_ID:API_TOKEN']}
+              />
             )}
           </div>
         </details>

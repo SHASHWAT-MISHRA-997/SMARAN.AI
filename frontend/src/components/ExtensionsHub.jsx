@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp, loadLink } from '../utils/hostLink';
+import { emitPetState } from '../utils/petEvents';
 import LearnedSkills from './LearnedSkills';
 import './extensionsWorkspace.css';
 
@@ -307,8 +308,10 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
         credentials: 'include',
       });
       await load();
+      emitPetState(on ? 'idle' : 'happy', on ? '' : `${row.name} is ready!`);
     } catch (err) {
       setLoadError(err.message || 'The plugin state could not be changed.');
+      emitPetState('sad', 'Could not update plugin');
     } finally {
       setBusy(null);
     }
@@ -321,6 +324,7 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
     setBusy(row.name);
     setLoadError('');
     setInstallNote({ name: row.name, text: 'Installing - this can take a few minutes. You can keep working.', ok: true });
+    emitPetState('running', `Installing ${row.name}…`);
     try {
       const res = await fetchWithAuth(`${API_BASE}/api/plugins/${encodeURIComponent(row.raw_name || row.name)}/install-program`, {
         method: 'POST', credentials: 'include',
@@ -330,8 +334,10 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
       setInstallNote({ name: row.name, ok: Boolean(data.loaded),
         text: data.loaded ? 'Installed and running.' : (data.message || 'Installed, but it did not start.') });
       await load();
+      emitPetState(data.loaded ? 'happy' : 'curious', data.loaded ? `${row.name} installed!` : 'Check setup note');
     } catch (err) {
       setInstallNote({ name: row.name, ok: false, text: err.message || 'Install failed.' });
+      emitPetState('sad', 'Install did not finish');
     } finally {
       setBusy(null);
     }

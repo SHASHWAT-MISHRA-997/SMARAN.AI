@@ -499,10 +499,10 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
                             href={provider.getKeyUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black text-[11px] font-black flex items-center gap-1.5 shadow-md transition-all cursor-pointer hover:scale-105"
+                            className="sm-key-cta relative px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 hover:from-amber-300 hover:via-orange-400 hover:to-amber-400 text-zinc-950 text-[11px] font-black flex items-center gap-1.5 shadow-lg shadow-amber-900/35 ring-1 ring-white/30 transition-all cursor-pointer hover:-translate-y-0.5"
                             title={`Click to open ${provider.name} direct API key creation dashboard`}
                           >
-                            <span>Open provider console</span>
+                            <span>Get API key</span>
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
                         </div>
@@ -514,7 +514,7 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
                             placeholder={provider.placeholder}
                             defaultValue={savedKey}
                             id={`key-input-${provider.id}`}
-                            className="flex-1 bg-zinc-950 border border-zinc-800 focus:border-amber-500 rounded-xl px-3 py-1.5 text-xs font-mono text-white placeholder-zinc-600 outline-none"
+                            className="sm-key-well flex-1 bg-zinc-950/90 border border-zinc-700/80 focus:border-amber-400 focus:ring-2 focus:ring-amber-500/20 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-zinc-500 outline-none transition"
                           />
                           <button
                             type="button"
@@ -522,7 +522,7 @@ const ModelHubModal = ({ isOpen, onClose, token, onModelChange, onSelectModel })
                               const el = document.getElementById(`key-input-${provider.id}`);
                               if (el) handleSaveApiKey(provider.id, el.value);
                             }}
-                            className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs border border-zinc-700 transition-all cursor-pointer shrink-0"
+                            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white font-black text-xs shadow-md ring-1 ring-white/20 transition-all cursor-pointer shrink-0"
                           >
                             Save
                           </button>

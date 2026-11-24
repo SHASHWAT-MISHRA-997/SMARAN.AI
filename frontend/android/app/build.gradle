@@ -2,6 +2,8 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
+    // The NPU runtime ships as an on-demand Play asset pack (qnnpack/).
+    assetPacks = [':qnnpack']
     if (project.hasProperty('smaranReviewDemo')) { testBuildType 'release' }
     namespace = "ai.smaran.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -95,6 +97,7 @@ repositories {
 }
 
 dependencies {
+    implementation 'com.google.android.play:asset-delivery:2.3.0'
     implementation 'com.google.android.play:app-update:2.1.0'
     implementation "androidx.credentials:credentials:1.5.0"
     implementation "androidx.credentials:credentials-play-services-auth:1.5.0"

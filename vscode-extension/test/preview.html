@@ -35,18 +35,44 @@
   <section id="setup" class="screen" hidden></section>
 
   <footer id="composer">
-    <div id="attachments" class="chips"></div>
-    <textarea id="task" rows="3"
-      placeholder="What should it do?  It can read the project, change files and run commands."></textarea>
-    <div class="row">
-      <button id="attach" class="ghost" title="Attach a file">+</button>
-      <button id="modeChip" class="ghost mode" title="How much it may do without asking">Manual</button>
-      <span class="spacer"></span>
-      <button id="modelChip" class="ghost model" title="Provider and model">no model</button>
-      <button id="send" title="Ctrl+Enter">Send</button>
-      <button id="stop" class="ghost" hidden>Stop</button>
+    <div id="composerCapsule" class="composer-capsule">
+      <div id="attachments" class="chips"></div>
+      <textarea id="task" rows="2"
+        placeholder="Ask anything, @ to mention, / for actions"></textarea>
+      <div class="row composer-bar">
+        <div class="composer-left">
+          <button id="attach" class="ghost sm-circle-btn" type="button" title="Add mentions, actions, or files (+)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button id="modelChip" class="ghost model agy-model-pill" type="button" title="Provider and model">
+            <span class="agy-model-prefix">Orchestrator</span>
+            <span id="modelName" class="agy-model-name">no model</span>
+            <span class="agy-model-caret" aria-hidden="true">⌄</span>
+          </button>
+          <button id="autonomyChip" class="ghost mode agy-subpill" type="button" title="Toggle Standard (60 steps) vs Software Factory (120 steps + QA)">Standard</button>
+        </div>
+        <div class="composer-right">
+          <button id="enhanceBtn" class="ghost sm-circle-btn agy-enhance-btn" type="button" title="Enhance prompt (/enhance)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+          </button>
+          <button id="modeChip" class="ghost mode agy-perm-pill" type="button" title="Local Permissions">
+            <svg class="agy-perm-shield" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span id="modeLabel" class="agy-perm-label">Auto</span>
+            <span class="agy-perm-caret" aria-hidden="true">⌄</span>
+          </button>
+          <button id="steer" class="ghost agy-steer-pill" type="button" hidden title="Send live instruction to the running agent">Steer</button>
+          <span class="agy-icon-wrap" title="Stop agent">
+            <button id="stop" class="ghost sm-circle-btn agy-stop-btn" type="button" hidden>Stop</button>
+            <span class="agy-stop-square" aria-hidden="true"></span>
+          </span>
+          <span class="agy-icon-wrap" title="Send (Enter / Ctrl+Enter)">
+            <button id="send" class="sm-circle-btn agy-send-btn" type="button" title="Send (Enter / Ctrl+Enter)">Send</button>
+            <svg class="agy-btn-overlay agy-send-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </span>
+        </div>
+      </div>
     </div>
-    <div id="modeMenu" class="menu" hidden></div>
+    <div id="modeMenu" class="menu agy-popover" hidden></div>
   </footer>
 
 <script>

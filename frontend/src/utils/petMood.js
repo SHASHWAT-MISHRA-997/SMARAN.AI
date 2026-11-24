@@ -6,7 +6,7 @@
  * no model, no network - and picks one of a few moods the pet can act out. */
 
 const SAD = /\b(sorry|unfortunately|cannot|can't|couldn't|unable|failed|error|not possible|no response|didn't work|maaf|nahi ho)\b/i;
-const HAPPY = /\b(great|awesome|congrat\w*|well done|perfect|excellent|happy|glad|love|wonderful|amazing|success\w*|done|badhai|shabash)\b|(?:🎉|😊|😄|🥳|✅|❤️)/iu;
+const HAPPY = /\b(great|awesome|congrat\w*|well done|perfect|excellent|happy|glad|love|wonderful|amazing|success\w*|done|ready|badhai|shabash)\b|(?:\u{1F389}|\u{1F60A}|\u{1F604}|\u{1F973}|\u2705|\u2764\uFE0F?)/iu;
 const SURPRISE = /\b(wow|surprising\w*|incredible|did you know|fun fact|actually|believe it or not|whoa)\b/i;
 
 export function moodFromReply(text = '') {

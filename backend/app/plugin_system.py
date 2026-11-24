@@ -170,9 +170,15 @@ def _missing_program(plugin) -> str:
     (INSTALL["program"], plus INSTALL["needs"] like Docker); else ""."""
     import shutil
     spec = getattr(plugin, "INSTALL", None) or {}
-    for program in [spec.get("program")] + list(spec.get("needs") or []):
-        if program and not shutil.which(program):
-            return program
+    has_program = getattr(plugin, "has_program", None)
+    primary = spec.get("program")
+    if primary:
+        present = bool(has_program()) if callable(has_program) else bool(shutil.which(primary))
+        if not present:
+            return primary
+    for need in list(spec.get("needs") or []):
+        if need and not shutil.which(need):
+            return need
     return ""
 
 

@@ -29,8 +29,9 @@ TIMEOUT = 1800                 # a big package on a slow line: Paperclip took ov
 
 
 def _runner_path(runner: str) -> Optional[str]:
+    from pathlib import Path
     found = shutil.which(runner)
-    if found:
+    if found and not (runner == "python" and "WindowsApps" in found):
         return found
     if runner == "uv":
         for candidate in (os.path.join(os.path.expanduser("~"), ".local", "bin", "uv.exe"),
@@ -38,6 +39,15 @@ def _runner_path(runner: str) -> Optional[str]:
                           os.path.join(os.path.expanduser("~"), ".local", "bin", "uv")):
             if os.path.isfile(candidate):
                 return candidate
+    if runner == "python":
+        if not getattr(sys, "frozen", False) and sys.executable and os.path.isfile(sys.executable):
+            return sys.executable
+        local_py_base = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python"
+        if local_py_base.is_dir():
+            for py_exe in sorted(local_py_base.glob("Python*/python.exe"), reverse=True):
+                if py_exe.is_file():
+                    return str(py_exe)
+        return found
     return None
 
 

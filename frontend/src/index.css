@@ -780,12 +780,17 @@ html.theme-system .settings-modal-panel > div:nth-child(2) {
     min-width: 2.25rem;
   }
 
-  /* Give the composer chips room to grow into that height. */
-  .composer-desktop-left button,
-  .composer-desktop-right button,
-  .composer-compact-tools button {
-    padding-top: 0.5rem;
-    padding-bottom: 0.5rem;
+  /* Give the composer chips room to grow into that height, except circular icon buttons. */
+  .composer-desktop-left button:not(.sm-circle-btn),
+  .composer-desktop-right button:not(.sm-circle-btn),
+  .composer-compact-tools button:not(.sm-circle-btn) {
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+  }
+  button.sm-circle-btn {
+    min-height: 2.25rem;
+    min-width: 2.25rem;
+    padding: 0 !important;
   }
 }
 
@@ -922,44 +927,31 @@ body {
      tighten while the field keeps its size - shrinking what is typed into
      would be the wrong thing to give back. */
   @container chat-workspace (max-width: 520px) {
-    .composer-shell { gap:.25rem !important; padding:.4rem !important; }
+    .composer-shell { gap:.25rem !important; padding:.5rem .65rem !important; }
 
-    /* The tool row scrolled sideways with the scrollbar hidden, so on a phone
-       half the controls were off the edge with nothing to say they were
-       there - Compare and the language picker could only be reached by
-       guessing there was more and dragging. Icons at this width are small
-       enough to wrap onto a second line, which shows all of them at once and
-       costs about twenty pixels. */
     .composer-compact-tools {
       flex-wrap: wrap !important;
       overflow-x: visible !important;
-      justify-content: flex-start !important;
+      justify-content: space-between !important;
       row-gap: .3rem !important;
+      gap: .25rem !important;
+      width: 100% !important;
     }
     .composer-compact-tools > * { flex: 0 0 auto !important; }
 
-    .composer-compact-tools { gap:.25rem !important; }
-    .composer-compact-tools button,
+    .composer-compact-tools button:not(.sm-circle-btn),
     .composer-compact-tools select {
       padding-top:.25rem !important; padding-bottom:.25rem !important;
-      /* Was 9px. Legible beats compact on the device with the least room:
-         the row wraps now, so the height this costs is a second line rather
-         than controls pushed off the edge. */
       font-size:12px !important;
     }
-    /* The labels stay. Hiding them left six unlabelled icons in a row, which
-       is a guessing game - and the title attribute they fell back to is not
-       something a phone can show at all. */
   }
 @container chat-workspace (min-width: 821px) {
-  /* Two rows, not one: the toolbar had grown enough buttons that the text
-     being typed was squeezed into a sliver. The field now owns a full row and
-     the controls sit underneath it. */
+  /* Two rows, not one: the field owns Row 1, Antigravity actions own Row 2. */
   .composer-shell {
     flex-direction:row !important;
     flex-wrap:wrap !important;
     align-items:center !important;
-    row-gap:.35rem !important;
+    row-gap:.4rem !important;
   }
   .composer-input { flex:1 0 100% !important; order:-1 !important; }
   .composer-desktop-left { order:1; }
@@ -968,15 +960,12 @@ body {
   .composer-compact-tools, .composer-compact-send { display:none !important; }
 }
 
-/* A packaged Android phone reports a wide CSS viewport when held sideways.
-   Tailwind's `sm`/`md` classes then select the desktop composer even though
-   the screen is still touch-first. Keep the compact, labelled controls and
-   the one-row input on the phone in both orientations. */
+/* A packaged Android phone reports a wide CSS viewport when held sideways. */
 html.sm-phone-device .composer-shell {
   flex-direction: column !important;
   align-items: stretch !important;
-  gap: .4rem !important;
-  border-radius: 1rem !important;
+  gap: .35rem !important;
+  border-radius: 1.25rem !important;
 }
 html.sm-phone-device .composer-desktop-left,
 html.sm-phone-device .composer-desktop-right {
@@ -986,66 +975,48 @@ html.sm-phone-device .composer-compact-tools,
 html.sm-phone-device .composer-compact-send {
   display: flex !important;
 }
+html.sm-phone-device .composer-compact-more {
+  display: flex !important;
+}
 html.sm-phone-device .composer-input {
   order: -1 !important;
-}
-html.sm-phone-device .composer-input > button[aria-label="More"],
-html.sm-phone-device .composer-input > button[aria-label="Dictate"],
-html.sm-phone-device .composer-input > button[aria-label="Stop dictating"] {
-  display: flex !important;
 }
 html.sm-phone-device .composer-compact-tools {
   flex-wrap: wrap !important;
   overflow-x: visible !important;
-  justify-content: flex-start !important;
+  justify-content: space-between !important;
   gap: .3rem !important;
+  width: 100% !important;
 }
 
-/* Landscape phones have enough horizontal room for the complete composer
-   toolbar. Keep the compact drawer for portrait, but restore every action in
-   one touch-sized row when the phone is turned sideways. */
+/* Landscape phones keep the clean 2-row Antigravity layout. */
 html.sm-phone-device.sm-phone-landscape .composer-shell {
   flex-direction: row !important;
-  /* Wraps rather than holding one row at any cost. Held to one row, the
-     toolbar took the width it wanted and squeezed the text box until even
-     "Ask from uploaded files..." broke onto a second line and was clipped.
-     Wrapping lets the toolbar drop to its own row on the phones where it does
-     not fit, which is decided by measurement rather than by a breakpoint
-     guessed in advance - this phone is 792px in landscape and sat just the
-     wrong side of the 740px one below. */
   flex-wrap: wrap !important;
   align-items: center !important;
   gap: .35rem !important;
-  padding: .45rem !important;
-  border-radius: 1rem !important;
+  padding: .5rem .75rem !important;
+  border-radius: 1.35rem !important;
 }
 html.sm-phone-device.sm-phone-landscape .composer-desktop-left,
 html.sm-phone-device.sm-phone-landscape .composer-desktop-right {
   display: flex !important;
   align-items: center !important;
-  gap: .25rem !important;
+  gap: .35rem !important;
 }
 html.sm-phone-device.sm-phone-landscape .composer-desktop-left {
-  order: initial !important;
+  order: 1 !important;
 }
 html.sm-phone-device.sm-phone-landscape .composer-desktop-right {
-  order: initial !important;
-  flex: 0 0 auto !important;
+  order: 2 !important;
+  flex: 1 1 auto !important;
+  justify-content: flex-end !important;
 }
 html.sm-phone-device.sm-phone-landscape .composer-input {
-  order: initial !important;
-  flex: 1 1 auto !important;
-  width: auto !important;
-  /* Not 0: a flex item that may shrink to nothing is what let the toolbar
-     take the row. Below this the box cannot show its own placeholder. */
+  order: -1 !important;
+  flex: 1 0 100% !important;
+  width: 100% !important;
   min-width: 13rem !important;
-}
-html.sm-phone-device.sm-phone-landscape .composer-input > button[aria-label="More"] {
-  display: none !important;
-}
-html.sm-phone-device.sm-phone-landscape .composer-input > button[aria-label="Dictate"],
-html.sm-phone-device.sm-phone-landscape .composer-input > button[aria-label="Stop dictating"] {
-  display: flex !important;
 }
 html.sm-phone-device.sm-phone-landscape .composer-compact-tools,
 html.sm-phone-device.sm-phone-landscape .composer-compact-send {
@@ -1989,36 +1960,47 @@ body.sidebar-open { overflow:hidden; overscroll-behavior:none; }
 
 /* Studio-rendered pets (DesktopPet.jsx). The mood is shown by motion and light. */
 .pet-render { position: relative; display: inline-block; flex: none; user-select: none; }
-.pet-render img { width: 100%; height: 100%; object-fit: contain; display: block;
-  filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); transition: filter .3s ease; }
+.pet-render img, .pet-render video { width: 100%; height: 100%; object-fit: contain; display: block;
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); transition: filter .3s ease, transform .3s ease; }
 .pet-render::after { content: ""; position: absolute; left: 18%; right: 18%; bottom: -2%; height: 8%;
   border-radius: 50%; background: radial-gradient(rgba(0,0,0,.35), transparent 70%); z-index: -1; }
 .pet-render--idle img { animation: pet-bob 3.2s ease-in-out infinite; }
-.pet-render--waiting img { animation: pet-bob 3.2s ease-in-out infinite, pet-tilt 2.4s ease-in-out infinite; }
-.pet-render--talking img { animation: pet-talk .45s ease-in-out infinite;
-  filter: drop-shadow(0 0 10px rgba(56,189,248,.75)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
-.pet-render--joy img { animation: pet-hop .6s cubic-bezier(.3,.7,.4,1) infinite;
-  filter: drop-shadow(0 0 12px rgba(250,204,21,.7)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
-.pet-render--failed img { filter: grayscale(.45) drop-shadow(0 0 10px rgba(244,63,94,.65)); animation: pet-shake .5s ease-in-out 2; }
-.pet-render--still img { animation: none !important; }
+.pet-render--idle video { animation: pet-float-soft 4.4s ease-in-out infinite; }
+.pet-render--waiting img, .pet-render--waiting video { animation: pet-bob 3.2s ease-in-out infinite, pet-tilt 2.4s ease-in-out infinite; }
+.pet-render--talking img { animation: pet-talk .45s ease-in-out infinite; }
+.pet-render--talking img, .pet-render--talking video {
+  filter: drop-shadow(0 0 12px rgba(56,189,248,.8)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--talking video { animation: pet-nod 1.3s ease-in-out infinite; }
+.pet-render--joy img, .pet-render--joy video { animation: pet-hop .6s cubic-bezier(.3,.7,.4,1) infinite;
+  filter: drop-shadow(0 0 14px rgba(250,204,21,.75)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--failed img, .pet-render--failed video { filter: grayscale(.45) drop-shadow(0 0 10px rgba(244,63,94,.65)); animation: pet-shake .5s ease-in-out 2; }
+.pet-render--still img, .pet-render--still video { animation: none !important; }
 @keyframes pet-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-4%) } }
+@keyframes pet-float-soft { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-2.5%) } }
 @keyframes pet-tilt { 0%,100% { rotate: -3deg } 50% { rotate: 3deg } }
 @keyframes pet-talk { 0%,100% { transform: translateY(0) scale(1) } 50% { transform: translateY(-2%) scale(1.03) } }
 @keyframes pet-hop { 0%,100% { transform: translateY(0) scaleY(1) } 15% { transform: translateY(0) scaleY(.93) } 50% { transform: translateY(-14%) scaleY(1.02) } }
 @keyframes pet-shake { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-4%) } 75% { transform: translateX(4%) } }
-@media (prefers-reduced-motion: reduce) { .pet-render img { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pet-render img, .pet-render video { animation: none !important; } }
 
 /* Moods from the answer (utils/petMood.js): acted with the body, with
    marks drawn over the face. Sizes are in em of the pet's own size. */
 .pet-render--talking img { animation: pet-talk .45s ease-in-out infinite, pet-nod 1.2s ease-in-out infinite; }
-.pet-render--thinking img { animation: pet-bob 3.2s ease-in-out infinite, pet-tilt 1.8s ease-in-out infinite;
-  filter: drop-shadow(0 0 10px rgba(167,139,250,.7)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
-.pet-render--happy img { animation: pet-hop .6s cubic-bezier(.3,.7,.4,1) 3, pet-wiggle 1.2s ease-in-out .9s infinite;
-  filter: drop-shadow(0 0 12px rgba(250,204,21,.7)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
-.pet-render--sad img { animation: pet-droop 1.4s ease-out forwards, pet-sigh 2.6s ease-in-out 1.4s infinite;
-  filter: saturate(.55) brightness(.9) drop-shadow(0 0 8px rgba(96,165,250,.55)); }
-.pet-render--surprised img { animation: pet-startle .5s cubic-bezier(.2,1.6,.4,1) 1, pet-bob 2s ease-in-out .5s infinite; }
-.pet-render--curious img { animation: pet-curious 2.2s ease-in-out infinite; }
+.pet-render--thinking img { animation: pet-bob 3.2s ease-in-out infinite, pet-tilt 1.8s ease-in-out infinite; }
+.pet-render--thinking img, .pet-render--thinking video {
+  filter: drop-shadow(0 0 12px rgba(167,139,250,.75)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--thinking video { animation: pet-tilt 2.2s ease-in-out infinite; }
+.pet-render--happy img { animation: pet-hop .6s cubic-bezier(.3,.7,.4,1) 3, pet-wiggle 1.2s ease-in-out .9s infinite; }
+.pet-render--happy img, .pet-render--happy video {
+  filter: drop-shadow(0 0 14px rgba(250,204,21,.75)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--happy video { animation: pet-hop .65s cubic-bezier(.3,.7,.4,1) 2; }
+.pet-render--sad img { animation: pet-droop 1.4s ease-out forwards, pet-sigh 2.6s ease-in-out 1.4s infinite; }
+.pet-render--sad img, .pet-render--sad video {
+  filter: saturate(.55) brightness(.9) drop-shadow(0 0 10px rgba(96,165,250,.6)); }
+.pet-render--surprised img, .pet-render--surprised video { animation: pet-startle .5s cubic-bezier(.2,1.6,.4,1) 1, pet-bob 2s ease-in-out .5s infinite;
+  filter: drop-shadow(0 0 14px rgba(251,191,36,.75)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+.pet-render--curious img, .pet-render--curious video { animation: pet-curious 2.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 12px rgba(103,232,249,.65)) drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
 @keyframes pet-nod { 0%,100% { rotate: 0deg } 50% { rotate: 4deg } }
 @keyframes pet-wiggle { 0%,100% { rotate: 0deg } 25% { rotate: -6deg } 75% { rotate: 6deg } }
 @keyframes pet-droop { to { transform: translateY(6%) scaleY(.94) } }
@@ -3113,6 +3095,66 @@ html.is-handheld .animate-ping {
   background: linear-gradient(90deg, rgba(99, 102, 241, 0.15), rgba(168, 85, 247, 0.15));
   border: 1px solid rgba(129, 140, 248, 0.35);
   box-shadow: 0 0 18px rgba(99, 102, 241, 0.18);
+}
+
+/* ── Ultra-Realistic API Key Portal & Specular Redirect Deck ─────────────── */
+.sm-key-portal {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.94), rgba(244, 246, 255, 0.86));
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow:
+    0 12px 30px -14px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.dark .sm-key-portal {
+  background: linear-gradient(155deg, rgba(24, 25, 38, 0.88), rgba(11, 12, 20, 0.95));
+  box-shadow:
+    0 18px 42px -16px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.sm-key-portal:hover {
+  box-shadow:
+    0 20px 44px -16px rgba(99, 102, 241, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.dark .sm-key-portal:hover {
+  box-shadow:
+    0 22px 48px -16px rgba(0, 0, 0, 0.92),
+    0 0 28px -10px rgba(129, 140, 248, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.sm-key-well {
+  box-shadow: inset 0 2px 5px rgba(15, 23, 42, 0.08);
+}
+
+.dark .sm-key-well {
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.65);
+}
+
+.sm-key-cta {
+  overflow: hidden;
+}
+
+.sm-key-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
+  transform: translateX(-115%);
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+.sm-key-cta:hover::after {
+  transform: translateX(115%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sm-key-cta::after { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

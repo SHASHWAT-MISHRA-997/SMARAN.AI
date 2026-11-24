@@ -95,6 +95,13 @@ class HyperFramesPlugin(ToolPlugin):
         self.cli = _find_cli()
         self.version = ""
 
+    def has_program(self) -> bool:
+        """Whether the HyperFrames CLI was found on this machine."""
+        if not self.cli:
+            return False
+        import shutil
+        return os.path.isfile(self.cli) or bool(shutil.which(self.cli))
+
     def refind(self) -> bool:
         """Look for the command again - after the Install button put it there."""
         self.cli = _find_cli()

@@ -58,6 +58,8 @@ const ScholarView=lazyWorkspace(()=>import('./components/ScholarView'));
 const ImageStudio=lazyWorkspace(()=>import('./components/ImageStudio'));
 const LiveBrowser=lazyWorkspace(()=>import('./components/LiveBrowser'));
 const VideoStudio=lazyWorkspace(()=>import('./components/VideoStudio'));
+const LiveVisionStudio=lazyWorkspace(()=>import('./components/LiveVisionStudio'));
+const PhoneMailAssistant=lazyWorkspace(()=>import('./components/PhoneMailAssistant'));
 const SettingsModal=lazyWorkspace(()=>import('./components/SettingsModal'),{dialog:true});
 const ModelHubModal=lazyWorkspace(()=>import('./components/ModelHubModal'),{dialog:true});
 import DispatchView from './components/DispatchView';
@@ -718,7 +720,7 @@ const App = () => {
     // Images and video are offered on a phone too: one paired to a computer
     // reaches that computer's engine perfectly well, and a standalone one
     // says so on the screen rather than being refused the destination.
-    'images', 'videos', 'browser', 'agents', 'brain', 'research', 'drive', 'mail',
+    'images', 'videos', 'browser', 'live-vision', 'agents', 'brain', 'research', 'drive', 'mail',
     ...(isHandheld() ? [] : ['scheduled', 'dots', 'team'])]);
 
   const handleNavigate = (view, format) => {
@@ -735,10 +737,7 @@ const App = () => {
       try { if (action) sessionStorage.setItem('sm_pages_initial_action', action); } catch { /* private mode */ }
       setTimeout(() => window.dispatchEvent(new CustomEvent('smaran:navigate', { detail: { view: 'pages' } })), 60);
     }
-    if (view === 'live-vision') {
-      setActiveView('chat');
-      setLiveVisionRequested(true);
-    } else if (view === 'settings') {
+    if (view === 'settings') {
       setSettingsTab('general');
       setIsSettingsOpen(true);
     } else if (view === 'updates') {
@@ -860,6 +859,7 @@ const App = () => {
                 : activeView === 'images' ? 'Images'
                 : activeView === 'videos' ? 'Video'
                 : activeView === 'browser' ? 'Live Browser'
+                : activeView === 'live-vision' ? 'Live Vision'
                 : activeView === 'agents' ? 'All Agents'
                 : activeView === 'brain' ? 'Second Brain'
                 : activeView === 'research' ? 'Research'
@@ -889,6 +889,7 @@ const App = () => {
             activeCollections={activeCollections}
             setActiveCollections={setActiveCollections}
             selectedModel={selectedModel}
+            onSelectModel={setSelectedModel}
             turboMode={turboMode}
             onTogglePanel={() => setShowRightPanel((v) => !v)}
             onOpenModelHub={() => setIsModelHubOpen(true)}
@@ -918,6 +919,12 @@ const App = () => {
         <KeepAlive active={activeView === 'browser'} seen={visitedViews.has('browser')}>
           <LiveBrowser key={currentUser?.email || currentUser?.id} owner={currentUser?.email || currentUser?.id} onOpenPairing={() => setIsPairingOpen(true)} />
         </KeepAlive>
+        <KeepAlive active={activeView === 'live-vision'} seen={visitedViews.has('live-vision')}>
+          <LiveVisionStudio
+            active={activeView === 'live-vision'}
+            onOpenSettings={(tab) => { setSettingsTab(tab || 'provider'); setIsSettingsOpen(true); }}
+          />
+        </KeepAlive>
         {activeView === 'plugins' && <ExtensionsHub embedded />}
         {!isHandheld() && <KeepAlive active={activeView === 'dots' || activeView === 'scheduled'}
           seen={visitedViews.has('dots') || visitedViews.has('scheduled')}>
@@ -941,7 +948,7 @@ const App = () => {
         </KeepAlive>}
         <KeepAlive active={activeView === 'drive'} seen={visitedViews.has('drive')}>{noBackendHere() ? <p className="p-6 text-sm">Pair your phone with SMARAN.AI on a computer to open its Drive.</p> : <DriveView />}</KeepAlive>
         <KeepAlive active={activeView === 'mail'} seen={visitedViews.has('mail')}>
-          {noBackendHere() ? <p className="p-6 text-sm">Pair your phone with SMARAN.AI on a computer to access its connected mail accounts.</p> : <MailView key={currentUser?.email || currentUser?.id} />}
+          {noBackendHere() ? <PhoneMailAssistant onOpenPairing={() => setIsPairingOpen(true)} /> : <MailView key={currentUser?.email || currentUser?.id} />}
         </KeepAlive>
         {activeView === 'team' && !isHandheld() && <TeamView />}
         <KeepAlive active={activeView === 'pages'} seen={visitedViews.has('pages')}>

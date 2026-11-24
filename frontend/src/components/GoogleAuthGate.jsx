@@ -273,6 +273,44 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
      read the note there about what that does and does not protect. */
   const standalone = isNative() && !API_BASE;
 
+  useEffect(() => {
+    if (currentUser || standalone || typeof window === 'undefined') return undefined;
+    try {
+      if (localStorage.getItem('sm_auth_logged_out') === 'true') return undefined;
+    } catch {}
+    let cancelled = false;
+    const tok = (() => {
+      try {
+        return localStorage.getItem('sm_session_token') || localStorage.getItem('session_token') || '';
+      } catch {
+        return '';
+      }
+    })();
+    fetch(`${API_BASE || ''}/api/auth/window-session`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+      },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(8000),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.user?.email) return;
+        handleSignInSuccess({
+          id: data.user.id,
+          name: data.user.username,
+          email: data.user.email,
+          provider: data.user.provider || 'session',
+          access_token: data.access_token,
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [currentUser, standalone, handleSignInSuccess]);
+
   const answersPayload = () => questions
     .filter((entry) => entry.question && entry.answer.trim())
     .map((entry) => ({ question: entry.question, answer: entry.answer }));

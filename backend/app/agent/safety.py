@@ -34,7 +34,7 @@ from typing import Dict, List, Optional
 
 from app.config import settings
 
-MODES = ("manual", "smart", "off")
+MODES = ("manual", "default", "smart", "off")
 DEFAULTS = {"approval_mode": "smart", "allowlist": [], "redact_secrets": True}
 _lock = threading.Lock()
 
@@ -214,6 +214,8 @@ def decide(name: str, arguments: Dict, mode: Optional[str] = None,
             return {"verdict": "allow", "reason": "Approval is off."}
         if mode == "manual":
             return {"verdict": "ask", "reason": "Manual approval: verify_app launches or tests the project."}
+        if mode == "default":
+            return {"verdict": "ask", "reason": "Default policy: ask before running verification commands."}
         cmds = [c for c in (start_cmd, test_cmd) if c]
         if all(command_is_safe(c, allowlist) for c in cmds):
             return {"verdict": "allow", "reason": "All verification commands are on the safe list."}
@@ -245,7 +247,14 @@ def decide(name: str, arguments: Dict, mode: Optional[str] = None,
         return {"verdict": "allow", "reason": "Approval is off."}
     if mode == "manual":
         return {"verdict": "ask", "reason": "Manual approval: every change is shown first."}
-    # smart
+    if mode == "default":
+        if name in FILE_CHANGES:
+            path = str(arguments.get("path", ""))
+            if _SENSITIVE_PATH.search(path):
+                return {"verdict": "ask", "reason": "%s may hold secrets or settings." % path}
+            return {"verdict": "allow", "reason": "Default policy: checkpointed file edit inside workspace."}
+        return {"verdict": "ask", "reason": "Default policy: ask before sensitive operations or shell commands."}
+    # smart (Auto)
     if name in BROWSING_ACT:
         return {"verdict": "allow", "reason": "In the dot's own browser; anything irreversible, and any "
                                               "password or card field, is refused by the browser itself."}

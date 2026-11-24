@@ -576,3 +576,35 @@ async def translate_studio(body: TranslateBody, _u=Depends(_user)):
         "tone": body.tone,
         "engine": engine,
     }
+
+
+class LiveVisionBody(BaseModel):
+    image_base64: str = Field(..., min_length=16, max_length=14_000_000)
+    prompt: str = Field("Describe what you see right now.", min_length=1, max_length=1200)
+
+
+@router.post("/live-vision/ask")
+async def live_vision_ask(body: LiveVisionBody, _u=Depends(_user)):
+    """Analyze a live camera or screen frame on behalf of Live Vision Studio."""
+    from app import screen_vision
+
+    raw_b64 = body.image_base64.strip()
+    if "," in raw_b64 and raw_b64.startswith("data:image/"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+    if not raw_b64:
+        raise HTTPException(422, "Capture a camera or screen frame first.")
+
+    question = (
+        "You are SMARAN Live Vision looking through the user's live camera or shared screen right now. "
+        "Answer their question directly, concisely, and factually. If readable text is visible, "
+        "transcribe it accurately; never guess unclear text.\n\n"
+        f"User question: {body.prompt.strip()}"
+    )
+    result = await asyncio.to_thread(screen_vision.ask, question, raw_b64)
+    if result.get("answer"):
+        return {
+            "answer": result["answer"],
+            "model": result.get("model", ""),
+            "where": result.get("where", ""),
+        }
+    raise HTTPException(503, result.get("error") or "No vision-capable model is currently available.")

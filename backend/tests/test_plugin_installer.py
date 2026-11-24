@@ -84,5 +84,5 @@ def test_hyperframes_gets_the_duration_it_needs():
 def test_every_bridge_plugin_declares_how_it_is_installed():
     from app.plugins import google_agents_cli, paperclip
     for cls in (hyperframes.HyperFramesPlugin, paperclip.PaperclipPlugin, google_agents_cli.GoogleAgentsCLIPlugin):
-        assert cls.INSTALL["program"] and callable(getattr(cls, "refind"))
+        assert cls.INSTALL["program"] and callable(getattr(cls, "refind")) and callable(getattr(cls, "has_program"))
     assert callable(getattr(paperclip.PaperclipPlugin, "after_install"))

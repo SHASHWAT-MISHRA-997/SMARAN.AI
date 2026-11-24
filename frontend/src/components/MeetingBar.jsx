@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Circle, Square, Loader2, Sparkles, ScrollText, X } from 'lucide-react';
 import { meetingsApi, uploadMeetingRecording } from '../utils/pagesApi';
 import { inDesktopWindow } from '../utils/device';
+import { isNativeApp } from '../utils/hostLink';
+import * as nativeSpeech from '../utils/nativeSpeech';
 
 /**
  * A page as a meeting's notepad (backend: app/meetings.py). Record listens on
@@ -35,10 +37,11 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
   const mediaStreamRef = useRef(null);
   const chunksRef = useRef([]);
   const speechRef = useRef(null);
+  const nativeSpeechStopRef = useRef(null);
   const speechTextRef = useRef('');
   const recTimerRef = useRef(null);
   const canBrowserRecord = typeof window !== 'undefined' && Boolean(
-    navigator?.mediaDevices?.getUserMedia || window.SpeechRecognition || window.webkitSpeechRecognition
+    isNativeApp() || navigator?.mediaDevices?.getUserMedia || window.SpeechRecognition || window.webkitSpeechRecognition
   );
   const recordHere = inDesktopWindow() || canBrowserRecord;
 
@@ -63,6 +66,10 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
 
   useEffect(() => () => {
     clearInterval(recTimerRef.current);
+    try {
+      if (typeof nativeSpeechStopRef.current?.cancel === 'function') nativeSpeechStopRef.current.cancel();
+      else if (typeof nativeSpeechStopRef.current === 'function') nativeSpeechStopRef.current();
+    } catch { /* ignore */ }
     try { speechRef.current?.stop(); } catch { /* ignore */ }
     try { mediaRecRef.current?.stop(); } catch { /* ignore */ }
     mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -94,7 +101,7 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
     speechTextRef.current = '';
 
     let stream = null;
-    if (navigator?.mediaDevices?.getUserMedia) {
+    if (!isNativeApp() && navigator?.mediaDevices?.getUserMedia) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
       const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
@@ -107,31 +114,47 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
       mediaRecRef.current = recorder;
     }
 
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SR) {
+    if (isNativeApp()) {
       try {
-        const rec = new SR();
-        rec.continuous = true;
-        rec.interimResults = true;
-        rec.onresult = (evt) => {
-          let finalized = '';
-          let interim = '';
-          for (let i = 0; i < evt.results.length; i += 1) {
-            const line = evt.results[i][0]?.transcript || '';
-            if (evt.results[i].isFinal) finalized += `${line} `;
-            else interim += `${line} `;
-          }
-          const combined = `${finalized}${interim}`.trim();
-          speechTextRef.current = combined;
-          setBrowserRec((prev) => ({ ...prev, liveText: combined }));
-        };
-        rec.onerror = () => {};
-        rec.start();
-        speechRef.current = rec;
-      } catch { /* SpeechRecognition optional */ }
+        nativeSpeechStopRef.current = await nativeSpeech.listen({
+          language: 'en-IN',
+          continuous: true,
+          onText: (heard) => {
+            speechTextRef.current = heard;
+            setBrowserRec((prev) => ({ ...prev, liveText: heard }));
+          },
+          onEnd: () => { nativeSpeechStopRef.current = null; },
+        });
+      } catch (err) {
+        if (!stream) throw err;
+      }
+    } else {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        try {
+          const rec = new SR();
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.onresult = (evt) => {
+            let finalized = '';
+            let interim = '';
+            for (let i = 0; i < evt.results.length; i += 1) {
+              const line = evt.results[i][0]?.transcript || '';
+              if (evt.results[i].isFinal) finalized += `${line} `;
+              else interim += `${line} `;
+            }
+            const combined = `${finalized}${interim}`.trim();
+            speechTextRef.current = combined;
+            setBrowserRec((prev) => ({ ...prev, liveText: combined }));
+          };
+          rec.onerror = () => {};
+          rec.start();
+          speechRef.current = rec;
+        } catch { /* SpeechRecognition optional */ }
+      }
     }
 
-    if (!stream && !speechRef.current) {
+    if (!stream && !speechRef.current && !nativeSpeechStopRef.current) {
       throw new Error('Microphone recording is not available in this browser.');
     }
 
@@ -144,6 +167,12 @@ export default function MeetingBar({ pageId, save, onEnhanced }) {
 
   const stopBrowserCapture = async () => {
     clearInterval(recTimerRef.current);
+    try {
+      const stopNative = nativeSpeechStopRef.current;
+      nativeSpeechStopRef.current = null;
+      if (typeof stopNative?.cancel === 'function') stopNative.cancel();
+      else if (typeof stopNative === 'function') await stopNative();
+    } catch { /* ignore */ }
     try { speechRef.current?.stop(); } catch { /* ignore */ }
     speechRef.current = null;
 

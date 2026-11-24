@@ -125,34 +125,98 @@ function Detail({ name, args }) {
   return null;
 }
 
-const TodoBoard = memo(function TodoBoard({ todos }) {
-  if (!Array.isArray(todos) || !todos.length) return null;
-  const doneCount = todos.filter((t) => t.status === 'done').length;
-  const pct = Math.round((doneCount / todos.length) * 100);
+function formatElapsed(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem ? `${m}m ${rem}s` : `${m}m`;
+}
+
+const TodoBoard = memo(function TodoBoard({ todos, steps, live }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [startedAt] = useState(() => Date.now());
+  const [elapsedSec, setElapsedSec] = useState(0);
+
+  useEffect(() => {
+    if (!live) return undefined;
+    const tick = () => setElapsedSec(Math.max(1, Math.round((Date.now() - startedAt) / 1000)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [live, startedAt]);
+
+  const items = Array.isArray(todos) && todos.length
+    ? todos
+    : (Array.isArray(steps) ? steps.map((s) => ({
+      id: s.step,
+      title: summarize(s.name, s.arguments),
+      status: s.status === 'running' ? 'in_progress' : s.status === 'declined' ? 'failed' : s.status,
+    })) : []);
+
+  if (!items.length) return null;
+  const doneCount = items.filter((t) => t.status === 'done').length;
+  const r = 5.2;
+  const circumference = 2 * Math.PI * r;
+  const ratio = items.length ? doneCount / items.length : 0;
+  const offset = circumference * (1 - ratio);
+
   return (
-    <div className="mb-2 rounded-xl border border-cyan-500/30 bg-cyan-950/20 px-3 py-2.5" aria-label="Engineering checklist">
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px]">
-        <span className="flex items-center gap-1.5 font-bold text-cyan-300">
-          <ListChecks className="h-3.5 w-3.5" /> Engineering Checklist
+    <div className="mb-2.5" aria-label="Engineering checklist">
+      <button
+        type="button"
+        onClick={() => setCollapsed((v) => !v)}
+        className="mb-1.5 flex w-full items-center gap-2 text-left text-[12px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+      >
+        <span className="font-medium">
+          {elapsedSec > 0 ? `Worked for ${formatElapsed(elapsedSec)}` : (live ? 'Working…' : 'Steps')}
         </span>
-        <span className="font-mono text-zinc-400">{doneCount}/{todos.length} ({pct}%)</span>
-      </div>
-      <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
-        <div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-300" style={{ width: `${pct}%` }} />
-      </div>
-      <ul className="space-y-1 text-[11px]">
-        {todos.map((t, idx) => (
-          <li key={t.id || idx} className="flex items-center gap-2 text-zinc-200">
-            {t.status === 'done' && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
-            {t.status === 'in_progress' && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-400" />}
-            {t.status === 'failed' && <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />}
-            {(!t.status || t.status === 'pending') && <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-500" />}
-            <span className={t.status === 'done' ? 'text-zinc-400 line-through' : t.status === 'in_progress' ? 'font-semibold text-cyan-200' : 'text-zinc-200'}>
-              {t.title}
-            </span>
-          </li>
-        ))}
-      </ul>
+        {collapsed ? <ChevronRight className="h-3.5 w-3.5 opacity-70" /> : <ChevronDown className="h-3.5 w-3.5 opacity-70" />}
+        <svg width="14" height="14" viewBox="0 0 16 16" className="shrink-0 -rotate-90" aria-hidden="true">
+          <circle cx="8" cy="8" r={r} fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1.8" />
+          <circle
+            cx="8"
+            cy="8"
+            r={r}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeDasharray={circumference.toFixed(2)}
+            strokeDashoffset={offset.toFixed(2)}
+            strokeLinecap="round"
+          />
+        </svg>
+        <span className="font-mono text-[12px] text-zinc-600 dark:text-zinc-300">
+          {doneCount}/{items.length} steps
+        </span>
+      </button>
+      {!collapsed && (
+        <div className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#121318] px-3.5 py-2.5 shadow-sm">
+          <ul className="space-y-1.5 text-[12px]">
+            {items.map((t, idx) => (
+              <li key={t.id || idx} className="flex items-center gap-2.5">
+                {t.status === 'done' && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />}
+                {t.status === 'in_progress' && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-zinc-900 dark:text-white" />}
+                {t.status === 'failed' && <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" />}
+                {(!t.status || t.status === 'pending') && <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-600" />}
+                <span
+                  className={
+                    t.status === 'done'
+                      ? 'text-zinc-500 dark:text-zinc-400'
+                      : t.status === 'in_progress'
+                        ? 'font-semibold text-zinc-950 dark:text-white'
+                        : t.status === 'failed'
+                          ? 'text-rose-400'
+                          : 'text-zinc-600 dark:text-zinc-400'
+                  }
+                >
+                  {t.title}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 });
@@ -369,7 +433,7 @@ const AgentSteps = memo(function AgentSteps({ steps, runId, live, checkpoint, to
   }
   return (
     <div className="mb-3 space-y-1.5" aria-label="SMARAN Code steps">
-      <TodoBoard todos={todos} />
+      <TodoBoard todos={todos} steps={steps} live={live} />
       {(steps || []).map((item) => <Step key={item.step} item={item} runId={runId} />)}
       {live && <LiveSteerBar runId={runId} />}
       {checkpoint && !live && <UndoRun runId={checkpoint} />}

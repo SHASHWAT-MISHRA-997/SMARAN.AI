@@ -63,13 +63,135 @@
     const attachments = $('attachments');
     const modeMenu = $('modeMenu');
 
+    const DEFAULT_PRESETS = [
+        { id: 'ask', label: 'Request Review', description: 'Every command requires approval.', policy: { reach: 'workspace', approval: 'always' }, short: 'Review' },
+        { id: 'default', label: 'Default', description: 'Ask before sensitive operations.', policy: { reach: 'workspace', approval: 'commands' }, short: 'Default' },
+        { id: 'own', label: 'Auto', badge: 'Default', description: 'Automatically decide if commands run.', policy: { reach: 'workspace', approval: 'risky' }, short: 'Auto' },
+        { id: 'full', label: 'Turbo', description: 'Run all commands without restrictions.', policy: { reach: 'full', approval: 'never' }, short: 'Turbo' },
+        { id: 'plan', label: 'Plan only', description: 'Reads and explains. Changes nothing.', policy: { reach: 'read', approval: 'never' }, short: 'Plan' },
+    ];
+
     let reaches = [];
-    let presets = [];
+    let presets = DEFAULT_PRESETS.slice();
     let approvals = [];
-    let policy = { reach: 'workspace', approval: 'always' };
+    let policy = { reach: 'workspace', approval: 'risky' };
     let autonomy = 'standard';
     let isBusy = false;
     let scrollPending = false;
+    let runStartedAt = 0;
+    let stepsCollapsed = false;
+
+    function setModelChipLabel(text) {
+        const nameEl = $('modelName');
+        const label = text || 'choose a model';
+        if (nameEl) nameEl.textContent = label;
+        else $('modelChip').textContent = label;
+    }
+
+    function shortPermLabel(pol) {
+        if (!pol) return 'Auto';
+        if (pol.reach === 'read') return 'Plan';
+        if (pol.reach === 'full' || pol.approval === 'never') return 'Turbo';
+        if (pol.approval === 'always') return 'Review';
+        if (pol.approval === 'commands') return 'Default';
+        return 'Auto';
+    }
+
+    function setModeChipLabel(pol, fallbackTitle) {
+        const labelEl = $('modeLabel');
+        const short = shortPermLabel(pol);
+        if (labelEl) labelEl.textContent = short;
+        else $('modeChip').textContent = fallbackTitle || short;
+    }
+
+    function formatElapsed(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        if (s < 60) return `${s}s`;
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return rem ? `${m}m ${rem}s` : `${m}m`;
+    }
+
+    const COMPOSER_ACTIONS = [
+        { id: 'plan', cmd: '/plan', title: 'Plan first before editing', detail: 'Outline steps before modifying workspace files', immediate: false },
+        { id: 'teamwork', cmd: '/teamwork', aliases: ['/team'], title: 'Run with multi-agent team', detail: 'Orchestrate specialist agents across the request', immediate: false },
+        { id: 'swarm', cmd: '/swarm', title: 'Swarm Orchestration', detail: 'Fan out work across parallel specialist agents & verification', immediate: false },
+        { id: 'goal', cmd: '/goal', title: 'Autonomous Factory Goal', detail: 'Enable Software Factory (120 steps + QA) and drive to completion', immediate: false },
+        { id: 'enhance', cmd: '/enhance', title: 'Enhance current prompt', detail: 'Rewrite draft into a sharper engineering specification', immediate: true },
+        { id: 'learn', cmd: '/learn', title: 'Save workspace rule', detail: 'Persist an instruction in .smaran/instructions.md', immediate: false },
+        { id: 'compact', cmd: '/compact', title: 'Compact conversation', detail: 'Condense earlier turns into a focused summary', immediate: true },
+        { id: 'browser', cmd: '/browser', title: 'Open Live Browser', detail: 'Switch to in-panel live browser and preview', immediate: true },
+        { id: 'undo', cmd: '/undo', title: 'Undo last file change', detail: 'Revert the most recent agent edit in this folder', immediate: true },
+        { id: 'new', cmd: '/new', aliases: ['/clear'], title: 'New conversation', detail: 'Start a fresh task thread', immediate: true },
+    ];
+
+    let activeMenuKind = '';
+    let mentionItems = [];
+    let mentionsLoadedAt = 0;
+    let activeItemIdx = 0;
+    let currentTrigger = null;
+    let mentionFilter = 'all';
+    let menuActionsList = [];
+
+    function flashStatus(msg) {
+        const bar = $('status');
+        const txt = $('statusText');
+        if (!bar || !txt || !msg) return;
+        txt.textContent = msg;
+        bar.hidden = false;
+        setTimeout(() => {
+            if (!isBusy) bar.hidden = true;
+        }, 3500);
+    }
+
+    function detectTrigger() {
+        const value = task.value || '';
+        const caret = typeof task.selectionStart === 'number' ? task.selectionStart : value.length;
+        const before = value.slice(0, caret);
+        const m = before.match(/(?:^|\s)([@/])([^\s]*)$/);
+        if (!m) return null;
+        const sigil = m[1];
+        const query = m[2] || '';
+        const tokenStart = caret - query.length - 1;
+        return { kind: sigil === '@' ? 'mentions' : 'actions', query, start: tokenStart, end: caret };
+    }
+
+    function replaceTrigger(replacement) {
+        const cur = currentTrigger || detectTrigger();
+        const val = task.value || '';
+        if (cur) {
+            const before = val.slice(0, cur.start);
+            const after = val.slice(cur.end);
+            const needsSpace = replacement && !replacement.endsWith(' ') && !after.startsWith(' ');
+            const inserted = replacement + (needsSpace ? ' ' : '');
+            task.value = before + inserted + after;
+            const pos = (before + inserted).length;
+            task.focus();
+            if (typeof task.setSelectionRange === 'function') task.setSelectionRange(pos, pos);
+        } else {
+            task.value = replacement + (val ? ' ' + val : '');
+            task.focus();
+        }
+        currentTrigger = null;
+        modeMenu.hidden = true;
+    }
+
+    function requestMentionsIfNeeded(force) {
+        const now = Date.now();
+        if (force || !mentionsLoadedAt || now - mentionsLoadedAt > 4000) {
+            mentionsLoadedAt = now;
+            vscode.postMessage({ type: 'listMentions' });
+        }
+    }
+
+    function moveMenuActive(delta) {
+        if (!menuActionsList.length) return;
+        const rows = modeMenu.querySelectorAll('.menu-item');
+        if (!rows.length) return;
+        activeItemIdx = (activeItemIdx + delta + rows.length) % rows.length;
+        rows.forEach((r, idx) => r.classList.toggle('active', idx === activeItemIdx));
+        rows[activeItemIdx]?.scrollIntoView({ block: 'nearest' });
+    }
 
     // ── small builders ────────────────────────────────────────────────────
 
@@ -364,21 +486,64 @@
     let stepsRow = null;
 
     function drawSteps(items) {
-        const fresh = el('div', 'item steps');
+        const fresh = el('div', 'item steps agy-steps-wrap');
         const done = items.filter((s) => s.state === 'done').length;
-        const head = el('div', 'title');
-        head.appendChild(el('span', null, `Steps · ${done} of ${items.length} done`));
-        fresh.appendChild(head);
+        const elapsed = runStartedAt ? Math.max(1, Math.round((Date.now() - runStartedAt) / 1000)) : 0;
 
-        const list = el('div', 'steplist');
+        const head = el('button', 'agy-steps-header');
+        head.type = 'button';
+        head.appendChild(el('span', null, elapsed > 0 ? `Worked for ${formatElapsed(elapsed)} ›` : 'Steps ›'));
+
+        const svgNs = 'http://www.w3.org/2000/svg';
+        const ring = document.createElementNS(svgNs, 'svg');
+        ring.setAttribute('width', '14');
+        ring.setAttribute('height', '14');
+        ring.setAttribute('viewBox', '0 0 16 16');
+        ring.setAttribute('class', 'agy-steps-ring');
+        ring.setAttribute('aria-hidden', 'true');
+        const r = 5.2;
+        const circ = 2 * Math.PI * r;
+        const ratio = items.length ? done / items.length : 0;
+        const track = document.createElementNS(svgNs, 'circle');
+        track.setAttribute('cx', '8');
+        track.setAttribute('cy', '8');
+        track.setAttribute('r', String(r));
+        track.setAttribute('fill', 'none');
+        track.setAttribute('stroke', 'currentColor');
+        track.setAttribute('stroke-opacity', '0.25');
+        track.setAttribute('stroke-width', '1.8');
+        const arc = document.createElementNS(svgNs, 'circle');
+        arc.setAttribute('cx', '8');
+        arc.setAttribute('cy', '8');
+        arc.setAttribute('r', String(r));
+        arc.setAttribute('fill', 'none');
+        arc.setAttribute('stroke', 'currentColor');
+        arc.setAttribute('stroke-width', '1.8');
+        arc.setAttribute('stroke-dasharray', circ.toFixed(2));
+        arc.setAttribute('stroke-dashoffset', (circ * (1 - ratio)).toFixed(2));
+        arc.setAttribute('stroke-linecap', 'round');
+        ring.appendChild(track);
+        ring.appendChild(arc);
+        head.appendChild(ring);
+        head.appendChild(el('span', null, `${done}/${items.length} steps`));
+
+        const card = el('div', 'steplist agy-steps-card');
+        card.hidden = stepsCollapsed;
         items.forEach((step) => {
             const row = el('div', 'step ' + step.state);
             row.appendChild(el('span', 'step-mark',
-                step.state === 'done' ? '✓' : step.state === 'doing' ? '▸' : '○'));
+                step.state === 'done' ? '✓' : step.state === 'doing' ? '◔' : '○'));
             row.appendChild(el('span', 'step-text', step.text));
-            list.appendChild(row);
+            card.appendChild(row);
         });
-        fresh.appendChild(list);
+
+        head.addEventListener('click', () => {
+            stepsCollapsed = !stepsCollapsed;
+            card.hidden = stepsCollapsed;
+        });
+
+        fresh.appendChild(head);
+        fresh.appendChild(card);
 
         if (stepsRow && stepsRow.isConnected) {
             stepsRow.replaceWith(fresh);
@@ -660,10 +825,100 @@
 
     // ── sending ───────────────────────────────────────────────────────────
 
+    function runSlashCommand(rawText) {
+        const match = rawText.match(/^\/([a-z0-9_-]+)(?:\s+([\s\S]*))?$/i);
+        if (!match) return false;
+        const cmd = match[1].toLowerCase();
+        const rest = (match[2] || '').trim();
+        if (cmd === 'compact') {
+            task.value = '';
+            vscode.postMessage({ type: 'compactSession' });
+            return true;
+        }
+        if (cmd === 'browser') {
+            task.value = '';
+            if ($('tabBrowser')) $('tabBrowser').click();
+            else show('browser');
+            return true;
+        }
+        if (cmd === 'undo') {
+            task.value = '';
+            vscode.postMessage({ type: 'undoLast' });
+            return true;
+        }
+        if (cmd === 'new' || cmd === 'clear') {
+            task.value = '';
+            vscode.postMessage({ type: 'newSession' });
+            return true;
+        }
+        if (cmd === 'learn') {
+            if (!rest) {
+                flashStatus('Type a rule after /learn, e.g. /learn always run pytest');
+                return true;
+            }
+            task.value = '';
+            vscode.postMessage({ type: 'learnRule', rule: rest });
+            return true;
+        }
+        if (cmd === 'enhance') {
+            if (!rest) {
+                flashStatus('Type a draft prompt after /enhance to rewrite it');
+                return true;
+            }
+            if ($('enhanceBtn')) $('enhanceBtn').classList.add('loading');
+            vscode.postMessage({ type: 'enhanceText', text: rest });
+            return true;
+        }
+        if (cmd === 'teamwork' || cmd === 'team' || cmd === 'swarm') {
+            if (!rest) {
+                flashStatus(`Type a request after /${cmd} to run with Swarm/Team`);
+                return true;
+            }
+            task.value = '';
+            show('chat');
+            vscode.postMessage({ type: 'runTeamPrompt', text: rest });
+            flashStatus('Running request via SMARAN Orchestrator…');
+            return true;
+        }
+        if (cmd === 'goal') {
+            autonomy = 'factory';
+            if ($('autonomyChip')) $('autonomyChip').textContent = 'Factory 120';
+            vscode.postMessage({ type: 'setAutonomy', autonomy: 'factory' });
+            if (!rest) {
+                flashStatus('Software Factory (120 steps) enabled — type your goal');
+                return true;
+            }
+            task.value = '';
+            show('chat');
+            vscode.postMessage({
+                type: 'task',
+                text: 'Work autonomously with full verification until this goal is complete:\n\n' + rest,
+            });
+            return true;
+        }
+        if (cmd === 'plan') {
+            if (!rest) {
+                flashStatus('Type your task after /plan');
+                return true;
+            }
+            task.value = '';
+            show('chat');
+            vscode.postMessage({
+                type: 'task',
+                text: 'First inspect the workspace and outline a concise, numbered execution plan before making edits:\n\n' + rest,
+            });
+            return true;
+        }
+        return false;
+    }
+
     function send() {
         const text = task.value.trim();
         if (!text) return;
+        modeMenu.hidden = true;
+        if (!isBusy && runSlashCommand(text)) return;
         task.value = '';
+        task.style.height = '';
         show('chat');
         if (isBusy) {
             vscode.postMessage({ type: 'steer', text });
@@ -678,7 +933,27 @@
     $('send').addEventListener('click', send);
     if ($('steer')) $('steer').addEventListener('click', send);
     $('stop').addEventListener('click', () => vscode.postMessage({ type: 'stop' }));
-    $('attach').addEventListener('click', () => vscode.postMessage({ type: 'attach' }));
+    $('attach').addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!modeMenu.hidden && activeMenuKind === 'plus') {
+            modeMenu.hidden = true;
+            return;
+        }
+        openPlusMenu();
+        modeMenu.hidden = false;
+    });
+    if ($('enhanceBtn')) {
+        $('enhanceBtn').addEventListener('click', () => {
+            const text = task.value.trim();
+            if (!text) {
+                flashStatus('Type a prompt first to enhance it');
+                task.focus();
+                return;
+            }
+            $('enhanceBtn').classList.add('loading');
+            vscode.postMessage({ type: 'enhanceText', text });
+        });
+    }
     if ($('autonomyChip')) {
         $('autonomyChip').addEventListener('click', () => {
             const next = autonomy === 'factory' ? 'standard' : 'factory';
@@ -724,12 +999,220 @@
         reader.readAsDataURL(file);
     });
 
+    task.addEventListener('input', () => {
+        task.style.height = 'auto';
+        task.style.height = Math.min(task.scrollHeight, 160) + 'px';
+        const trig = detectTrigger();
+        currentTrigger = trig;
+        if (trig && trig.kind === 'mentions') {
+            requestMentionsIfNeeded(false);
+            drawMentionsMenu(trig.query);
+            modeMenu.hidden = false;
+        } else if (trig && trig.kind === 'actions') {
+            drawActionsMenu(trig.query);
+            modeMenu.hidden = false;
+        } else if (!modeMenu.hidden && (activeMenuKind === 'mentions' || activeMenuKind === 'actions')) {
+            modeMenu.hidden = true;
+        }
+    });
+
     task.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        const listOpen = !modeMenu.hidden
+            && (activeMenuKind === 'mentions' || activeMenuKind === 'actions')
+            && menuActionsList.length > 0;
+        if (listOpen) {
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                moveMenuActive(1);
+                return;
+            }
+            if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                moveMenuActive(-1);
+                return;
+            }
+            if (event.key === 'Enter' || event.key === 'Tab') {
+                event.preventDefault();
+                const fn = menuActionsList[activeItemIdx];
+                if (typeof fn === 'function') fn();
+                return;
+            }
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                modeMenu.hidden = true;
+                return;
+            }
+        }
+        if (event.key === 'Escape' && !modeMenu.hidden) {
+            event.preventDefault();
+            modeMenu.hidden = true;
+            return;
+        }
+        if (event.key === 'Enter' && !event.isComposing && (!event.shiftKey || event.ctrlKey || event.metaKey)) {
             event.preventDefault();
             send();
         }
     });
+
+    function appendMenuEntry(glyph, title, detail, onClick, isActive) {
+        const row = el('button', 'menu-item' + (isActive ? ' active' : ''));
+        row.type = 'button';
+        const wrap = el('div', 'agy-menu-row');
+        wrap.appendChild(el('span', 'agy-menu-glyph', glyph));
+        const meta = el('div', 'agy-menu-meta');
+        meta.appendChild(el('strong', null, title));
+        if (detail) meta.appendChild(el('div', 'agy-menu-sub', detail));
+        wrap.appendChild(meta);
+        row.appendChild(wrap);
+        row.addEventListener('click', (event) => onClick(event));
+        modeMenu.appendChild(row);
+        return row;
+    }
+
+    function openPlusMenu() {
+        activeMenuKind = 'plus';
+        menuActionsList = [];
+        modeMenu.replaceChildren();
+        modeMenu.appendChild(el('div', 'menu-title', 'Insert'));
+        appendMenuEntry('@', 'Mentions', 'Workspace files, instructions & MCP servers', (ev) => {
+            ev.stopPropagation();
+            currentTrigger = detectTrigger();
+            requestMentionsIfNeeded(true);
+            drawMentionsMenu(currentTrigger?.query || '');
+        });
+        appendMenuEntry('/', 'Actions', '/plan, /teamwork, /goal, /enhance, /learn, /compact, /undo', (ev) => {
+            ev.stopPropagation();
+            currentTrigger = detectTrigger();
+            drawActionsMenu(currentTrigger?.query || '');
+        });
+        modeMenu.appendChild(el('div', 'agy-divider'));
+        modeMenu.appendChild(el('div', 'menu-title', 'Workspace & Tools'));
+        appendMenuEntry('+', 'Attach files or images…', 'Pick files from disk or paste screenshots', () => {
+            modeMenu.hidden = true;
+            vscode.postMessage({ type: 'attach' });
+        });
+        appendMenuEntry('⌂', 'Choose project folder…', 'Switch active workspace root', () => {
+            modeMenu.hidden = true;
+            vscode.postMessage({ type: 'pickFolder' });
+        });
+        appendMenuEntry('✦', 'Enhance prompt', 'Sharpen draft request before sending', () => {
+            modeMenu.hidden = true;
+            const text = task.value.trim();
+            if (!text) { flashStatus('Type a prompt first to enhance it'); return; }
+            if ($('enhanceBtn')) $('enhanceBtn').classList.add('loading');
+            vscode.postMessage({ type: 'enhanceText', text });
+        });
+        appendMenuEntry('⚡', 'Run with SMARAN Team', 'Execute with multi-agent team runner', () => {
+            modeMenu.hidden = true;
+            const text = task.value.trim();
+            if (!text) {
+                task.value = '/teamwork ';
+                task.focus();
+                return;
+            }
+            vscode.postMessage({ type: 'runTeamPrompt', text });
+            flashStatus('Running request via SMARAN Team…');
+        });
+        appendMenuEntry('↩', 'Undo last file change', 'Revert most recent edit by the agent', () => {
+            modeMenu.hidden = true;
+            vscode.postMessage({ type: 'undoLast' });
+        });
+    }
+
+    function drawMentionsMenu(query) {
+        activeMenuKind = 'mentions';
+        menuActionsList = [];
+        activeItemIdx = 0;
+        modeMenu.replaceChildren();
+        modeMenu.appendChild(el('div', 'menu-title', '@ Mentions'));
+        const tabs = el('div', 'agy-menu-tabs');
+        [
+            { id: 'all', label: 'All' },
+            { id: 'file', label: 'Files' },
+            { id: 'rule', label: 'Rules' },
+            { id: 'mcp', label: 'MCP' },
+        ].forEach((tab) => {
+            const btn = el('button', 'agy-menu-tab' + (mentionFilter === tab.id ? ' on' : ''), tab.label);
+            btn.type = 'button';
+            btn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                mentionFilter = tab.id;
+                drawMentionsMenu(query);
+            });
+            tabs.appendChild(btn);
+        });
+        modeMenu.appendChild(tabs);
+
+        const q = String(query || '').toLowerCase();
+        const filtered = mentionItems
+            .filter((item) => mentionFilter === 'all' || item.kind === mentionFilter)
+            .filter((item) => !q
+                || String(item.label || '').toLowerCase().includes(q)
+                || String(item.detail || '').toLowerCase().includes(q))
+            .slice(0, 30);
+
+        if (!filtered.length) {
+            modeMenu.appendChild(el('div', 'menu-note',
+                mentionItems.length ? 'No matching mentions.' : 'Loading workspace files & rules…'));
+            return;
+        }
+
+        filtered.forEach((item, idx) => {
+            const glyph = item.kind === 'mcp' ? 'MCP' : item.kind === 'rule' ? 'RUL' : 'DOC';
+            const apply = () => {
+                const token = item.kind === 'mcp' ? '@mcp:' + item.label : '@' + item.label;
+                replaceTrigger(token + ' ');
+                if (item.kind === 'file' || item.kind === 'rule') {
+                    vscode.postMessage({ type: 'attachWorkspaceFile', path: item.value });
+                }
+            };
+            menuActionsList.push(apply);
+            appendMenuEntry(glyph, item.label, item.detail, apply, idx === 0);
+        });
+    }
+
+    function drawActionsMenu(query) {
+        activeMenuKind = 'actions';
+        menuActionsList = [];
+        activeItemIdx = 0;
+        modeMenu.replaceChildren();
+        modeMenu.appendChild(el('div', 'menu-title', '[/] Actions'));
+        const q = String(query || '').toLowerCase();
+        const filtered = COMPOSER_ACTIONS.filter((a) => {
+            if (!q) return true;
+            const hay = [a.cmd, a.title, a.detail].concat(a.aliases || []).join(' ').toLowerCase();
+            return hay.includes(q);
+        });
+        if (!filtered.length) {
+            modeMenu.appendChild(el('div', 'menu-note', 'No matching actions.'));
+            return;
+        }
+        filtered.forEach((act, idx) => {
+            const apply = () => {
+                if (act.immediate) {
+                    const cur = currentTrigger || detectTrigger();
+                    let remaining = task.value.trim();
+                    if (cur) {
+                        remaining = (task.value.slice(0, cur.start) + task.value.slice(cur.end)).trim();
+                    }
+                    modeMenu.hidden = true;
+                    currentTrigger = null;
+                    if (act.id === 'enhance') {
+                        task.value = remaining;
+                        if (!remaining) { flashStatus('Type a prompt first, then run /enhance'); return; }
+                        runSlashCommand('/enhance ' + remaining);
+                    } else {
+                        task.value = remaining;
+                        runSlashCommand(act.cmd);
+                    }
+                    return;
+                }
+                replaceTrigger(act.cmd + ' ');
+            };
+            menuActionsList.push(apply);
+            appendMenuEntry('/', act.cmd + ' · ' + act.title, act.detail, apply, idx === 0);
+        });
+    }
 
     // ── the mode menu ─────────────────────────────────────────────────────
 
@@ -737,6 +1220,7 @@
        They are separate lists because they answer separate questions: no
        choice in the second can widen what the first allows. */
     function drawModeMenu() {
+        activeMenuKind = 'shield';
         modeMenu.replaceChildren();
 
         /* One question, four one-line answers.
@@ -746,28 +1230,58 @@
            to compose their own combination. Codex asks one question and
            gives three lines. The pair of dials still exists underneath; a
            preset just sets both. */
-        modeMenu.appendChild(el('div', 'menu-title', 'How much should it do on its own?'));
+        modeMenu.appendChild(el('div', 'menu-title', 'Local Permissions'));
 
-        presets.forEach((preset) => {
+        const activePresets = (Array.isArray(presets) && presets.length) ? presets : DEFAULT_PRESETS;
+        activePresets.forEach((preset) => {
             const chosen = preset.policy.reach === policy.reach
                 && preset.policy.approval === policy.approval;
             const row = el('button', 'menu-item' + (chosen ? ' on' : ''));
             const line = el('div', 'menu-line');
             line.appendChild(el('strong', null, preset.label));
+            if (preset.badge) line.appendChild(el('span', 'badge', preset.badge));
             if (chosen) line.appendChild(el('span', 'tick', '✓'));
             row.appendChild(line);
             row.appendChild(el('div', 'menu-note', preset.description));
             row.addEventListener('click', () => {
+                policy = preset.policy;
+                setModeChipLabel(preset.policy, preset.label);
                 modeMenu.hidden = true;
                 vscode.postMessage({ type: 'setPolicy', policy: preset.policy });
             });
             modeMenu.appendChild(row);
         });
 
+        modeMenu.appendChild(el('div', 'agy-divider'));
+        modeMenu.appendChild(el('div', 'menu-title', 'Step Budget'));
+        [
+            { id: 'standard', label: 'Standard (60 steps)', desc: 'Balanced step cap for normal edits and questions' },
+            { id: 'factory', label: 'Software Factory (120 steps + QA)', desc: 'Extended autonomous verification loop' },
+        ].forEach((opt) => {
+            const chosen = autonomy === opt.id;
+            const row = el('button', 'menu-item' + (chosen ? ' on' : ''));
+            const line = el('div', 'menu-line');
+            line.appendChild(el('strong', null, opt.label));
+            if (chosen) line.appendChild(el('span', 'tick', '✓'));
+            row.appendChild(line);
+            row.appendChild(el('div', 'menu-note', opt.desc));
+            row.addEventListener('click', () => {
+                autonomy = opt.id;
+                if ($('autonomyChip')) $('autonomyChip').textContent = opt.id === 'factory' ? 'Factory 120' : 'Standard';
+                modeMenu.hidden = true;
+                vscode.postMessage({ type: 'setAutonomy', autonomy: opt.id });
+            });
+            modeMenu.appendChild(row);
+        });
     }
-    $('modeChip').addEventListener('click', () => {
+    $('modeChip').addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!modeMenu.hidden && activeMenuKind === 'shield') {
+            modeMenu.hidden = true;
+            return;
+        }
         drawModeMenu();
-        modeMenu.hidden = !modeMenu.hidden;
+        modeMenu.hidden = false;
     });
     /* The chip is the whole choice: provider and model, without leaving.
      *
@@ -776,8 +1290,9 @@
      * finished with, and looked like a loop. Then it opened a model list, but
      * only for whichever provider Setup was on, so changing provider still
      * meant the round trip. */
-    $('modelChip').addEventListener('click', () => {
-        if (!modeMenu.hidden) { modeMenu.hidden = true; return; }
+    $('modelChip').addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!modeMenu.hidden && activeMenuKind === 'model') { modeMenu.hidden = true; return; }
         // The provider list and which keys are saved come with the setup
         // message. Without asking, the menu is empty until Setup is opened
         // once - which is the trip this exists to avoid.
@@ -793,6 +1308,7 @@
      * Setup, choosing there and coming back. Both halves of the decision live
      * here now: which provider, and which of its models. Setup is for keys. */
     function drawModelMenu() {
+        activeMenuKind = 'model';
         modeMenu.replaceChildren();
 
         const providers = (setupState?.providers || []);
@@ -828,10 +1344,12 @@
 
         if (mixed) {
             const seg = el('div', 'seg');
-            const free = button('Free', 'tiny' + (freeOnly !== false ? ' seg-on' : ''), () => {
+            const free = button('Free', 'tiny' + (freeOnly !== false ? ' seg-on' : ''), (ev) => {
+                if (ev && ev.stopPropagation) ev.stopPropagation();
                 freeOnly = true; drawModelMenu();
             });
-            const all = button('All', 'tiny' + (freeOnly === false ? ' seg-on' : ''), () => {
+            const all = button('All', 'tiny' + (freeOnly === false ? ' seg-on' : ''), (ev) => {
+                if (ev && ev.stopPropagation) ev.stopPropagation();
                 freeOnly = false; drawModelMenu();
             });
             seg.appendChild(free);
@@ -862,10 +1380,16 @@
             modeMenu.appendChild(row);
         });
 
-        modeMenu.appendChild(button('Keys and more in Setup…', 'tiny', () => {
+        modeMenu.appendChild(el('div', 'agy-divider'));
+        const setupLink = el('button', 'agy-footer-link');
+        setupLink.type = 'button';
+        setupLink.appendChild(el('span', null, 'Model Hub & API Keys'));
+        setupLink.appendChild(el('span', null, '›'));
+        setupLink.addEventListener('click', () => {
             modeMenu.hidden = true;
             show('setup');
-        }));
+        });
+        modeMenu.appendChild(setupLink);
     }
 
     /* Clicking away closes the menu - but not the chip that opens it.
@@ -878,7 +1402,7 @@
      * click usually lands on the text inside the button, not the button. */
     document.addEventListener('click', (event) => {
         const onAChip = event.target instanceof Element
-            && event.target.closest('#modeChip, #modelChip');
+            && event.target.closest('#modeChip, #modelChip, #attach, #enhanceBtn');
         if (!modeMenu.hidden && !modeMenu.contains(event.target) && !onAChip) {
             modeMenu.hidden = true;
         }
@@ -1455,12 +1979,14 @@
                 // "Ollama (on this machine) · qwen2.5-coder:3b" did not fit in
                 // the composer and was cut mid-word. The model is the part
                 // that changes; the full pair is on the tooltip.
-                $('modelChip').textContent = message.model || 'choose a model';
+                setModelChipLabel(message.model || 'choose a model');
                 $('modelChip').title = message.model
                     ? `${message.provider || 'Local'} · ${message.model}`
                     : 'Pick where the model runs, and which one';
                 reaches = message.reaches || [];
-                presets = message.presets || presets;
+                if (Array.isArray(message.presets) && message.presets.length) {
+                    presets = message.presets;
+                }
                 approvals = message.approvals || [];
                 policy = message.policy || policy;
                 autonomy = message.autonomy === 'factory' ? 'factory' : 'standard';
@@ -1472,8 +1998,8 @@
                    on the tooltip and both are in the menu. */
                 const reach = reaches.find((r) => r.id === policy.reach);
                 const approval = approvals.find((a) => a.id === policy.approval);
-                $('modeChip').textContent = reach ? reach.label : policy.reach;
-                $('modeChip').title = (reach ? reach.label : policy.reach)
+                setModeChipLabel(policy, reach ? reach.label : policy.reach);
+                $('modeChip').title = 'Local Permissions: ' + (reach ? reach.label : policy.reach)
                     + (policy.reach === 'read' ? ''
                         : ' · asks ' + (approval ? approval.label.toLowerCase() : policy.approval));
                 if (message.problem) show('setup');
@@ -1482,7 +2008,7 @@
             /* A run that had to change model to read a picture. The chip is
                how the panel says what is answering, so it says this too. */
             case 'usingModel':
-                $('modelChip').textContent = message.model;
+                setModelChipLabel(message.model);
                 $('modelChip').title = `${message.provider || 'Local'} · ${message.model}`;
                 break;
 
@@ -1514,6 +2040,8 @@
                 break;
 
             case 'started':
+                runStartedAt = Date.now();
+                stepsCollapsed = false;
                 busy(true);
                 break;
 
@@ -1595,7 +2123,7 @@
                 setupState = message;
                 drawSetup();
                 // The chip's menu may be open and waiting for exactly this.
-                if (!modeMenu.hidden) drawModelMenu();
+                if (!modeMenu.hidden && activeMenuKind === 'model') drawModelMenu();
                 break;
 
             case 'pull':
@@ -1604,7 +2132,7 @@
                     status: message.status, busy: message.busy, failed: Boolean(message.failed),
                 };
                 drawModels();
-                if (!modeMenu.hidden) drawModelMenu();
+                if (!modeMenu.hidden && activeMenuKind === 'model') drawModelMenu();
                 break;
 
             case 'models':
@@ -1614,6 +2142,34 @@
                     error: message.error || null,
                 };
                 drawModels();
+                if (!modeMenu.hidden && activeMenuKind === 'model') drawModelMenu();
+                break;
+
+            case 'mentionsList':
+                mentionItems = Array.isArray(message.items) ? message.items : [];
+                if (!modeMenu.hidden && activeMenuKind === 'mentions') {
+                    drawMentionsMenu(currentTrigger?.query || '');
+                }
+                break;
+
+            case 'enhancedText':
+                if ($('enhanceBtn')) $('enhanceBtn').classList.remove('loading');
+                if (message.text) {
+                    task.value = message.text;
+                    task.style.height = 'auto';
+                    task.style.height = Math.min(task.scrollHeight, 160) + 'px';
+                    task.focus();
+                    flashStatus('Prompt enhanced');
+                }
+                break;
+
+            case 'learnDone':
+                flashStatus('Saved rule to .smaran/instructions.md');
+                break;
+
+            case 'errorNotice':
+                if ($('enhanceBtn')) $('enhanceBtn').classList.remove('loading');
+                if (message.message) flashStatus(message.message);
                 break;
 
             case 'browserState':

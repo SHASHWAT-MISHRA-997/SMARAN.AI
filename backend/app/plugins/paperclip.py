@@ -95,6 +95,13 @@ class PaperclipPlugin(ToolPlugin):
         except Exception:  # noqa: BLE001 - best effort; the config is what mattered
             logger.debug("stopping paperclip setup failed", exc_info=True)
 
+    def has_program(self) -> bool:
+        """Whether the Paperclip CLI was found on this machine."""
+        if not self.paperclip_path:
+            return False
+        import shutil
+        return os.path.isfile(self.paperclip_path) or bool(shutil.which(self.paperclip_path))
+
     def refind(self) -> bool:
         """Look for the CLI again - after the Install button put it there."""
         self.paperclip_path = None

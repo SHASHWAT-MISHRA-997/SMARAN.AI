@@ -80,6 +80,7 @@ def _load_keys() -> List[dict]:
 
 
 def _save_keys(rows: List[dict]) -> None:
+    os.makedirs(os.path.dirname(_KEYS_FILE), exist_ok=True)
     tmp = _KEYS_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(rows, handle, indent=1)
@@ -238,21 +239,46 @@ def _clean_messages(messages: List[dict]) -> List[dict]:
     return out
 
 
-@router.post("/v1/chat/completions")
-async def chat(body: ChatRequest, request: Request):
-    key = _check_key(request)
+def _resolve_pinned_key(provider: str, model: str, routes: List[dict]) -> str:
+    if provider == "ollama":
+        return ""
+    exact = next((r.get("api_key", "") for r in routes if r["provider"] == provider and r["model"] == model and r.get("api_key")), "")
+    if exact:
+        return exact
+    by_provider = next((r.get("api_key", "") for r in routes if r["provider"] == provider and r.get("api_key")), "")
+    if by_provider:
+        return by_provider
+    from app.main import _CLOUD_PROVIDER_ENV_VARS
+    env_name = _CLOUD_PROVIDER_ENV_VARS.get(provider, "")
+    key = os.getenv(env_name, "").strip() if env_name else ""
+    if not key and provider == "huggingface":
+        key = os.getenv("HF_TOKEN", "").strip()
+    return key
+
+
+class GatewayTestRequest(BaseModel):
+    model: str = "auto"
+    prompt: str = Field(..., min_length=1, max_length=4000)
+    allow_fallback: bool = True
+
+
+async def _execute_completion(messages: List[dict], wanted: str, allow_fallback: bool = True) -> Tuple[str, str, int, float, List[str]]:
     from app import model_router
     from app.agent import models as backends
 
-    messages = _clean_messages(body.messages)
     prompt = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
-    wanted = (body.model or "auto").strip()
-    task = wanted.split(":", 1)[1] if wanted.startswith("auto:") else model_router.classify(prompt, "chat")
+    clean_wanted = (wanted or "auto").strip() or "auto"
+    task = clean_wanted.split(":", 1)[1] if clean_wanted.startswith("auto:") else model_router.classify(prompt, "chat")
     routes = await _candidates(task)
-    allow_fallback = request.headers.get("x-smaran-fallback", "on").lower() != "off"
-    if not wanted.startswith("auto"):
-        provider, model = _split_model(wanted)
-        pinned = {"provider": provider, "model": model, "api_key": ""}
+    if not clean_wanted.startswith("auto"):
+        provider, model = _split_model(clean_wanted)
+        pinned_key = _resolve_pinned_key(provider, model, routes)
+        if provider != "ollama" and not pinned_key:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "missing_provider_key", "message": f"No API key configured for provider '{provider}'."},
+            )
+        pinned = {"provider": provider, "model": model, "api_key": pinned_key}
         routes = [pinned] + ([r for r in routes if (r["provider"], r["model"]) != (provider, model)] if allow_fallback else [])
     if not routes:
         raise HTTPException(status_code=503, detail={"code": "no_model_available",
@@ -287,31 +313,88 @@ async def chat(body: ChatRequest, request: Request):
             continue
         model_router.record_success(provider, model, latency_ms=(time.time() - began) * 1000)
         served = "%s/%s" % (provider, model)
-        headers = {"X-Smaran-Routing-Model": served, "X-Smaran-Routing-Attempts": str(attempts),
-                   "X-Smaran-Routing-Fallback": "true" if attempts > 1 else "false",
-                   "X-Request-Id": "req_" + uuid.uuid4().hex[:16]}
-        ident = "chatcmpl-" + uuid.uuid4().hex[:24]
-        created = int(time.time())
-        if body.stream:
-            async def events():
-                yield "data: %s\n\n" % json.dumps({"id": ident, "object": "chat.completion.chunk", "created": created,
-                                                   "model": served, "choices": [{"index": 0, "delta": {"role": "assistant"}}]})
-                for start in range(0, len(text), 64):
-                    yield "data: %s\n\n" % json.dumps({"id": ident, "object": "chat.completion.chunk", "created": created,
-                                                       "model": served, "choices": [{"index": 0, "delta": {"content": text[start:start + 64]}}]})
-                yield "data: %s\n\n" % json.dumps({"id": ident, "object": "chat.completion.chunk", "created": created,
-                                                   "model": served, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
-                yield "data: [DONE]\n\n"
-            return StreamingResponse(events(), media_type="text/event-stream", headers=headers)
-        words = lambda value: max(1, len(value) // 4)  # noqa: E731 - estimate, said as such below
-        return JSONResponse({
-            "id": ident, "object": "chat.completion", "created": created, "model": served,
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
-            "usage": {"prompt_tokens": sum(words(m["content"]) for m in messages), "completion_tokens": words(text),
-                      "total_tokens": sum(words(m["content"]) for m in messages) + words(text), "estimated": True},
-            "smaran": {"attempts": attempts, "fallback": attempts > 1, "seconds": round(time.time() - started, 2),
-                       "key": key.get("name")},
-        }, headers=headers)
+        return text, served, attempts, round(time.time() - started, 3), failures
     raise HTTPException(status_code=502, detail={"code": "all_routes_failed",
                                                  "message": "No model answered after %d attempts." % attempts,
                                                  "attempts": failures[:6]})
+
+
+@router.get("/api/gateway/overview")
+async def gateway_overview(_u=Depends(_user)):
+    from app import model_router
+    routes = await _candidates("chat")
+    seen, model_rows = set(), [{"id": "auto", "object": "model", "owned_by": "smaran", "is_free": True}]
+    for route in routes:
+        ident = "%s/%s" % (route["provider"], route["model"])
+        if ident in seen:
+            continue
+        seen.add(ident)
+        model_rows.append({"id": ident, "object": "model", "owned_by": route["provider"],
+                           "is_free": route["provider"] == "ollama" or route["model"].endswith(":free")})
+    with _lock:
+        key_rows = _load_keys()
+    return {
+        "online": True,
+        "rate_limit_per_min": RATE_PER_MINUTE,
+        "models": model_rows,
+        "stats": model_router.report(),
+        "keys_count": len(key_rows),
+        "total_requests": sum(int(r.get("requests", 0) or 0) for r in key_rows),
+    }
+
+
+@router.post("/api/gateway/test")
+async def gateway_test(body: GatewayTestRequest, _u=Depends(_user)):
+    from app import model_router
+    messages = [{"role": "user", "content": body.prompt.strip()}]
+    text, served, attempts, elapsed_s, _failures = await _execute_completion(
+        messages,
+        body.model,
+        allow_fallback=body.allow_fallback,
+    )
+    return {
+        "ok": True,
+        "model": served,
+        "reply": text,
+        "attempts": attempts,
+        "fallback": attempts > 1,
+        "latency_ms": round(elapsed_s * 1000),
+        "stats": model_router.report(),
+    }
+
+
+@router.post("/v1/chat/completions")
+async def chat(body: ChatRequest, request: Request):
+    key = _check_key(request)
+    messages = _clean_messages(body.messages)
+    allow_fallback = request.headers.get("x-smaran-fallback", "on").lower() != "off"
+    text, served, attempts, elapsed_s, _failures = await _execute_completion(
+        messages,
+        (body.model or "auto").strip(),
+        allow_fallback=allow_fallback,
+    )
+    headers = {"X-Smaran-Routing-Model": served, "X-Smaran-Routing-Attempts": str(attempts),
+               "X-Smaran-Routing-Fallback": "true" if attempts > 1 else "false",
+               "X-Request-Id": "req_" + uuid.uuid4().hex[:16]}
+    ident = "chatcmpl-" + uuid.uuid4().hex[:24]
+    created = int(time.time())
+    if body.stream:
+        async def events():
+            yield "data: %s\n\n" % json.dumps({"id": ident, "object": "chat.completion.chunk", "created": created,
+                                               "model": served, "choices": [{"index": 0, "delta": {"role": "assistant"}}]})
+            for start in range(0, len(text), 64):
+                yield "data: %s\n\n" % json.dumps({"id": ident, "object": "chat.completion.chunk", "created": created,
+                                                   "model": served, "choices": [{"index": 0, "delta": {"content": text[start:start + 64]}}]})
+            yield "data: %s\n\n" % json.dumps({"id": ident, "object": "chat.completion.chunk", "created": created,
+                                               "model": served, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+            yield "data: [DONE]\n\n"
+        return StreamingResponse(events(), media_type="text/event-stream", headers=headers)
+    words = lambda value: max(1, len(value) // 4)  # noqa: E731 - estimate, said as such below
+    return JSONResponse({
+        "id": ident, "object": "chat.completion", "created": created, "model": served,
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": sum(words(m["content"]) for m in messages), "completion_tokens": words(text),
+                  "total_tokens": sum(words(m["content"]) for m in messages) + words(text), "estimated": True},
+        "smaran": {"attempts": attempts, "fallback": attempts > 1, "seconds": round(elapsed_s, 2),
+                   "key": key.get("name")},
+    }, headers=headers)

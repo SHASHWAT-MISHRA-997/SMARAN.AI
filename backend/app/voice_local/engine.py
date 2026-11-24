@@ -42,11 +42,11 @@ SPEECH_RMS = 0.012
 # How much quiet ends a turn. Below about half a second it cuts people off
 # mid-sentence when they pause for breath; much above it and the reply feels
 # late.
-SILENCE_TO_END = 0.7
+SILENCE_TO_END = 0.52
 
 # A turn has to have some speech in it before silence can end it, or the very
 # first frames of quiet would fire a turn with nothing in it.
-MIN_SPEECH = 0.35
+MIN_SPEECH = 0.25
 
 # Nobody talks for five minutes without a pause, and an open microphone that
 # never yields is how a session ends up holding a hundred megabytes of audio.
@@ -176,12 +176,14 @@ class LocalVoiceSession:
             self._busy = True
 
         try:
+            await self.send({"type": "thinking"})
             heard = await asyncio.to_thread(self._transcribe, pcm)
             if not heard.strip():
                 # Silence that passed the threshold but held no words. Saying
                 # nothing is better than answering a cough.
+                await self.send({"type": "ready"})
                 return
-            await self.send({"type": "text", "text": heard, "role": "user"})
+            await self.send({"type": "user_transcript", "text": heard.strip()})
 
             reply = await self.answer(heard)
             if not (reply or "").strip():

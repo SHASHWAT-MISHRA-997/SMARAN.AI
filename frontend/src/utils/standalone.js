@@ -814,3 +814,177 @@ export async function canTranscribe() {
   if (keys.groq || keys.gemini) return true;
   try { return Boolean(await pickDefaultModel('phone')); } catch { return false; }
 }
+
+const VISION_DEFAULT_MODELS = {
+  gemini: 'gemini-2.5-flash',
+  openrouter: 'google/gemma-4-26b-a4b-it:free',
+  groq: 'meta-llama/llama-4-scout-17b-16e-instruct',
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-sonnet-4-20250514',
+  siliconflow: 'Qwen/Qwen2.5-VL-7B-Instruct',
+};
+
+const LOOKS_MULTIMODAL = /vl|vision|gemma-?4|gemini|llama-4|gpt-4o|gpt-4\.1|gpt-5|claude-3|claude-4|claude-sonnet|claude-opus|claude-haiku|omni|minicpm/i;
+
+/**
+ * Analyze an image frame directly on the device using either an offline phone
+ * vision model (e.g. LFM2.5-VL) or a configured cloud vision key.
+ */
+export async function streamVisionReply({
+  imageBase64,
+  mimeType = 'image/jpeg',
+  prompt = 'Describe what you see right now.',
+  systemPrompt = 'You are SMARAN Live Vision looking through a live camera or screen feed. Answer concisely and accurately based only on what is visible.',
+  signal,
+  onToken,
+} = {}) {
+  const cleanB64 = String(imageBase64 || '').replace(/^data:image\/[^;]+;base64,/, '').trim();
+  if (!cleanB64) throw new Error('No camera or screen frame was captured.');
+
+  const provider = getProvider();
+  const keys = loadKeys();
+  const selectedModel = getModel();
+
+  const tryPhoneModel = async () => {
+    const { downloadedPhoneModels, streamPhoneReply } = await import('./phoneModels.js');
+    const localVision = (await downloadedPhoneModels()).filter((m) => m.vision);
+    if (!localVision.length) return null;
+    const chosen = localVision[0].id;
+    const text = await streamPhoneReply({
+      model: chosen,
+      imageBase64: cleanB64,
+      signal,
+      onToken,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: prompt },
+      ],
+    });
+    return { text: String(text || '').trim(), model: chosen, provider: 'phone' };
+  };
+
+  if (provider === 'phone') {
+    const localRes = await tryPhoneModel();
+    if (localRes) return localRes;
+  }
+
+  const order = [
+    ...(provider && provider !== 'phone' && keys[provider] && VISION_DEFAULT_MODELS[provider] ? [provider] : []),
+    ...['gemini', 'openrouter', 'groq', 'openai', 'anthropic', 'siliconflow'].filter((p) => p !== provider && keys[p]),
+  ];
+
+  const failures = [];
+  for (const p of order) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const key = keys[p];
+    const model = p === provider && LOOKS_MULTIMODAL.test(selectedModel) && !NOT_CHAT.test(selectedModel)
+      ? selectedModel
+      : VISION_DEFAULT_MODELS[p];
+    try {
+      if (p === 'gemini') {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal,
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: [{
+                role: 'user',
+                parts: [
+                  { inlineData: { mimeType, data: cleanB64 } },
+                  { text: prompt },
+                ],
+              }],
+              generationConfig: { temperature: 0.4 },
+            }),
+          },
+        );
+        if (!res.ok) throw new Error(await readError(res, 'Google', 'gemini'));
+        const text = await readSse(res, signal, (json) => {
+          const chunk = (json?.candidates?.[0]?.content?.parts || []).map((part) => part.text || '').join('');
+          if (chunk) onToken?.(chunk);
+          return chunk;
+        });
+        if (text.trim()) return { text: text.trim(), model, provider: p };
+      } else if (p === 'anthropic') {
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': key,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true',
+          },
+          signal,
+          body: JSON.stringify({
+            model,
+            max_tokens: 1024,
+            stream: true,
+            system: systemPrompt,
+            messages: [{
+              role: 'user',
+              content: [
+                { type: 'image', source: { type: 'base64', media_type: mimeType, data: cleanB64 } },
+                { type: 'text', text: prompt },
+              ],
+            }],
+          }),
+        });
+        if (!res.ok) throw new Error(await readError(res, 'Anthropic', 'anthropic'));
+        const text = await readSse(res, signal, (json) => {
+          const chunk = json?.delta?.text || '';
+          if (chunk) onToken?.(chunk);
+          return chunk;
+        });
+        if (text.trim()) return { text: text.trim(), model, provider: p };
+      } else {
+        const base = OPENAI_COMPATIBLE[p];
+        const res = await fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${key}`,
+          },
+          signal,
+          body: JSON.stringify({
+            model,
+            stream: true,
+            temperature: 0.4,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              {
+                role: 'user',
+                content: [
+                  { type: 'image_url', image_url: { url: `data:${mimeType};base64,${cleanB64}` } },
+                  { type: 'text', text: prompt },
+                ],
+              },
+            ],
+          }),
+        });
+        if (!res.ok) throw new Error(await readError(res, p, p));
+        const text = await readSse(res, signal, (json) => {
+          const chunk = json?.choices?.[0]?.delta?.content || '';
+          if (chunk) onToken?.(chunk);
+          return chunk;
+        });
+        if (text.trim()) return { text: text.trim(), model, provider: p };
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      failures.push(`${p}: ${err.message}`);
+    }
+  }
+
+  if (provider !== 'phone') {
+    const localFallback = await tryPhoneModel();
+    if (localFallback) return localFallback;
+  }
+
+  throw new Error(
+    failures[0]
+      || 'Add a free Gemini / OpenRouter / Groq key or download the offline LFM2.5-VL vision model in Settings → AI Provider.',
+  );
+}

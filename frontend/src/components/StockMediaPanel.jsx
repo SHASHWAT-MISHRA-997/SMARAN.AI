@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Check, Download, ExternalLink, Film, Image as ImageIcon, KeyRound, Loader2, Search } from 'lucide-react';
+import { Check, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Search } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import ApiKeyPortalCard from './ApiKeyPortalCard';
 
 const field = 'w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-zinc-900 dark:text-white outline-none focus:border-indigo-500';
 
@@ -214,56 +215,33 @@ export default function StockMediaPanel({ kind = 'image', onSaved }) {
         </div>
       )}
 
-      {/* Key cards that show where to get each key, not a fold-out with small
-          links ("redirect clear visible ho", owner 2026-11-24). */}
-      <section className="relative overflow-hidden rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-600/10 via-teal-600/5 to-indigo-600/10 p-3.5">
-        <div aria-hidden className="pointer-events-none absolute -left-10 -top-12 h-36 w-36 rounded-full bg-emerald-500/15 blur-3xl" />
-        <p className="relative flex flex-wrap items-center gap-2 text-xs font-bold text-zinc-800 dark:text-zinc-100">
-          <KeyRound className="h-4 w-4 text-emerald-500" /> More 4K photos &amp; videos with free keys
-          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Free</span>
-          <span className="rounded-full border border-zinc-400/40 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Optional</span>
-        </p>
-        <p className="relative mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">Open the site, sign up free, copy your API key, paste it here and press Save. Keys stay on this device.</p>
-        <div className="relative mt-3 grid gap-2.5 sm:grid-cols-2">
-          {[
-            { id: 'pexels', name: 'Pexels', label: 'Pexels API Key', url: 'https://www.pexels.com/api/', tint: 'from-emerald-500 to-teal-600', where: 'pexels.com/api' },
-            { id: 'pixabay', name: 'Pixabay', label: 'Pixabay API Key', url: 'https://pixabay.com/api/docs/', tint: 'from-sky-500 to-indigo-600', where: 'pixabay.com/api/docs (key is shown after login)' },
-          ].map((entry) => (
-            <div key={entry.id} className="rounded-xl border border-zinc-200 bg-white/70 p-3 shadow-sm dark:border-zinc-700/70 dark:bg-zinc-900/70">
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0">
-                  <span className="block text-xs font-bold text-zinc-900 dark:text-white">{entry.label}</span>
-                  <span className="block truncate text-[10px] text-zinc-500">{entry.where}</span>
-                </span>
-                <a href={entry.url} target="_blank" rel="noopener noreferrer"
-                  className={`group inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-r ${entry.tint} px-3 py-1.5 text-[11px] font-bold text-white shadow-md ring-1 ring-white/20 transition hover:-translate-y-0.5`}>
-                  Get free key <ExternalLink className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
-                </a>
-              </div>
-              <div className="mt-2 flex gap-1.5">
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={keyDrafts[entry.id] || ''}
-                  onChange={(e) => setKeyDrafts((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                  placeholder={`Paste ${entry.label}`}
-                  aria-label={entry.label}
-                  className={`${field} flex-1 font-mono text-xs`}
-                />
-                <button
-                  type="button"
-                  disabled={keyBusy === entry.id || !(keyDrafts[entry.id] || '').trim()}
-                  onClick={() => saveStockKey(entry.id)}
-                  className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-40"
-                >
-                  {keyBusy === entry.id ? 'Checking…' : 'Save'}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-        {keyNote && <p className="relative mt-2 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">{keyNote}</p>}
-      </section>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {[
+          { id: 'pexels', theme: 'emerald', label: 'Pexels API Key', url: 'https://www.pexels.com/api/', where: 'pexels.com/api', sub: 'Unlock 4K stock photos & curated B-roll.' },
+          { id: 'pixabay', theme: 'sky', label: 'Pixabay API Key', url: 'https://pixabay.com/api/docs/', where: 'pixabay.com/api/docs', sub: 'Key appears in docs right after free login.' },
+        ].map((entry) => (
+          <ApiKeyPortalCard
+            key={entry.id}
+            theme={entry.theme}
+            title={entry.label}
+            subtitle={entry.sub}
+            badges={[
+              { label: 'Free', tone: 'free' },
+              { label: 'Optional', tone: 'optional' },
+            ]}
+            ctaLabel="Get free key"
+            ctaHost={entry.where}
+            url={entry.url}
+            value={keyDrafts[entry.id] || ''}
+            onChange={(val) => setKeyDrafts((prev) => ({ ...prev, [entry.id]: val }))}
+            onSave={() => saveStockKey(entry.id)}
+            placeholder={`Paste ${entry.label}`}
+            ariaLabel={entry.label}
+            busy={keyBusy === entry.id}
+            note={keyNote}
+          />
+        ))}
+      </div>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   ShieldAlert, X,
 } from 'lucide-react';
 import { API_BASE } from '../context/AuthContext';
+import { emitPetReply, emitPetState, emitPetTalk } from '../utils/petEvents';
 
 /**
  * The Director: one project prompt, several models, one result.
@@ -247,10 +248,16 @@ const DirectorPanel = ({ isOpen, onClose }) => {
       const snapshot = await call(`/runs/${id}`);
       setRun(snapshot);
       if (!['done', 'failed', 'cancelled'].includes(snapshot.state)) {
+        emitPetTalk(snapshot.summary || snapshot.state || '');
         timer.current = setTimeout(() => poll(id), 900);
+      } else if (snapshot.state === 'done') {
+        emitPetReply(snapshot.summary || 'Team finished!');
+      } else {
+        emitPetState('sad', snapshot.state === 'cancelled' ? 'Cancelled' : 'Run failed');
       }
     } catch (e) {
       setError(e.message);
+      emitPetState('sad', 'Team run hit an error');
     }
   }, []);
 
@@ -260,6 +267,7 @@ const DirectorPanel = ({ isOpen, onClose }) => {
     setBusy(true);
     setError('');
     setRun(null);
+    emitPetState('running', 'Team is planning…');
     try {
       const snapshot = await call('/runs', {
         method: 'POST',

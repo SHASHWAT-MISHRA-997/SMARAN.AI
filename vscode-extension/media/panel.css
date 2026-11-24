@@ -284,12 +284,10 @@ button.icon:hover {
 footer {
     position: relative;
     z-index: 2;
-    padding: 10px;
-    background: var(--void);
-    backdrop-filter: blur(16px) saturate(140%);
-    -webkit-backdrop-filter: blur(16px) saturate(140%);
-    border-top: 1px solid var(--edge);
-    box-shadow: 0 -1px 0 color-mix(in srgb, var(--edge-hot) 8%, transparent), 0 -8px 24px rgba(0, 0, 0, .5);
+    padding: 8px 10px 10px;
+    background: transparent;
+    border-top: none;
+    box-shadow: none;
 }
 
 textarea, input {
@@ -1366,3 +1364,479 @@ code.act-target {
 .browser-els { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow-y: auto; }
 .browser-err, .browser-errors { padding: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); font-size: 11px; }
 .browser-err-line { font-family: monospace; font-size: 10.5px; margin: 3px 0; color: var(--red); }
+
+
+/* ── Antigravity Composer Capsule & Floating Popovers (v2.32.2) ──────────── */
+#composer [hidden],
+#composer .menu[hidden],
+#composer button[hidden] {
+    display: none !important;
+}
+
+#composer #modeChip[hidden] + .agy-btn-overlay,
+#composer #send[hidden] + .agy-btn-overlay,
+#composer #stop[hidden] + .agy-stop-square {
+    display: none !important;
+}
+
+#composer .composer-capsule {
+    background: #17191f;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 18px;
+    padding: 8px 10px 8px 12px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+#composer .composer-capsule:focus-within {
+    border-color: rgba(96, 165, 250, 0.48);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(59, 130, 246, 0.2);
+}
+
+#composer #attachments.chips:empty {
+    display: none;
+    margin: 0;
+}
+
+#composer #attachments.chips {
+    margin-bottom: 6px;
+}
+
+#composer textarea#task {
+    width: 100%;
+    box-sizing: border-box;
+    background: transparent;
+    border: none;
+    outline: none;
+    box-shadow: none;
+    padding: 4px 2px 6px;
+    margin: 0;
+    min-height: 40px;
+    max-height: 160px;
+    resize: none;
+    color: #f3f4f6;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+#composer textarea#task::placeholder {
+    color: rgba(156, 163, 175, 0.78);
+}
+
+#composer .composer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 32px;
+    margin-top: 2px;
+    padding: 0;
+    flex-wrap: nowrap;
+}
+
+#composer .composer-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+
+#composer .composer-right {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+}
+
+#composer .sm-circle-btn {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    line-height: 1;
+}
+
+#composer #attach.sm-circle-btn,
+#composer #enhanceBtn.sm-circle-btn,
+#composer #modeChip.agy-shield-btn {
+    background: transparent;
+    color: #b4bcc8;
+    border: 1px solid transparent;
+}
+
+#composer #attach.sm-circle-btn:hover,
+#composer #enhanceBtn.sm-circle-btn:hover,
+#composer .agy-icon-wrap:hover #modeChip.agy-shield-btn {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+}
+
+#composer #enhanceBtn.loading {
+    color: #60a5fa;
+    background: rgba(59, 130, 246, 0.14);
+}
+
+#composer #modelChip.agy-model-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #cbd5e1;
+    font-family: var(--vscode-font-family, inherit);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    overflow: hidden;
+    flex: 0 1 auto;
+}
+
+#composer #modelChip.agy-model-pill .agy-model-prefix {
+    color: #f3f4f6;
+    font-weight: 600;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+#composer #modelChip.agy-model-pill .agy-model-name {
+    min-width: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #9ca3af;
+}
+
+#composer #modelChip.agy-model-pill .agy-model-caret {
+    opacity: 0.72;
+    font-size: 12px;
+    flex: 0 0 auto;
+    line-height: 1;
+}
+
+#composer #modelChip.agy-model-pill:hover {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+#composer #autonomyChip.agy-subpill {
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #9ca3af;
+    font-size: 10.5px;
+    line-height: 1.2;
+    white-space: nowrap;
+    max-width: none;
+    flex: 0 0 auto;
+}
+
+#composer #autonomyChip.agy-subpill:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #e2e8f0;
+}
+
+#composer .agy-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+}
+
+#composer #modeChip.agy-perm-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    max-width: none;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    color: #e2e8f0;
+    font-family: var(--vscode-font-family, inherit);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+#composer #modeChip.agy-perm-pill:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.2);
+}
+
+#composer #modeChip.agy-perm-pill .agy-perm-caret {
+    opacity: 0.72;
+    font-size: 11px;
+}
+
+#composer #send.agy-send-btn,
+#composer #stop.agy-stop-btn {
+    font-size: 0;
+    color: transparent;
+}
+
+/* Antigravity collapsible "Worked for Xs › ◔ done/total steps" timeline card */
+.item.steps.agy-steps-wrap {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin: 8px 0 10px;
+}
+
+.agy-steps-header {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: transparent;
+    border: none;
+    padding: 3px 2px 6px;
+    color: #9ca3af;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.agy-steps-header:hover {
+    color: #e5e7eb;
+}
+
+.agy-steps-ring {
+    transform: rotate(-90deg);
+    flex: 0 0 auto;
+}
+
+.agy-steps-card {
+    background: #13151b;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.agy-steps-card .step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.agy-steps-card .step.done {
+    color: #9ca3af;
+}
+
+.agy-steps-card .step.doing {
+    color: #f9fafb;
+    font-weight: 600;
+}
+
+.agy-steps-card .step.todo {
+    color: #71717a;
+}
+
+.agy-steps-card .step-mark {
+    width: 14px;
+    text-align: center;
+    flex: 0 0 auto;
+    opacity: 0.9;
+}
+
+#composer .agy-btn-overlay {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    pointer-events: none;
+    color: #b4bcc8;
+}
+
+#composer .agy-icon-wrap:hover .agy-btn-overlay {
+    color: #f8fafc;
+}
+
+#composer #send.agy-send-btn {
+    background: #2563eb;
+    border: 1px solid rgba(96, 165, 250, 0.48);
+    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35);
+}
+
+#composer #send.agy-send-btn:hover {
+    background: #1d4ed8;
+}
+
+#composer .agy-send-arrow {
+    color: #ffffff !important;
+}
+
+#composer #stop.agy-stop-btn {
+    background: #222630;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+#composer #stop.agy-stop-btn:hover {
+    background: #2c313d;
+}
+
+#composer .agy-stop-square {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-radius: 2.5px;
+    background: #ef4444;
+    pointer-events: none;
+}
+
+#composer #steer.agy-steer-pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    border: 1px solid rgba(59, 130, 246, 0.38);
+    color: #93c5fd;
+    background: rgba(37, 99, 235, 0.14);
+}
+
+#composer #modeMenu.agy-popover {
+    position: absolute;
+    bottom: calc(100% - 2px);
+    left: 10px;
+    right: 10px;
+    z-index: 30;
+    max-height: 360px;
+    overflow-y: auto;
+    padding: 8px;
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #181a20;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(18px);
+}
+
+#composer #modeMenu.agy-popover .menu-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: #9ca3af;
+    padding: 4px 8px 6px;
+    letter-spacing: 0.02em;
+}
+
+#composer #modeMenu.agy-popover .agy-menu-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 2px 4px 8px;
+    flex-wrap: wrap;
+}
+
+#composer #modeMenu.agy-popover .agy-menu-tab {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #9ca3af;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+#composer #modeMenu.agy-popover .agy-menu-tab.on {
+    background: rgba(59, 130, 246, 0.18);
+    border-color: rgba(96, 165, 250, 0.45);
+    color: #e0f2fe;
+}
+
+#composer #modeMenu.agy-popover .menu-item {
+    border-radius: 10px;
+    padding: 7px 10px;
+    margin: 2px 0;
+    border: 1px solid transparent;
+    background: transparent;
+    text-align: left;
+    width: 100%;
+    cursor: pointer;
+}
+
+#composer #modeMenu.agy-popover .menu-item:hover,
+#composer #modeMenu.agy-popover .menu-item.active {
+    background: rgba(255, 255, 255, 0.07);
+}
+
+#composer #modeMenu.agy-popover .menu-item.on {
+    background: rgba(59, 130, 246, 0.12);
+    border-color: rgba(59, 130, 246, 0.25);
+}
+
+#composer #modeMenu.agy-popover .agy-menu-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#composer #modeMenu.agy-popover .agy-menu-glyph {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.06);
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 600;
+    flex: 0 0 auto;
+}
+
+#composer #modeMenu.agy-popover .agy-menu-meta {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+#composer #modeMenu.agy-popover .agy-menu-sub {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#composer #modeMenu.agy-popover .agy-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+    margin: 6px 4px;
+}
+
+#composer #modeMenu.agy-popover .agy-footer-link {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: #cbd5e1;
+    font-size: 12px;
+    cursor: pointer;
+    margin-top: 2px;
+}
+
+#composer #modeMenu.agy-popover .agy-footer-link:hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
+}

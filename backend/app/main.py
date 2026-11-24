@@ -1556,11 +1556,13 @@ async def ensure_window_session(
     presented = [tok for tok in candidates if tok and tok not in ("undefined", "null")]
 
     user = None
+    matched_tok = None
     now = datetime.now()
     for tok in presented:
         found = _sessions.user_for(db, tok)
         if found:
             user = found
+            matched_tok = tok
             break
 
     if not presented or user is None:
@@ -1570,12 +1572,12 @@ async def ensure_window_session(
     if fp and not user.device_fingerprint:
         user.device_fingerprint = fp
 
-    user.session_expires = now + timedelta(days=30)
+    _sessions.extend(db, matched_tok)
     user.last_login = now
     db.commit()
     db.refresh(user)
 
-    token = user.session_token
+    token = matched_tok or user.session_token
     response.set_cookie(
         "session_token",
         token,

@@ -74,51 +74,131 @@ object LocalImageEngine {
         return File(dir, ".ready").isFile && File(dir, "libQnnHtp.so").isFile
     }
 
+
+    /** Copies every .so in `from` into the runtime folder and marks it ready. */
+    private fun installQnnFrom(context: Context, from: File): Boolean {
+        val libs = from.listFiles { f -> f.isFile && f.name.endsWith(".so") }.orEmpty()
+        if (libs.size < QNN_FILE_COUNT) return false
+        val dir = qnnDir(context).apply { mkdirs() }
+        for (lib in libs) {
+            val out = File(dir, lib.name)
+            lib.inputStream().use { input -> out.outputStream().use { input.copyTo(it) } }
+            out.setReadable(true, true)
+            out.setExecutable(true, true)
+        }
+        File(dir, ".ready").writeText("local-dream v2.8.1\n")
+        return true
+    }
+
+    /** 1. Inside this APK (Play's universal APK on the website, older builds). */
+    private fun qnnFromApk(context: Context): Boolean {
+        val names = try { context.assets.list("qnnlibs")?.filter { it.endsWith(".so") }.orEmpty() } catch (_: Throwable) { emptyList() }
+        if (names.size < QNN_FILE_COUNT) return false
+        val dir = qnnDir(context).apply { mkdirs() }
+        for (name in names) {
+            val out = File(dir, name)
+            context.assets.open("qnnlibs/$name").use { input -> out.outputStream().use { input.copyTo(it) } }
+            out.setReadable(true, true)
+            out.setExecutable(true, true)
+        }
+        File(dir, ".ready").writeText("local-dream v2.8.1\n")
+        return true
+    }
+
+    /** 2. Google Play's on-demand asset pack "qnnpack", sent only when asked for. */
+    private fun qnnFromPlay(context: Context, listener: Listener?): Boolean {
+        return try {
+            val apm = com.google.android.play.core.assetpacks.AssetPackManagerFactory.getInstance(context)
+            var location = apm.getPackLocation("qnnpack")
+            if (location == null) {
+                com.google.android.gms.tasks.Tasks.await(apm.fetch(listOf("qnnpack")), 60, TimeUnit.SECONDS)
+                val deadline = System.currentTimeMillis() + 20 * 60 * 1000L
+                while (System.currentTimeMillis() < deadline) {
+                    val states = com.google.android.gms.tasks.Tasks.await(apm.getPackStates(listOf("qnnpack")), 30, TimeUnit.SECONDS)
+                    val st = states.packStates()["qnnpack"] ?: return false
+                    when (st.status()) {
+                        com.google.android.play.core.assetpacks.model.AssetPackStatus.COMPLETED -> break
+                        com.google.android.play.core.assetpacks.model.AssetPackStatus.FAILED,
+                        com.google.android.play.core.assetpacks.model.AssetPackStatus.CANCELED,
+                        com.google.android.play.core.assetpacks.model.AssetPackStatus.NOT_INSTALLED -> {
+                            if (st.status() != com.google.android.play.core.assetpacks.model.AssetPackStatus.NOT_INSTALLED || st.errorCode() != 0) return false
+                        }
+                        else -> {
+                            val total = st.totalBytesToDownload()
+                            if (total > 0) listener?.onProgress(0, 0, "One-time Snapdragon NPU setup from Google Play: ${st.bytesDownloaded() / 1_000_000} of ${total / 1_000_000} MB")
+                        }
+                    }
+                    Thread.sleep(1000L)
+                }
+                location = apm.getPackLocation("qnnpack")
+            }
+            val assets = location?.assetsPath() ?: return false
+            installQnnFrom(context, File(assets, "qnnlibs"))
+        } catch (t: Throwable) {
+            // Not installed from Play (sideloaded, Demo build): use the next source.
+            Log.i(TAG, "Play asset pack unavailable: ${t.message}")
+            false
+        }
+    }
+
     /** The NPU runtime folder, downloading it once when missing. Null on failure. */
     private fun ensureQnnLibsUnpacked(context: Context, listener: Listener? = null): File? {
         val dir = qnnDir(context)
         if (qnnRuntimeReady(context)) return dir
+        if (qnnFromApk(context) || qnnFromPlay(context, listener)) return dir
+        // 3. Local Dream's own GitHub release (sideloaded installs).
         val part = File(context.cacheDir, "qnn-runtime.apk.part")
         try {
             dir.mkdirs()
-            var have = if (part.isFile) part.length() else 0L
-            if (have > QNN_SOURCE_BYTES) { part.delete(); have = 0L }
-            if (have < QNN_SOURCE_BYTES) {
-                var url = URL(QNN_SOURCE)
-                var conn: HttpURLConnection
-                var hops = 0
-                while (true) {
-                    conn = url.openConnection() as HttpURLConnection
-                    conn.instanceFollowRedirects = false
-                    conn.connectTimeout = 20000
-                    conn.readTimeout = 60000
-                    if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
-                    val code = conn.responseCode
-                    if (code in 300..399 && hops++ < 8) {
-                        url = URL(url, conn.getHeaderField("Location"))
-                        conn.disconnect()
-                        continue
-                    }
-                    if (code != 200 && code != 206) throw IllegalStateException("download refused (HTTP $code)")
-                    if (code == 200) have = 0L
-                    break
-                }
-                conn.inputStream.use { input ->
-                    java.io.FileOutputStream(part, have > 0).use { out ->
-                        val buf = ByteArray(1 shl 16)
-                        var got = have
-                        var lastNote = 0L
+            var attempt = 0
+            while (true) {
+                try {
+                    var have = if (part.isFile) part.length() else 0L
+                    if (have > QNN_SOURCE_BYTES) { part.delete(); have = 0L }
+                    if (have < QNN_SOURCE_BYTES) {
+                        var url = URL(QNN_SOURCE)
+                        var conn: HttpURLConnection
+                        var hops = 0
                         while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            out.write(buf, 0, n)
-                            got += n
-                            if (got - lastNote > 2_000_000L) {
-                                lastNote = got
-                                listener?.onProgress(0, 0, "One-time Snapdragon NPU setup: ${got / 1_000_000} of ${QNN_SOURCE_BYTES / 1_000_000} MB")
+                            conn = url.openConnection() as HttpURLConnection
+                            conn.instanceFollowRedirects = false
+                            conn.connectTimeout = 20000
+                            conn.readTimeout = 60000
+                            if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
+                            val code = conn.responseCode
+                            if (code in 300..399 && hops++ < 8) {
+                                url = URL(url, conn.getHeaderField("Location"))
+                                conn.disconnect()
+                                continue
+                            }
+                            if (code != 200 && code != 206) throw IllegalStateException("download refused (HTTP $code)")
+                            if (code == 200) have = 0L
+                            break
+                        }
+                        conn.inputStream.use { input ->
+                            java.io.FileOutputStream(part, have > 0).use { out ->
+                                val buf = ByteArray(1 shl 16)
+                                var got = have
+                                var lastNote = 0L
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                    got += n
+                                    if (got - lastNote > 2_000_000L) {
+                                        lastNote = got
+                                        listener?.onProgress(0, 0, "One-time Snapdragon NPU setup: ${got / 1_000_000} of ${QNN_SOURCE_BYTES / 1_000_000} MB")
+                                    }
+                                }
                             }
                         }
                     }
+                    break
+                } catch (io: java.io.IOException) {
+                    // A stalled mobile connection: resume from what arrived.
+                    if (++attempt >= 6) throw io
+                    listener?.onProgress(0, 0, "Connection slow - resuming the NPU setup (try ${attempt + 1} of 6)…")
+                    Thread.sleep(3000L)
                 }
             }
             listener?.onProgress(0, 0, "Checking and unpacking the NPU runtime…")

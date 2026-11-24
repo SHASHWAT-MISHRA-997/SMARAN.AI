@@ -36,6 +36,8 @@ import { isOfficeFile, officeText } from './office';
 import { Entry, Session, SessionStore, SyncConfig } from './sessions';
 import { McpRegistry } from './agent/mcpRegistry';
 import * as browser from './agent/browser';
+import * as tools from './agent/tools';
+import * as team from './team';
 import { Keys, lmStudioUrl, mcpServers, ollamaUrl, resolveChoice } from './settings';
 
 /** Enough of a file to be useful, short enough not to crowd out the task. */
@@ -242,6 +244,33 @@ export class AgentPanel implements vscode.WebviewViewProvider {
             case 'attach': await this.attach(); break;
 
             case 'pickFolder': await this.pickFolder(); break;
+
+            case 'listMentions': await this.handleListMentions(); break;
+
+            case 'attachWorkspaceFile': await this.handleAttachWorkspaceFile(String(message.path || '')); break;
+
+            case 'learnRule': await this.handleLearnRule(String(message.rule || '')); break;
+
+            case 'compactSession': await this.handleCompactSession(); break;
+
+            case 'enhanceText': await this.handleEnhanceText(String(message.text || '')); break;
+
+            case 'undoLast': {
+                const folder = this.folder();
+                if (!folder) {
+                    this.record({ kind: 'note', title: 'Open a project folder before undoing edits.' });
+                    break;
+                }
+                const result = tools.undoLast(folder);
+                this.record({ kind: 'note', title: result });
+                break;
+            }
+
+            case 'runTeamPrompt': {
+                const promptText = String(message.text || '').trim();
+                if (promptText) void team.runTeam(promptText, false);
+                break;
+            }
 
             case 'attachImage': {
                 /* A screenshot pasted into the composer. Held exactly as the
@@ -1163,6 +1192,164 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         return { kind: 'note', title: String(folder) };
     }
 
+    private async handleListMentions(): Promise<void> {
+        const items: { kind: 'file' | 'rule' | 'mcp'; label: string; detail: string; value: string }[] = [];
+        const root = this.folder();
+        if (root && fs.existsSync(root)) {
+            for (const rel of ['.smaran/instructions.md', 'AGENTS.md', 'CLAUDE.md']) {
+                const candidate = path.join(root, rel);
+                try {
+                    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+                        items.push({ kind: 'rule', label: rel, detail: 'Instructions', value: rel });
+                    }
+                } catch { /* ignore unreadable instruction files */ }
+            }
+            const ignored = new Set(['.git', 'node_modules', 'out', 'dist', 'build', '.venv', '__pycache__', '.next']);
+            const queue: string[] = [root];
+            let count = 0;
+            while (queue.length && count < 400) {
+                const dir = queue.shift() as string;
+                let entries: fs.Dirent[];
+                try {
+                    entries = fs.readdirSync(dir, { withFileTypes: true });
+                } catch {
+                    continue;
+                }
+                entries.sort((a, b) => a.name.localeCompare(b.name));
+                for (const entry of entries) {
+                    if (count >= 400) break;
+                    if (ignored.has(entry.name)) continue;
+                    const full = path.join(dir, entry.name);
+                    if (entry.isDirectory()) {
+                        queue.push(full);
+                    } else if (entry.isFile()) {
+                        const relPosix = path.relative(root, full).replace(/\\/g, '/');
+                        if (!relPosix || relPosix.startsWith('..')) continue;
+                        items.push({ kind: 'file', label: relPosix, detail: 'File', value: relPosix });
+                        count += 1;
+                    }
+                }
+            }
+        }
+        for (const s of mcpServers()) {
+            items.push({ kind: 'mcp', label: s.name, detail: 'MCP Server', value: s.name });
+        }
+        this.post({ type: 'mentionsList', items });
+    }
+
+    private async handleAttachWorkspaceFile(relPath: string): Promise<void> {
+        const root = this.folder();
+        const trimmed = relPath.trim();
+        if (!root || !trimmed) return;
+        const base = path.resolve(root);
+        const full = path.resolve(base, trimmed);
+        if (full === base || !full.startsWith(base + path.sep)) {
+            this.post({ type: 'errorNotice', message: `Refused path outside project folder: ${trimmed}` });
+            return;
+        }
+        try {
+            if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return;
+            const shown = path.relative(base, full).replace(/\\/g, '/');
+            if (this.attachments.some((a) => a.path === shown)) {
+                this.sendAttachments();
+                return;
+            }
+            const bytes = fs.readFileSync(full);
+            const ext = path.extname(full).toLowerCase();
+            const mime = IMAGE_TYPES[ext];
+            if (mime) {
+                this.attachments.push({ path: shown, text: '', truncated: false, image: bytes.toString('base64'), mime });
+            } else if (isOfficeFile(ext)) {
+                const words = officeText(ext, bytes);
+                if (!words) {
+                    this.post({ type: 'errorNotice', message: `${shown} has no readable text.` });
+                    return;
+                }
+                this.attachments.push({
+                    path: shown,
+                    text: `[text extracted from ${shown}; layout, tables and images are not preserved]\n\n${words.slice(0, ATTACH_LIMIT)}`,
+                    truncated: words.length > ATTACH_LIMIT,
+                });
+            } else {
+                const raw = bytes.toString('utf8');
+                this.attachments.push({ path: shown, text: raw.slice(0, ATTACH_LIMIT), truncated: raw.length > ATTACH_LIMIT });
+            }
+            this.sendAttachments();
+        } catch {
+            this.post({ type: 'errorNotice', message: `${trimmed} could not be attached.` });
+        }
+    }
+
+    private async handleLearnRule(rawRule: string): Promise<void> {
+        const rule = rawRule.trim();
+        if (!rule) {
+            this.post({ type: 'errorNotice', message: 'Provide a rule after /learn, e.g. /learn always run tests after edits' });
+            return;
+        }
+        const root = this.folder();
+        if (!root) {
+            this.record({ kind: 'note', title: 'Open a project folder before saving a /learn rule.' });
+            return;
+        }
+        const dir = path.join(root, '.smaran');
+        const target = path.join(dir, 'instructions.md');
+        fs.mkdirSync(dir, { recursive: true });
+        const existing = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '# SMARAN Instructions\n';
+        const sep = existing && !existing.endsWith('\n') ? '\n' : '';
+        fs.writeFileSync(target, `${existing}${sep}- ${rule}\n`, 'utf8');
+        this.record({ kind: 'note', title: 'Saved rule to .smaran/instructions.md', body: rule });
+        this.post({ type: 'learnDone', rule });
+    }
+
+    private async handleCompactSession(): Promise<void> {
+        if (!this.session || !this.session.entries.length) {
+            this.record({ kind: 'note', title: 'Nothing in this conversation to compact yet.' });
+            return;
+        }
+        const lines = this.session.entries.map((e) => {
+            const head = e.title || e.kind;
+            const detail = e.body ? ` — ${String(e.body).replace(/\s+/g, ' ').slice(0, 140)}` : '';
+            return `• ${head}${detail}`;
+        });
+        const summary = lines.join('\n').slice(0, 2400);
+        this.session.entries = [{ kind: 'note', title: 'Compacted conversation context', body: summary }];
+        if (this.session.history.length > 4) {
+            const recent = this.session.history.slice(-4);
+            this.session.history = [
+                { role: 'user', content: `Prior compacted summary:\n${summary}` },
+                { role: 'assistant', content: 'Understood. Continuing with the compacted context.' },
+                ...recent,
+            ];
+        }
+        await this.sessions.save(this.session, this.syncConfig());
+        this.post({ type: 'restore', entries: this.session.entries });
+    }
+
+    private async handleEnhanceText(raw: string): Promise<void> {
+        const text = raw.trim();
+        if (!text) return;
+        let improved = '';
+        try {
+            improved = (await team.enhance(text)) || '';
+        } catch {
+            improved = '';
+        }
+        if (!improved.trim()) {
+            try {
+                const choice = await resolveChoice(this.keys);
+                if (!choice.problem) {
+                    improved = (await agentModels.complete([
+                        { role: 'system', content: 'Rewrite the coding request to be clear, concrete, and actionable. Return ONLY the rewritten prompt with no commentary.' },
+                        { role: 'user', content: text },
+                    ], choice)).trim();
+                }
+            } catch {
+                improved = '';
+            }
+        }
+        this.post({ type: 'enhancedText', text: improved.trim() || text });
+    }
+
     // ── the page ──────────────────────────────────────────────────────────
 
     private html(webview: vscode.Webview): string {
@@ -1249,20 +1436,44 @@ ${words.slice(0, ATTACH_LIMIT)}`,
   <section id="browserView" class="screen" hidden></section>
 
   <footer id="composer">
-    <div id="attachments" class="chips"></div>
-    <textarea id="task" rows="3"
-      placeholder="What should it do?  It can read the project, change files and run commands."></textarea>
-    <div class="row">
-      <button id="attach" class="ghost" title="Attach a file">+</button>
-      <button id="modeChip" class="ghost mode" title="What it may touch, and when it asks">This project</button>
-      <button id="autonomyChip" class="ghost mode" title="Toggle Standard (60 steps) vs Software Factory (120 steps + QA)">Standard</button>
-      <span class="spacer"></span>
-      <button id="modelChip" class="ghost model" title="Provider and model">no model</button>
-      <button id="send" title="Ctrl+Enter">Send</button>
-      <button id="steer" class="ghost" hidden title="Send live instruction to the running agent">Steer</button>
-      <button id="stop" class="ghost" hidden>Stop</button>
+    <div id="composerCapsule" class="composer-capsule">
+      <div id="attachments" class="chips"></div>
+      <textarea id="task" rows="2"
+        placeholder="Ask anything, @ to mention, / for actions"></textarea>
+      <div class="row composer-bar">
+        <div class="composer-left">
+          <button id="attach" class="ghost sm-circle-btn" type="button" title="Add mentions, actions, or files (+)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button id="modelChip" class="ghost model agy-model-pill" type="button" title="Provider and model">
+            <span class="agy-model-prefix">Orchestrator</span>
+            <span id="modelName" class="agy-model-name">no model</span>
+            <span class="agy-model-caret" aria-hidden="true">⌄</span>
+          </button>
+          <button id="autonomyChip" class="ghost mode agy-subpill" type="button" title="Toggle Standard (60 steps) vs Software Factory (120 steps + QA)">Standard</button>
+        </div>
+        <div class="composer-right">
+          <button id="enhanceBtn" class="ghost sm-circle-btn agy-enhance-btn" type="button" title="Enhance prompt (/enhance)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+          </button>
+          <button id="modeChip" class="ghost mode agy-perm-pill" type="button" title="Local Permissions">
+            <svg class="agy-perm-shield" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span id="modeLabel" class="agy-perm-label">Auto</span>
+            <span class="agy-perm-caret" aria-hidden="true">⌄</span>
+          </button>
+          <button id="steer" class="ghost agy-steer-pill" type="button" hidden title="Send live instruction to the running agent">Steer</button>
+          <span class="agy-icon-wrap" title="Stop agent">
+            <button id="stop" class="ghost sm-circle-btn agy-stop-btn" type="button" hidden>Stop</button>
+            <span class="agy-stop-square" aria-hidden="true"></span>
+          </span>
+          <span class="agy-icon-wrap" title="Send (Enter / Ctrl+Enter)">
+            <button id="send" class="sm-circle-btn agy-send-btn" type="button" title="Send (Enter / Ctrl+Enter)">Send</button>
+            <svg class="agy-btn-overlay agy-send-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </span>
+        </div>
+      </div>
     </div>
-    <div id="modeMenu" class="menu" hidden></div>
+    <div id="modeMenu" class="menu agy-popover" hidden></div>
   </footer>
 <script nonce="${nonce}" src="${asset('panel.js')}"></script>
 </body>

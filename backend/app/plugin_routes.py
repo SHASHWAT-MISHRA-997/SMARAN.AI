@@ -172,18 +172,20 @@ async def enable_plugin(plugin_name: str):
         raise HTTPException(status_code=404, detail=f"Plugin {plugin_name} not found")
     
     plugin_manager.configs[plugin_name].enabled = True
-    loaded = await plugin_manager.load_plugin(plugin_name)
+    await plugin_manager.load_plugin(plugin_name)
     status = plugin_manager.get_status().get(plugin_name, {})
+    actual_loaded = bool(status.get("loaded"))
+    runtime_status = status.get("runtime_status", "setup_required")
     return {
         "message": (
             f"Plugin {plugin_name} is running."
-            if loaded
+            if actual_loaded
             else f"Plugin {plugin_name} is enabled but could not start: "
                  f"{status.get('status_detail', 'no detail available')}"
         ),
         "enabled": True,
-        "loaded": loaded,
-        "runtime_status": "active" if plugin_manager.is_plugin_active(plugin_name) else "setup_required",
+        "loaded": actual_loaded,
+        "runtime_status": runtime_status,
     }
 
 @router.post("/{plugin_name}/install-program")

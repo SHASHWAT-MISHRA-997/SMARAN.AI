@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Globe, Loader2, AlertCircle, Square, Play, ShieldCheck, ExternalLink, X, Monitor, HelpCircle } from 'lucide-react';
+import { Globe, Loader2, AlertCircle, Square, Play, ShieldCheck, ExternalLink, X, Monitor, HelpCircle, ArrowLeft, RotateCw } from 'lucide-react';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp, loadLink } from '../utils/hostLink';
+import { runPhoneLlm, searchPublicSources } from '../utils/phoneStudios';
 
 /* Live browsing: SMARAN opens a real browser window on the computer and works
    through a task in it - opening pages, reading, clicking, typing - while each
@@ -62,6 +63,36 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
   const [mode, setMode] = useState('browser');     // 'browser' | 'computer'
   const sessionRef = useRef('');
   const computer = mode === 'computer';
+  const [directUrl, setDirectUrl] = useState('https://example.com');
+  const [directState, setDirectState] = useState({ open: false, url: '', title: '', screenshot: '', elements: [], summary: '' });
+  const [directBusy, setDirectBusy] = useState(false);
+
+  const actDirect = async (payload) => {
+    if (phoneStandalone) {
+      if (payload?.url) {
+        setTask(`Open ${payload.url} and summarize what is on the page.`);
+      }
+      return;
+    }
+    setDirectBusy(true);
+    setError('');
+    try {
+      const res = await fetchWithAuth(`${API_BASE}/api/browse/code-browser/act`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `In-built browser failed (${res.status})`);
+      setDirectState((prev) => ({ ...prev, ...data }));
+      if (data.refused) setError(data.summary || 'In-built browser could not open that URL.');
+      else if (data.url) setDirectUrl(data.url);
+    } catch (err) {
+      setError(err.message || 'In-built browser action failed.');
+    } finally {
+      setDirectBusy(false);
+    }
+  };
 
   function saveLibrary(items, message) {
     try {
@@ -71,21 +102,19 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
     } catch { setLibraryStatus('Could not save the library on this device.'); }
   }
 
+  const phoneStandalone = !API_BASE && isNativeApp() && !loadLink()?.url;
+
   useEffect(() => {
-    // No computer to drive only on the phone app with nothing paired. In the
-    // desktop app the page is served by the backend itself, so API_BASE is
-    // empty by design - and this told the desktop app to "pair this phone".
-    if (!API_BASE && isNativeApp()) {
-      setStatusError('Live browsing drives a browser on your computer, so it needs the SMARAN.AI '
-        + 'desktop app. Pair this phone with your computer in Settings, and it will drive that '
-        + 'computer\'s browser.');
+    if (phoneStandalone) {
+      setStatus({ available: true, browser: 'Mobile Web Agent' });
+      setStatusError('');
       return;
     }
     fetchWithAuth(`${API_BASE}/api/browse/status`)
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
       .then(setStatus)
       .catch(() => setStatusError('Could not reach SMARAN.AI on your computer. Is the desktop app running?'));
-  }, []);
+  }, [phoneStandalone]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [steps, answer]);
 
@@ -132,6 +161,36 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
     setError('');
     setNote('');
     try {
+      if (phoneStandalone) {
+        if (computer) {
+          throw new Error('Desktop mouse/keyboard automation requires a linked Windows/Mac/Linux PC. Switch to Browser tab for mobile web tasks.');
+        }
+        setNote('Searching live web sources on phone…');
+        const urlMatch = wanted.match(/https?:\/\/[^\s)]+/i);
+        const sources = await searchPublicSources(wanted, 5);
+        setSteps([{ step: 1, action: 'open', result: `Found ${sources.length} live source${sources.length === 1 ? '' : 's'}`, thought: wanted, url: sources[0]?.url || '' }]);
+        let pageText = '';
+        if (urlMatch) {
+          setNote(`Reading ${urlMatch[0]}…`);
+          try {
+            const readerRes = await fetch(`https://r.jina.ai/${urlMatch[0]}`, { signal: AbortSignal.timeout(12000) });
+            if (readerRes.ok) pageText = (await readerRes.text()).slice(0, 6000);
+          } catch { /* fallback to public search sources */ }
+          setSteps((all) => [...all, { step: 2, action: 'click', result: pageText ? 'Extracted live webpage content' : 'Cross-referencing search snippets', url: urlMatch[0] }]);
+        }
+        setNote('Synthesizing verified findings…');
+        const context = [
+          pageText ? `Page Content (${urlMatch[0]}):\n${pageText}` : '',
+          sources.length ? `Search Results:\n${sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n')}` : '',
+        ].filter(Boolean).join('\n\n') || 'Use general knowledge and note if live page content was unavailable.';
+        const reply = await runPhoneLlm({
+          system: 'You are SMARAN Web Research Agent. Answer the user query clearly, concisely, and accurately using the fetched web/page context.',
+          prompt: `Task: ${wanted}\n\nFetched Web Context:\n${context}`,
+        });
+        setSteps((all) => [...all, { step: all.length + 1, action: 'scroll', result: 'Compiled mobile web report' }]);
+        setAnswer({ answer: reply, url: urlMatch?.[0] || sources[0]?.url || '', task: wanted });
+        return;
+      }
       const res = await fetchWithAuth(`${API_BASE}${computer ? '/api/computer/run' : '/api/browse'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -240,8 +299,12 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
           {libraryOpen && (library.length ? library.map(item => <details key={item.id} className="rounded-xl border p-3">
             <summary className="cursor-pointer break-words text-sm font-semibold">{item.task}</summary>
             <p className="my-2 whitespace-pre-wrap break-words text-sm">{item.answer}</p>
-            {typeof item.url === 'string' && /^https?:\/\//i.test(item.url) && <a href={item.url} target="_blank" rel="noopener noreferrer"
-              className="mr-3 text-xs text-indigo-500 underline">Source</a>}
+            {typeof item.url === 'string' && /^https?:\/\//i.test(item.url) && (
+              <button type="button" onClick={() => actDirect({ action: 'open', url: item.url })}
+                className="mr-3 inline-flex items-center gap-1 text-xs font-semibold text-indigo-500 underline cursor-pointer">
+                <Globe className="h-3 w-3" /> Open in In-Built Browser
+              </button>
+            )}
             <button type="button" className="text-xs text-rose-500" onClick={() => saveLibrary(library.filter(row => row.id !== item.id), 'Result removed.')}>Remove result</button>
           </details>) : <p className="text-sm text-zinc-600 dark:text-zinc-400">No saved browser results yet.</p>)}
         </section>
@@ -261,6 +324,87 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <p>No Chrome, Chromium, Edge or Brave was found on this computer. Install one of them and come back.</p>
           </div>
+        )}
+
+        {ready && !computer && !phoneStandalone && (
+          <section className={`${card} space-y-3 p-4 sm:p-5`} aria-label="In-built browser viewport">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-indigo-500 dark:text-indigo-300 flex items-center gap-1.5">
+                <Globe className="h-3.5 w-3.5" /> In-Built Browser (No External Tabs)
+              </p>
+              {directState.open && (
+                <button
+                  type="button"
+                  disabled={directBusy}
+                  onClick={async () => {
+                    setDirectBusy(true);
+                    try {
+                      await fetchWithAuth(`${API_BASE}/api/browse/code-browser/close`, { method: 'POST' });
+                      setDirectState({ open: false, url: '', title: '', screenshot: '', elements: [], summary: '' });
+                    } finally { setDirectBusy(false); }
+                  }}
+                  className="text-[11px] font-semibold text-zinc-500 hover:text-rose-400 cursor-pointer"
+                >
+                  Close Session
+                </button>
+              )}
+            </div>
+            <form
+              onSubmit={(e) => { e.preventDefault(); if (directUrl.trim()) actDirect({ action: 'open', url: directUrl.trim() }); }}
+              className="flex items-center gap-2"
+            >
+              <button type="button" disabled={directBusy || !directState.open} onClick={() => actDirect({ action: 'back' })}
+                      title="Back" className="rounded-xl border border-zinc-300 dark:border-zinc-700 p-2 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer">
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <button type="button" disabled={directBusy || !directState.open} onClick={() => actDirect({ action: 'read' })}
+                      title="Reload" className="rounded-xl border border-zinc-300 dark:border-zinc-700 p-2 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 cursor-pointer">
+                <RotateCw className={`h-4 w-4 ${directBusy ? 'animate-spin' : ''}`} />
+              </button>
+              <input
+                type="url"
+                value={directUrl}
+                onChange={(e) => setDirectUrl(e.target.value)}
+                data-testid="inbuilt-browser-url"
+                placeholder="https://example.com or http://localhost:3000"
+                className={`${field} flex-1`}
+              />
+              <button
+                type="submit"
+                data-testid="inbuilt-browser-go"
+                disabled={directBusy || !directUrl.trim()}
+                className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-40 cursor-pointer"
+              >
+                {directBusy ? 'Loading…' : 'Open'}
+              </button>
+            </form>
+            {directState.screenshot && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span className="truncate font-semibold text-zinc-800 dark:text-zinc-200">{directState.title || directState.url}</span>
+                </div>
+                <button type="button" onClick={() => setEnlarged(directState.screenshot)} className="block w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 bg-black">
+                  <img src={directState.screenshot} alt="In-built browser view" className="mx-auto max-h-[380px] w-full object-contain" />
+                </button>
+                {Array.isArray(directState.elements) && directState.elements.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {directState.elements.slice(0, 12).map((el) => (
+                      <button
+                        key={el.index}
+                        type="button"
+                        disabled={directBusy}
+                        onClick={() => actDirect({ action: 'click', element: el.index })}
+                        className="rounded-lg border border-zinc-300 dark:border-zinc-700 px-2 py-1 text-[11px] text-zinc-700 dark:text-zinc-300 hover:border-indigo-500 truncate max-w-[200px] cursor-pointer"
+                        title={`Click #${el.index}: ${el.text || el.tag}`}
+                      >
+                        [{el.index}] {el.text || el.placeholder || el.tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
         )}
 
         {ready && (
@@ -410,10 +554,10 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
                 saveLibrary([{ ...result, id }, ...library], 'Saved to browser library.');
               }}>Save result</button>}
             {answer.url && (
-              <a href={answer.url} target="_blank" rel="noopener noreferrer"
-                 className="mt-2 inline-flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-300 hover:underline">
-                <ExternalLink className="h-3 w-3" /> Source
-              </a>
+              <button type="button" onClick={() => actDirect({ action: 'open', url: answer.url })}
+                 className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer">
+                <Globe className="h-3 w-3" /> View Source Inside In-Built Browser
+              </button>
             )}
           </div>
         )}

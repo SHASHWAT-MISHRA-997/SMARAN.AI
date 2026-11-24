@@ -204,9 +204,18 @@ export async function ensureWindowSession(force = false) {
   return _windowSessionPromise;
 }
 
+let _didInitialExtend = false;
+
 export async function getCurrentUser() {
   try {
-    await ensureWindowSession(false);
+    let shouldExtend = false;
+    try {
+      if (!_didInitialExtend && localStorage.getItem('smaran_google_user')) {
+        _didInitialExtend = true;
+        shouldExtend = true;
+      }
+    } catch {}
+    await ensureWindowSession(shouldExtend);
     const token =
       localStorage.getItem('sm_session_token') ||
       localStorage.getItem('session_token');

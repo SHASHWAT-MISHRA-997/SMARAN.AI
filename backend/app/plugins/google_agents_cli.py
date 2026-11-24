@@ -76,6 +76,8 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
                 yield found
 
         # 2. Python environment Scripts/bin
+        import sysconfig
+
         py_scripts = [
             Path(sys.prefix) / "Scripts" / "agents-cli.exe",
             Path(sys.prefix) / "bin" / "agents-cli",
@@ -90,6 +92,14 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
                 py_scripts.append(Path(site.USER_BASE) / "bin" / "agents-cli")
         except Exception:
             pass
+        for scheme in ("nt_user", "posix_user", f"{os.name}_user"):
+            try:
+                script_dir = sysconfig.get_path("scripts", scheme)
+                if script_dir:
+                    py_scripts.append(Path(script_dir) / "agents-cli.exe")
+                    py_scripts.append(Path(script_dir) / "agents-cli")
+            except Exception:
+                pass
 
         for p in py_scripts:
             if p.is_file():
@@ -97,11 +107,17 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
 
         # 3. Known user locations (.local, uv, pipx, cargo)
         home = Path.home()
+        appdata = Path(os.environ.get("APPDATA", "")) if os.environ.get("APPDATA") else None
+        uv_paths = []
+        if appdata:
+            uv_paths.append(appdata / "uv" / "tools" / "google-agents-cli" / "Scripts" / "agents-cli.exe")
+        uv_paths.append(home / ".local" / "share" / "uv" / "tools" / "google-agents-cli" / "bin" / "agents-cli")
         for path in (
             home / ".local" / "bin" / "agents-cli.exe",
             home / ".local" / "bin" / "agents-cli",
             home / ".local" / "bin" / "agents-cli.cmd",
             home / ".cargo" / "bin" / "agents-cli.exe",
+            *uv_paths,
         ):
             if path.is_file():
                 yield str(path)
@@ -116,9 +132,18 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
                 except Exception:
                     pass
 
+    def has_program(self) -> bool:
+        """Whether agents-cli (or its Python launcher) is available on disk."""
+        if not self.agents_cli_path:
+            return False
+        import shutil
+        return os.path.isfile(self.agents_cli_path) or bool(shutil.which(self.agents_cli_path))
+
     def refind(self) -> bool:
         """Look for agents-cli again - after the Install button put it there."""
         self.agents_cli_path = None
+        self.agents_cli_cmd = []
+        self._commands = None
         self._check_installation()
         return bool(self.agents_cli_path)
 
@@ -134,7 +159,8 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
                 # 5 seconds was tight: a uv-installed tool resolves its
                 # environment on first run and can take longer than that.
                 result = subprocess.run([cand_str, "--version"],
-                                        capture_output=True, text=True, timeout=30)
+                                        capture_output=True, text=True,
+                                        encoding="utf-8", errors="replace", timeout=30)
                 if result.returncode == 0:
                     self.agents_cli_path = cand_str
                     self.agents_cli_cmd = [cand_str]
@@ -148,10 +174,30 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
         # policy has blocked this file") - while python.exe is signed and runs
         # the very same program. Seen on the owner's PC with SAC on.
         import shutil
-        for python in filter(None, (shutil.which("python"), shutil.which("python3"), shutil.which("py"))):
+        from pathlib import Path
+
+        py_candidates = [
+            None if getattr(sys, "frozen", False) else sys.executable,
+            shutil.which("python"),
+            shutil.which("python3"),
+            shutil.which("py"),
+        ]
+        local_py_base = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python"
+        if local_py_base.is_dir():
+            try:
+                for py_exe in sorted(local_py_base.glob("Python*/python.exe"), reverse=True):
+                    py_candidates.append(str(py_exe))
+            except Exception:
+                pass
+        seen_py = set()
+        for python in filter(None, py_candidates):
+            if python in seen_py or "WindowsApps" in python:
+                continue
+            seen_py.add(python)
             command = [python, "-c", _VIA_PYTHON]
             try:
-                result = subprocess.run(command + ["--version"], capture_output=True, text=True, timeout=60)
+                result = subprocess.run(command + ["--version"], capture_output=True, text=True,
+                                        encoding="utf-8", errors="replace", timeout=60)
             except Exception:
                 continue
             if result.returncode == 0 and "agents-cli" in (result.stdout or ""):
@@ -191,6 +237,7 @@ class GoogleAgentsCLIPlugin(ToolPlugin):
     async def shutdown(self) -> bool:
         """Cleanup"""
         self.agents_cli_path = None
+        self.agents_cli_cmd = []
         return True
     
     @classmethod
