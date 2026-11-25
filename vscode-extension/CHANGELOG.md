@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.33.0
+
+- **Always findable.** A `SMARAN.AI` item in the status bar opens the panel from
+  anywhere, and the first run of a new version opens the panel once — which also
+  brings back the activity-bar icon if it had been hidden.
+
+## 2.32.2
+
+- **Antigravity-style input bar.** `+` menu with `@` Mentions and `/` Actions
+  (including `/swarm`), a model pill, the Local Permissions pill (Request Review,
+  Default, Auto, Turbo) and a collapsible "Worked for Xs · done/total steps" card.
+
 ## 2.31.0
 
 - **The Browser tab is safer.** Addresses are checked before the agent's browser

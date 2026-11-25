@@ -1,6 +1,6 @@
 ﻿name: smaran-ai
 base: core24
-version: "1.1.89"
+version: "1.1.90"
 title: SMARAN.AI
 summary: Private, local-first AI assistant, coding agent, and WhatsApp/Telegram gateway
 description: |
@@ -50,7 +50,7 @@ apps:
 parts:
   smaran-payload:
     plugin: nil
-    source: https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.89/smaran-ai-linux-glibc239-x86_64.tar.gz
+    source: https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.90/smaran-ai-linux-glibc239-x86_64.tar.gz
     source-type: tar
     source-checksum: sha256/efda0020fa6da0f2abaabb99f9fa5c75272b1d9dcc966911d57714be9af5c865
     override-build: |

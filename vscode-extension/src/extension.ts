@@ -81,6 +81,30 @@ export function activate(context: vscode.ExtensionContext): void {
     };
 
     team.register(context);
+
+    /* A way in that is always on screen.
+     *
+     * The panel lives behind an activity-bar icon, and that icon can be hidden
+     * (right-click → Hide, or a layout remembered from an older install). Then
+     * the extension was installed and running and looked absent. The status
+     * bar item opens the same panel from anywhere. */
+    const statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 1000);
+    statusItem.name = 'SMARAN.AI Codex';
+    statusItem.text = '$(hubot) SMARAN.AI';
+    statusItem.tooltip = 'Open SMARAN.AI Codex';
+    statusItem.command = 'smaran.startAgent';
+    statusItem.show();
+    context.subscriptions.push(statusItem);
+
+    // The first time each version runs, open the panel once so it is seen
+    // rather than searched for. Revealing the container also brings back an
+    // activity-bar icon that had been hidden.
+    const version = String(context.extension?.packageJSON?.version ?? '');
+    if (version && context.globalState.get<string>('smaran.lastOpenedVersion') !== version) {
+        void context.globalState.update('smaran.lastOpenedVersion', version);
+        void Promise.resolve(vscode.commands.executeCommand('workbench.view.extension.smaran-ai-sidebar'))
+            .catch(() => open());
+    }
     context.subscriptions.push(
         vscode.commands.registerCommand('smaran.startAgent', open),
 

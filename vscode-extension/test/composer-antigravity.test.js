@@ -64,7 +64,13 @@ test('VS Code composer has Antigravity UI markup and strict CSP without innerHTM
     const panelCss = fs.readFileSync(path.join(EXT_ROOT, 'media', 'panel.css'), 'utf8');
     const pkg = JSON.parse(fs.readFileSync(path.join(EXT_ROOT, 'package.json'), 'utf8'));
 
-    assert.equal(pkg.version, '2.32.2');
+    assert.equal(pkg.version, '2.33.0');
+    // Always findable: a status bar item and a one-time reveal per version.
+    const extSrc = fs.readFileSync(path.join(EXT_ROOT, 'src', 'extension.ts'), 'utf8');
+    assert.match(extSrc, /createStatusBarItem\(/);
+    assert.match(extSrc, /statusItem\.command = 'smaran\.startAgent'/);
+    assert.match(extSrc, /workbench\.view\.extension\.smaran-ai-sidebar/);
+    assert.match(extSrc, /smaran\.lastOpenedVersion/);
     for (const html of [previewHtml, generatedPreview, legacyPreview]) {
         assert.match(html, /id="composerCapsule"/);
         assert.match(html, /Ask anything, @ to mention, \/ for actions/);
