@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.33.1
+
+- **Neural Engine UI redesign.** Upgraded the SMARAN.AI Codex panel with a
+  glassmorphic hero card, 2x2 capability grid, quick-launch prompt cards, and a
+  frosted glowing composer capsule.
+
 ## 2.33.0
 
 - **Always findable.** A `SMARAN.AI` item in the status bar opens the panel from
