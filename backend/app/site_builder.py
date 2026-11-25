@@ -102,10 +102,10 @@ _PREFERENCES: dict[str, tuple[str, ...]] = {
     "cohere": ("command-a-plus", "command-a", "command-r-plus"),
     "anthropic": ("sonnet-5", "opus-5", "sonnet", "opus", "haiku"),
     "openai": ("gpt-5", "gpt-4.1", "gpt-4o", "o3"),
-    # No version numbers: they go stale. "pro" and "flash" are the two
-    # tiers Google has kept across every generation, and the version in
-    # the id breaks the tie, newest first - see _rank.
-    "gemini": ("pro", "flash"),
+    # Flash models work on both free and paid tiers, whereas Pro / experimental
+    # preview tiers often return HTTP 429 "limit: 0" on free-tier keys. Trying
+    # flash first avoids burning steps on unavailable tiers.
+    "gemini": ("flash", "pro"),
     "openrouter": ("qwen3-coder", "coder", "deepseek", "llama-4", "70b", "72b"),
     "deepseek": ("chat", "coder"),
 
@@ -296,10 +296,9 @@ class Generator:
 
 
 #: How many of one provider's models are worth trying before moving to the
-#: next provider. Three covers a retired first choice and a second choice
-#: this account happens not to be enabled for, without turning one page into
-#: a dozen requests.
-CANDIDATES_PER_PROVIDER = 3
+#: next provider. Six covers retired/preview/zero-quota models so reliable
+#: flash and fallback variants are still reached.
+CANDIDATES_PER_PROVIDER = 6
 
 
 def _spread(provider: str, ranked: list[str]) -> list[str]:

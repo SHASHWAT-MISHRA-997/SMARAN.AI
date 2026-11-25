@@ -663,6 +663,11 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
                     _chain.remove(generator)
                     _chain.insert(0, generator)
                     return text, ""
+                # Permanently drop models that have zero quota or reject the key
+                # so later steps do not stall re-asking them.
+                low_err = (error or "").lower()
+                if ("limit: 0" in low_err or "refused the saved key" in low_err) and generator in _chain:
+                    _chain.remove(generator)
                 last = error
             return "", last or "No model answered."
 

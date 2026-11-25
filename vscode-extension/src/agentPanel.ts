@@ -1415,14 +1415,33 @@ ${words.slice(0, ATTACH_LIMIT)}`,
        added to the log. -->
   <main id="log" class="screen">
     <div id="welcome" class="welcome">
-      <p class="welcome-lead">A coding agent, working in this folder.</p>
-      <ul class="welcome-can">
-        <li>Reads the project and finds its way around it</li>
-        <li>Writes and edits files, and runs commands</li>
-        <li>Opens what it built in a browser and reads the errors back</li>
-        <li>Says what it plans to do first, and keeps a step list as it goes</li>
-      </ul>
-      <p class="welcome-try">Try one:</p>
+      <div class="welcome-hero">
+        <div class="welcome-badge">
+          <span class="welcome-badge-dot" aria-hidden="true"></span>
+          <span>SMARAN.AI CODEX &middot; NEURAL ENGINE</span>
+        </div>
+        <h2 class="welcome-title">Autonomous Coding Agent</h2>
+        <p class="welcome-lead">Reads your workspace, edits files, runs commands, and verifies results in real time.</p>
+      </div>
+      <div class="welcome-caps">
+        <div class="cap-card">
+          <span class="cap-ico" aria-hidden="true">&#128269;</span>
+          <div><strong>Deep Context</strong><span>Maps files, symbols &amp; dependencies</span></div>
+        </div>
+        <div class="cap-card">
+          <span class="cap-ico" aria-hidden="true">&#9889;</span>
+          <div><strong>Real Execution</strong><span>Edits code &amp; runs terminal checks</span></div>
+        </div>
+        <div class="cap-card">
+          <span class="cap-ico" aria-hidden="true">&#127760;</span>
+          <div><strong>Live Browser</strong><span>Previews apps &amp; reads console errors</span></div>
+        </div>
+        <div class="cap-card">
+          <span class="cap-ico" aria-hidden="true">&#9989;</span>
+          <div><strong>Verified Steps</strong><span>Plans first &amp; tracks every action</span></div>
+        </div>
+      </div>
+      <p class="welcome-try">Quick Launch</p>
       <div class="welcome-examples">
         <button class="try" type="button">Explain what this project does and how it is laid out</button>
         <button class="try" type="button">Find the bug causing the most recent failure and fix it</button>

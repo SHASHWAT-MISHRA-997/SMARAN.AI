@@ -16,6 +16,7 @@ import { asList, parseJsonResponse } from '../utils/api';
 import { clearSavedGoogleUser } from './GoogleAuthGate';
 import { isHandheld } from '../utils/device';
 import { AVATAR_CHANGED, avatarFor } from '../utils/profileAvatar';
+import { useDisplayLanguage } from '../utils/i18n';
 
 /* Tooltip uses a React Portal so parent overflow never clips it. */
 const Tip = ({ label, children }) => {
@@ -138,6 +139,7 @@ const Sidebar = ({
   // arrow has been taken off the conversation rows in both the desktop list and
   // the mobile drawer.
 }) => {
+  const { t } = useDisplayLanguage();
   const [expanded, setExpanded] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -1150,7 +1152,7 @@ const Sidebar = ({
               }`}
             >
               <MessageSquare className="w-3.5 h-3.5 text-indigo-500" />
-              <span>Chat</span>
+              <span>{t('chat', 'Chat')}</span>
             </button>
             <button
               type="button"
@@ -1162,20 +1164,20 @@ const Sidebar = ({
               }`}
             >
               <Terminal className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Code</span>
+              <span>{t('code', 'Code')}</span>
             </button>
           </div>
 
           <button onClick={async () => { setMobileOpen(false); onNavigate('chat'); await onCreateSession(); }}
             className="w-full flex items-center justify-center gap-2 bg-zinc-100 dark:bg-zinc-800/60 hover:bg-zinc-200 dark:hover:bg-zinc-700/70 text-zinc-800 dark:text-zinc-200 font-bold text-xs uppercase tracking-wider rounded-full py-2.5 border border-zinc-200 dark:border-zinc-700/40 transition-all cursor-pointer">
-            <Plus className="w-4 h-4 text-indigo-400" /> {activeSection === 'code' ? 'New Coding Task' : 'New Conversation'}
+            <Plus className="w-4 h-4 text-indigo-400" /> {activeSection === 'code' ? t('new_coding_task', 'New Coding Task') : t('new_conversation', 'New Conversation')}
           </button>
         </div>
 
         {/* Images, Video, Office Suite and Research all live inside All Agents,
             so the phone menu has one entry for them instead of four. */}
         {isNativeApp() && <nav aria-label="Agents" className="px-3 pb-3 border-b border-zinc-200 dark:border-zinc-800">
-          <button data-testid="mobile-all-agents" onClick={() => { onNavigate('agents'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-semibold ${activeView === 'agents' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><LayoutGrid className="h-4 w-4"/> All Agents</button>
+          <button data-testid="mobile-all-agents" onClick={() => { onNavigate('agents'); setMobileOpen(false); }} className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-3 text-sm font-semibold ${activeView === 'agents' ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}><LayoutGrid className="h-4 w-4"/> {t('all_agents', 'All Agents')}</button>
         </nav>}
         {/* Sites and Plugins & Skills are not on the phone.
             Both are computer features: one has a local model write an HTML

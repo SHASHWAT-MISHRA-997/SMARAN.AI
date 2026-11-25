@@ -28,6 +28,7 @@ import { isPhone, isHandheld } from '../utils/device';
 import { isNativeApp, loadLink, saveLink } from '../utils/hostLink';
 import { checkAppUpdates } from '../utils/appUpdates';
 import * as standalone from '../utils/standalone';
+import { DISPLAY_LANGUAGES, useDisplayLanguage } from '../utils/i18n';
 import * as localChat from '../utils/localChat';
 import { usagePercent } from '../utils/usageBar';
 import { avatarFor, clearAvatar, loadAvatar, setAvatarFromFile } from '../utils/profileAvatar';
@@ -79,6 +80,7 @@ const ResourceBar = ({ percent, colour, label }) => {
 
 const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: propUser, onSignOut, onModelChange, selectedModel = "", sidebarPosition = "left", onSidebarPositionChange, performancePosition = "right", onPerformancePositionChange, onOpenConnections, onOpenModels, onOpenAnalytics }) => {
   const { theme, setTheme } = useTheme();
+  const { language: displayLanguage, setLanguage: setDisplayLanguage, t } = useDisplayLanguage();
   const [activeTab, setActiveTab] = useState(initialTab || "general");
   const [settingsSearch, setSettingsSearch] = useState("");
 
@@ -910,7 +912,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
               <Cpu className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-black text-zinc-900 dark:text-white">Settings & Preferences</h2>
+              <h2 className="text-base font-black text-zinc-900 dark:text-white">{t('settings_preferences', 'Settings & Preferences')}</h2>
               <p className="text-xs text-zinc-600 dark:text-zinc-400">Manage appearance, AI models, memory, and devices</p>
             </div>
           </div>
@@ -1289,12 +1291,13 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 )}
 
                 <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
-                  <span className="block text-xs font-black text-zinc-900 dark:text-white">Display Language</span>
+                  <span className="block text-xs font-black text-zinc-900 dark:text-white">{t('display_language', 'Display Language')}</span>
                   <select
-                    defaultValue={localStorage.getItem('sm_display_language') || 'English'}
+                    data-testid="display-language-select"
+                    value={displayLanguage}
                     onChange={(e) => {
                       const lang = e.target.value;
-                      localStorage.setItem('sm_display_language', lang);
+                      setDisplayLanguage(lang);
                       fetchWithAuth(`${API_BASE}/api/personalization`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
@@ -1303,7 +1306,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                     }}
                     className="w-full rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-900 dark:text-white outline-none"
                   >
-                    {['English', 'Hindi', 'Hinglish', 'Bengali', 'Tamil', 'Telugu', 'Marathi', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Spanish', 'French', 'German', 'Japanese'].map((l) => (
+                    {DISPLAY_LANGUAGES.map((l) => (
                       <option key={l} value={l}>{l}</option>
                     ))}
                   </select>
@@ -2589,7 +2592,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
             onClick={onClose}
             className="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition"
           >
-            Done
+            {t('done', 'Done')}
           </button>
         </div>
       </div>

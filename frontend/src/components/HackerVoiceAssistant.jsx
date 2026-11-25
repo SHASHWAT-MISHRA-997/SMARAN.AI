@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   Mic,
   MicOff,
-  PictureInPicture2,
   X,
   Zap,
   Send,
@@ -20,7 +19,6 @@ import { Ambience } from '../utils/ambience';
 import * as nativeSpeech from '../utils/nativeSpeech';
 import { openAppSettings } from '../utils/deviceControl';
 import { isNativeApp, loadLink } from '../utils/hostLink';
-import { device } from '../utils/devicePlugin';
 import { micIsBlockedByOrigin, MIC_BLOCKED_REASON } from '../utils/device';
 
 /** No computer behind the phone: the live session these controls need. */
@@ -152,32 +150,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
    // 'jarvis' | 'cyberpunk' | 'quantum'
   // Picture-in-picture shrinks and pins the real desktop window, so you can
   // use another application while this keeps listening. A panel drawn inside
-  // the page would only float over the page, which helps nobody trying to
-  // work elsewhere. Asked of the backend rather than assumed: in a browser
-  // there is no window to pin and the control is not offered.
-  const [pipAvailable, setPipAvailable] = useState(false);
   const [pipOn, setPipOn] = useState(false);
-  useEffect(() => {
-    if (isNativeApp()) {
-      // On Android phone, float uses native Picture-in-Picture (SmaranDevice.enterFloating),
-      // never the PC host's /api/window/pip (which pinned the PC while trapping the phone in sm-pip).
-      setPipAvailable(true);
-      setPipOn(false);
-      return undefined;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch(`${API_BASE}/api/window/status`, { credentials: 'include' });
-        const data = res.ok ? await res.json() : null;
-        if (!cancelled) {
-          setPipAvailable(Boolean(data?.available));
-          setPipOn(Boolean(data?.pinned));
-        }
-      } catch  { /* leave the control hidden */ }
-    })();
-    return () => { cancelled = true; };
-  }, []);
 
   // Spoken "turn on camera" and "share my screen" arrive here. The live
   // session owns the video sources, and it is in this component, so the
@@ -194,35 +167,6 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     window.addEventListener('smaran:vision', apply);
     return () => window.removeEventListener('smaran:vision', apply);
   }, []);
-
-  const togglePip = useCallback(async () => {
-    if (isNativeApp()) {
-      try {
-        const res = await device.enterFloating?.();
-        if (res?.floating) {
-          setPipOn(true);
-          document.documentElement.classList.add('sm-pip');
-        }
-      } catch { /* OS declined PiP; stay full screen */ }
-      return;
-    }
-    const next = !pipOn;
-    try {
-      const res = await fetch(`${API_BASE}/api/window/pip`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        // From here it is always picture-in-picture: this button lives inside
-        // the assistant, and picture-in-picture is the assistant. Floating the
-        // whole app is a different control in the main window.
-        body: JSON.stringify({ on: next, mode: 'pip' }),
-      });
-      if (res.ok) {
-        setPipOn(next);
-        document.documentElement.classList.toggle('sm-pip', next);
-      }
-    } catch  { /* the window stays as it is */ }
-  }, [pipOn]);
 
   // If the window was already pinned when this mounted - reopened while in
   // picture-in-picture - the class has to match. On closing, never leave sm-pip behind.
@@ -2300,32 +2244,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
           </div>
           )}
 
-          {/* Picture-in-picture. Only offered where there is a real window to
-              pin: in a browser this cannot float over other applications and
-              the button would be a promise nothing could keep. */}
-          {pipAvailable && (
-            <button
-              type="button"
-              onClick={togglePip}
-              className={`p-1.5 sm:p-2 rounded-xl border transition-colors cursor-pointer ${
-                pipOn
-                  ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40'
-                  : 'text-zinc-400 hover:text-white bg-zinc-900/80 hover:bg-zinc-800 border-zinc-800'
-              }`}
-              title={pipOn
-                ? 'Back to the full window'
-                : 'Shrink and pin above other apps, so you can work while it listens'}
-            >
-              <PictureInPicture2 className="w-4 h-4" />
-            </button>
-          )}
-
-          {/* Close / End Session. Hidden while pinned: in a 320-wide window
-              the assistant is the whole point of the window, and closing her
-              there left a shrunken, pinned, empty workspace with no obvious
-              way back. The way out of picture-in-picture is to come out of
-              picture-in-picture - the button beside this one, or maximising
-              the window. */}
+          {/* Close / End Session. */}
           <button
             type="button"
             onClick={onClose}

@@ -28,6 +28,7 @@ import {
 } from '../utils/composerMentionsActions';
 import { asList, parseJsonResponse } from '../utils/api';
 import { isNativeApp, loadLink, probeHost, queueForSync, rediscoverHost, syncWithHost } from '../utils/hostLink';
+import { useDisplayLanguage } from '../utils/i18n';
 import { handleIfDeviceCommand, startBackgroundListening, stopBackgroundListening, startWakeListening, setPageListening, setPageSpeaking, takePendingQuery, takePendingWake, onDeviceEvent, moveAppToBack } from '../utils/deviceControl';
 import { heySmaranOn, setHeySmaran, WAKE_GREETING } from '../utils/wakeSetting';
 import { setSpeaking } from '../utils/speakingState';
@@ -1665,6 +1666,7 @@ const ChatArea = ({
   activeSection = 'code',
 }) => {
   const { setTheme } = useTheme();
+  useDisplayLanguage();
   const [messages, setMessages] = useState([]);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [plusMenuAt, setPlusMenuAt] = useState(null);   // anchored above composer + button

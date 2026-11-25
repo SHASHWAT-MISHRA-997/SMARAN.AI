@@ -3,6 +3,7 @@ import { Globe, Loader2, AlertCircle, Square, Play, ShieldCheck, ExternalLink, X
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp, loadLink } from '../utils/hostLink';
 import { runPhoneLlm, searchPublicSources } from '../utils/phoneStudios';
+import { useDisplayLanguage } from '../utils/i18n';
 
 /* Live browsing: SMARAN opens a real browser window on the computer and works
    through a task in it - opening pages, reading, clicking, typing - while each
@@ -43,6 +44,7 @@ const ACTION_LABEL = {
 const LIBRARY_KEY = 'smaran_browser_result_library';
 
 export default function LiveBrowser({ owner, onOpenPairing }) {
+  const { t } = useDisplayLanguage();
   const libraryKey = `${LIBRARY_KEY}:${owner || 'local'}`;
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState('');
@@ -273,7 +275,7 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
               <span>{computer ? 'FULL DESKTOP OPERATOR' : 'AUTONOMOUS WEB AGENT'}</span>
             </div>
             <h1 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white">
-              <Globe className="h-6 w-6 text-indigo-500" /> Live Browser &amp; Computer Use
+              <Globe className="h-6 w-6 text-indigo-500" /> {t('live_browser_title', 'Live Browser & Computer Use')}
             </h1>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
               Give it a mission and watch every live frame: SMARAN drives a real browser or desktop window on your computer, clicks, types, steers mid-flight, and reports verified findings.
