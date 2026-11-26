@@ -806,6 +806,10 @@
       if (/\.(AppImage|deb|rpm|tar\.gz)(\?|$)/i.test(href)) return 'linux';
       if (/\.exe(\?|$)/i.test(href)) return 'exe';
       if (/\.apk(\?|$)/i.test(href)) return 'apk';
+      if (/groups\.google\.com\/g\//i.test(href)) return 'android_group';
+      if (/play\.google\.com\/apps\/testing/i.test(href)) return 'android_play';
+      if (/apps\.microsoft\.com/i.test(href)) return 'ms_store';
+      if (/snapcraft\.io/i.test(href)) return 'snap_store';
       if (/\.vsix(\?|$)/i.test(href) || /marketplace\.visualstudio\.com/i.test(href)) return 'vsix';
       return 'unknown';
     };
@@ -814,9 +818,9 @@
       var link = e.target.closest && e.target.closest('a[href]');
       if (!link) return;
       var href = link.getAttribute('href') || '';
-      // Only real files. The in-page '#download' jump is navigation, not a
-      // download, and counting it would inflate the number that matters.
-      if (!/\.(exe|apk|vsix|AppImage|deb|rpm|tar\.gz)(\?|$)|smaran-linux-x86_64(\?|$)|marketplace\.visualstudio\.com/i.test(href)) return;
+      // Only real files and store/Early Access links. The in-page '#download' jump is
+      // navigation, not a download, and counting it would inflate the number that matters.
+      if (!/\.(exe|apk|vsix|AppImage|deb|rpm|tar\.gz)(\?|$)|smaran-linux-x86_64(\?|$)|marketplace\.visualstudio\.com|groups\.google\.com\/g\/|play\.google\.com\/apps\/testing|apps\.microsoft\.com|snapcraft\.io/i.test(href)) return;
       sendHit('download_click', targetOf(href));
     }, true);
   }
