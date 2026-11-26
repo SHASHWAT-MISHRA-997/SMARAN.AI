@@ -1666,7 +1666,7 @@ const ChatArea = ({
   activeSection = 'code',
 }) => {
   const { setTheme } = useTheme();
-  useDisplayLanguage();
+  const { t } = useDisplayLanguage();
   const [messages, setMessages] = useState([]);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [plusMenuAt, setPlusMenuAt] = useState(null);   // anchored above composer + button
@@ -7314,9 +7314,9 @@ const ChatArea = ({
                   )}
                 </div>
 
-                {/* Compact / Mobile Row 2 (<= 820px workspace or phone) — Exact Antigravity bottom bar */}
-                <div className="composer-compact-tools sm:hidden flex items-center justify-between gap-1.5 w-full">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                {/* Compact / Mobile Row 2 (<= 820px workspace or phone) — Single-row Antigravity bottom bar */}
+                <div className="composer-compact-tools sm:hidden flex flex-nowrap items-center justify-between gap-1 w-full">
+                  <div className="flex items-center gap-1 min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => setMobileToolsOpen((open) => !open)}
@@ -7335,48 +7335,35 @@ const ChatArea = ({
                     <button
                       type="button"
                       onClick={(e) => openModelMenuAt(e.currentTarget)}
-                      className="h-8 max-w-[165px] rounded-full border border-zinc-200 dark:border-white/[0.11] bg-zinc-100/90 dark:bg-white/[0.05] px-2.5 flex items-center gap-1 text-xs transition-colors cursor-pointer min-w-0"
+                      className="h-8 max-w-[128px] rounded-full border border-zinc-200 dark:border-white/[0.11] bg-zinc-100/90 dark:bg-white/[0.05] px-2.5 flex items-center gap-1 text-xs transition-colors cursor-pointer min-w-0"
                       title={`${pillRole} · ${pillDetail}`}
                     >
                       <span className="font-bold text-zinc-900 dark:text-zinc-100 truncate">{pillRole}</span>
                       <ChevronDown className="w-3 h-3 text-zinc-500 shrink-0" />
                     </button>
 
-                    {noBackend() && (
+                    {noBackend() && recordingSince > 0 && (
                       <button
                         type="button"
                         onClick={async () => {
-                          if (recorderRef.current) {
-                            const rec = recorderRef.current;
-                            recorderRef.current = null;
-                            setRecordingSince(0);
-                            try {
-                              const { base64, seconds } = await rec.stop();
-                              if (seconds < 0.4) return;
-                              voiceClipRef.current = base64;
-                              handleSend(null, `🎤 Voice message (${seconds.toFixed(1)} s)`, false);
-                            } catch (error) {
-                              window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Could not record: ${error.message}` } }));
-                            }
-                            return;
-                          }
+                          if (!recorderRef.current) return;
+                          const rec = recorderRef.current;
+                          recorderRef.current = null;
+                          setRecordingSince(0);
                           try {
-                            const { startRecording } = await import('../utils/wavRecorder');
-                            recorderRef.current = await startRecording();
-                            setRecordingSince(Date.now());
+                            const { base64, seconds } = await rec.stop();
+                            if (seconds < 0.4) return;
+                            voiceClipRef.current = base64;
+                            handleSend(null, `🎤 Voice message (${seconds.toFixed(1)} s)`, false);
                           } catch (error) {
-                            window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Microphone unavailable: ${error.message}` } }));
+                            window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Could not record: ${error.message}` } }));
                           }
                         }}
-                        className={`h-8 shrink-0 rounded-full border px-2 flex items-center justify-center gap-1 text-[11px] font-bold transition-all ${
-                          recordingSince
-                            ? 'bg-rose-500/20 border-rose-500/50 text-rose-500'
-                            : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                        }`}
-                        title={recordingSince ? 'Stop and send the voice message' : 'Record a voice message for the phone model'}
-                        aria-label={recordingSince ? 'Stop and send voice message' : 'Record voice message'}
+                        className="h-8 shrink-0 rounded-full border border-rose-500/50 bg-rose-500/20 px-2 flex items-center justify-center gap-1 text-[11px] font-bold text-rose-500 animate-pulse"
+                        title="Stop and send the voice message"
+                        aria-label="Stop and send voice message"
                       >
-                        {recordingSince ? <><Square className="w-3 h-3" /> Send</> : <AudioLines className="w-3.5 h-3.5" />}
+                        <Square className="w-3 h-3" /> Send
                       </button>
                     )}
                   </div>
@@ -7395,7 +7382,7 @@ const ChatArea = ({
                         aria-label="Local permissions policy"
                       >
                         <Shield className="w-3.5 h-3.5" />
-                        <span>{{ manual: 'Review', default: 'Default', smart: 'Auto', off: 'Turbo' }[approvalMode] || 'Auto'}</span>
+                        <span className="hidden xs:inline">{{ manual: 'Review', default: 'Default', smart: 'Auto', off: 'Turbo' }[approvalMode] || 'Auto'}</span>
                         <ChevronDown className="w-3 h-3 opacity-70" />
                       </button>
                     )}
@@ -7422,6 +7409,7 @@ const ChatArea = ({
                       aria-label="Open hands-free voice conversation"
                     >
                       <AudioLines className="w-4 h-4" />
+                      <Sparkles className="w-2.5 h-2.5 absolute top-1 right-1 text-amber-400 dark:text-indigo-600" />
                     </button>
 
                     {streaming ? (
@@ -7486,9 +7474,31 @@ const ChatArea = ({
                           className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800"
                         >
                           <Volume2 className="w-4 h-4 text-violet-500 shrink-0" />
-                          <span className="flex-1">Speak</span>
+                          <span className="flex-1">{t('speak', 'Speak')}</span>
                           <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Voice conversation</span>
                         </button>
+
+                        {noBackend() && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setMobileToolsOpen(false);
+                              if (recorderRef.current) return;
+                              try {
+                                const { startRecording } = await import('../utils/wavRecorder');
+                                recorderRef.current = await startRecording();
+                                setRecordingSince(Date.now());
+                              } catch (error) {
+                                window.dispatchEvent(new CustomEvent('smaran:notice', { detail: { text: `Microphone unavailable: ${error.message}` } }));
+                              }
+                            }}
+                            className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-bold text-zinc-900 dark:text-zinc-100 active:bg-zinc-100 dark:active:bg-zinc-800"
+                          >
+                            <Mic className="w-4 h-4 text-rose-500 shrink-0" />
+                            <span className="flex-1">{t('record_voice_note', 'Record voice note')}</span>
+                            <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Send audio clip</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -7708,12 +7718,10 @@ const ChatArea = ({
                 activeSection === 'code'
                   ? (workspaceStatus?.open
                       ? `Ask anything in ${String(workspaceStatus.root).split(/[\\/]/).filter(Boolean).pop()}, @ to mention, / for actions`
-                      : 'Ask anything, @ to mention, / for actions')
+                      : t('ask_anything_placeholder', 'Ask anything, @ to mention, / for actions'))
                   : isRagEnabled
                     ? 'Ask from uploaded files, @ to mention, / for actions'
-                    : isWebSearchEnabled
-                      ? 'Ask anything, @ to mention, / for actions'
-                      : 'Ask anything, @ to mention, / for actions'
+                    : t('ask_anything_placeholder', 'Ask anything, @ to mention, / for actions')
               }
               disabled={streaming || directUploading}
               rows={1}

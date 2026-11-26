@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Blocks, Bot, Camera, CheckCircle2, Compass, Download, Film, Mail,
+  ArrowLeft, ArrowRight, Blocks, Bot, Camera, CheckCircle2, Compass, Download, Film, GraduationCap, Mail,
   FileSpreadsheet, FileText, Headphones, Languages, LayoutGrid, Loader2,
   Music, NotebookPen, Play, Plus, Presentation, Scissors,
-  Search, Share2, ShieldCheck, Trash2, Volume2, X, Image as ImageIcon,
+  Search, Share2, ShieldCheck, Sparkles, Trash2, Volume2, X, Image as ImageIcon,
 } from 'lucide-react';
+import { useDisplayLanguage } from '../utils/i18n';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { DrivePreview, fileUrl, followJob } from './DriveView';
 import { exportPage, pagesApi, usePageSave } from '../utils/pagesApi';
@@ -117,7 +118,9 @@ export default function AllAgentsView(props) {
 
 function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPairing, tab, setTab, openStudio,
   studioKind, studioTitle, officeKind, createOpen, setCreateOpen }) {
+  const { t } = useDisplayLanguage();
   const [directoryQuery, setDirectoryQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState('all');
   const [meetingPage, setMeetingPage] = useState(null);
   const [creatingMeeting, setCreatingMeeting] = useState(false);
 
@@ -538,7 +541,8 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
     {
       title: 'RESEARCH & VERIFICATION',
       cards: [
-        { name: 'Multi-Source Dossier', output: 'Cited Report', desc: 'Investigate topics across web sources and save a structured report with citations.', icon: Compass, color: 'text-indigo-400', onClick: () => openStudio('deepresearch', 'Multi-Source Dossier') },
+        { name: 'Research', output: 'Scholar & Web', desc: 'Search web & academic papers, synthesize cited reports, and explore knowledge.', icon: GraduationCap, color: 'text-indigo-400', onClick: () => onNavigate?.('research') },
+        { name: 'Multi-Source Dossier', output: 'Cited Report', desc: 'Investigate topics across web sources and save a structured report with citations.', icon: Compass, color: 'text-cyan-400', onClick: () => openStudio('deepresearch', 'Multi-Source Dossier') },
         { name: 'Claim Verifier', output: 'Verified Claims', desc: 'Score claims against live sources as Supported, Contradicted, or Unverified.', icon: ShieldCheck, color: 'text-sky-400', onClick: () => openStudio('factcheck', 'Claim Verifier') },
         { name: 'Translator', output: '25+ Languages', desc: 'Translate between global and Indian languages with tone controls and one-click copy.', icon: Languages, color: 'text-violet-400', onClick: () => openStudio('translate', 'Translator') },
       ],
@@ -554,35 +558,41 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
       : 'Open a specialist studio or manage your custom agents.';
 
   const term = directoryQuery.trim().toLowerCase();
-  const visibleSections = sections.map(section => ({ ...section, cards: section.cards.filter(card =>
-    !term || `${section.title} ${card.name} ${card.output} ${card.desc}`.toLowerCase().includes(term)) }))
+  const visibleSections = sections
+    .filter(section => activeCategory === 'all' || section.title === activeCategory)
+    .map(section => ({ ...section, cards: section.cards.filter(card =>
+      !term || `${section.title} ${card.name} ${card.output} ${card.desc}`.toLowerCase().includes(term)) }))
     .filter(section => section.cards.length);
 
   return (
-    <div className="agent-workspace h-full overflow-y-auto bg-zinc-50 dark:bg-[#0e0f14] text-zinc-900 dark:text-zinc-100 px-3 sm:px-8 py-4 sm:py-6">
-      <div className="mx-auto max-w-6xl space-y-6">
+    <div className="agent-workspace h-full overflow-y-auto bg-zinc-50 dark:bg-[#090a0f] text-zinc-900 dark:text-zinc-100 px-3 sm:px-8 py-4 sm:py-6">
+      <div className="mx-auto max-w-6xl space-y-5 sm:space-y-6">
         {/* Top Bar */}
         <div className="agent-workspace-heading flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1">
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/25 text-[10px] font-black uppercase tracking-[0.14em] text-indigo-600 dark:text-indigo-300 mb-1.5">
+              <Sparkles className="w-3 h-3" />
+              <span>Neural Studios</span>
+            </div>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-              {tab === 'store' ? 'Specialist Library' : tab === 'studio' ? studioTitle : 'All Agents'}
+              {tab === 'store' ? t('specialist_library', 'Specialist Library') : tab === 'studio' ? studioTitle : t('all_agents', 'All Agents')}
             </h1>
-            {subtitle && <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-2">
             {tab !== 'directory' && (
               <button
                 type="button"
                 onClick={() => setTab('directory')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3.5 py-2 text-xs font-bold cursor-pointer hover:border-indigo-500/50"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white/90 dark:bg-zinc-900/90 backdrop-blur px-3.5 py-2 text-xs font-bold cursor-pointer hover:border-indigo-500/50 active:scale-95 transition"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> All Agents
+                <ArrowLeft className="w-3.5 h-3.5" /> {t('all_agents', 'All Agents')}
               </button>
             )}
             {tab === 'store' && <button
               type="button"
               onClick={() => { setTab('store'); setCreateOpen(true); }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-3.5 py-2 text-xs font-black cursor-pointer"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white px-3.5 py-2 text-xs font-black shadow-md shadow-indigo-500/25 cursor-pointer active:scale-95 transition"
             >
               <Plus className="w-3.5 h-3.5" /> Create Specialist
             </button>}
@@ -590,27 +600,54 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
         </div>
 
         {tab === 'directory' && phoneOnly && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/25 p-3 text-sm">
-            <p className="min-w-0">All studios run directly on this phone. Optionally link your computer anytime to sync its Drive files &amp; IMAP inbox.</p>
-            <button type="button" onClick={onOpenPairing} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Link computer</button>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] backdrop-blur p-3.5 text-xs sm:text-sm">
+            <p className="min-w-0 text-zinc-700 dark:text-zinc-300 leading-relaxed">All studios run directly on this phone. Optionally link your computer anytime to sync its Drive files &amp; IMAP inbox.</p>
+            <button type="button" onClick={onOpenPairing} className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm active:scale-95 transition">Link computer</button>
           </div>
         )}
 
         {/* Directory View */}
         {tab === 'directory' && (
           <div className="space-y-5 sm:space-y-7">
-            <label className="agent-search">
-              <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <input type="search" aria-label="Search agents" placeholder="Search agents and studios" value={directoryQuery}
-                onChange={event => setDirectoryQuery(event.target.value)} />
-            </label>
+            <div className="space-y-3">
+              <label className="agent-search">
+                <Search className="h-4 w-4 shrink-0 text-indigo-400" aria-hidden="true" />
+                <input type="search" aria-label="Search agents" placeholder={t('search_agents', 'Search agents and studios')} value={directoryQuery}
+                  onChange={event => setDirectoryQuery(event.target.value)} />
+              </label>
+
+              {/* Quick Category Filter Pills (Mobile-Friendly Horizontal Scroll) */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                {[
+                  ['all', 'All'],
+                  ['SPECIALISTS & AUTOMATION', 'Automation'],
+                  ['OFFICE SUITE - DOCS, SLIDES & SHEETS', 'Office'],
+                  ['MEDIA & AUDIO LAB', 'Media & Audio'],
+                  ['RESEARCH & VERIFICATION', 'Research'],
+                ].map(([catId, catLabel]) => (
+                  <button
+                    key={catId}
+                    type="button"
+                    onClick={() => setActiveCategory(catId)}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                      activeCategory === catId
+                        ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25'
+                        : 'border border-zinc-200 dark:border-white/[0.08] bg-white/80 dark:bg-white/[0.04] text-zinc-700 dark:text-zinc-300 hover:border-indigo-500/40'
+                    }`}
+                  >
+                    {catLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {!visibleSections.length && <p className="text-sm text-zinc-600 dark:text-zinc-400" role="status">No matching agents.</p>}
             {visibleSections.map((sec) => (
               <section key={sec.title} className="space-y-3">
-                <h2 className="text-[11px] font-black uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400">
+                <h2 className="text-[11px] font-black uppercase tracking-[0.18em] text-zinc-600 dark:text-zinc-400 px-0.5">
                   {sec.title}
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
                   {sec.cards.map((card) => {
                     const Icon = card.icon;
                     return (
@@ -618,28 +655,28 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
                         key={card.name}
                         type="button"
                         onClick={card.onClick}
-                        className="agent-directory-card rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-[#161822] hover:border-indigo-500/60 hover:shadow-lg hover:shadow-indigo-500/5 p-4 text-left transition flex flex-col justify-between gap-3 cursor-pointer group"
+                        className="agent-directory-card rounded-2xl border border-zinc-200/90 dark:border-white/[0.08] bg-white/90 dark:bg-[#141622]/90 backdrop-blur-xl hover:border-indigo-500/60 hover:shadow-lg hover:shadow-indigo-500/10 active:scale-[0.98] p-3 sm:p-4 text-left transition-all flex flex-col justify-between gap-2.5 sm:gap-3 cursor-pointer group"
                       >
-                        <div className="agent-card-content space-y-2.5">
-                          <div className="agent-card-icon flex items-start justify-between gap-2">
-                            <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-800/90 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+                        <div className="agent-card-content space-y-2 sm:space-y-2.5">
+                          <div className="agent-card-icon flex items-center justify-between gap-1.5">
+                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500/15 via-violet-500/10 to-transparent border border-indigo-500/20 dark:border-white/[0.08] flex items-center justify-center shrink-0 group-hover:scale-105 transition">
                               <Icon className={`w-4 h-4 ${card.color}`} />
                             </div>
-                            <span className="agent-card-format rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:text-zinc-400 shrink-0">
+                            <span className="agent-card-format rounded-lg border border-zinc-200 dark:border-white/[0.08] bg-zinc-100/80 dark:bg-white/[0.05] px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-bold text-zinc-600 dark:text-zinc-300 shrink-0 truncate max-w-[90px]">
                               {card.output}
                             </span>
                           </div>
                           <div>
-                            <h3 className="text-sm font-black group-hover:text-indigo-500 dark:group-hover:text-indigo-400 transition">
+                            <h3 className="text-[13px] sm:text-sm font-black leading-snug group-hover:text-indigo-500 dark:group-hover:text-indigo-400 transition">
                               {card.name}
                             </h3>
-                            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed line-clamp-2 mt-1">
+                            <p className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed line-clamp-2 mt-1">
                               {card.desc}
                             </p>
                             {phoneOnly && COMPUTER_STUDIOS.has(card.name) && <span className="mt-1 block text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">Linked PC required</span>}
                           </div>
                         </div>
-                        <div className="agent-card-action flex items-center justify-end text-zinc-600 dark:text-zinc-400 group-hover:text-indigo-400 transition" aria-hidden="true">
+                        <div className="agent-card-action flex items-center justify-end text-zinc-500 dark:text-zinc-400 group-hover:text-indigo-400 transition" aria-hidden="true">
                           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
                         </div>
                       </button>

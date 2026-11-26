@@ -128,33 +128,72 @@ const writeJsonStore = (key, value) => {
   } catch { /* storage quota or private mode */ }
 };
 
-/** Resolve an active provider, key, and model on standalone mobile and run a streamed completion. */
+const GEMINI_FLASH_FALLBACKS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+const PROVIDER_FALLBACK_ORDER = ['gemini', 'groq', 'openrouter', 'openai', 'anthropic', 'deepseek', 'cohere', 'siliconflow'];
+
+/** Resolve an active provider, key, and model on standalone mobile and run a streamed completion with automatic quota fallback. */
 export async function runPhoneLlm({ system, prompt, signal, onToken }) {
   const keys = loadKeys();
-  let provider = getProvider();
-  if (!provider || (provider !== 'phone' && !keys[provider])) {
-    provider = ['gemini', 'groq', 'openrouter', 'openai', 'anthropic', 'deepseek', 'cohere', 'siliconflow']
-      .find((id) => Boolean(keys[id])) || '';
-    if (!provider) {
-      const { downloadedPhoneModels } = await import('./phoneModels.js');
-      if ((await downloadedPhoneModels()).length) provider = 'phone';
+  const preferred = getProvider();
+  const candidates = [];
+
+  const pushCandidate = (provider, model) => {
+    if (!provider || !model) return;
+    if (!candidates.some((c) => c.provider === provider && c.model === model)) {
+      candidates.push({ provider, model });
     }
+  };
+
+  if (preferred && (preferred === 'phone' || keys[preferred])) {
+    const chosen = getModel();
+    if (chosen) pushCandidate(preferred, chosen);
+    if (preferred === 'gemini') {
+      GEMINI_FLASH_FALLBACKS.forEach((m) => pushCandidate('gemini', m));
+    }
+    const def = await pickDefaultModel(preferred, keys[preferred] || '');
+    if (def) pushCandidate(preferred, def);
   }
-  if (!provider) {
+
+  for (const pid of PROVIDER_FALLBACK_ORDER) {
+    if (!keys[pid]) continue;
+    if (pid === 'gemini') {
+      GEMINI_FLASH_FALLBACKS.forEach((m) => pushCandidate('gemini', m));
+    }
+    const def = await pickDefaultModel(pid, keys[pid]);
+    if (def) pushCandidate(pid, def);
+  }
+
+  try {
+    const { downloadedPhoneModels } = await import('./phoneModels.js');
+    const localModels = await downloadedPhoneModels();
+    localModels.forEach((m) => pushCandidate('phone', m.id || m.name || m));
+  } catch { /* no offline phone models */ }
+
+  if (!candidates.length) {
     throw new Error('Set up a free Gemini/Groq key or download an offline model in Settings → AI Provider first.');
   }
-  const key = keys[provider] || '';
-  let model = provider === getProvider() ? getModel() : '';
-  if (!model) model = await pickDefaultModel(provider, key);
-  if (!model) {
-    throw new Error(`Could not find an active model for ${provider}. Check Settings → AI Provider.`);
-  }
+
   const messages = [
     ...(system ? [{ role: 'system', content: system }] : []),
     { role: 'user', content: prompt },
   ];
-  const text = await streamReply({ provider, model, key, messages, signal, onToken });
-  return String(text || '').trim();
+
+  let lastError = null;
+  for (const { provider, model } of candidates) {
+    try {
+      const text = await streamReply({ provider, model, key: keys[provider] || '', messages, signal, onToken });
+      const cleaned = String(text || '').trim();
+      if (cleaned) return cleaned;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      lastError = err;
+      const msg = String(err?.message || '').toLowerCase();
+      const recoverable = msg.includes('limit: 0') || msg.includes('429') || msg.includes('quota')
+        || msg.includes('rate') || msg.includes('over a usage limit') || msg.includes('not found');
+      if (!recoverable) throw err;
+    }
+  }
+  throw lastError || new Error('No configured AI provider answered. Check Settings → AI Provider.');
 }
 
 /* ── Specialist Library (phone-local persistence + builtins) ────────────── */

@@ -261,17 +261,26 @@ export default function MediaToolsStudio({
 
     return (
       <div className="space-y-5">
-        {(studioKind === 'audio' || studioKind === 'podcast') && <div className="flex flex-wrap gap-4 rounded-xl border border-zinc-500/30 p-3 text-sm">
-          <label>Language <select className="rounded-md border bg-transparent p-1" value={voiceLanguage} onChange={e => setVoiceLanguage(e.target.value)}>
-            {VOICE_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-          </select></label>
-          {studioKind === 'podcast' ? <label>Target duration <select className="rounded-md border bg-transparent p-1" value={podcastLength} onChange={e => setPodcastLength(e.target.value)}>
-            <option value="short">3 minutes</option><option value="medium">6 minutes</option><option value="long">10 minutes</option>
-          </select></label> : <label>Speaking pace <select className="rounded-md border bg-transparent p-1" value={voiceSpeed} onChange={e => setVoiceSpeed(Number(e.target.value))}>
-            <option value={0.85}>Relaxed</option><option value={1}>Standard</option><option value={1.15}>Faster</option>
-          </select></label>}
-          {studioKind === 'audio' && voiceLanguage === 'en' && <label><input type="checkbox" checked={onlineVoice} onChange={e => setOnlineVoice(e.target.checked)} /> Use online neural voice</label>}
-          <span className="text-zinc-600 dark:text-zinc-400">Online neural voices send the script to Microsoft. Offline voiceover supports English.</span>
+        {(studioKind === 'audio' || studioKind === 'podcast') && <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-3 rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white/80 dark:bg-[#141622]/90 backdrop-blur p-3.5 text-xs sm:text-sm">
+          <label className="flex items-center justify-between sm:justify-start gap-2 font-semibold">
+            <span>Language</span>
+            <select className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs font-bold outline-none" value={voiceLanguage} onChange={e => setVoiceLanguage(e.target.value)}>
+              {VOICE_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+          </label>
+          {studioKind === 'podcast' ? <label className="flex items-center justify-between sm:justify-start gap-2 font-semibold">
+            <span>Target duration</span>
+            <select className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs font-bold outline-none" value={podcastLength} onChange={e => setPodcastLength(e.target.value)}>
+              <option value="short">3 minutes</option><option value="medium">6 minutes</option><option value="long">10 minutes</option>
+            </select>
+          </label> : <label className="flex items-center justify-between sm:justify-start gap-2 font-semibold">
+            <span>Speaking pace</span>
+            <select className="rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 text-xs font-bold outline-none" value={voiceSpeed} onChange={e => setVoiceSpeed(Number(e.target.value))}>
+              <option value={0.85}>Relaxed</option><option value={1}>Standard</option><option value={1.15}>Faster</option>
+            </select>
+          </label>}
+          {studioKind === 'audio' && voiceLanguage === 'en' && <label className="inline-flex items-center gap-2 font-semibold cursor-pointer"><input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={onlineVoice} onChange={e => setOnlineVoice(e.target.checked)} /> Use online neural voice</label>}
+          <span className="text-[11px] text-zinc-600 dark:text-zinc-400 sm:col-span-2 lg:w-full">Online neural voices send the script to Microsoft. Offline voiceover supports English.</span>
         </div>}
 
         {/* Top Media Lab Studio Switcher */}
@@ -582,7 +591,7 @@ export default function MediaToolsStudio({
                 form.set('instruction', clipInstruction.trim());
                 runStreamJob('/api/studio/clip/upload', form);
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
+              className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 px-5 py-2.5 text-xs font-black text-white shadow-md shadow-sky-500/20 disabled:opacity-40 cursor-pointer"
             >
               {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Scissors className="w-3.5 h-3.5" />}
               <span>{jobBusy ? 'Cutting Highlight…' : 'Cut Clip into Drive'}</span>
@@ -743,7 +752,7 @@ export default function MediaToolsStudio({
             } catch (err) { setJobError(err.message); }
             finally { setJobBusy(false); }
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
+          className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 px-5 py-2.5 text-xs font-black text-white shadow-md shadow-violet-500/20 disabled:opacity-40 cursor-pointer"
         >
           {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Languages className="w-3.5 h-3.5" />}
           <span>{jobBusy ? 'Translating…' : 'Translate Now'}</span>
@@ -803,7 +812,7 @@ export default function MediaToolsStudio({
             } catch (err) { setJobError(err.message); }
             finally { setJobBusy(false); }
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
+          className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 px-5 py-2.5 text-xs font-black text-white shadow-md shadow-sky-500/20 disabled:opacity-40 cursor-pointer"
         >
           {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
           <span>{jobBusy ? 'Checking Sources…' : 'Verify Claims'}</span>
@@ -889,7 +898,7 @@ export default function MediaToolsStudio({
           <button
             type="submit"
             disabled={jobBusy || dlQuery.trim().length < 3}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 px-5 py-2.5 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
+            className="w-full sm:w-auto inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 px-5 py-2.5 text-xs font-black text-white shadow-md shadow-cyan-500/20 disabled:opacity-40 cursor-pointer"
           >
             {jobBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
             <span>Find Files</span>
@@ -898,13 +907,13 @@ export default function MediaToolsStudio({
 
         <div className="space-y-2">
           {dlCandidates.map((c) => (
-            <div key={c.url} className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#13151d] p-3.5 text-xs">
+            <div key={c.url} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-zinc-200 dark:border-white/[0.08] bg-white/80 dark:bg-[#141622]/90 backdrop-blur p-3.5 text-xs">
               <div className="min-w-0">
                 <p className="font-bold truncate">{c.name}</p>
                 <p className="text-zinc-600 dark:text-zinc-400 truncate font-mono text-[11px]">{c.site} · {c.url}</p>
               </div>
               {c.web_page ? (
-                <a href={c.url} target="_blank" rel="noopener noreferrer" className="rounded-xl border px-3.5 py-2 font-semibold">Open source</a>
+                <a href={c.url} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto text-center rounded-xl border border-zinc-300 dark:border-zinc-700 px-3.5 py-2 font-semibold">Open source</a>
               ) : <button
                 type="button"
                 disabled={jobBusy}
@@ -933,7 +942,7 @@ export default function MediaToolsStudio({
                     }
                   });
                 }}
-                className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2 font-black text-white shrink-0 cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-2.5 font-black text-white shrink-0 cursor-pointer disabled:opacity-50"
               >
                 {phoneOnly ? 'Save to Phone' : 'Save to Drive'}
               </button>}

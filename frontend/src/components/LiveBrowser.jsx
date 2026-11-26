@@ -104,7 +104,8 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
     } catch { setLibraryStatus('Could not save the library on this device.'); }
   }
 
-  const phoneStandalone = !API_BASE && isNativeApp() && !loadLink()?.url;
+  const nativePhone = isNativeApp();
+  const phoneStandalone = !API_BASE && nativePhone && !loadLink()?.url;
 
   useEffect(() => {
     if (phoneStandalone) {
@@ -165,24 +166,27 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
     try {
       if (phoneStandalone) {
         if (computer) {
-          throw new Error('Desktop mouse/keyboard automation requires a linked Windows/Mac/Linux PC. Switch to Browser tab for mobile web tasks.');
+          setMode('browser');
         }
         setNote('Searching live web sources on phone…');
-        const urlMatch = wanted.match(/https?:\/\/[^\s)]+/i);
+        const fullUrlMatch = wanted.match(/https?:\/\/[^\s)]+/i);
+        const domainMatch = !fullUrlMatch && wanted.match(/\b([a-z0-9-]+(?:\.[a-z]{2,})+(?:\/[^\s),?!]*)?)\b/i);
+        const targetUrl = fullUrlMatch ? fullUrlMatch[0] : (domainMatch ? `https://${domainMatch[1]}` : '');
         const sources = await searchPublicSources(wanted, 5);
-        setSteps([{ step: 1, action: 'open', result: `Found ${sources.length} live source${sources.length === 1 ? '' : 's'}`, thought: wanted, url: sources[0]?.url || '' }]);
+        setSteps([{ step: 1, action: 'open', result: targetUrl ? `Targeting ${targetUrl}` : `Found ${sources.length} live source${sources.length === 1 ? '' : 's'}`, thought: wanted, url: targetUrl || sources[0]?.url || '' }]);
         let pageText = '';
-        if (urlMatch) {
-          setNote(`Reading ${urlMatch[0]}…`);
+        const fetchUrl = targetUrl || sources[0]?.url || '';
+        if (fetchUrl) {
+          setNote(`Reading ${fetchUrl}…`);
           try {
-            const readerRes = await fetch(`https://r.jina.ai/${urlMatch[0]}`, { signal: AbortSignal.timeout(12000) });
+            const readerRes = await fetch(`https://r.jina.ai/${fetchUrl}`, { signal: AbortSignal.timeout(12000) });
             if (readerRes.ok) pageText = (await readerRes.text()).slice(0, 6000);
           } catch { /* fallback to public search sources */ }
-          setSteps((all) => [...all, { step: 2, action: 'click', result: pageText ? 'Extracted live webpage content' : 'Cross-referencing search snippets', url: urlMatch[0] }]);
+          setSteps((all) => [...all, { step: 2, action: 'click', result: pageText ? 'Extracted live webpage content' : 'Cross-referencing search snippets', url: fetchUrl }]);
         }
         setNote('Synthesizing verified findings…');
         const context = [
-          pageText ? `Page Content (${urlMatch[0]}):\n${pageText}` : '',
+          pageText ? `Page Content (${fetchUrl}):\n${pageText}` : '',
           sources.length ? `Search Results:\n${sources.map((s, i) => `[${i + 1}] ${s.title} (${s.url}): ${s.snippet}`).join('\n')}` : '',
         ].filter(Boolean).join('\n\n') || 'Use general knowledge and note if live page content was unavailable.';
         const reply = await runPhoneLlm({
@@ -190,7 +194,7 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
           prompt: `Task: ${wanted}\n\nFetched Web Context:\n${context}`,
         });
         setSteps((all) => [...all, { step: all.length + 1, action: 'scroll', result: 'Compiled mobile web report' }]);
-        setAnswer({ answer: reply, url: urlMatch?.[0] || sources[0]?.url || '', task: wanted });
+        setAnswer({ answer: reply, url: fetchUrl, task: wanted });
         return;
       }
       const res = await fetchWithAuth(`${API_BASE}${computer ? '/api/computer/run' : '/api/browse'}`, {
@@ -272,25 +276,29 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full sm-neon-badge text-[10px] font-black uppercase tracking-[0.18em] text-cyan-600 dark:text-cyan-300">
               <span className={`h-2 w-2 rounded-full ${running ? 'bg-rose-500 animate-ping' : 'bg-emerald-400'}`} />
-              <span>{computer ? 'FULL DESKTOP OPERATOR' : 'AUTONOMOUS WEB AGENT'}</span>
+              <span>{nativePhone ? 'MOBILE WEB AGENT' : computer ? 'FULL DESKTOP OPERATOR' : 'AUTONOMOUS WEB AGENT'}</span>
             </div>
             <h1 className="flex items-center gap-2.5 text-xl sm:text-2xl font-black text-zinc-900 dark:text-white">
-              <Globe className="h-6 w-6 text-indigo-500" /> {t('live_browser_title', 'Live Browser & Computer Use')}
+              <Globe className="h-6 w-6 text-indigo-500" /> {t('live_browser_title', nativePhone ? 'Live Browser' : 'Live Browser & Computer Use')}
             </h1>
             <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
-              Give it a mission and watch every live frame: SMARAN drives a real browser or desktop window on your computer, clicks, types, steers mid-flight, and reports verified findings.
+              {nativePhone
+                ? 'Search live web sources, extract any webpage, and synthesize verified findings directly on your phone.'
+                : 'Give it a mission and watch every live frame: SMARAN drives a real browser or desktop window on your computer, clicks, types, steers mid-flight, and reports verified findings.'}
             </p>
           </div>
 
-          <div className="grid w-full grid-cols-2 rounded-2xl border border-indigo-500/25 bg-zinc-100/80 dark:bg-zinc-900/90 p-1 shadow-inner sm:inline-flex sm:w-auto" role="tablist" aria-label="What SMARAN drives">
-            {[['browser', 'Browser', Globe], ['computer', 'Whole computer', Monitor]].map(([id, label, Icon]) => (
-              <button key={id} type="button" role="tab" aria-selected={mode === id} disabled={running}
-                      onClick={() => { setMode(id); setSteps([]); setAnswer(null); setError(''); }}
-                      className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition cursor-pointer sm:px-3.5 ${mode === id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-[0_0_16px_rgba(99,102,241,0.4)]' : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'}`}>
-                <Icon className="h-3.5 w-3.5" /> {label}
-              </button>
-            ))}
-          </div>
+          {!nativePhone && (
+            <div className="grid w-full grid-cols-2 rounded-2xl border border-indigo-500/25 bg-zinc-100/80 dark:bg-zinc-900/90 p-1 shadow-inner sm:inline-flex sm:w-auto" role="tablist" aria-label="What SMARAN drives">
+              {[['browser', 'Browser', Globe], ['computer', 'Whole computer', Monitor]].map(([id, label, Icon]) => (
+                <button key={id} type="button" role="tab" aria-selected={mode === id} disabled={running}
+                        onClick={() => { setMode(id); setSteps([]); setAnswer(null); setError(''); }}
+                        className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition cursor-pointer sm:px-3.5 ${mode === id ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-[0_0_16px_rgba(99,102,241,0.4)]' : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800'}`}>
+                  <Icon className="h-3.5 w-3.5" /> {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <section className={`${card} space-y-3 p-4`}>

@@ -1,8 +1,10 @@
 .agent-workspace-heading {
-  padding: 1rem;
-  border: 1px solid color-mix(in srgb, #818cf8 30%, transparent);
-  border-radius: 1rem;
-  background: linear-gradient(125deg, #6366f114, #a855f70a 70%, transparent);
+  padding: 1.15rem;
+  border: 1px solid color-mix(in srgb, #818cf8 32%, transparent);
+  border-radius: 1.25rem;
+  background: radial-gradient(circle at top right, #6366f122, transparent 55%),
+    linear-gradient(135deg, #6366f114, #a855f70e 65%, transparent);
+  backdrop-filter: blur(14px);
 }
 
 .agent-search {
@@ -10,14 +12,16 @@
   align-items: center;
   gap: 0.65rem;
   min-height: 2.875rem;
-  padding-inline: 0.85rem;
+  padding-inline: 0.95rem;
   border: 1px solid color-mix(in srgb, #818cf8 35%, transparent);
-  border-radius: 0.875rem;
-  background: #6366f108;
+  border-radius: 1rem;
+  background: color-mix(in srgb, #6366f1 6%, transparent);
+  backdrop-filter: blur(10px);
 }
 
 .agent-search:focus-within {
   border-color: #818cf8;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #818cf8 18%, transparent);
 }
 
 .agent-search input {
@@ -28,12 +32,8 @@
 }
 
 @media (max-width: 639px) {
-  .agent-workspace-heading { padding: 0.875rem; }
-  .agent-directory-card { flex-direction: row; align-items: center; padding: 0.75rem; }
-  .agent-card-content { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-  .agent-card-content > * { margin-block: 0; }
-  .agent-card-format { display: none; }
-  .agent-card-action { flex-shrink: 0; }
+  .agent-workspace-heading { padding: 0.95rem; border-radius: 1.125rem; }
+  .agent-directory-card { min-height: 132px; }
   .agent-studio-panel, .agent-studio-panel form, .agent-studio-panel fieldset { min-width: 0; }
   .agent-studio-panel :is(input, select, textarea),
   .phone-document-workspace :is(input, select, textarea) { max-width: 100%; }

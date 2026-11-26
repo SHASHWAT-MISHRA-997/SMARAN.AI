@@ -869,11 +869,11 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
   // Handlers can stay below early return as they are not React hooks.
   const TABS = [
     // Settings Category
-    { id: "general", label: "General & Theme", category: "Settings", icon: SlidersHorizontal },
-    { id: "personalization", label: "Personalization", category: "Settings", icon: Sparkles },
-    { id: "account", label: "Account & Profile", category: "Settings", icon: UserRound },
-    { id: "appearance", label: "Appearance", category: "Settings", icon: Sun },
-    { id: "voice", label: "Voice & Speech", category: "Settings", icon: Mic },
+    { id: "general", label: t('general_theme', 'General & Theme'), category: "Settings", icon: SlidersHorizontal },
+    { id: "personalization", label: t('personalization', 'Personalization'), category: "Settings", icon: Sparkles },
+    { id: "account", label: t('account_profile', 'Account & Profile'), category: "Settings", icon: UserRound },
+    { id: "appearance", label: t('appearance', 'Appearance'), category: "Settings", icon: Sun },
+    { id: "voice", label: t('voice_speech', 'Voice & Speech'), category: "Settings", icon: Mic },
     ...(!isMobile ? [{ id: "computer_use", label: "Capabilities", category: "Settings", icon: Monitor }] : []),
     ...(!isMobile ? [{ id: "git", label: "SMARAN Code", category: "Settings", icon: GitBranch }] : []),
     ...(!isMobile ? [{ id: "cowork", label: "Cowork", category: "Settings", icon: Users }] : []),
@@ -883,12 +883,12 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     ...(!isMobile ? [{ id: "shortcuts", label: "Shortcuts", category: "Desktop app", icon: Keyboard }] : []),
     ...(isMobile ? [] : [{ id: "models", label: "Model Matrix", category: "Desktop app", icon: Boxes }]),
     ...(!isMobile ? [{ id: "analytics", label: "System Performance", category: "Desktop app", icon: ChartNoAxesCombined }] : []),
-    { id: "updates", label: "Software Updates", category: isNativeApp() ? "Settings" : "Desktop app", icon: ArrowDownToLine },
-    { id: "developer", label: "Developer", category: "Desktop app", icon: UserCheck },
+    { id: "updates", label: t('software_updates', 'Software Updates'), category: isNativeApp() ? "Settings" : "Desktop app", icon: ArrowDownToLine },
+    { id: "developer", label: t('developer', 'Developer'), category: "Desktop app", icon: UserCheck },
 
     // Customize Category (Screenshot 4)
-    ...(noBackend() ? [{ id: "provider", label: "AI Provider", category: "Customize", icon: Boxes }] : []),
-    { id: "memory", label: "Memory", category: "Customize", icon: Brain },
+    ...(noBackend() ? [{ id: "provider", label: t('ai_provider', 'AI Provider'), category: "Customize", icon: Boxes }] : []),
+    { id: "memory", label: t('memory', 'Memory'), category: "Customize", icon: Brain },
     // Guardian runs where the backend runs: this computer, or the PC a phone is paired with.
     ...(noBackend() ? [] : [{ id: "guardian", label: "Guardian", category: "Customize", icon: Lock }]),
     // Cron, the gateway and the sandbox all drive the machine running SMARAN
@@ -897,8 +897,8 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
     // disabled, because a dead control is worse than an absent one.
     ...(onHandheld ? [] : [{ id: "gateway", label: "Integrations & Gateways", category: "Customize", icon: Globe }]),
     ...(onHandheld ? [] : [{ id: "sandbox", label: "Sandbox & Security", category: "Customize", icon: Lock }]),
-    { id: "connections", label: "Connectors & Devices", category: "Customize", icon: Wifi },
-    { id: "pets", label: isMobile ? "Mobile Pets" : "Desktop Pets", category: "Customize", icon: PawPrint },
+    { id: "connections", label: t('connectors_devices', 'Connectors & Devices'), category: "Customize", icon: Wifi },
+    { id: "pets", label: isMobile ? t('mobile_pets', 'Mobile Pets') : t('desktop_pets', 'Desktop Pets'), category: "Customize", icon: PawPrint },
   ];
 
   return (
@@ -972,7 +972,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                   const matches = TABS.filter((t) => settingMatches(t, query));
                   if (query.trim() && matches.length && !matches.some((t) => t.id === activeTab)) setActiveTab(matches[0].id);
                 }}
-                placeholder="Search"
+                placeholder={t('search_settings', 'Search')}
                 className="w-full pl-8 pr-2.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none focus:border-indigo-500"
               />
               <Search className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400 absolute left-2.5 top-2.5" />
@@ -1035,7 +1035,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
               <div className="space-y-6">
                 <div>
                   <h3 className="text-lg font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                    <Sparkles className="w-5 h-5 text-indigo-500" /> Appearance & Theme
+                    <Sparkles className="w-5 h-5 text-indigo-500" /> {t('appearance_theme', 'Appearance & Theme')}
                   </h3>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                     Customize color themes and interface layout.
@@ -1045,16 +1045,16 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                 {/* Theme Selector Pill Grid */}
                 <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 space-y-3">
                   <span className="block text-xs font-black uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-                    Interface Theme Mode
+                    {t('interface_theme_mode', 'Interface Theme Mode')}
                   </span>
                   {/* One column on a phone. Three of these in 375px gave each
                       about a hundred pixels, which broke "Sleek obsidian
                       palette" into four stacked words. */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {[
-                      { id: "dark", label: "Dark Mode", icon: Moon, desc: "Sleek obsidian palette" },
-                      { id: "light", label: "Light Mode", icon: Sun, desc: "Crisp bright palette" },
-                      { id: "system", label: "System", icon: Laptop, desc: "Follows your device theme" },
+                      { id: "dark", label: t('dark_mode', 'Dark Mode'), icon: Moon, desc: "Sleek obsidian palette" },
+                      { id: "light", label: t('light_mode', 'Light Mode'), icon: Sun, desc: "Crisp bright palette" },
+                      { id: "system", label: t('system_mode', 'System'), icon: Laptop, desc: "Follows your device theme" },
                     ].map((mode) => {
                       const Icon = mode.icon;
                       const isCurrent = theme === mode.id;
