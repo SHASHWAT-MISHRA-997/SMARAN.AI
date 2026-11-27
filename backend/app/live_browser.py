@@ -585,6 +585,7 @@ Reply with ONE JSON object and nothing else:
 
 Rules:
 - Start by opening a relevant site or a search engine (https://duckduckgo.com/?q=...).
+- Never return to google.com/search after seeing a CAPTCHA or /sorry/ page; stay on https://duckduckgo.com/?q=... or open the target site directly (e.g. https://www.youtube.com/results?search_query=...) and click visible result links.
 - Use only the numbers shown in the element list.
 - Never try to sign in, pay, buy, send, post, delete or submit anything. If the
   task needs that, stop with "done" and say what the person should do.
@@ -655,25 +656,64 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
             return
 
         def ask(system: str, user: str, _chain=generators) -> tuple:  # type: ignore[no-redef]
+            _transient_terms = (
+                "503",
+                "502",
+                "504",
+                "high demand",
+                "overloaded",
+                "temporarily unavailable",
+                "try again later",
+            )
             last = ""
             quota_hits = 0
-            for generator in list(_chain):
-                text, error = site_builder.ask(generator, system, user)
-                if text:
-                    # Keep the one that answered in front for the next step.
-                    if generator in _chain:
+            saw_transient = False
+            dropped = set()
+
+            def _try_pass() -> tuple[str, str]:
+                nonlocal last, quota_hits, saw_transient
+                for generator in list(_chain):
+                    text, error = site_builder.ask(generator, system, user)
+                    if text:
+                        # Keep the one that answered in front for the next step.
+                        if generator in _chain:
+                            _chain.remove(generator)
+                        _chain.insert(0, generator)
+                        return text, ""
+                    # Permanently drop models that have zero quota, rate limits, or reject the key
+                    # so later steps do not stall re-asking them.
+                    low_err = (error or "").lower()
+                    is_quota = any(k in low_err for k in ("limit: 0", "quota", "usage limit", "429"))
+                    if is_quota:
+                        quota_hits += 1
+                    if any(term in low_err for term in _transient_terms):
+                        saw_transient = True
+                    if (is_quota or "refused the saved key" in low_err) and generator in _chain:
                         _chain.remove(generator)
-                    _chain.insert(0, generator)
+                        dropped.add((generator.provider, generator.model))
+                    last = error
+                return "", last
+
+            text, error = _try_pass()
+            if text:
+                return text, ""
+
+            refreshed = False
+            if not _chain:
+                new_cands = [
+                    c for c in site_builder.candidates()[0]
+                    if (c.provider, c.model) not in dropped
+                ]
+                if new_cands:
+                    _chain.extend(new_cands)
+                    refreshed = True
+
+            if _chain and (saw_transient or refreshed):
+                if saw_transient and not refreshed:
+                    time.sleep(2.0)
+                text, error = _try_pass()
+                if text:
                     return text, ""
-                # Permanently drop models that have zero quota, rate limits, or reject the key
-                # so later steps do not stall re-asking them.
-                low_err = (error or "").lower()
-                is_quota = any(k in low_err for k in ("limit: 0", "quota", "usage limit", "429"))
-                if is_quota:
-                    quota_hits += 1
-                if (is_quota or "refused the saved key" in low_err) and generator in _chain:
-                    _chain.remove(generator)
-                last = error
 
             if quota_hits > 0 and ("quota" in (last or "").lower() or "usage limit" in (last or "").lower() or "limit: 0" in (last or "").lower()):
                 has_local = bool(site_builder._local_models() or site_builder._lmstudio_models())

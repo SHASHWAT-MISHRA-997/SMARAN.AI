@@ -139,3 +139,41 @@ def test_live_browser_concise_quota_message_when_no_local_models(monkeypatch):
     assert errors
     assert "Pull a local model in Model Hub" in errors[-1]
     assert "generativelanguage.googleapis.com" not in errors[-1]
+
+
+def test_live_browser_retries_once_on_transient_503_high_demand(monkeypatch):
+    monkeypatch.setattr(
+        site_builder,
+        "candidates",
+        lambda: ([site_builder.Generator("gemini", "gemini-3.7-flash", "fake")], []),
+    )
+    calls = {"n": 0, "slept": []}
+
+    def _fake_ask(gen, s, u):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return "", "gemini-3.7-flash answered HTTP 503. This model is currently experiencing high demand."
+        return '{"action":"done","answer":"Found 3 Python courses"}', ""
+
+    monkeypatch.setattr(site_builder, "ask", _fake_ask)
+    monkeypatch.setattr(live_browser.time, "sleep", lambda sec: calls["slept"].append(sec))
+
+    class _StubBrowser:
+        def start(self):
+            pass
+
+        def snapshot(self):
+            return {"url": "https://duckduckgo.com/?q=python", "title": "DDG", "links": [], "text": "Python course"}
+
+        def screenshot(self):
+            return ""
+
+        def close(self):
+            pass
+
+    events = []
+    live_browser.run_task("Find Python courses", events.append, lambda: False, browser=_StubBrowser())
+    assert calls["n"] == 2
+    assert calls["slept"] == [2.0]
+    done = [e for e in events if e.get("type") == "done"]
+    assert done and "Found 3 Python courses" in done[-1]["answer"]
