@@ -160,7 +160,8 @@ const Sidebar = ({
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [chatQuery, activeSection]);
-  useEffect(() => { setChatQuery(''); }, [activeSection]);
+  const [visibleSessionsCount, setVisibleSessionsCount] = useState(40);
+  useEffect(() => { setChatQuery(''); setVisibleSessionsCount(40); }, [activeSection]);
   const shownSessions = React.useMemo(() => {
     const words = chatQuery.trim().toLowerCase();
     if (!words) return sessions;
@@ -553,19 +554,25 @@ const Sidebar = ({
    * them. */
   useEffect(() => {
     const width = position === 'right'
-      ? (expanded ? '304px' : '64px')
+      ? (expanded ? '272px' : '64px')
       : '0px';
-    document.documentElement.style.setProperty('--sm-rail-right', width);
-    return () => document.documentElement.style.setProperty('--sm-rail-right', '0px');
+    if (document.documentElement.style.getPropertyValue('--sm-rail-right') !== width) {
+      document.documentElement.style.setProperty('--sm-rail-right', width);
+    }
+    return () => {
+      if (document.documentElement.style.getPropertyValue('--sm-rail-right') !== '0px') {
+        document.documentElement.style.setProperty('--sm-rail-right', '0px');
+      }
+    };
   }, [position, expanded]);
 
   /* Desktop sidebar: collapsed single-column icon rail or expanded panel */
   const sidebarDesktop = (
     <aside className={`sidebar-desktop
       hidden md:flex flex-col shrink-0 z-40
-      bg-white/95 dark:bg-[#0b0c11]/98 backdrop-blur-2xl text-zinc-900 dark:text-zinc-100 sidebar-cyber-border
+      bg-white dark:bg-[#0b0c11] text-zinc-900 dark:text-zinc-100 sidebar-cyber-border
       ${position === 'right' ? 'md:order-3 h-screen sticky top-0 border-l border-zinc-200/80 dark:border-zinc-800/80' : 'md:order-1 h-screen sticky top-0 border-r border-zinc-200/80 dark:border-zinc-800/80'}
-      transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]
+      transition-[width] duration-150 ease-out [contain:layout_style]
       ${expanded ? 'w-[272px]' : 'w-[64px]'}
     `}>
 
@@ -813,7 +820,7 @@ const Sidebar = ({
             )}
             {noMatches}
 
-            {shownSessions.map((s) => {
+            {(chatQuery.trim() ? shownSessions : shownSessions.slice(0, visibleSessionsCount)).map((s) => {
               const isActive = activeSessionId === s.id && activeView === 'chat';
               const isEditing = editingSessionId === s.id;
               const isConfirmDel = confirmDeleteId === s.id;
@@ -824,7 +831,7 @@ const Sidebar = ({
                   onClick={() => !isEditing && handleSessionClick(s.id)}
                   className={`
                     nav-neon sheen group w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm font-normal
-                    cursor-pointer transition-all duration-200 mb-0.5
+                    cursor-pointer transition-colors duration-150 mb-0.5
                     ${isActive
                       ? 'bg-zinc-200 dark:bg-zinc-800 text-zinc-950 dark:text-white'
                       : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60'}
@@ -864,6 +871,15 @@ const Sidebar = ({
                 </div>
               );
             })}
+            {!chatQuery.trim() && shownSessions.length > visibleSessionsCount && (
+              <button
+                type="button"
+                onClick={() => setVisibleSessionsCount((c) => c + 40)}
+                className="w-full mt-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60 text-center cursor-pointer transition-colors"
+              >
+                Show more conversations ({shownSessions.length - visibleSessionsCount} more)
+              </button>
+            )}
           </div>
       </div>
       )}

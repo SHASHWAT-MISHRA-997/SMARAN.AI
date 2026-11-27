@@ -3279,9 +3279,12 @@ const ChatArea = ({
   useEffect(() => {
     const shell = composerShellRef.current;
     if (!shell || typeof ResizeObserver === 'undefined') return undefined;
-    const publish = () => {
-      document.documentElement.style.setProperty(
-        '--sm-composer-h', `${Math.round(shell.getBoundingClientRect().height)}px`);
+    let lastHeight = -1;
+    const publish = (entries) => {
+      const nextHeight = Math.round(entries?.[0]?.contentRect?.height ?? shell.offsetHeight);
+      if (nextHeight === lastHeight) return;
+      lastHeight = nextHeight;
+      document.documentElement.style.setProperty('--sm-composer-h', `${nextHeight}px`);
     };
     publish();
     const observer = new ResizeObserver(publish);
