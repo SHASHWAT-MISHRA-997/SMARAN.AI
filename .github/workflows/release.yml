@@ -45,7 +45,7 @@ jobs:
         with:
           name: frontend-dist
           path: backend/frontend_dist/
-          retention-days: 7
+          retention-days: 1
 
   build-android:
     name: Build Android
@@ -131,7 +131,7 @@ jobs:
         with:
           name: app-release-aab
           path: frontend/android/app/build/outputs/bundle/release/app-release.aab
-          retention-days: 30
+          retention-days: 1
 
       - name: Build APK for testing
         run: |
@@ -147,7 +147,7 @@ jobs:
         with:
           name: app-release-apk
           path: frontend/android/app/build/outputs/apk/release/app-release.apk
-          retention-days: 30
+          retention-days: 1
 
   build-windows:
     name: Build Windows (Capacitor)
@@ -197,7 +197,7 @@ jobs:
         with:
           name: windows-package
           path: frontend/windows/App/AppPackages/
-          retention-days: 30
+          retention-days: 1
 
   release:
     name: Create Release
