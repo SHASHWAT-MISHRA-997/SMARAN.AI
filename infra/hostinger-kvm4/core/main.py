@@ -41,7 +41,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 DATA_DIR = Path(os.getenv("SMARAN_EDGE_DATA_DIR", "./data")).resolve()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -391,8 +391,12 @@ _ALLOWED_HIT_EVENTS = {"visit", "download_click"}
 
 
 @app.post("/api/hit")
-async def record_hit(payload: HitPayload, request: Request) -> dict:
+async def record_hit(request: Request) -> dict:
     _check_rate_limit(_client_key(request, "hit"), limit=30, window_seconds=60)
+    try:
+        payload = HitPayload.model_validate_json(await request.body())
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Invalid hit payload.") from exc
     event = payload.event.strip().lower()
     if event not in _ALLOWED_HIT_EVENTS:
         raise HTTPException(status_code=400, detail="Unsupported event.")

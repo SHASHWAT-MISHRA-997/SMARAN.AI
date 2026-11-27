@@ -179,9 +179,25 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
         if (fetchUrl) {
           setNote(`Reading ${fetchUrl}…`);
           try {
-            const readerRes = await fetch(`https://r.jina.ai/${fetchUrl}`, { signal: AbortSignal.timeout(12000) });
-            if (readerRes.ok) pageText = (await readerRes.text()).slice(0, 6000);
-          } catch { /* fallback to public search sources */ }
+            const edgeRes = await fetch('https://srv2186499.hstgr.cloud/api/reader', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ url: fetchUrl, max_chars: 6000 }),
+              signal: AbortSignal.timeout(10000),
+            });
+            if (edgeRes.ok) {
+              const edgeData = await edgeRes.json().catch(() => null);
+              if (edgeData?.ok && edgeData?.content) {
+                pageText = String(edgeData.content).slice(0, 6000);
+              }
+            }
+          } catch { /* fall back to r.jina.ai below */ }
+          if (!pageText) {
+            try {
+              const readerRes = await fetch(`https://r.jina.ai/${fetchUrl}`, { signal: AbortSignal.timeout(12000) });
+              if (readerRes.ok) pageText = (await readerRes.text()).slice(0, 6000);
+            } catch { /* fallback to public search sources */ }
+          }
           setSteps((all) => [...all, { step: 2, action: 'click', result: pageText ? 'Extracted live webpage content' : 'Cross-referencing search snippets', url: fetchUrl }]);
         }
         setNote('Synthesizing verified findings…');

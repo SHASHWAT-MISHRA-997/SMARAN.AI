@@ -451,18 +451,42 @@
          happened to have a desktop mail client set up and then pressed send
          themselves. */
       try {
-        /* The form lives on the Netlify site. Served from anywhere else
-           (GitHub Pages), the post goes there across origins, and the
-           browser will not show this page the answer - so only a post
-           that could not be made at all is reported as a failure. */
-        const onVercel = /\.vercel\.app$/.test(location.hostname);
-        const response = await fetch(onVercel ? '/api/feedback' : 'https://smaran-ai-os.vercel.app/api/feedback', {
-          method: 'POST',
-          mode: onVercel ? 'same-origin' : 'cors',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams(new FormData(form)).toString(),
-        });
-        if (!response.ok) throw new Error(String(response.status));
+        const fd = new FormData(form);
+        const contact = [String(fd.get('name') || '').trim(), String(fd.get('email') || '').trim()]
+          .filter(Boolean)
+          .join(' · ') || null;
+        const hp = String(fd.get('company') || '').trim() || null;
+
+        let delivered = false;
+        try {
+          const response = await fetch('https://srv2186499.hstgr.cloud/api/feedback', {
+            method: 'POST',
+            mode: 'cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message,
+              category: 'website',
+              source: 'website',
+              rating: rating >= 1 && rating <= 5 ? rating : null,
+              contact,
+              website_hp: hp,
+            }),
+          });
+          delivered = response.ok;
+        } catch {
+          delivered = false;
+        }
+
+        if (!delivered) {
+          const onVercel = /\.vercel\.app$/.test(location.hostname);
+          const fallbackRes = await fetch(onVercel ? '/api/feedback' : 'https://smaran-ai-os.vercel.app/api/feedback', {
+            method: 'POST',
+            mode: onVercel ? 'same-origin' : 'cors',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams(fd).toString(),
+          });
+          if (!fallbackRes.ok) throw new Error(String(fallbackRes.status));
+        }
 
         form.reset();
         rating = 0;
@@ -771,7 +795,7 @@
      for a visitor to see an error, and blocking a download on it is worse than
      not knowing the number. */
   {
-    var HIT_ENDPOINT = 'https://smaran-analytics.netlify.app/hit';
+    var HIT_ENDPOINT = 'https://srv2186499.hstgr.cloud/api/hit';
 
     var sendHit = function (event, label) {
       try {
@@ -782,7 +806,7 @@
           headers: { 'content-type': 'text/plain;charset=UTF-8' },
           body: JSON.stringify({ event: event, label: label }),
           keepalive: true,
-          mode: 'no-cors'
+          mode: 'cors'
         }).catch(function () {});
       } catch (err) { /* never interrupt a visitor for a counter */ }
     };
