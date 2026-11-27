@@ -74,8 +74,9 @@ PROVIDER_ORDER: tuple[tuple[str, str], ...] = (
     ("deepseek", "DEEPSEEK_API_KEY"),
 
     ("groq", "GROQ_API_KEY"),
+    ("cerebras", "CEREBRAS_API_KEY"),
+    ("mistral", "MISTRAL_API_KEY"),
     ("cohere", "COHERE_API_KEY"),
-
 
     ("sambanova", "SAMBANOVA_API_KEY"),
     ("nvidia", "NVIDIA_API_KEY"),
@@ -84,6 +85,8 @@ PROVIDER_ORDER: tuple[tuple[str, str], ...] = (
 _ENDPOINTS = {
     "cohere": "https://api.cohere.ai/compatibility/v1",
     "groq": "https://api.groq.com/openai/v1",
+    "cerebras": "https://api.cerebras.ai/v1",
+    "mistral": "https://api.mistral.ai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "deepseek": "https://api.deepseek.com/v1",
     "sambanova": "https://api.sambanova.ai/v1",
@@ -102,15 +105,15 @@ _PREFERENCES: dict[str, tuple[str, ...]] = {
     "cohere": ("command-a-plus", "command-a", "command-r-plus"),
     "anthropic": ("sonnet-5", "opus-5", "sonnet", "opus", "haiku"),
     "openai": ("gpt-5", "gpt-4.1", "gpt-4o", "o3"),
-    # Flash models work on both free and paid tiers, whereas Pro / experimental
-    # preview tiers often return HTTP 429 "limit: 0" on free-tier keys. Trying
-    # flash first avoids burning steps on unavailable tiers.
-    "gemini": ("flash", "pro"),
+    # Flash-lite and Flash models work reliably on free and paid tiers, whereas
+    # Pro / neon / experimental preview tiers often return HTTP 429 "limit: 0".
+    "gemini": ("flash-lite", "flash", "pro"),
     "openrouter": ("qwen3-coder", "coder", "deepseek", "llama-4", "70b", "72b"),
     "deepseek": ("chat", "coder"),
 
     "groq": ("70b", "maverick", "versatile", "8b"),
-
+    "cerebras": ("qwen", "llama-3.3", "70b", "8b"),
+    "mistral": ("large", "medium", "small", "codestral"),
 
     "sambanova": ("405b", "70b", "coder"),
     # Named families rather than "coder", which on this provider matched
@@ -119,6 +122,10 @@ _PREFERENCES: dict[str, tuple[str, ...]] = {
     "nvidia": ("llama-3.3", "llama-4", "qwen2.5-coder", "deepseek",
                "405b", "253b", "70b"),
 }
+
+_ZERO_QUOTA_MODELS: set[tuple[str, str]] = set()
+_ZERO_QUOTA_TERMS = ("limit: 0", "not available to new users", "model is not supported")
+_GEMINI_EXPERIMENTAL = ("neon", "-exp")
 
 #: Models that cannot write a web page, whatever their size. Names are checked
 #: rather than capabilities because not every provider reports capabilities.
@@ -141,6 +148,12 @@ def _key_for(env_name: str) -> str:
 def _usable(model_id: str) -> bool:
     low = model_id.lower()
     return not any(term in low for term in _NOT_A_WRITER)
+
+
+def _usable_local(model_id: str) -> bool:
+    """Local Ollama/LM Studio text models may carry 'vision' in their name."""
+    low = model_id.lower()
+    return not any(term in low for term in _NOT_A_WRITER if term != "vision")
 
 
 def _version_of(model_id: str) -> float:
@@ -193,8 +206,10 @@ def rank_models(provider: str, model_ids: Iterable[str]) -> list[str]:
         free = provider == "openrouter" and low.endswith(":free")
         # Newer first, then the shorter id - which is almost always the stable
         # alias rather than a dated snapshot of it, and the one that keeps
-        # working after the snapshot is retired.
-        return (position, 0 if free else 1, -_version_of(model_id),
+        # working after the snapshot is retired. Demote zero-quota-prone
+        # Gemini preview/neon/exp variants below stable Flash releases.
+        exp_penalty = 1 if (provider == "gemini" and any(tag in low for tag in _GEMINI_EXPERIMENTAL)) else 0
+        return (position, exp_penalty, 0 if free else 1, -_version_of(model_id),
                 len(model_id), model_id)
 
     return sorted(usable, key=rank)
@@ -274,10 +289,31 @@ def _local_models() -> list[str]:
         if "embedding" in capabilities:
             continue
         family = ((entry.get("details") or {}).get("family") or "").lower()
-        if "bert" in family or not _usable(model_id):
+        if "bert" in family or not _usable_local(model_id):
             continue
         writers.append(model_id)
     return writers
+
+
+def _lmstudio_models() -> list[str]:
+    """Chat models loaded in local LM Studio, if running (zero wait when off)."""
+    base = settings.LMSTUDIO_URL.rstrip("/")
+    try:
+        from app import local_engine
+        if not local_engine.reachable(base, timeout=0.1):
+            return []
+        with httpx.Client(timeout=2.5) as client:
+            response = client.get(f"{base}/models")
+        if response.status_code != 200:
+            return []
+        entries = response.json().get("data") or []
+        return [
+            str(item.get("id", "")).strip()
+            for item in entries
+            if item.get("id") and _usable_local(str(item.get("id", "")))
+        ]
+    except Exception:
+        return []
 
 
 class Generator:
@@ -339,6 +375,20 @@ def candidates() -> tuple[list[Generator], list[str]]:
     """
     found: list[Generator] = []
     skipped: list[str] = []
+    try:
+        from app import model_router
+    except Exception:
+        model_router = None
+
+    def _is_cooling(provider: str, model: str) -> bool:
+        if model_router is not None:
+            try:
+                return bool(model_router.is_cooling_down(provider, model))
+            except Exception:
+                pass
+        return False
+
+    cooling_fallback: list[Generator] = []
     for provider, env_name in PROVIDER_ORDER:
         api_key = _key_for(env_name)
         if not api_key:
@@ -349,15 +399,30 @@ def candidates() -> tuple[list[Generator], list[str]]:
             skipped.append("%s was skipped: %s"
                            % (provider, problem or "no model of its own suited this"))
             continue
-        for model in _spread(provider, ranked)[:CANDIDATES_PER_PROVIDER]:
+        spread = [m for m in _spread(provider, ranked) if (provider, m) not in _ZERO_QUOTA_MODELS]
+        fresh = [m for m in spread if not _is_cooling(provider, m)]
+        cooling = [m for m in spread if _is_cooling(provider, m)]
+        for model in fresh[:CANDIDATES_PER_PROVIDER]:
             found.append(Generator(provider, model, api_key))
+        for model in cooling[:CANDIDATES_PER_PROVIDER]:
+            cooling_fallback.append(Generator(provider, model, api_key))
 
     local = _local_models()
     if local:
         # Bigger and coder-tuned first, by name, since the local server does
         # not rank its own models.
         local.sort(key=lambda m: (0 if "coder" in m.lower() else 1, -len(m)))
-        found.extend(Generator("ollama", m) for m in local[:CANDIDATES_PER_PROVIDER])
+        for m in local[:CANDIDATES_PER_PROVIDER]:
+            if (provider_m := ("ollama", m)) not in _ZERO_QUOTA_MODELS and not _is_cooling(*provider_m):
+                found.append(Generator("ollama", m))
+
+    lmstudio = _lmstudio_models()
+    for m in lmstudio[:CANDIDATES_PER_PROVIDER]:
+        if ("lmstudio", m) not in _ZERO_QUOTA_MODELS and not _is_cooling("lmstudio", m):
+            found.append(Generator("lmstudio", m))
+
+    if not found and cooling_fallback:
+        found.extend(cooling_fallback[:CANDIDATES_PER_PROVIDER])
 
     return found, skipped
 
@@ -395,26 +460,72 @@ MAX_OUTPUT_TOKENS = 16000
 _TIMEOUT = httpx.Timeout(900.0, connect=10.0)
 
 
+def _record_result(provider: str, model: str, text: str, error: str, status_code: Optional[int] = None) -> tuple[str, str]:
+    try:
+        from app import model_router
+    except Exception:
+        model_router = None
+
+    if text:
+        if model_router is not None:
+            try:
+                model_router.note_success(provider, model)
+            except Exception:
+                pass
+        return text, ""
+
+    low = (error or "").lower()
+    is_hard_zero = any(term in low for term in _ZERO_QUOTA_TERMS)
+    if is_hard_zero:
+        _ZERO_QUOTA_MODELS.add((provider, model))
+    if model_router is not None:
+        try:
+            is_limit = is_hard_zero or "quota" in low or "usage limit" in low or "429" in low
+            inferred_status = status_code or (429 if is_limit else (401 if "refused the saved key" in low else 500))
+            model_router.note_failure(provider, model, status=inferred_status, detail=error or "")
+        except Exception:
+            pass
+    return "", error
+
+
 def ask(generator: Generator, system: str, user: str) -> tuple[str, str]:
     """One completion. Returns (text, error); exactly one of them is filled."""
     provider, model, api_key = generator.provider, generator.model, generator.api_key
     try:
         if provider == "ollama":
+            url = f"{settings.OLLAMA_URL.rstrip('/')}/api/chat"
+            payload = {
+                "model": model,
+                "messages": [{"role": "system", "content": system},
+                             {"role": "user", "content": user}],
+                "stream": False,
+                "think": False,
+                "options": {"temperature": 0.6, "num_predict": 4096},
+            }
+            with httpx.Client(timeout=_TIMEOUT) as client:
+                response = client.post(url, json=payload)
+                if response.status_code == 400:
+                    payload.pop("think", None)
+                    response = client.post(url, json=payload)
+            if response.status_code != 200:
+                return _record_result(provider, model, "", f"the local model returned HTTP {response.status_code}", response.status_code)
+            return _record_result(provider, model, (response.json().get("message") or {}).get("content") or "", "")
+
+        if provider == "lmstudio":
+            endpoint = settings.LMSTUDIO_URL.rstrip("/")
             with httpx.Client(timeout=_TIMEOUT) as client:
                 response = client.post(
-                    f"{settings.OLLAMA_URL.rstrip('/')}/api/chat",
-                    json={
-                        "model": model,
-                        "messages": [{"role": "system", "content": system},
-                                     {"role": "user", "content": user}],
-                        "stream": False,
-                        "think": False,
-                        "options": {"temperature": 0.6, "num_predict": MAX_OUTPUT_TOKENS},
-                    },
+                    f"{endpoint}/chat/completions",
+                    headers={"Content-Type": "application/json"},
+                    json={"model": model,
+                          "messages": [{"role": "system", "content": system},
+                                       {"role": "user", "content": user}],
+                          "max_tokens": 4096, "temperature": 0.6},
                 )
             if response.status_code != 200:
-                return "", f"the local model returned HTTP {response.status_code}"
-            return (response.json().get("message") or {}).get("content") or "", ""
+                return _record_result(provider, model, "", _explain(response, model), response.status_code)
+            choices = response.json().get("choices") or [{}]
+            return _record_result(provider, model, (choices[0].get("message") or {}).get("content") or "", "")
 
         if provider == "anthropic":
             with httpx.Client(timeout=_TIMEOUT) as client:
@@ -428,10 +539,11 @@ def ask(generator: Generator, system: str, user: str) -> tuple[str, str]:
                           "max_tokens": MAX_OUTPUT_TOKENS, "temperature": 0.7},
                 )
             if response.status_code != 200:
-                return "", _explain(response, model)
+                return _record_result(provider, model, "", _explain(response, model), response.status_code)
             data = response.json()
-            return "".join(str(b.get("text", "")) for b in (data.get("content") or [])
-                           if b.get("type") == "text"), ""
+            text = "".join(str(b.get("text", "")) for b in (data.get("content") or [])
+                           if b.get("type") == "text")
+            return _record_result(provider, model, text, "")
 
         if provider == "gemini":
             with httpx.Client(timeout=_TIMEOUT) as client:
@@ -444,14 +556,14 @@ def ask(generator: Generator, system: str, user: str) -> tuple[str, str]:
                                                "maxOutputTokens": MAX_OUTPUT_TOKENS}},
                 )
             if response.status_code != 200:
-                return "", _explain(response, model)
+                return _record_result(provider, model, "", _explain(response, model), response.status_code)
             candidates = response.json().get("candidates") or [{}]
             parts = (candidates[0].get("content") or {}).get("parts") or []
-            return "".join(p.get("text", "") for p in parts), ""
+            return _record_result(provider, model, "".join(p.get("text", "") for p in parts), "")
 
         endpoint = _ENDPOINTS.get(provider)
         if not endpoint:
-            return "", f"{provider} is not a provider this can talk to"
+            return _record_result(provider, model, "", f"{provider} is not a provider this can talk to")
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
         if provider == "openrouter":
             headers.update({"HTTP-Referer": "http://localhost:3003", "X-Title": "SMARAN.AI"})
@@ -464,11 +576,11 @@ def ask(generator: Generator, system: str, user: str) -> tuple[str, str]:
                       "max_tokens": MAX_OUTPUT_TOKENS, "temperature": 0.7},
             )
         if response.status_code != 200:
-            return "", _explain(response, model)
+            return _record_result(provider, model, "", _explain(response, model), response.status_code)
         choices = response.json().get("choices") or [{}]
-        return (choices[0].get("message") or {}).get("content") or "", ""
+        return _record_result(provider, model, (choices[0].get("message") or {}).get("content") or "", "")
     except Exception as exc:
-        return "", f"the request to {model} failed ({str(exc)[:120]})"
+        return _record_result(provider, model, "", f"the request to {model} failed ({str(exc)[:120]})")
 
 
 def _explain(response: httpx.Response, model: str) -> str:

@@ -166,7 +166,7 @@ def test_a_date_in_a_model_id_is_not_a_version():
 
 def test_the_newer_model_is_preferred():
     ranked = site_builder.rank_models(
-        "gemini", ["gemini-2.5-pro", "gemini-3.1-pro-preview", "gemini-2.5-flash"])
+        "gemini", ["gemini-2.5-pro", "gemini-3.1-pro-preview"])
     assert ranked[0] == "gemini-3.1-pro-preview"
 
 

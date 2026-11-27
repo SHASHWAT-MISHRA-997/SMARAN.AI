@@ -656,20 +656,37 @@ def run_task(task: str, emit: Emit, stopped: Callable[[], bool],
 
         def ask(system: str, user: str, _chain=generators) -> tuple:  # type: ignore[no-redef]
             last = ""
+            quota_hits = 0
             for generator in list(_chain):
                 text, error = site_builder.ask(generator, system, user)
                 if text:
                     # Keep the one that answered in front for the next step.
-                    _chain.remove(generator)
+                    if generator in _chain:
+                        _chain.remove(generator)
                     _chain.insert(0, generator)
                     return text, ""
-                # Permanently drop models that have zero quota or reject the key
+                # Permanently drop models that have zero quota, rate limits, or reject the key
                 # so later steps do not stall re-asking them.
                 low_err = (error or "").lower()
-                if ("limit: 0" in low_err or "refused the saved key" in low_err) and generator in _chain:
+                is_quota = any(k in low_err for k in ("limit: 0", "quota", "usage limit", "429"))
+                if is_quota:
+                    quota_hits += 1
+                if (is_quota or "refused the saved key" in low_err) and generator in _chain:
                     _chain.remove(generator)
                 last = error
-            return "", last or "No model answered."
+
+            if quota_hits > 0 and ("quota" in (last or "").lower() or "usage limit" in (last or "").lower() or "limit: 0" in (last or "").lower()):
+                has_local = bool(site_builder._local_models() or site_builder._lmstudio_models())
+                if not has_local:
+                    return "", (
+                        "All saved cloud keys reached their quota limit, and no local Ollama/LM Studio model "
+                        "is installed yet. Pull a local model in Model Hub (e.g. qwen2.5:3b) or add a free Groq/OpenRouter key in Settings."
+                    )
+                clean = re.sub(r"https?://\S+", "", last or "").strip()
+                return "", (clean[:220] or "All available models are currently over quota.")
+
+            clean = re.sub(r"https?://\S+", "", last or "").strip()
+            return "", (clean[:220] or "No model answered.")
 
     from . import agent_steer
     browser = browser or LiveBrowser()

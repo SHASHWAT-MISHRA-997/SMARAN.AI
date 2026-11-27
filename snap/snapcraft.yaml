@@ -52,7 +52,7 @@ parts:
     plugin: nil
     source: https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.90/smaran-ai-linux-glibc239-x86_64.tar.gz
     source-type: tar
-    source-checksum: sha256/2a3cb80ae9e77ce02f6c5a37c25e965670d37cd15b68cd10f171600de627a994
+    source-checksum: sha256/498acd298b6b7a8fdfbe05d75b305d9faa36f87f616524d533a24c50343a5273
     override-build: |
       mkdir -p "$CRAFT_PART_INSTALL/opt/smaran-ai" "$CRAFT_PART_INSTALL/usr/bin"
       cp -a . "$CRAFT_PART_INSTALL/opt/smaran-ai/"
