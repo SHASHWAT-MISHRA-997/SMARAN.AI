@@ -1,0 +1,49 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: smaran-workstation-ollama
+    restart: unless-stopped
+    mem_limit: 4g
+    cpus: "2.0"
+    volumes:
+      - workstation_ollama:/root/.ollama
+    networks:
+      - workstation_net
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  smaran-workstation:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: smaran-workstation
+    restart: unless-stopped
+    mem_limit: 6g
+    cpus: "2.5"
+    ports:
+      - "127.0.0.1:3003:3003"
+    environment:
+      DATA_DIR: /app/data
+      OLLAMA_URL: http://ollama:11434
+      INFERENCE_ENGINE: ollama
+      SMARAN_AUTO_PULL_MODEL: "0"
+    volumes:
+      - workstation_data:/app/data
+      - ./workspace:/workspace
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - workstation_net
+
+volumes:
+  workstation_data:
+  workstation_ollama:
+
+networks:
+  workstation_net:
+    driver: bridge

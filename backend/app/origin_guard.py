@@ -31,16 +31,21 @@ from typing import Iterable
 _LOOPBACK_CLIENTS = frozenset({"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient"})
 
 # Origins a page on this computer may have: the app's own window, the Vite dev
-# server, and the Android WebView (https://localhost, capacitor://localhost).
+# server, the Android WebView, and a Tailscale reverse proxy (tailscale serve).
+_TAILSCALE_IP = r"100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+"
+_TAILSCALE_DNS = r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net"
 _LOOPBACK_ORIGIN = re.compile(
-    r"^(https?|capacitor)://(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$", re.I)
-# The paired phone's WebView, and a browser on the local network.
+    r"^(?:https?|capacitor)://(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|"
+    + _TAILSCALE_IP + r"|" + _TAILSCALE_DNS + r")(:\d+)?$", re.I)
+# The paired phone's WebView, a browser on the local network, or Tailscale mesh.
 _PRIVATE_ORIGIN = re.compile(
-    r"^(https?|capacitor)://(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|"
-    r"192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$", re.I)
+    r"^(?:https?|capacitor)://(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|"
+    r"192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|"
+    + _TAILSCALE_IP + r"|" + _TAILSCALE_DNS + r")(:\d+)?$", re.I)
 _PRIVATE_HOST = re.compile(
-    r"^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|::1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|"
-    r"172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|testserver)$", re.I)
+    r"^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|::1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|"
+    r"172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|"
+    + _TAILSCALE_IP + r"|" + _TAILSCALE_DNS + r"|testserver)$", re.I)
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
