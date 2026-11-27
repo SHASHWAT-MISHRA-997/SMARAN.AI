@@ -4,7 +4,7 @@
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
  IgnorableNamespaces="uap rescap">
-  <Identity Name="SMARAN.AI.SMARAN.AI" Publisher="CN=C3A1413F-72CC-464E-8D96-4B190A91878E" Version="1.1.90.1" ProcessorArchitecture="x64" />
+  <Identity Name="SMARAN.AI.SMARAN.AI" Publisher="CN=C3A1413F-72CC-464E-8D96-4B190A91878E" Version="1.1.91.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>SMARAN.AI</DisplayName>
     <PublisherDisplayName>SHASHWAT MISHRA</PublisherDisplayName>

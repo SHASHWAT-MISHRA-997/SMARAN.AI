@@ -81,6 +81,8 @@ def main(source: Path = SOURCE, output: Path = OUT):
     sdk = _makeappx()
     identity = ET.parse(stage / "AppxManifest.xml").getroot().find("{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity")
     version = identity.attrib["Version"]
+    if not version.endswith(".0"):
+        raise RuntimeError(f"Microsoft Store requires the 4th (revision) version field to be 0, got {version!r}")
     package = output / f"SMARAN.AI_{version}_x64_store.msix"
     with (output / "makeappx.log").open("w", encoding="utf-8") as log:
         subprocess.run([str(sdk), "pack", "/v", "/o", "/d", str(stage), "/p", str(package)], stdout=log, stderr=subprocess.STDOUT, check=True)
