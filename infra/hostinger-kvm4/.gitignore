@@ -1,0 +1,5 @@
+.env
+core/data/
+core/__pycache__/
+core/.pytest_cache/
+*.pyc

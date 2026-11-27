@@ -2290,7 +2290,7 @@ const SettingsModal = ({ isOpen, onClose, initialTab = "general", currentUser: p
                             checked at all, and the badge claimed the newest
                             version anyway, directly above a line saying it
                             could not know. A claim needs an answer behind it. */}
-                        <span className={`shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                        <span className={`inline-flex items-center max-w-full whitespace-normal break-words leading-tight px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                           updateInfo?.update_available
                             ? "bg-red-500/20 text-red-500 border border-red-500/30"
                             : updateInfo?.checked

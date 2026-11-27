@@ -1,0 +1,41 @@
+{
+  servers {
+    protocols h1 h2
+  }
+}
+
+edge.{$SMARAN_DOMAIN} {
+  log {
+    output discard
+  }
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "no-referrer"
+    -Server
+  }
+  reverse_proxy smaran-edge:8080 {
+    header_up -X-Forwarded-For
+  }
+}
+
+search.{$SMARAN_DOMAIN} {
+  log {
+    output discard
+  }
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "no-referrer"
+    -Server
+  }
+  @authorized header X-Search-Key {$SEARCH_API_KEY}
+  handle @authorized {
+    reverse_proxy searxng:8080
+  }
+  handle {
+    respond "Unauthorized" 401
+  }
+}

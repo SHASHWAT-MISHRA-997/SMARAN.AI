@@ -930,14 +930,14 @@ body {
     .composer-shell { gap:.25rem !important; padding:.5rem .65rem !important; }
 
     .composer-compact-tools {
-      flex-wrap: wrap !important;
-      overflow-x: visible !important;
+      flex-wrap: nowrap !important;
+      overflow: hidden !important;
       justify-content: space-between !important;
-      row-gap: .3rem !important;
       gap: .25rem !important;
       width: 100% !important;
     }
-    .composer-compact-tools > * { flex: 0 0 auto !important; }
+    .composer-compact-tools > :first-child { flex: 1 1 0% !important; min-width: 0 !important; }
+    .composer-compact-tools > :last-child { flex: 0 0 auto !important; }
 
     .composer-compact-tools button:not(.sm-circle-btn),
     .composer-compact-tools select {
@@ -982,11 +982,18 @@ html.sm-phone-device .composer-input {
   order: -1 !important;
 }
 html.sm-phone-device .composer-compact-tools {
-  flex-wrap: wrap !important;
-  overflow-x: visible !important;
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
   justify-content: space-between !important;
-  gap: .3rem !important;
+  gap: .25rem !important;
   width: 100% !important;
+}
+html.sm-phone-device .composer-compact-tools > :first-child {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+}
+html.sm-phone-device .composer-compact-tools > :last-child {
+  flex: 0 0 auto !important;
 }
 
 /* Landscape phones keep the clean 2-row Antigravity layout. */

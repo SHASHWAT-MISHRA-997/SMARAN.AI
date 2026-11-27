@@ -7335,7 +7335,7 @@ const ChatArea = ({
                     <button
                       type="button"
                       onClick={(e) => openModelMenuAt(e.currentTarget)}
-                      className="h-8 max-w-[128px] rounded-full border border-zinc-200 dark:border-white/[0.11] bg-zinc-100/90 dark:bg-white/[0.05] px-2.5 flex items-center gap-1 text-xs transition-colors cursor-pointer min-w-0"
+                      className="h-8 max-w-[112px] rounded-full border border-zinc-200 dark:border-white/[0.11] bg-zinc-100/90 dark:bg-white/[0.05] px-2 flex items-center gap-1 text-[11px] whitespace-nowrap transition-colors cursor-pointer min-w-0"
                       title={`${pillRole} · ${pillDetail}`}
                     >
                       <span className="font-bold text-zinc-900 dark:text-zinc-100 truncate">{pillRole}</span>

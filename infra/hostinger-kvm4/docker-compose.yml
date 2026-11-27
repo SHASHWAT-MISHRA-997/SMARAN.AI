@@ -1,0 +1,127 @@
+services:
+  smaran-edge:
+    build:
+      context: ./core
+    container_name: smaran-edge
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    environment:
+      SMARAN_EDGE_DATA_DIR: /data
+      ADMIN_API_KEY: ${ADMIN_API_KEY}
+      READER_API_KEY: ${READER_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://smaran-ai-os.vercel.app,http://localhost:5173,capacitor://localhost,http://localhost}
+    volumes:
+      - edge_data:/data
+    networks:
+      - smaran_net
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: smaran-searxng
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    networks:
+      - smaran_net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: smaran-caddy
+    restart: unless-stopped
+    mem_limit: 256m
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SMARAN_DOMAIN: ${SMARAN_DOMAIN}
+      SEARCH_API_KEY: ${SEARCH_API_KEY}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - smaran-edge
+      - searxng
+    networks:
+      - smaran_net
+
+  # Admin-only monitoring UI — bound strictly to loopback (access via SSH tunnel or Tailscale)
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: smaran-uptime-kuma
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - kuma_data:/app/data
+    networks:
+      - smaran_net
+
+  umami-db:
+    image: postgres:16-alpine
+    container_name: smaran-umami-db
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - umami_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U umami -d umami"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - smaran_net
+
+  # Privacy-first analytics — bound strictly to loopback by default
+  umami:
+    image: ghcr.io/umami-software/umami:postgresql-latest
+    container_name: smaran-umami
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      DATABASE_URL: postgresql://umami:${POSTGRES_PASSWORD}@umami-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET}
+      TRACKER_SCRIPT_NAME: s.js
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    networks:
+      - smaran_net
+
+volumes:
+  edge_data:
+  caddy_data:
+  caddy_config:
+  kuma_data:
+  umami_db:
+
+networks:
+  smaran_net:
+    driver: bridge
