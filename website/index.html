@@ -10,8 +10,10 @@
 <meta name="theme-color" content="#f7f7f9" media="(prefers-color-scheme: light)" />
 <link rel="icon" href="assets/logo.png" />
 <link rel="canonical" href="https://smaran-ai-os.vercel.app/" />
+<link rel="alternate" type="text/plain" title="LLMs Summary" href="https://smaran-ai-os.vercel.app/llms.txt" />
+<link rel="alternate" type="text/plain" title="LLMs Full Reference" href="https://smaran-ai-os.vercel.app/llms-full.txt" />
 
-<meta name="keywords" content="local AI, offline AI, private AI assistant, desktop AI, Windows AI assistant, Android AI, llama.cpp, ollama desktop, local LLM, private ChatGPT alternative, Google Agents CLI" />
+<meta name="keywords" content="local AI, offline AI, private AI assistant, desktop AI, Windows AI assistant, Android AI, llama.cpp, ollama desktop, local LLM, private ChatGPT alternative, free Cursor alternative, NemoClaw sandbox, WhatsApp AI bot, Telegram AI bot, Discord AI agent, BYOK AI OS, AI coding agent, Ubuntu snap AI, Hindi Hinglish AI assistant, live GPU telemetry" />
 <meta name="author" content="Shashwat Mishra" />
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
 
@@ -54,7 +56,20 @@
       "installUrl": "https://apps.microsoft.com/detail/9P5GW587VP6G",
       "sameAs": ["https://apps.microsoft.com/detail/9P5GW587VP6G", "https://snapcraft.io/smaran-ai", "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads", "https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex"],
       "screenshot": "https://smaran-ai-os.vercel.app/assets/smaran-ai-banner.png",
-      "featureList": ["Local AI models offline through Ollama", "Cloud AI models with your own API keys (Gemini, Groq, OpenRouter, OpenAI, Anthropic and more)", "Hands-free voice conversations in English, Hindi and Hinglish", "Web answers that cite their sources", "Answers from your own documents", "Meeting notes and dictation", "SMARAN Code: an AI coding agent with approvals and undo", "Android app that works alone or paired with your PC", "Pictures, video and music in the free cloud"],
+      "featureList": [
+        "Local AI models offline through Ollama with zero monthly bill",
+        "Cloud BYOK keys for Gemini, Groq, OpenRouter, DeepSeek, OpenAI, Anthropic and NVIDIA",
+        "Antigravity Composer input bar with @ Mentions, / Actions, Live Web Search and File RAG",
+        "Real-time CPU, Memory, Disk, Network and GPU hardware performance telemetry panel",
+        "Hands-free 3D voice conversations in English, Hindi, Hinglish and 8+ Indian languages",
+        "SMARAN Code and VS Code Codex autonomous coding agent with 1-click checkpoints and built-in Terminal",
+        "Design Studio, Office Suite (.pptx/.xlsx), Images Studio and Video Studio",
+        "All Agents directory, Second Brain knowledge workspace, Deep Research, Live Browser, Drive, Mail, Team and Dispatch",
+        "Automation (Dots) scheduled background cron agents with isolated browser profiles",
+        "NemoClaw Sandbox, Custom Host Allowlist, Guardian prompt injection shield and audit logs",
+        "2-way WhatsApp QR, Telegram, Slack, Discord gateways and OpenAI-compatible /v1 API",
+        "Standalone Android app and 1-time code PC/24-7 Docker Tailscale VPS pairing"
+      ],
       "url": "https://smaran-ai-os.vercel.app/",
       "downloadUrl": "https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/tag/v1.1.92",
       "softwareVersion": "1.1.92",
@@ -129,6 +144,83 @@
             "@type": "Answer",
             "text": "Yes. The phone app is a working assistant on its own. Pairing adds shared history and lets each device drive the other, but it is not required."
           }
+        },
+        {
+          "@type": "Question",
+          "name": "How does SMARAN.AI compare to ChatGPT Plus, Cursor, and LM Studio?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Unlike subscription-only cloud assistants, SMARAN.AI is free with zero usage caps, combines offline Ollama models (like LM Studio) with BYOK cloud keys, includes an autonomous coding agent with 1-click checkpoints and a built-in terminal (like Cursor), adds a standalone/paired Android app, NemoClaw host allowlists, creative studios, and 2-way WhatsApp, Telegram, Slack, and Discord gateways in one workspace."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I install SMARAN.AI on Ubuntu and Linux?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "On Ubuntu, Kali, Debian, Fedora, Arch, RHEL, openSUSE, or Linux Mint (x86-64 glibc 2.28+), install directly with sudo snap install smaran-ai or download the .deb, .rpm, or .tar.gz package from the SMARAN.AI GitHub releases page."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can SMARAN.AI connect to WhatsApp, Telegram, Slack, and Discord?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Under Settings -> Integrations & Gateways on desktop or Linux VPS, you can link WhatsApp via 2-way QR Linked Devices, connect Telegram, Slack, and Discord bot tokens, and enable the OpenAI-compatible /v1 API server."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does SMARAN.AI show real-time CPU, RAM, and GPU performance?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. The live System Performance drawer displays real-time CPU, Memory, Disk, Network, and GPU telemetry charts alongside model execution latency so you can monitor local Ollama and system health live."
+          }
+        }
+      ]
+    },
+    {
+      "@type": "HowTo",
+      "@id": "https://smaran-ai-os.vercel.app/#howto",
+      "name": "How to Install and Use SMARAN.AI v1.1.92 on Windows, Linux and Android",
+      "description": "Step-by-step setup guide to run local Ollama AI, cloud BYOK models, SMARAN Code, NemoClaw sandbox, messaging gateways, and paired Android mobile access.",
+      "totalTime": "PT5M",
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "Install SMARAN.AI",
+          "text": "Install SMARAN.AI free from the Microsoft Store on Windows 10/11, run sudo snap install smaran-ai on Linux, or install the Android app."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Create your local workspace account",
+          "text": "Launch the app and create your local-first user profile; all chats, memory, and workspace files remain stored on your own machine."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Select offline Ollama or add BYOK API keys",
+          "text": "Open Model Hub to choose a local Ollama model (such as qwen2.5:1.5b) for offline inference, or enter your own Gemini, Groq, OpenAI, or Claude API key."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Operate the Input Bar, Voice & Live Telemetry",
+          "text": "Use + for Live Web Search and file RAG, @ for mentions, / for slash workflow actions, Speak for hands-free voice, and the right drawer for live CPU, RAM, Disk, Network, and GPU telemetry."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 5,
+          "name": "Run SMARAN Code, Studios & Gateways",
+          "text": "Switch to Code mode with checkpoints and Terminal, create inside Design Studio and Office Suite, enforce host allowlists in Sandbox & Security, and link WhatsApp, Telegram, Slack, or Discord bots."
+        },
+        {
+          "@type": "HowToStep",
+          "position": 6,
+          "name": "Pair Android Mobile or 24/7 Docker VPS",
+          "text": "Open Settings -> Connectors & Devices to generate a 1-time pairing code linking your Android phone over Wi-Fi or private Tailscale HTTPS."
         }
       ]
     }
@@ -1289,6 +1381,22 @@ smaran chat              <span class="c"># start an interactive terminal session
       <details class="reveal">
         <summary>How do I update?</summary>
         <p>Open <b>Settings &rarr; Software Updates</b>: it checks for a new version and gives you the download. Install it over the old one &mdash; your chats, models and settings stay.</p>
+      </details>
+      <details class="reveal">
+        <summary>How does SMARAN.AI compare to ChatGPT Plus, Cursor, and LM Studio?</summary>
+        <p>SMARAN.AI is completely free with zero usage caps, combining offline Ollama models (like LM Studio) and bring-your-own cloud keys, an autonomous coding agent with 1-click checkpoints and built-in terminal (like Cursor), real-time CPU/RAM/GPU telemetry, Second Brain, creative studios, NemoClaw sandbox allowlists, 2-way WhatsApp/Telegram/Slack/Discord gateways, and a companion Android app in one workspace.</p>
+      </details>
+      <details class="reveal">
+        <summary>How do I install SMARAN.AI on Ubuntu and Linux?</summary>
+        <p>On x86-64 Linux (Ubuntu, Kali, Debian, Fedora, Arch, RHEL, openSUSE, or Mint with glibc 2.28+), run <code>sudo snap install smaran-ai</code> or download the <code>.deb</code>, <code>.rpm</code>, or <code>.tar.gz</code> archive from the official GitHub releases page.</p>
+      </details>
+      <details class="reveal">
+        <summary>Can SMARAN.AI connect to WhatsApp, Telegram, Slack, and Discord?</summary>
+        <p>Yes. Open <b>Settings &rarr; Integrations &amp; Gateways</b> on desktop or your 24/7 Linux VPS to pair WhatsApp via 2-way Linked Device QR, add Telegram, Slack, and Discord bot tokens, or turn on the OpenAI-compatible <code>/v1</code> API gateway.</p>
+      </details>
+      <details class="reveal">
+        <summary>Does SMARAN.AI show real-time CPU, RAM, and GPU performance?</summary>
+        <p>Yes. Toggle the live <b>System Performance</b> drawer to inspect real-time CPU, Memory, Disk, Network, and GPU usage charts alongside local model response times.</p>
       </details>
     </div>
   </div>
