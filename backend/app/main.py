@@ -1449,6 +1449,7 @@ async def delete_account(
     except Exception:
         pass
         
+    _sessions.end_all(db, current_user)
     db.delete(current_user)
     db.commit()
     

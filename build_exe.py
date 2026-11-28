@@ -72,6 +72,7 @@ HIDDEN_IMPORTS = [
     # the packaged build shipped without the library.
     "segno",
     "app.gateway.whatsapp_bot",
+    "app.gateway.discord_bot",
     "websockets.sync.client",
     "uvicorn.logging",
     "uvicorn.loops.auto",
