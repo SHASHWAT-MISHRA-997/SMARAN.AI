@@ -640,6 +640,7 @@ async def run(task: str, model: str = "",
     messages.append({"role": "user", "content": task + _project_view(workspace)})
 
     performed: List[str] = []
+    tool_trace: List[Dict[str, Any]] = []
     touched_files: List[str] = []
     repairs = 0
     nudges = 0
@@ -784,7 +785,8 @@ async def run(task: str, model: str = "",
                     creator = get_skill_creator()
 
                     skill_candidate = creator.extract_skill_from_session(
-                        task=task, steps_taken=turn, tools_used=performed, summary=reply[:300]
+                        task=task, steps_taken=turn, tools_used=performed,
+                        summary=reply[:300], tool_trace=tool_trace,
                     )
                     if skill_candidate:
                         skill = creator.create_skill(
@@ -936,6 +938,14 @@ async def run(task: str, model: str = "",
                         consecutive_failures = 0
 
                 performed.append(call["name"])
+                _args = call["arguments"] if isinstance(call["arguments"], dict) else {}
+                _target = ""
+                for _k in ("path", "command", "query", "url", "name", "tool", "subcommand"):
+                    if _args.get(_k):
+                        _target = str(_args[_k]).strip()[:120]
+                        break
+                _ok = not (refused or declined or bool(_TOOL_FAIL_RX.search(result or "")))
+                tool_trace.append({"tool": call["name"], "target": _target, "ok": _ok})
                 again = json.dumps([call["name"], call["arguments"], result[:500]], sort_keys=True, default=str)
                 repeats[again] = repeats.get(again, 0) + 1
                 if repeats[again] == 2:

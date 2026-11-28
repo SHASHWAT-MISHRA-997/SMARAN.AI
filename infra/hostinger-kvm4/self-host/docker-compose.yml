@@ -1,0 +1,65 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: smaran-ollama
+    restart: unless-stopped
+    volumes:
+      - smaran_ollama:/root/.ollama
+    networks:
+      - smaran_net
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  smaran:
+    image: ${SMARAN_IMAGE:-shashwatmishra062/smaran-ai:latest}
+    container_name: smaran-ai
+    restart: unless-stopped
+    ports:
+      - "${SMARAN_PORT:-3003}:3003"
+    environment:
+      DATA_DIR: /app/data
+      OLLAMA_URL: http://ollama:11434
+      INFERENCE_ENGINE: ollama
+      ACTIVE_MODEL: ${SMARAN_OLLAMA_MODEL:-qwen2.5:1.5b}
+      SMARAN_SANDBOX_MODE: ${SMARAN_SANDBOX_MODE:-strict}
+      SMARAN_SANDBOX_NETWORK: ${SMARAN_SANDBOX_NETWORK:-none}
+      SMARAN_AUTO_PULL_MODEL: "1"
+    volumes:
+      - smaran_data:/app/data
+      - ./workspace:/workspace
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - smaran_net
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: smaran-selfhost-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    command: caddy reverse-proxy --from ${SMARAN_DOMAIN:?Set SMARAN_DOMAIN in .env} --to smaran:3003
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - smaran
+    networks:
+      - smaran_net
+
+volumes:
+  smaran_data:
+  smaran_ollama:
+  caddy_data:
+  caddy_config:
+
+networks:
+  smaran_net:
+    driver: bridge

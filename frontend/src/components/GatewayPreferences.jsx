@@ -25,6 +25,11 @@ export default function GatewayPreferences() {
   const [slBusy, setSlBusy] = useState(false);
   const [manifestCopied, setManifestCopied] = useState(false);
 
+  // Discord inputs (Gateway v10 WebSocket + Bot Token)
+  const [dcToken, setDcToken] = useState('');
+  const [dcChannelId, setDcChannelId] = useState('');
+  const [dcBusy, setDcBusy] = useState(false);
+
   const [messageNotice, setMessageNotice] = useState('');
 
   const fetchStatus = useCallback(async (silent = false) => {
@@ -170,6 +175,13 @@ export default function GatewayPreferences() {
 
   const toggleSlack = () => toggle('slack', { token: slBot.trim(), app_token: slApp.trim() }, setSlBusy,
     'Slack did not start. Check both tokens.');
+
+  const toggleDiscord = () => toggle(
+    'discord',
+    { token: dcToken.trim(), default_chat_id: dcChannelId.trim() || undefined },
+    setDcBusy,
+    'Discord did not start. Check your bot token and Message Content Intent.'
+  );
 
   const sendOrOpenWhatsApp = async () => {
     const clean = waNumber.trim();
@@ -580,6 +592,73 @@ export default function GatewayPreferences() {
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
             In Slack, message the app directly or @mention it in a channel (it answers in the thread). Commands are plain
             words - <code>dots</code>, <code>dot News: what changed?</code>, <code>approve &lt;id&gt;</code>, <code>task …</code>.
+          </p>
+        )}
+      </div>
+
+      {/* 4. Discord Section */}
+      <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-xl bg-indigo-500 text-white text-xs font-black flex items-center justify-center shrink-0">DC</span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-black">Discord Gateway</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  status.discord?.running
+                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                    : 'bg-zinc-500/10 text-zinc-500 border border-zinc-500/20'
+                }`}>
+                  {loading ? 'Checking…' : !status.discord ? 'Unavailable' : status.discord.running ? 'Connected' : 'Stopped'}
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                DM or @mention your Discord bot to run tasks, check Dots, and receive alerts 24/7.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={toggleDiscord}
+            disabled={loading || !status.discord || dcBusy || (!status.discord?.running && !dcToken.trim())}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition shrink-0 ${
+              status.discord?.running
+                ? 'bg-red-500/10 text-red-500 border border-red-500/20 hover:bg-red-500/20'
+                : 'bg-indigo-600 text-white hover:bg-indigo-700'
+            } disabled:opacity-50`}
+          >
+            <Power className="w-3 h-3" />
+            {dcBusy ? 'Please wait…' : status.discord?.running ? 'Disconnect' : 'Connect'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div>
+            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Discord Bot Token</label>
+            <input
+              type="password"
+              placeholder="MTxx… .Gxxx… .xxxx…"
+              value={dcToken}
+              onChange={(e) => setDcToken(e.target.value)}
+              disabled={status.discord?.running}
+              className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">Default Channel ID (optional)</label>
+            <input
+              type="text"
+              placeholder="e.g. 123456789012345678"
+              value={dcChannelId}
+              onChange={(e) => setDcChannelId(e.target.value)}
+              disabled={status.discord?.running}
+              className="w-full mt-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none font-mono"
+            />
+          </div>
+        </div>
+        <Pairing platform="discord" info={status.discord} command="/pair" />
+        {!status.discord?.running && (
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+            In <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer" className="font-bold text-indigo-600 hover:underline dark:text-indigo-300">Discord Developer Portal</a> → <b>Bot</b> → enable <b>Message Content Intent</b>, copy the Bot Token, and invite the bot to your server.
           </p>
         )}
       </div>

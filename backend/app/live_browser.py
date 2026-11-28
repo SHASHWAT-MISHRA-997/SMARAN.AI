@@ -307,8 +307,15 @@ class LiveBrowser:
             if not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")) and not self.headless:
                 args.insert(1, "--headless=new")
             # Chromium refuses to start as root without this (containers,
-            # some WSL setups).
-            if hasattr(os, "geteuid") and os.geteuid() == 0:
+            # some WSL setups), and Docker /dev/shm defaults to 64 MB.
+            is_container = os.path.exists("/.dockerenv")
+            is_root = hasattr(os, "geteuid") and os.geteuid() == 0
+            if is_container or is_root:
+                if "--disable-dev-shm-usage" not in args:
+                    args.insert(1, "--disable-dev-shm-usage")
+                if "--disable-gpu" not in args:
+                    args.insert(1, "--disable-gpu")
+            if is_root:
                 args.insert(1, "--no-sandbox")
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
         self.process = subprocess.Popen(args, stdout=subprocess.DEVNULL,

@@ -46,6 +46,7 @@ GUARDED = [(frozenset(m.split()), re.compile(p)) for m, p in [
     ("POST", r"^/api/agent/(run|approve|skills|memory/save|sandbox/restore|sandbox/snapshots)$"),
     # a published skill goes into every later agent prompt
     ("POST", r"^/api/agent/skills/[^/]+/publish$"),
+    ("POST", r"^/api/agent/skills/[^/]+/improve$"),
     ("POST", r"^/api/agent/runs/[^/]+/undo$"),
     ("POST", r"^/api/agent/scheduler/jobs(/[^/]+/run)?$"),
     ("PATCH", r"^/api/agent/scheduler/jobs/[^/]+$"),

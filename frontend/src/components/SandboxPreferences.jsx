@@ -5,7 +5,8 @@ import { agentSettingsRequest } from '../utils/agentSettingsRequest';
 const MODE_TEXT = {
   off: 'No command filtering or isolation. Commands run directly on your machine.',
   permissive: 'Commands run with a time limit and dangerous system commands blocked.',
-  strict: 'Commands run with dangerous command blocking, a restricted environment, and minimal PATH.',
+  strict: 'Blocks sensitive secrets, enforces outbound host allowlist, and restricts PATH.',
+  docker: 'Runs workspace commands inside ephemeral containers (--cap-drop ALL, memory/CPU caps, egress network control).',
 };
 
 /** SMARAN Code's safety at a glance, and the runs that changed files - each one undoable. */
@@ -88,6 +89,8 @@ function AgentRuns() {
 export default function SandboxPreferences() {
   const [sandboxInfo, setSandboxInfo] = useState(null);
   const [snapshots, setSnapshots] = useState([]);
+  const [auditEntries, setAuditEntries] = useState([]);
+  const [hostsText, setHostsText] = useState('');
   const [loading, setLoading] = useState(true);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [configBusy, setConfigBusy] = useState(false);
@@ -98,12 +101,15 @@ export default function SandboxPreferences() {
   const fetchSandboxData = async () => {
     setLoading(true);
     try {
-      const [info, data] = await Promise.all([
+      const [info, data, audit] = await Promise.all([
         agentSettingsRequest('/sandbox/status'),
         agentSettingsRequest('/sandbox/snapshots'),
+        agentSettingsRequest('/sandbox/audit?limit=30').catch(() => ({ entries: [] })),
       ]);
       setSandboxInfo(info);
+      setHostsText((info?.allowed_hosts || []).join(', '));
       setSnapshots(data.snapshots || []);
+      setAuditEntries(audit.entries || []);
     } catch (err) {
       setNotice(err.message);
       setSandboxInfo(null);
@@ -126,12 +132,21 @@ export default function SandboxPreferences() {
         body: JSON.stringify(patch),
       });
       setSandboxInfo(updated);
+      setHostsText((updated?.allowed_hosts || []).join(', '));
       setNotice(`Sandbox updated: mode = ${updated.mode}, timeout = ${updated.timeout_seconds}s.`);
     } catch (err) {
       setNotice(err.message || String(err));
     } finally {
       setConfigBusy(false);
     }
+  };
+
+  const saveHostsPolicy = () => {
+    const list = hostsText
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean);
+    updateSandboxConfig({ allowed_hosts: list });
   };
 
   const createSnapshotNow = async () => {
@@ -210,11 +225,17 @@ export default function SandboxPreferences() {
             onChange={(e) => updateSandboxConfig({ mode: e.target.value })}
             className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-bold uppercase text-indigo-500 outline-none"
           >
+            <option value="docker">DOCKER (CONTAINER)</option>
             <option value="strict">STRICT</option>
             <option value="permissive">PERMISSIVE</option>
             <option value="off">OFF</option>
           </select>
           {sandboxInfo?.mode && <p className="text-[10px] leading-snug text-zinc-600 dark:text-zinc-400">{MODE_TEXT[sandboxInfo.mode]}</p>}
+          {sandboxInfo && (
+            <p className="text-[10px] text-zinc-500">
+              Docker: <b className={sandboxInfo.docker_available ? 'text-emerald-500' : 'text-zinc-500'}>{sandboxInfo.docker_available ? `ready (${sandboxInfo.docker_version})` : 'not detected (falls back to STRICT)'}</b>
+            </p>
+          )}
         </div>
         <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-1.5">
           <label htmlFor="sm-sandbox-timeout" className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 block">Execution Timeout</label>
@@ -238,6 +259,64 @@ export default function SandboxPreferences() {
             {snapshots.length} saved
           </p>
           <p className="mt-1 text-[10px] leading-snug text-zinc-600 dark:text-zinc-400">Separate from the runs above, which are always undoable.</p>
+        </div>
+      </div>
+
+      {/* Network Egress & Container Isolation Policy */}
+      <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="font-bold">Network Egress &amp; Container Policy</span>
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+              Blocks non-allowlisted outbound hosts in STRICT/DOCKER modes and sets container networking.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(sandboxInfo?.egress_enforcement ?? true)}
+              disabled={!sandboxInfo || configBusy}
+              onChange={(e) => updateSandboxConfig({ egress_enforcement: e.target.checked })}
+              className="rounded border-zinc-300 dark:border-zinc-700"
+            />
+            Enforce host allowlist
+          </label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div>
+            <label htmlFor="sm-docker-net" className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 block mb-1">Docker Network</label>
+            <select
+              id="sm-docker-net"
+              value={sandboxInfo?.docker_network || 'none'}
+              disabled={!sandboxInfo || configBusy}
+              onChange={(e) => updateSandboxConfig({ docker_network: e.target.value })}
+              className="w-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-2.5 py-1.5 text-xs font-bold outline-none"
+            >
+              <option value="none">Air-gapped (none)</option>
+              <option value="bridge">Bridge (allowlisted)</option>
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="sm-allowed-hosts" className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 block mb-1">Allowed Outbound Hosts (comma-separated)</label>
+            <div className="flex gap-2">
+              <input
+                id="sm-allowed-hosts"
+                type="text"
+                value={hostsText}
+                onChange={(e) => setHostsText(e.target.value)}
+                placeholder="127.0.0.1, localhost, github.com, pypi.org"
+                className="min-w-0 flex-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-1.5 font-mono text-xs outline-none"
+              />
+              <button
+                type="button"
+                disabled={!sandboxInfo || configBusy}
+                onClick={saveHostsPolicy}
+                className="rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-3 py-1.5 text-xs font-bold disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                Save Hosts
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -307,6 +386,51 @@ export default function SandboxPreferences() {
                   <RotateCcw className="w-3 h-3" />
                   Restore
                 </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Live Sandbox Audit Log */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold">Sandbox Audit Log ({auditEntries.length})</span>
+          <button
+            type="button"
+            onClick={fetchSandboxData}
+            disabled={loading}
+            className="px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            Refresh Audit
+          </button>
+        </div>
+        {auditEntries.length === 0 ? (
+          <div className="p-3 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-[11px] text-zinc-600 dark:text-zinc-400">
+            No sandboxed command executions recorded yet.
+          </div>
+        ) : (
+          <div className="space-y-1.5 max-h-56 overflow-y-auto">
+            {auditEntries.map((entry, idx) => (
+              <div
+                key={`${entry.ts}-${idx}`}
+                className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 text-[11px] flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <span className="font-mono text-zinc-800 dark:text-zinc-200 break-all">{entry.command}</span>
+                  {entry.reason && (
+                    <p className="text-[10px] text-amber-500 mt-0.5">{entry.reason}</p>
+                  )}
+                </div>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                  entry.status === 'ok'
+                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                    : entry.status === 'blocked'
+                      ? 'bg-red-500/10 text-red-500 border border-red-500/20'
+                      : 'bg-amber-500/10 text-amber-500 border border-amber-500/20'
+                }`}>
+                  {entry.status}
+                </span>
               </div>
             ))}
           </div>

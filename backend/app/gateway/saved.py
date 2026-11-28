@@ -15,7 +15,7 @@ from typing import Dict
 
 logger = logging.getLogger(__name__)
 
-PLATFORMS = ("telegram", "slack", "whatsapp")
+PLATFORMS = ("telegram", "slack", "discord", "whatsapp")
 _FIELDS = ("default_chat_id", "default_channel_id", "trigger_mode", "enabled")
 _SEALED = ("app_token",)          # a second secret: Slack's app-level token
 _TOKENLESS = ("whatsapp",)        # uses a local Linked Devices browser profile instead of a bot token
@@ -113,10 +113,16 @@ def load() -> Dict[str, Dict]:
 
 async def reconnect() -> Dict[str, bool]:
     """Start every saved bot; what each did."""
+    from app.gateway.discord_bot import DiscordGateway
     from app.gateway.slack_bot import SlackGateway
     from app.gateway.telegram_bot import TelegramGateway
     from app.gateway.whatsapp_bot import WhatsAppGateway
-    gateways = {"telegram": TelegramGateway, "slack": SlackGateway, "whatsapp": WhatsAppGateway}
+    gateways = {
+        "telegram": TelegramGateway,
+        "slack": SlackGateway,
+        "discord": DiscordGateway,
+        "whatsapp": WhatsAppGateway,
+    }
     started = {}
     for platform, config in load().items():
         gateway = gateways[platform].get_instance()

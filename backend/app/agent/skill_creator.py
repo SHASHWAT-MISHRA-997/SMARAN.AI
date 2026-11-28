@@ -251,6 +251,24 @@ class SkillCreator:
         except FileNotFoundError:
             raise KeyError(name)
 
+    def delete_skill(self, name: str) -> bool:
+        """Remove a published skill (.md and memory record)."""
+        safe = _sanitize_name(name)
+        if not safe:
+            raise KeyError(name)
+        removed = False
+        filepath = os.path.join(self.skills_dir, safe + ".md")
+        if os.path.isfile(filepath):
+            os.remove(filepath)
+            removed = True
+        from app.agent.memory import get_memory
+        memory = get_memory()
+        if hasattr(memory, "delete_skill") and memory.delete_skill(name):
+            removed = True
+        if not removed:
+            raise KeyError(name)
+        return True
+
     def list_skills(self) -> List[Dict[str, Any]]:
         """List the published skills (what agents are shown)."""
         skills = []
@@ -333,13 +351,14 @@ class SkillCreator:
     @staticmethod
     def extract_skill_from_session(task: str, steps_taken: int,
                                    tools_used: List[str],
-                                   summary: str) -> Optional[Dict]:
+                                   summary: str,
+                                   tool_trace: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict]:
         """Analyze a completed session and suggest a skill extraction.
 
         Returns a skill definition dict if the session was complex enough
         to warrant skill creation, None otherwise.
         """
-        if steps_taken < 5 or len(set(tools_used)) < 3:
+        if steps_taken < 3 or len(set(tools_used)) < 2:
             return None
 
         # Infer triggers from the task description
@@ -364,10 +383,44 @@ class SkillCreator:
         if not triggers:
             triggers = [task_lower.split()[0] if task_lower.split() else "general"]
 
+        steps: List[str] = []
+        if tool_trace:
+            verb_map = {
+                "read_file": "Read",
+                "edit_file": "Edit",
+                "write_file": "Write",
+                "multi_edit": "Multi-edit",
+                "run_command": "Run verification",
+                "verify_app": "Verify app",
+                "diagnostics": "Check diagnostics",
+                "web_search": "Search web",
+                "git": "Git",
+            }
+            for item in tool_trace:
+                if not isinstance(item, dict) or not item.get("ok", True):
+                    continue
+                tname = str(item.get("tool") or "").strip()
+                target = str(item.get("target") or "").strip()
+                if not tname:
+                    continue
+                try:
+                    from app.guardian import mask_text
+                    target, _ = mask_text(target, contacts=False)
+                except Exception:
+                    pass
+                prefix = verb_map.get(tname, f"Use {tname}")
+                step_line = f"{prefix}: {target[:120]}" if target else prefix
+                if step_line not in steps:
+                    steps.append(step_line)
+                    if len(steps) >= 12:
+                        break
+        if not steps:
+            steps = [f"Used {tool}" for tool in dict.fromkeys(tools_used)]
+
         return {
             "name": f"auto_{_sanitize_name(task[:40])}",
             "description": summary[:200] if summary else task[:200],
-            "steps": [f"Used {tool}" for tool in dict.fromkeys(tools_used)],
+            "steps": steps,
             "triggers": triggers,
             "tags": ["auto-generated"],
         }

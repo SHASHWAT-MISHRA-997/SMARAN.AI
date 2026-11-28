@@ -60,11 +60,16 @@ def run_in_docker(
     image: str = "",
     memory_limit: str = "2g",
     cpus: str = "2.0",
-    network: str = "bridge",
+    network: str = "none",
+    read_only: bool = False,
     env: Optional[Dict[str, str]] = None,
 ):
     """Run ``command`` inside an ephemeral Docker container mounting ``cwd``."""
     from app.agent.sandbox import CommandResult, run_tree
+
+    net = (network or "none").strip().lower()
+    if net not in ("none", "bridge"):
+        raise ValueError("Docker sandbox network must be 'none' or 'bridge'.")
 
     selected_image = (image or os.getenv("SMARAN_SANDBOX_IMAGE", "python:3.11-slim")).strip()
     abs_cwd = os.path.abspath(cwd)
@@ -80,9 +85,13 @@ def run_in_docker(
         "--memory", str(memory_limit or "2g"),
         "--cpus", str(cpus or "2.0"),
         "--pids-limit", "256",
+        "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges",
-        "--network", str(network or "bridge"),
+        "--tmpfs", "/tmp:rw,nosuid,size=256m",
+        "--network", net,
     ]
+    if read_only:
+        cmd_parts.append("--read-only")
     if env:
         for k, v in env.items():
             if re_safe_env(k):

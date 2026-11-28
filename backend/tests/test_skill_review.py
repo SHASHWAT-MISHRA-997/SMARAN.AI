@@ -86,3 +86,72 @@ def test_learned_skills_reach_the_agent_prompt(creator, monkeypatch, tmp_path):
         return [e async for e in loop.run("make the weekly report", root=str(tmp_path), approve=None)]
     asyncio.run(go())
     assert "Weekly report" in seen[0][0]["content"]
+
+
+def test_skill_trace_synthesis_improve_match_and_delete(creator, monkeypatch):
+    fake_db = {}
+
+    def _save_skill(name, desc, steps, triggers):
+        fake_db[name] = {
+            "name": name,
+            "description": desc,
+            "steps": steps,
+            "triggers": triggers,
+            "usage_count": 1,
+        }
+
+    fake_memory = SimpleNamespace(
+        save_skill=_save_skill,
+        store=lambda **k: None,
+        get_skills=lambda: list(fake_db.values()),
+        find_matching_skills=lambda q: [s for s in fake_db.values() if any(t in q.lower() for t in s["triggers"])],
+        delete_skill=lambda name: bool(fake_db.pop(name, None)),
+        get_user_model=lambda: {},
+        search=lambda q, limit=3: [],
+    )
+    monkeypatch.setattr("app.agent.memory.get_memory", lambda: fake_memory)
+
+    candidate = creator.extract_skill_from_session(
+        task="Run tests and fix bug in auth",
+        steps_taken=3,
+        tools_used=["read_file", "edit_file", "run_command"],
+        summary="Fixed auth token bug cleanly",
+        tool_trace=[
+            {"tool": "read_file", "target": "app/auth.py", "ok": True},
+            {"tool": "edit_file", "target": "app/auth.py", "ok": True},
+            {"tool": "run_command", "target": "pytest -q AIzaSySecretKey123456789012345678901234", "ok": True},
+        ],
+    )
+    assert candidate is not None
+    assert candidate["steps"][0] == "Read: app/auth.py"
+    assert candidate["steps"][1] == "Edit: app/auth.py"
+    assert "AIzaSySecretKey" not in candidate["steps"][2]
+
+    from app.main import app
+
+    app.dependency_overrides[get_current_user_dep] = lambda: SimpleNamespace(id=1)
+    try:
+        client = TestClient(app, client=("127.0.0.1", 50000))
+        creator.create_skill(
+            candidate["name"],
+            candidate["description"],
+            candidate["steps"],
+            candidate["triggers"],
+        )
+        m_res = client.get("/api/agent/skills/match", params={"q": "please fix bug in auth"})
+        assert m_res.status_code == 200
+        assert any(s["name"] == candidate["name"] for s in m_res.json()["matches"])
+
+        imp_res = client.post(
+            f"/api/agent/skills/{candidate['name']}/improve",
+            json={"feedback": "Always run oxlint too", "steps": ["Read: app/auth.py", "Run tests + lint"]},
+        )
+        assert imp_res.status_code == 200
+        assert imp_res.json()["version"] == "1.1"
+        assert imp_res.json()["steps"] == ["Read: app/auth.py", "Run tests + lint"]
+
+        del_res = client.delete(f"/api/agent/skills/{candidate['name']}")
+        assert del_res.status_code == 200
+        assert creator.list_skills() == []
+    finally:
+        app.dependency_overrides.pop(get_current_user_dep, None)

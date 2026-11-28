@@ -43,6 +43,8 @@ class SandboxConfig:
     docker_image: str = field(default_factory=lambda: os.getenv("SMARAN_SANDBOX_IMAGE", "python:3.11-slim"))
     docker_memory: str = field(default_factory=lambda: os.getenv("SMARAN_SANDBOX_MEMORY", "2g"))
     docker_cpus: str = field(default_factory=lambda: os.getenv("SMARAN_SANDBOX_CPUS", "2.0"))
+    docker_network: str = field(default_factory=lambda: os.getenv("SMARAN_SANDBOX_NETWORK", "none"))
+    egress_enforcement: bool = True
     allowed_hosts: List[str] = field(default_factory=lambda: [
         "127.0.0.1", "localhost", "github.com", "pypi.org",
         "npmjs.org", "registry.npmjs.org",
@@ -162,26 +164,87 @@ class Sandbox:
     # ── Command execution ───────────────────────────────────────────────
 
     def run(self, command: str, cwd: str, env: Optional[Dict] = None) -> CommandResult:
-        """Run a command inside the sandbox."""
+        """Run a command inside the sandbox and record it in the audit log."""
         if self.config.mode == SandboxMode.OFF:
-            return self._run_direct(command, cwd, env)
+            res = self._run_direct(command, cwd, env)
+            self._record_audit(command, cwd, "ok" if res.returncode == 0 else "error", res.returncode)
+            return res
 
         # Check for blocked commands
         block_reason = self._check_command(command)
         if block_reason:
             logger.warning("Sandbox blocked command: %s — %s", command[:80], block_reason)
+            self._record_audit(command, cwd, "blocked", -1, block_reason)
             return CommandResult(
                 returncode=-1, stdout="", stderr="",
                 blocked=True, block_reason=block_reason,
             )
 
         if self.config.mode == SandboxMode.PERMISSIVE:
-            return self._run_permissive(command, cwd, env)
+            res = self._run_permissive(command, cwd, env)
+        elif self.config.mode == SandboxMode.DOCKER:
+            res = self._run_docker(command, cwd, env)
+        else:
+            res = self._run_strict(command, cwd, env)
 
-        if self.config.mode == SandboxMode.DOCKER:
-            return self._run_docker(command, cwd, env)
+        status = "blocked" if res.blocked else ("timed_out" if res.timed_out else ("ok" if res.returncode == 0 else "error"))
+        self._record_audit(command, cwd, status, res.returncode, res.block_reason)
+        return res
 
-        return self._run_strict(command, cwd, env)
+    def _audit_path(self) -> str:
+        from app.config import settings
+        return os.path.join(settings.DATA_DIR, "sandbox_audit.jsonl")
+
+    def _record_audit(self, command: str, cwd: str, status: str,
+                      returncode: Optional[int] = None, reason: str = "") -> None:
+        cmd_preview = (command or "").strip()[:240]
+        try:
+            from app.guardian import mask_text
+            cmd_preview, _ = mask_text(cmd_preview, contacts=False)
+        except Exception:
+            pass
+        entry = {
+            "ts": round(time.time(), 3),
+            "mode": self.config.mode.value,
+            "command": cmd_preview,
+            "cwd": cwd,
+            "status": status,
+            "returncode": returncode,
+            "reason": (reason or "")[:200],
+        }
+        try:
+            path = self._audit_path()
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            lines = []
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as fh:
+                    lines = [ln for ln in fh.read().splitlines() if ln.strip()]
+            lines.append(json.dumps(entry, ensure_ascii=False))
+            lines = lines[-200:]
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+            os.replace(tmp, path)
+        except OSError:
+            pass
+
+    def audit_log(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """Return recent sandbox executions (newest first)."""
+        path = self._audit_path()
+        if not os.path.isfile(path):
+            return []
+        try:
+            with open(path, encoding="utf-8") as fh:
+                lines = [ln for ln in fh.read().splitlines() if ln.strip()]
+        except OSError:
+            return []
+        out: List[Dict[str, Any]] = []
+        for ln in reversed(lines[-max(1, min(int(limit), 200)):]):
+            try:
+                out.append(json.loads(ln))
+            except ValueError:
+                continue
+        return out
 
     def _run_docker(self, command: str, cwd: str,
                     env: Optional[Dict]) -> CommandResult:
@@ -208,12 +271,33 @@ class Sandbox:
             image=self.config.docker_image,
             memory_limit=self.config.docker_memory,
             cpus=self.config.docker_cpus,
+            network=self.config.docker_network,
             env=env,
         )
 
     def run_command(self, command: str, cwd: str, env: Optional[Dict] = None) -> CommandResult:
         """Alias for run to maintain compatibility with tools."""
         return self.run(command, cwd, env)
+
+    @staticmethod
+    def _extract_hosts(command: str) -> List[str]:
+        """Extract external hostnames from URLs and common network CLI commands."""
+        hosts: List[str] = []
+        for match in re.findall(r"https?://([^\s/'\":?#]+)", command or "", re.I):
+            hosts.append(match.strip("[]").lower())
+        net_cmd = re.finditer(
+            r"\b(?:curl|wget|iwr|invoke-webrequest|nc|ncat|scp|sftp)\b([^;&|\n]+)",
+            command or "",
+            re.I,
+        )
+        for m in net_cmd:
+            for tok in m.group(1).split():
+                tok_clean = tok.strip("\"'`,;")
+                if not tok_clean or tok_clean.startswith("-") or "://" in tok_clean:
+                    continue
+                if re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?|\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?|localhost(?::\d+)?", tok_clean, re.I):
+                    hosts.append(tok_clean.split(":")[0].lower())
+        return list(dict.fromkeys(hosts))
 
     def _check_command(self, command: str) -> str:
         """Check if a command is blocked. Returns reason or empty string."""
@@ -229,6 +313,24 @@ class Sandbox:
             if sys_path.lower() in cmd_lower and any(
                     w in cmd_lower for w in ("del ", "rm ", "rmdir", "move ", "mv ")):
                 return f"Modifying system path {sys_path} is not allowed."
+
+        if self.config.mode in (SandboxMode.STRICT, SandboxMode.DOCKER):
+            secret_rx = re.compile(
+                r"(?:\.ssh[/\\]|\bid_rsa\b|\bid_ed25519\b|\bsqlite\.db\b|\bgateway_saved\.json\b|\.keystore\b|\.jks\b|\bsmaran_kvm4_ed25519\b)",
+                re.I,
+            )
+            sec_m = secret_rx.search(command or "")
+            if sec_m:
+                return f"Accessing sensitive credential/database path ({sec_m.group(0)}) is blocked in {self.config.mode.value} sandbox mode."
+
+            if self.config.egress_enforcement:
+                for host in self._extract_hosts(command):
+                    if not self.is_host_allowed(host):
+                        allowed_preview = ", ".join(self.config.allowed_hosts[:6]) or "none"
+                        return (
+                            f"Outbound access to '{host}' is blocked by sandbox network policy "
+                            f"(allowed: {allowed_preview})."
+                        )
 
         return ""
 
@@ -420,15 +522,23 @@ class Sandbox:
 
     def is_host_allowed(self, host: str) -> bool:
         """Check if outbound connections to a host are allowed."""
-        if self.config.mode != SandboxMode.STRICT:
+        if self.config.mode not in (SandboxMode.STRICT, SandboxMode.DOCKER) or not self.config.egress_enforcement:
             return True
-        return host.lower() in [h.lower() for h in self.config.allowed_hosts]
+        target = (host or "").strip().lower().split(":")[0]
+        if not target:
+            return False
+        for entry in self.config.allowed_hosts:
+            allowed = (entry or "").strip().lower()
+            if allowed and (target == allowed or target.endswith("." + allowed)):
+                return True
+        return False
 
     def allow_host(self, host: str):
         """Add a host to the allowed list."""
-        if host not in self.config.allowed_hosts:
-            self.config.allowed_hosts.append(host)
-            logger.info("Added %s to sandbox network whitelist", host)
+        clean = (host or "").strip().lower()
+        if clean and clean not in [h.lower() for h in self.config.allowed_hosts]:
+            self.config.allowed_hosts.append(clean)
+            logger.info("Added %s to sandbox network whitelist", clean)
 
 
 # Global sandbox instance
@@ -449,8 +559,14 @@ def _load_saved_config() -> Dict[str, Any]:
         return {}
 
 
-def configure_sandbox(mode: Optional[str] = None, timeout_seconds: Optional[int] = None) -> SandboxConfig:
-    """Update and persist Sandbox mode / execution timeout."""
+def configure_sandbox(
+    mode: Optional[str] = None,
+    timeout_seconds: Optional[int] = None,
+    allowed_hosts: Optional[List[str]] = None,
+    docker_network: Optional[str] = None,
+    egress_enforcement: Optional[bool] = None,
+) -> SandboxConfig:
+    """Update and persist Sandbox mode, execution timeout, and egress policy."""
     sb = get_sandbox()
     if mode is not None:
         sb.config.mode = SandboxMode(str(mode).strip().lower())
@@ -459,11 +575,31 @@ def configure_sandbox(mode: Optional[str] = None, timeout_seconds: Optional[int]
         if t < 10 or t > 600:
             raise ValueError("Execution timeout must be between 10 and 600 seconds.")
         sb.config.timeout_seconds = t
+    if allowed_hosts is not None:
+        cleaned = [str(h).strip().lower() for h in allowed_hosts if str(h).strip()][:50]
+        sb.config.allowed_hosts = cleaned
+    if docker_network is not None:
+        net = str(docker_network).strip().lower()
+        if net not in ("none", "bridge"):
+            raise ValueError("Docker network must be 'none' or 'bridge'.")
+        sb.config.docker_network = net
+    if egress_enforcement is not None:
+        sb.config.egress_enforcement = bool(egress_enforcement)
     path = _config_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"mode": sb.config.mode.value, "timeout_seconds": sb.config.timeout_seconds}, f, indent=2)
+        json.dump(
+            {
+                "mode": sb.config.mode.value,
+                "timeout_seconds": sb.config.timeout_seconds,
+                "allowed_hosts": sb.config.allowed_hosts,
+                "docker_network": sb.config.docker_network,
+                "egress_enforcement": sb.config.egress_enforcement,
+            },
+            f,
+            indent=2,
+        )
     os.replace(tmp, path)
     return sb.config
 
@@ -480,5 +616,17 @@ def get_sandbox() -> Sandbox:
             mode = SandboxMode.PERMISSIVE
         timeout = int(saved.get("timeout_seconds") or 120)
         timeout = max(10, min(600, timeout))
-        _sandbox = Sandbox(SandboxConfig(mode=mode, timeout_seconds=timeout))
+        net = str(saved.get("docker_network") or os.getenv("SMARAN_SANDBOX_NETWORK", "none")).lower()
+        if net not in ("none", "bridge"):
+            net = "none"
+        egress = saved.get("egress_enforcement", True)
+        cfg = SandboxConfig(
+            mode=mode,
+            timeout_seconds=timeout,
+            docker_network=net,
+            egress_enforcement=bool(egress),
+        )
+        if isinstance(saved.get("allowed_hosts"), list):
+            cfg.allowed_hosts = [str(h).strip().lower() for h in saved["allowed_hosts"] if str(h).strip()][:50]
+        _sandbox = Sandbox(cfg)
     return _sandbox

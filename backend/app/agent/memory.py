@@ -301,6 +301,12 @@ class AgentMemory:
         )
         self._conn.commit()
 
+    def delete_skill(self, name: str) -> bool:
+        """Delete a learned skill by name. Returns True if removed."""
+        cur = self._conn.execute("DELETE FROM learned_skills WHERE name = ?", (name,))
+        self._conn.commit()
+        return bool(cur.rowcount)
+
     def find_matching_skills(self, query: str) -> List[Dict]:
         """Find skills whose triggers match the query."""
         all_skills = self.get_skills()

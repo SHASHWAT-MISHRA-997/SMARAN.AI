@@ -480,6 +480,15 @@ class CreateSkillRequest(BaseModel):
     tags: List[str] = Field(default_factory=list)
 
 
+@router.get("/skills/match")
+async def match_skills(q: str = "", _user=Depends(get_current_user_dep)):
+    """Find learned skills applicable to a task description."""
+    from app.agent.skill_creator import get_skill_creator
+    creator = get_skill_creator()
+    matches = creator.find_applicable_skills(q) if (q or "").strip() else []
+    return {"matches": matches, "query": q}
+
+
 @router.get("/skills")
 async def list_skills(_user=Depends(get_current_user_dep)):
     """List all autonomous and learned skills."""
@@ -493,19 +502,24 @@ async def list_skills(_user=Depends(get_current_user_dep)):
 async def create_skill(req: CreateSkillRequest, _user=Depends(get_current_user_dep)):
     """Register a new autonomous skill."""
     from app.agent.skill_creator import get_skill_creator
-    filepath = get_skill_creator().create_skill(
+    created = get_skill_creator().create_skill(
         name=req.name,
         description=req.description,
         steps=req.steps,
         triggers=req.triggers,
         tags=req.tags
     )
-    return {"status": "created", "path": filepath, "name": req.name}
+    return {"status": "created", "path": getattr(created, "filepath", ""), "name": req.name}
 
 
 class PublishSkill(BaseModel):
     steps: Optional[List[str]] = None
     description: Optional[str] = Field(None, max_length=1000)
+
+
+class ImproveSkillRequest(BaseModel):
+    feedback: str = Field(..., min_length=1, max_length=1000)
+    steps: Optional[List[str]] = None
 
 
 @router.post("/skills/{name}/publish")
@@ -520,6 +534,17 @@ async def publish_skill(name: str, req: PublishSkill, _user=Depends(get_current_
     return {"status": "published", "name": skill.name}
 
 
+@router.post("/skills/{name}/improve")
+async def improve_skill(name: str, req: ImproveSkillRequest, _user=Depends(get_current_user_dep)):
+    """Refine a published skill with feedback and optional revised steps."""
+    from app.agent.skill_creator import get_skill_creator
+    steps = [s.strip()[:500] for s in (req.steps or []) if s.strip()][:30] if req.steps is not None else None
+    skill = get_skill_creator().improve_skill(name, req.feedback.strip(), new_steps=steps)
+    if skill is None:
+        raise HTTPException(status_code=404, detail="No published skill with that name.")
+    return {"status": "improved", "name": skill.name, "version": skill.version, "steps": skill.steps}
+
+
 @router.delete("/skills/drafts/{name}")
 async def discard_skill(name: str, _user=Depends(get_current_user_dep)):
     from app.agent.skill_creator import get_skill_creator
@@ -528,6 +553,17 @@ async def discard_skill(name: str, _user=Depends(get_current_user_dep)):
     except (KeyError, ValueError):
         raise HTTPException(status_code=404, detail="There is no draft skill with that name.")
     return {"status": "discarded"}
+
+
+@router.delete("/skills/{name}")
+async def delete_skill(name: str, _user=Depends(get_current_user_dep)):
+    """Delete a published skill by name."""
+    from app.agent.skill_creator import get_skill_creator
+    try:
+        get_skill_creator().delete_skill(name)
+    except (KeyError, ValueError):
+        raise HTTPException(status_code=404, detail="No published skill with that name.")
+    return {"status": "deleted", "name": name}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -640,6 +676,9 @@ class SnapshotRestoreRequest(BaseModel):
 class SandboxConfigUpdate(BaseModel):
     mode: Optional[str] = None
     timeout_seconds: Optional[int] = None
+    allowed_hosts: Optional[List[str]] = None
+    docker_network: Optional[str] = None
+    egress_enforcement: Optional[bool] = None
 
 
 def _sandbox_payload(sb) -> Dict[str, Any]:
@@ -649,6 +688,8 @@ def _sandbox_payload(sb) -> Dict[str, Any]:
         "mode": sb.config.mode.value,
         "timeout_seconds": sb.config.timeout_seconds,
         "allowed_hosts": sb.config.allowed_hosts,
+        "egress_enforcement": sb.config.egress_enforcement,
+        "docker_network": sb.config.docker_network,
         "snapshots_count": len(sb.list_snapshots()),
         "docker_available": docker_ok,
         "docker_version": docker_info if docker_ok else "",
@@ -665,13 +706,26 @@ async def get_sandbox_status():
 
 @router.put("/sandbox/config")
 async def update_sandbox_config(req: SandboxConfigUpdate, _user=Depends(get_current_user_dep)):
-    """Update and persist sandbox mode and execution timeout."""
+    """Update and persist sandbox mode, execution timeout, and egress policy."""
     from app.agent.sandbox import configure_sandbox, get_sandbox
     try:
-        configure_sandbox(mode=req.mode, timeout_seconds=req.timeout_seconds)
+        configure_sandbox(
+            mode=req.mode,
+            timeout_seconds=req.timeout_seconds,
+            allowed_hosts=req.allowed_hosts,
+            docker_network=req.docker_network,
+            egress_enforcement=req.egress_enforcement,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _sandbox_payload(get_sandbox())
+
+
+@router.get("/sandbox/audit")
+async def get_sandbox_audit(limit: int = 50, _user=Depends(get_current_user_dep)):
+    """Return recent sandbox command executions (blocked, timed out, and completed)."""
+    from app.agent.sandbox import get_sandbox
+    return {"entries": get_sandbox().audit_log(limit)}
 
 
 @router.get("/sandbox/snapshots")
@@ -778,6 +832,9 @@ def _gateway(platform: str):
     if platform == "slack":
         from app.gateway.slack_bot import SlackGateway
         return SlackGateway.get_instance()
+    if platform == "discord":
+        from app.gateway.discord_bot import DiscordGateway
+        return DiscordGateway.get_instance()
     if platform == "whatsapp":
         from app.gateway.whatsapp_bot import WhatsAppGateway
         return WhatsAppGateway.get_instance()
@@ -802,13 +859,11 @@ async def get_gateway_status(_user=Depends(get_current_user_dep)):
                 "owners": len(gw.pairing.owners()), "name": getattr(gw, "bot_name", ""),
                 "problem": getattr(gw, "last_error", "") or ""}
 
-    # The Discord bot and the webhook gateway were removed (owner's decision,
-    # 2026-10-09) - neither had ever been used for real. Slack came in 1.1.28.
-    # Real 2-way WhatsApp Linked Device gateway added in 1.1.81.
     return {
         "whatsapp": _gateway("whatsapp").status_dict(),
         "telegram": bot(TelegramGateway.get_instance()),
         "slack": bot(_gateway("slack")),
+        "discord": bot(_gateway("discord")),
     }
 
 
@@ -854,7 +909,7 @@ async def unpair_gateway(platform: str, _user=Depends(get_current_user_dep)):
 
 @router.post("/gateway/{platform}/start")
 async def start_gateway(platform: str, req: GatewayStartRequest, _user=Depends(get_current_user_dep)):
-    """Start a chat gateway (WhatsApp, Telegram, or Slack)."""
+    """Start a chat gateway (WhatsApp, Telegram, Slack, or Discord)."""
     config = req.model_dump(exclude_none=True)
     gateway = _gateway(platform)
     ok = await gateway.start(config)
