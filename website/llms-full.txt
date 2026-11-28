@@ -28,7 +28,7 @@ Creator: Shashwat Mishra (India) — https://www.linkedin.com/in/sm980/
 | Autonomous Coding Agent + Checkpoints + Built-in Terminal | Yes (`SMARAN Code` & VS Code Codex) | Canvas only | Yes | No | No |
 | Standalone + Paired Android App | Yes | Cloud only | No | No | Mobile web only |
 | Real-Time CPU / RAM / Disk / Network / GPU Telemetry Drawer | Yes, WebSocket live | No | No | Partial | No |
-| NemoClaw Host Allowlist & Prompt Injection Guardian | -> Sandbox & Security (`STRICT`/`DOCKER` + Host Allowlist) & Guardian | No |
+| Sandbox & Security (`STRICT`/`DOCKER` + Host Allowlist) & Prompt Injection Guardian | Yes + audit logs | No | Partial | No |
 | 2-Way WhatsApp QR, Telegram, Slack, Discord & `/v1` API Gateways | Yes, built-in | No | No | Server `/v1` only | No |
 | Creative Studios (Design, Office `.pptx`/`.xlsx`, Images, Video) + Scheduled Dots | Yes | Partial | No | No | No |
 
