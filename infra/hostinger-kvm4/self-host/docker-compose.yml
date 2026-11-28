@@ -28,6 +28,7 @@ services:
       SMARAN_SANDBOX_MODE: ${SMARAN_SANDBOX_MODE:-strict}
       SMARAN_SANDBOX_NETWORK: ${SMARAN_SANDBOX_NETWORK:-none}
       SMARAN_AUTO_PULL_MODEL: "1"
+      SMARAN_ALLOW_REMOTE_OWNER_SETUP: "1"
     volumes:
       - smaran_data:/app/data
       - ./workspace:/workspace

@@ -31,6 +31,7 @@ services:
       OLLAMA_URL: http://ollama:11434
       INFERENCE_ENGINE: ollama
       SMARAN_AUTO_PULL_MODEL: "0"
+      SMARAN_ALLOW_REMOTE_OWNER_SETUP: "1"
     volumes:
       - workstation_data:/app/data
       - ./workspace:/workspace

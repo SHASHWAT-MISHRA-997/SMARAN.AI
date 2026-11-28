@@ -38,6 +38,7 @@ from __future__ import annotations
 from app import sessions as _sessions
 import hmac
 import json
+import os
 import re
 import secrets
 from datetime import datetime, timedelta
@@ -217,9 +218,13 @@ def make_router(get_db, hash_password, verify_password, verify_password_strength
         was a key anyone could cut. Other devices join by pairing (a code
         shown on this screen) or sign in to an account made here."""
         client = request.client.host if request.client else ""
-        if client not in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient"):
-            raise HTTPException(403, "Accounts can only be created on the computer running SMARAN.AI. "
-                                     "To use it from another device, pair it from Settings -> Connectors & Devices.")
+        is_loopback = client in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost", "testclient")
+        if not is_loopback:
+            allow_remote_setup = os.getenv("SMARAN_ALLOW_REMOTE_OWNER_SETUP", "").strip().lower() in ("1", "true", "yes")
+            has_password_account = db.query(User).filter(User.password_hash.isnot(None)).first() is not None
+            if not (allow_remote_setup and not has_password_account):
+                raise HTTPException(403, "Accounts can only be created on the computer running SMARAN.AI. "
+                                         "To use it from another device, pair it from Settings -> Connectors & Devices.")
         email = normalise_email(payload.email)
         check_strength(payload.password)
 
