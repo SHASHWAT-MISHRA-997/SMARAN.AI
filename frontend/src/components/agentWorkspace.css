@@ -1,10 +1,17 @@
 .agent-workspace-heading {
   padding: 1.15rem;
-  border: 1px solid color-mix(in srgb, #818cf8 32%, transparent);
+  border: 1px solid var(--lg-border-outer, color-mix(in srgb, #818cf8 32%, transparent));
   border-radius: 1.25rem;
-  background: radial-gradient(circle at top right, #6366f122, transparent 55%),
-    linear-gradient(135deg, #6366f114, #a855f70e 65%, transparent);
-  backdrop-filter: blur(14px);
+  background-image:
+    var(--lg-sheen, linear-gradient(125deg, rgba(255, 255, 255, 0.25), transparent 50%)),
+    radial-gradient(circle at top right, #6366f122, transparent 55%),
+    var(--lg-surface, linear-gradient(135deg, #6366f114, #a855f70e 65%, transparent));
+  -webkit-backdrop-filter: blur(var(--lg-blur, 24px)) saturate(var(--lg-sat, 190%));
+  backdrop-filter: blur(var(--lg-blur, 24px)) saturate(var(--lg-sat, 190%));
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top, rgba(255, 255, 255, 0.5)),
+    inset 0 -1px 0 var(--lg-rim-bottom, rgba(255, 255, 255, 0.08)),
+    var(--lg-shadow, 0 12px 34px -12px rgba(15, 23, 42, 0.14));
 }
 
 .agent-search {
@@ -13,10 +20,35 @@
   gap: 0.65rem;
   min-height: 2.875rem;
   padding-inline: 0.95rem;
-  border: 1px solid color-mix(in srgb, #818cf8 35%, transparent);
+  border: 1px solid var(--lg-border-outer, color-mix(in srgb, #818cf8 35%, transparent));
   border-radius: 1rem;
-  background: color-mix(in srgb, #6366f1 6%, transparent);
-  backdrop-filter: blur(10px);
+  background: var(--lg-surface-input, color-mix(in srgb, #6366f1 6%, transparent));
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.08),
+    inset 0 -1px 0 var(--lg-rim-bottom, rgba(255, 255, 255, 0.08));
+}
+
+.agent-directory-card {
+  background-image: var(--lg-sheen), var(--lg-surface);
+  -webkit-backdrop-filter: blur(var(--lg-blur, 24px)) saturate(var(--lg-sat, 190%));
+  backdrop-filter: blur(var(--lg-blur, 24px)) saturate(var(--lg-sat, 190%));
+  border-color: var(--lg-border-outer, rgba(129, 140, 248, 0.24));
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top, rgba(255, 255, 255, 0.5)),
+    inset 0 -1px 0 var(--lg-rim-bottom, rgba(255, 255, 255, 0.06)),
+    var(--lg-shadow);
+  transition: transform 0.3s var(--lg-spring, ease), border-color 0.25s ease, box-shadow 0.28s ease;
+}
+
+.agent-directory-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--lg-border-strong, rgba(129, 140, 248, 0.45));
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top, rgba(255, 255, 255, 0.65)),
+    inset 0 -1px 0 var(--lg-rim-bottom, rgba(255, 255, 255, 0.08)),
+    var(--lg-shadow-hover);
 }
 
 .agent-search:focus-within {
@@ -41,4 +73,14 @@
   .phone-document-workspace :is(input, select, textarea) { font-size: 1rem; }
   .agent-studio-panel :is(audio, video, img) { max-width: 100%; }
   .agent-studio-panel pre { max-width: 100%; overflow-x: auto; }
+}
+
+.agent-workspace-heading {
+  animation: lg-rise-in 0.38s var(--lg-spring, cubic-bezier(0.22, 1.36, 0.36, 1)) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-workspace-heading {
+    animation: none !important;
+  }
 }

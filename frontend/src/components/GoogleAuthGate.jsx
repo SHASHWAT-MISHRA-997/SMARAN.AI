@@ -5,6 +5,14 @@ import { PROVIDERS, enabledProviders, isNative, providerLabel, startOAuth } from
 import * as localAccount from '../utils/localAccount';
 import * as localChat from '../utils/localChat';
 import { API_BASE } from '../context/AuthContext';
+import TypewriterText from './TypewriterText';
+
+const AUTH_TAGLINES = [
+  'Autonomous Intelligence Runtime',
+  'Local & Cloud Multi-LLM Engine',
+  'Private Voice, Vision & Coding Agent',
+  'PC, Mobile & Web Neural OS',
+];
 
 export const GOOGLE_STORAGE_KEY = 'smaran_google_user';
 
@@ -453,7 +461,7 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
       </div>
 
       <div className="relative z-10 w-full min-w-0 max-w-[460px] my-auto shrink-0">
-        <div className="relative rounded-2xl border border-red-500/25 bg-zinc-950/95 p-4 sm:p-8 shadow-[0_0_60px_rgba(239,68,68,0.18)] backdrop-blur-md">
+        <div className="lg-auth-card relative rounded-2xl border border-red-500/25 bg-zinc-950/95 p-4 sm:p-8 shadow-[0_0_60px_rgba(239,68,68,0.18)] backdrop-blur-md">
           <span className="pointer-events-none absolute left-0 top-0 h-4 w-4 border-l-2 border-t-2 border-red-500/60 rounded-tl-xl" />
           <span className="pointer-events-none absolute right-0 top-0 h-4 w-4 border-r-2 border-t-2 border-red-500/60 rounded-tr-xl" />
           <span className="pointer-events-none absolute left-0 bottom-0 h-4 w-4 border-l-2 border-b-2 border-red-500/60 rounded-bl-xl" />
@@ -481,9 +489,9 @@ const GoogleAuthGate = ({ children, onUserChange }) => {
               <span className="text-red-500">.</span>
               <span>AI</span>
             </h1>
-            <div className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-red-500/25 bg-red-500/10 px-3 py-0.5 text-[11px] font-semibold text-red-300">
-              <Sparkles className="h-3 w-3 text-red-400" />
-              <span>Autonomous Intelligence Runtime</span>
+            <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-red-500/35 bg-red-500/12 px-3.5 py-1 text-[11px] font-semibold text-red-200 shadow-[0_0_20px_rgba(239,68,68,0.22),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-md">
+              <Sparkles className="h-3 w-3 shrink-0 text-red-400" />
+              <TypewriterText phrases={AUTH_TAGLINES} />
             </div>
           </div>
 

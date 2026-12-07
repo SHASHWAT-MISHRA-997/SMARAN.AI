@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.33.2
+
+- **Apple Liquid Glass UI & interactive highlights.** Added translucent optical
+  glass surfaces with specular rim lighting, pointer-tracked caustic glints,
+  staggered card entrances, and a clickable glowing typewriter prompt pill in
+  the SMARAN.AI Codex panel.
+
 ## 2.33.1
 
 - **Neural Engine UI redesign.** Upgraded the SMARAN.AI Codex panel with a

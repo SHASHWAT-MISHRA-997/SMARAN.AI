@@ -18,6 +18,7 @@ import CrmWorkspace from './CrmWorkspace';
 import MediaToolsStudio from './MediaToolsStudio';
 import MeetingBar from './MeetingBar';
 import LiveVisionStudio from './LiveVisionStudio';
+import TypewriterText from './TypewriterText';
 import {
   createPhoneAgent,
   deletePhoneAgent,
@@ -578,6 +579,22 @@ function AgentWorkspace({ owner, active, onNavigate, onSectionChange, onOpenPair
               {tab === 'store' ? t('specialist_library', 'Specialist Library') : tab === 'studio' ? studioTitle : t('all_agents', 'All Agents')}
             </h1>
             {subtitle && <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-0.5 leading-relaxed">{subtitle}</p>}
+            {tab === 'directory' && (
+              <div className="mt-2.5">
+                <span className="lg-typewriter-pill lg-highlight-pill inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold text-indigo-900 dark:text-indigo-100">
+                  <Sparkles className="w-3 h-3 shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+                  <span className="truncate">
+                    <TypewriterText
+                      phrases={[
+                        'Autonomous coding, research, slides, video & browser agents',
+                        'Launch specialist studios with one click',
+                        'Powered by local Ollama or BYOK cloud models',
+                      ]}
+                    />
+                  </span>
+                </span>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {tab !== 'directory' && (

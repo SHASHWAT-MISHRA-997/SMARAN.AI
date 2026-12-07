@@ -1931,3 +1931,362 @@ code.act-target {
     background: rgba(255, 255, 255, 0.07);
     color: #ffffff;
 }
+
+/* =====================================================================
+   Apple Liquid Glass Design System — VS Code Coding Agent Panel
+   ===================================================================== */
+
+@keyframes lg-ext-rise {
+    from { opacity: 0; transform: translateY(10px) scale(0.985); }
+    to   { opacity: 1; transform: none; }
+}
+
+@keyframes lg-ext-caret {
+    0%, 48% { opacity: 1; }
+    52%, 100% { opacity: 0.16; }
+}
+
+header {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.10) 0%, transparent 50%),
+        linear-gradient(180deg, rgba(24, 27, 40, 0.72), rgba(14, 16, 24, 0.64));
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    backdrop-filter: blur(24px) saturate(190%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+        0 8px 24px -10px rgba(0, 0, 0, 0.45);
+}
+
+button.icon,
+#folder {
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    backdrop-filter: blur(14px) saturate(180%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    transition: transform 0.24s cubic-bezier(0.22, 1.36, 0.36, 1), border-color 0.2s ease, background 0.2s ease, box-shadow 0.24s ease;
+}
+
+button.icon:active,
+#folder:active {
+    transform: scale(0.95);
+}
+
+#status.status {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.08) 0%, transparent 50%),
+        linear-gradient(90deg, rgba(99, 102, 241, 0.16), rgba(139, 92, 246, 0.14));
+    -webkit-backdrop-filter: blur(18px) saturate(185%);
+    backdrop-filter: blur(18px) saturate(185%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.welcome-hero {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.02) 28%, transparent 52%),
+        linear-gradient(145deg, rgba(99, 102, 241, 0.22) 0%, rgba(16, 22, 42, 0.72) 55%, rgba(56, 189, 248, 0.14) 100%);
+    -webkit-backdrop-filter: blur(26px) saturate(195%);
+    backdrop-filter: blur(26px) saturate(195%);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.24),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+        0 18px 42px -12px rgba(0, 0, 0, 0.55);
+    animation: lg-ext-rise 0.38s cubic-bezier(0.22, 1.36, 0.36, 1) both;
+}
+
+.welcome-badge {
+    background: linear-gradient(148deg, rgba(99, 102, 241, 0.24), rgba(56, 189, 248, 0.12));
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    backdrop-filter: blur(14px) saturate(180%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 4px 16px -4px rgba(99, 102, 241, 0.35);
+}
+
+.welcome-typer-pill {
+    margin-top: 11px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(129, 140, 248, 0.42);
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.16) 0%, transparent 52%),
+        linear-gradient(148deg, rgba(99, 102, 241, 0.22), rgba(15, 23, 42, 0.58));
+    -webkit-backdrop-filter: blur(16px) saturate(190%);
+    backdrop-filter: blur(16px) saturate(190%);
+    color: #e0e7ff;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        0 8px 22px -8px rgba(99, 102, 241, 0.38);
+    transition: transform 0.26s cubic-bezier(0.22, 1.36, 0.36, 1), border-color 0.22s ease, box-shadow 0.24s ease;
+}
+
+.welcome-typer-pill:hover {
+    transform: translateY(-1px);
+    border-color: rgba(165, 180, 252, 0.72);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.34),
+        0 12px 26px -6px rgba(99, 102, 241, 0.48);
+}
+
+.welcome-typer-pill:active {
+    transform: scale(0.97);
+}
+
+.welcome-typer-pill #welcomeTyperText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lg-caret {
+    display: inline-block;
+    width: 2px;
+    height: 1.05em;
+    border-radius: 999px;
+    background: #93c5fd;
+    box-shadow: 0 0 8px rgba(147, 197, 253, 0.9);
+    animation: lg-ext-caret 1s step-end infinite;
+}
+
+.cap-card,
+.welcome-examples .try {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.09) 0%, transparent 50%),
+        linear-gradient(150deg, rgba(28, 32, 46, 0.62), rgba(15, 17, 26, 0.56));
+    -webkit-backdrop-filter: blur(20px) saturate(185%);
+    backdrop-filter: blur(20px) saturate(185%);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+        0 10px 26px -10px rgba(0, 0, 0, 0.44);
+    transition: transform 0.28s cubic-bezier(0.22, 1.36, 0.36, 1), border-color 0.22s ease, box-shadow 0.24s ease;
+    animation: lg-ext-rise 0.36s cubic-bezier(0.22, 1.36, 0.36, 1) both;
+}
+
+.cap-card:nth-child(1), .welcome-examples .try:nth-child(1) { animation-delay: 50ms; }
+.cap-card:nth-child(2), .welcome-examples .try:nth-child(2) { animation-delay: 100ms; }
+.cap-card:nth-child(3), .welcome-examples .try:nth-child(3) { animation-delay: 150ms; }
+.cap-card:nth-child(4), .welcome-examples .try:nth-child(4) { animation-delay: 200ms; }
+
+.cap-card:hover,
+.welcome-examples .try:hover {
+    border-color: rgba(129, 140, 248, 0.52);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.26),
+        0 14px 32px -10px rgba(99, 102, 241, 0.30);
+    transform: translateY(-2px);
+}
+
+.welcome-examples .try:active {
+    transform: scale(0.98);
+}
+
+/* Pointer-tracked specular caustic highlight on extension surfaces */
+[data-lg-hover="1"].cap-card,
+[data-lg-hover="1"].welcome-examples .try,
+[data-lg-hover="1"].composer-capsule,
+[data-lg-hover="1"].agy-steps-card,
+[data-lg-hover="1"].item.tool,
+[data-lg-hover="1"].item.you,
+[data-lg-hover="1"].item.act {
+    background-image:
+        radial-gradient(220px circle at var(--lg-x, 50%) var(--lg-y, 50%), rgba(255, 255, 255, 0.14), rgba(99, 102, 241, 0.12) 38%, transparent 72%),
+        linear-gradient(125deg, rgba(255, 255, 255, 0.10) 0%, transparent 50%),
+        linear-gradient(150deg, rgba(28, 32, 46, 0.68), rgba(15, 17, 26, 0.62));
+}
+
+.welcome-hero[data-lg-hover="1"] {
+    border-color: rgba(129, 140, 248, 0.45);
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.30),
+        0 20px 46px -12px rgba(99, 102, 241, 0.28);
+}
+
+.composer-capsule {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 28%, transparent 54%),
+        linear-gradient(155deg, rgba(28, 31, 44, 0.72), rgba(16, 18, 26, 0.78));
+    -webkit-backdrop-filter: blur(24px) saturate(185%);
+    backdrop-filter: blur(24px) saturate(185%);
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.22),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+        0 16px 38px -12px rgba(0, 0, 0, 0.62);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.composer-capsule:focus-within {
+    border-color: rgba(129, 140, 248, 0.55);
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.26),
+        0 0 0 2px rgba(99, 102, 241, 0.22),
+        0 18px 42px -12px rgba(0, 0, 0, 0.68);
+}
+
+#composer #modeMenu.agy-popover,
+.menu {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.12) 0%, transparent 48%),
+        linear-gradient(155deg, rgba(28, 30, 42, 0.80), rgba(15, 17, 24, 0.86));
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    backdrop-filter: blur(28px) saturate(190%);
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.24),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+        0 22px 52px rgba(0, 0, 0, 0.72);
+}
+
+.agy-steps-card,
+.item.tool,
+.item.you,
+.item.act {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.08) 0%, transparent 48%),
+        linear-gradient(150deg, rgba(24, 27, 38, 0.66), rgba(14, 16, 23, 0.72));
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.16),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+        0 10px 26px -10px rgba(0, 0, 0, 0.45);
+}
+
+#composer #modeChip.agy-perm-pill,
+#composer #modelChip,
+#composer #steer.agy-steer-pill,
+.chip {
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    backdrop-filter: blur(14px) saturate(180%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.20),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    transition: transform 0.22s cubic-bezier(0.22, 1.36, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+}
+
+#composer #modeChip.agy-perm-pill:active,
+#composer #modelChip:active,
+#composer #steer.agy-steer-pill:active,
+#composer #send.agy-send-btn:active {
+    transform: scale(0.95);
+}
+
+/* Light VS Code Theme Calibration */
+body.vscode-light header {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.68) 0%, transparent 50%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(244, 246, 255, 0.72));
+    border-bottom-color: rgba(15, 23, 42, 0.10);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 8px 20px -10px rgba(15, 23, 42, 0.10);
+}
+
+body.vscode-light .welcome-hero {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.72) 0%, transparent 52%),
+        linear-gradient(145deg, rgba(238, 242, 255, 0.86) 0%, rgba(255, 255, 255, 0.76) 60%, rgba(224, 242, 254, 0.78) 100%);
+    border-color: rgba(99, 102, 241, 0.22);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 14px 36px -12px rgba(15, 23, 42, 0.12);
+}
+
+body.vscode-light .welcome-title {
+    background: linear-gradient(120deg, #1e1b4b 0%, #4338ca 55%, #0284c7 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+body.vscode-light .welcome-badge {
+    background: rgba(99, 102, 241, 0.12);
+    color: #3730a3;
+}
+
+body.vscode-light .welcome-typer-pill {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.75) 0%, transparent 52%),
+        linear-gradient(148deg, rgba(238, 242, 255, 0.92), rgba(255, 255, 255, 0.80));
+    color: #312e81;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 6px 18px -6px rgba(79, 70, 229, 0.18);
+}
+
+body.vscode-light .lg-caret {
+    background: #4f46e5;
+    box-shadow: 0 0 8px rgba(79, 70, 229, 0.55);
+}
+
+body.vscode-light .cap-card,
+body.vscode-light .welcome-examples .try {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.68) 0%, transparent 50%),
+        linear-gradient(150deg, rgba(255, 255, 255, 0.82), rgba(244, 246, 255, 0.68));
+    border-color: rgba(15, 23, 42, 0.11);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 8px 22px -10px rgba(15, 23, 42, 0.10);
+}
+
+body.vscode-light .composer-capsule {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.65) 0%, transparent 50%),
+        linear-gradient(155deg, rgba(255, 255, 255, 0.80), rgba(244, 246, 255, 0.70));
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+        0 12px 30px -12px rgba(15, 23, 42, 0.14);
+}
+
+body.vscode-light #composer #modeMenu.agy-popover,
+body.vscode-light .menu {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.70) 0%, transparent 50%),
+        linear-gradient(155deg, rgba(255, 255, 255, 0.86), rgba(244, 246, 255, 0.78));
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow:
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+        0 18px 44px -12px rgba(15, 23, 42, 0.20);
+}
+
+body.vscode-light .agy-steps-card,
+body.vscode-light .item.tool,
+body.vscode-light .item.you,
+body.vscode-light .item.act {
+    background-image:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.58) 0%, transparent 50%),
+        linear-gradient(150deg, rgba(255, 255, 255, 0.76), rgba(244, 246, 255, 0.64));
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        0 8px 22px -10px rgba(15, 23, 42, 0.12);
+}
+
+body.vscode-light #composer #modeChip.agy-perm-pill {
+    background: rgba(15, 23, 42, 0.06);
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #0f172a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .welcome-hero,
+    .cap-card,
+    .welcome-examples .try,
+    .lg-caret {
+        animation: none !important;
+    }
+
+    .composer-capsule,
+    .welcome-typer-pill,
+    .cap-card,
+    .welcome-examples .try,
+    button.icon,
+    #folder,
+    #composer #modeChip.agy-perm-pill,
+    #composer #modelChip,
+    #composer #steer.agy-steer-pill {
+        transition: none !important;
+    }
+}

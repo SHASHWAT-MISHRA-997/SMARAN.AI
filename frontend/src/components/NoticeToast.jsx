@@ -28,7 +28,7 @@ export default function NoticeToast() {
   if (!notice) return null;
   return (
     <div role="status" aria-live="polite"
-         className="fixed left-1/2 top-4 z-[10001] flex w-[min(92vw,480px)] -translate-x-1/2 items-start gap-3 rounded-2xl border border-indigo-500/40 bg-zinc-900/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur">
+         className="lg-toast fixed left-1/2 top-4 z-[10001] flex w-[min(92vw,480px)] -translate-x-1/2 items-start gap-3 rounded-2xl border border-indigo-500/40 bg-zinc-900/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur">
       <Bell className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" />
       <p className="flex-1 leading-relaxed">{notice}</p>
       <button type="button" onClick={() => setNotice(null)} aria-label="Close notice"

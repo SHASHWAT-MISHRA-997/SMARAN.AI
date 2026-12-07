@@ -2189,5 +2189,100 @@
         }
     });
 
+    /* Welcome typewriter prompt pill + Liquid Glass pointer caustic highlights */
+    (function setupWelcomeEffects() {
+        const phrases = [
+            'Map codebase symbols & explain architecture',
+            'Trace failing tests and patch the root cause',
+            'Run live browser QA & fix console errors',
+            'Orchestrate parallel /swarm code refactors',
+        ];
+        const btn = $('welcomeTyper');
+        const textEl = $('welcomeTyperText');
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let idx = 0;
+        let chars = reduced ? phrases[0].length : 0;
+        let erasing = false;
+        let timer = 0;
+
+        if (btn && textEl) {
+            btn.addEventListener('click', () => {
+                const box = $('task');
+                if (!box) return;
+                box.value = phrases[idx];
+                box.focus();
+                box.setSelectionRange(box.value.length, box.value.length);
+            });
+
+            if (!reduced) {
+                const tick = () => {
+                    if (!$('welcome')) return;
+                    const phrase = phrases[idx];
+                    if (!erasing) {
+                        chars += 1;
+                        textEl.textContent = phrase.slice(0, chars);
+                        if (chars >= phrase.length) {
+                            erasing = true;
+                            timer = window.setTimeout(tick, 2200);
+                            return;
+                        }
+                        timer = window.setTimeout(tick, 38);
+                    } else {
+                        chars -= 1;
+                        textEl.textContent = phrase.slice(0, Math.max(0, chars));
+                        if (chars <= 0) {
+                            erasing = false;
+                            idx = (idx + 1) % phrases.length;
+                            timer = window.setTimeout(tick, 280);
+                            return;
+                        }
+                        timer = window.setTimeout(tick, 22);
+                    }
+                };
+                timer = window.setTimeout(tick, 500);
+            }
+        }
+
+        if (!reduced && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+            const glassSelector = '.welcome-hero, .cap-card, .welcome-examples .try, .composer-capsule, .agy-steps-card, .item.tool, .item.you, .item.act';
+            let activeEl = null;
+            let rafId = 0;
+            let lastEvent = null;
+
+            const clearActive = () => {
+                if (!activeEl) return;
+                activeEl.removeAttribute('data-lg-hover');
+                activeEl = null;
+            };
+
+            const applyFrame = () => {
+                rafId = 0;
+                const e = lastEvent;
+                if (!e) return;
+                const target = e.target instanceof Element ? e.target.closest(glassSelector) : null;
+                if (!target) {
+                    clearActive();
+                    return;
+                }
+                if (activeEl && activeEl !== target) activeEl.removeAttribute('data-lg-hover');
+                const rect = target.getBoundingClientRect();
+                target.style.setProperty('--lg-x', `${Math.round(e.clientX - rect.left)}px`);
+                target.style.setProperty('--lg-y', `${Math.round(e.clientY - rect.top)}px`);
+                target.setAttribute('data-lg-hover', '1');
+                activeEl = target;
+            };
+
+            document.addEventListener('pointermove', (e) => {
+                lastEvent = e;
+                if (!rafId) rafId = window.requestAnimationFrame(applyFrame);
+            }, { passive: true });
+            document.addEventListener('pointerleave', clearActive, { passive: true });
+            window.addEventListener('blur', () => {
+                clearActive();
+                if (timer && !$('welcome')) window.clearTimeout(timer);
+            }, { passive: true });
+        }
+    })();
+
     vscode.postMessage({ type: 'hello' });
 })();

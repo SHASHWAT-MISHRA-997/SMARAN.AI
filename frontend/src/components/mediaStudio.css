@@ -124,3 +124,41 @@
 
 .dark .media-card-prompt,.dark .media-card-meta,.dark .media-subtitle,.dark .studio-hero-description{color:#aaa2b5}
 .studio-composer select:focus-visible,.media-gallery button:focus-visible,.media-gallery a:focus-visible,.media-search:focus-within{outline:2px solid #a78bfa;outline-offset:3px}
+
+/* Apple Liquid Glass Layer for Media Studios */
+.studio-composer,.studio-job-card,.media-gallery,.media-creation-card{
+  background-image:var(--lg-sheen,linear-gradient(125deg,rgba(255,255,255,.45),transparent 52%)),linear-gradient(148deg,rgba(255,255,255,.76),rgba(246,245,255,.56));
+  -webkit-backdrop-filter:blur(var(--lg-blur,24px)) saturate(var(--lg-sat,190%));
+  backdrop-filter:blur(var(--lg-blur,24px)) saturate(var(--lg-sat,190%));
+  border-color:rgba(255,255,255,.74);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92),inset 0 -1px 0 rgba(148,163,184,.18),0 14px 36px -14px rgba(15,23,42,.12);
+}
+.studio-composer textarea,.media-search,.studio-stage-item,.studio-sources-box,.media-view-switch{
+  background:rgba(255,255,255,.58);
+  -webkit-backdrop-filter:blur(14px) saturate(170%);
+  backdrop-filter:blur(14px) saturate(170%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.75);
+}
+.media-kind-label,.media-card-download,.media-play,.studio-timer-pill,.studio-pct-pill{
+  -webkit-backdrop-filter:blur(16px) saturate(185%);
+  backdrop-filter:blur(16px) saturate(185%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 6px 18px rgba(0,0,0,.22);
+}
+.media-lightbox{background:rgba(8,6,14,.74);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%)}
+.media-lightbox-dialog{
+  background:linear-gradient(152deg,rgba(26,22,36,.84),rgba(14,12,20,.90));
+  -webkit-backdrop-filter:blur(32px) saturate(190%);
+  backdrop-filter:blur(32px) saturate(190%);
+  border-color:rgba(255,255,255,.18);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.24),0 30px 100px rgba(0,0,0,.75);
+}
+.dark .studio-composer,.dark .studio-job-card,.dark .media-gallery,.dark .media-creation-card{
+  background-image:var(--lg-sheen,linear-gradient(125deg,rgba(255,255,255,.12),transparent 52%)),linear-gradient(148deg,rgba(26,23,36,.68),rgba(13,11,19,.74));
+  border-color:rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(255,255,255,.05),0 16px 40px -12px rgba(0,0,0,.55);
+}
+.dark .studio-composer textarea,.dark .media-search,.dark .studio-stage-item,.dark .studio-sources-box,.dark .media-view-switch{
+  background:rgba(14,12,20,.56);
+  border-color:rgba(255,255,255,.12);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+}

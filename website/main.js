@@ -126,7 +126,7 @@
   /* ------------------------------------------------------- card effects */
 
   if (!calm && window.matchMedia('(pointer: fine)').matches) {
-    $$('.card').forEach((card) => {
+    $$('.card, .dl-card, .ide-card, .pcol, .dev, .step, .cta-inner, .fb, .join-card').forEach((card) => {
       card.addEventListener('pointermove', (e) => {
         const r = card.getBoundingClientRect();
         const x = e.clientX - r.left;
@@ -141,7 +141,11 @@
         const ry = ((x / r.width) - 0.5) * 6;
         card.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-4px)`;
       });
-      card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+      card.addEventListener('pointerleave', () => {
+        card.style.removeProperty('--cx');
+        card.style.removeProperty('--cy');
+        card.style.transform = '';
+      });
     });
 
     /* Buttons lean towards the cursor as it approaches. */

@@ -3097,3 +3097,280 @@ canvas[data-neon-grid] {
   backface-visibility: hidden;
   -webkit-font-smoothing: antialiased;
 }
+
+/* =====================================================================
+   Apple Liquid Glass Design System — Website
+   Multi-layer optical glass, specular rim lighting, Fresnel sheen,
+   high-saturation backdrop blur & pointer-tracked caustic highlights.
+   ===================================================================== */
+
+.nav.stuck {
+  background: linear-gradient(180deg, rgba(16, 17, 26, 0.72), rgba(9, 10, 16, 0.64));
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  backdrop-filter: blur(28px) saturate(190%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 16px 46px rgba(0, 0, 0, 0.52);
+}
+
+.mobile-menu {
+  background: linear-gradient(160deg, rgba(22, 23, 34, 0.84), rgba(10, 11, 18, 0.88));
+  -webkit-backdrop-filter: blur(32px) saturate(190%);
+  backdrop-filter: blur(32px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.theme-toggle,
+.brand-mark {
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.card,
+.dl-card,
+.ide-card,
+.pcol,
+.fb,
+.dev,
+.step,
+.faq details,
+.cta-inner,
+.stat-band,
+.eco-item,
+.pnote,
+.join-card,
+.chapter,
+.status-card {
+  background-image:
+    radial-gradient(280px circle at var(--cx, -999px) var(--cy, -999px), rgba(255, 255, 255, 0.11), rgba(239, 68, 68, 0.07) 38%, transparent 72%),
+    linear-gradient(125deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 26%, transparent 52%),
+    linear-gradient(150deg, rgba(24, 24, 34, 0.64), rgba(12, 12, 18, 0.56));
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  backdrop-filter: blur(24px) saturate(185%);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 20px 52px -14px rgba(0, 0, 0, 0.58);
+}
+
+.card:hover,
+.dl-card:hover,
+.ide-card:hover,
+.pcol:hover,
+.dev:hover,
+.step:hover,
+.join-card:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 26px 64px -14px rgba(0, 0, 0, 0.68),
+    0 0 36px -12px rgba(239, 68, 68, 0.22);
+}
+
+.btn {
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1.36, 0.36, 1),
+    box-shadow 0.3s ease,
+    background 0.3s ease,
+    border-color 0.3s ease;
+}
+
+.btn-primary,
+.btn-linux {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.20),
+    0 12px 32px -8px rgba(239, 68, 68, 0.44);
+}
+
+.btn-ghost {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  backdrop-filter: blur(20px) saturate(185%);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 28px -10px rgba(0, 0, 0, 0.42);
+}
+
+.chips span,
+.tag {
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.fb-field input,
+.fb-field textarea,
+.typer-line {
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  backdrop-filter: blur(18px) saturate(175%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Light Mode Apple Liquid Glass Calibration */
+html.light .nav.stuck {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(246, 248, 255, 0.68));
+  border-bottom: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 12px 34px rgba(15, 23, 42, 0.09);
+}
+
+html.light .mobile-menu {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(245, 247, 255, 0.78));
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 22px 54px rgba(15, 23, 42, 0.16);
+}
+
+html.light .card,
+html.light .dl-card,
+html.light .ide-card,
+html.light .pcol,
+html.light .fb,
+html.light .dev,
+html.light .step,
+html.light .faq details,
+html.light .cta-inner,
+html.light .stat-band,
+html.light .eco-item,
+html.light .pnote,
+html.light .join-card,
+html.light .chapter,
+html.light .status-card {
+  background-image:
+    radial-gradient(280px circle at var(--cx, -999px) var(--cy, -999px), rgba(255, 255, 255, 0.65), rgba(217, 38, 38, 0.06) 38%, transparent 72%),
+    linear-gradient(125deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.14) 26%, transparent 52%),
+    linear-gradient(150deg, rgba(255, 255, 255, 0.78), rgba(245, 247, 255, 0.60));
+  border-color: rgba(15, 23, 42, 0.11);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.18),
+    0 14px 36px -12px rgba(15, 23, 42, 0.10);
+}
+
+html.light .card:hover,
+html.light .dl-card:hover,
+html.light .ide-card:hover,
+html.light .pcol:hover,
+html.light .dev:hover,
+html.light .step:hover,
+html.light .join-card:hover {
+  border-color: rgba(217, 38, 38, 0.28);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    0 22px 48px -12px rgba(15, 23, 42, 0.14),
+    0 0 28px -8px rgba(217, 38, 38, 0.12);
+}
+
+html.light .btn-ghost {
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.84), rgba(243, 245, 252, 0.66));
+  border-color: rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 8px 22px -8px rgba(15, 23, 42, 0.10);
+}
+
+html.light .chips span,
+html.light .tag {
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.82), rgba(242, 244, 252, 0.64));
+  border-color: rgba(15, 23, 42, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+html.light .fb-field input,
+html.light .fb-field textarea,
+html.light .typer-line {
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 6px 20px -10px rgba(15, 23, 42, 0.10);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .card, .dl-card, .ide-card { transition: none !important; }
+}
+
+/* ── Preserved Typewriter, Targeted Highlights & Smooth Transitions ── */
+.typer-line {
+  background-image:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.10) 0%, transparent 48%),
+    linear-gradient(150deg, rgba(20, 20, 30, 0.72), rgba(10, 10, 16, 0.64));
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  backdrop-filter: blur(22px) saturate(190%);
+  border-color: rgba(239, 68, 68, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 12px 32px -10px rgba(239, 68, 68, 0.24);
+  transition: border-color 0.28s ease, box-shadow 0.28s ease, transform 0.28s cubic-bezier(0.22, 1.36, 0.36, 1);
+}
+
+.typer-line:hover {
+  transform: translateY(-1px);
+  border-color: rgba(239, 68, 68, 0.52);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 16px 38px -10px rgba(239, 68, 68, 0.32);
+}
+
+.typer-line .caret {
+  border-radius: 2px;
+  box-shadow: 0 0 12px var(--red), 0 0 22px rgba(239, 68, 68, 0.45);
+}
+
+.eyebrow,
+.badge {
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 6px 20px -8px rgba(239, 68, 68, 0.30);
+}
+
+.nav-links a.active {
+  background: linear-gradient(148deg, rgba(239, 68, 68, 0.16), rgba(239, 68, 68, 0.06));
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 0 18px rgba(239, 68, 68, 0.20);
+}
+
+.live-stat b {
+  text-shadow: 0 0 22px rgba(239, 68, 68, 0.34);
+}
+
+html.light .typer-line {
+  background-image:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.65) 0%, transparent 50%),
+    linear-gradient(150deg, rgba(255, 255, 255, 0.84), rgba(244, 246, 255, 0.72));
+  border-color: rgba(217, 38, 38, 0.28);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    0 10px 28px -10px rgba(217, 38, 38, 0.14);
+}
+
+html.light .nav-links a.active {
+  background: linear-gradient(148deg, rgba(217, 38, 38, 0.12), rgba(255, 255, 255, 0.72));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 14px -6px rgba(217, 38, 38, 0.20);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typer-line, .typer-line .caret { transition: none !important; animation: none !important; }
+}

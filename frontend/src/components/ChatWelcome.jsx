@@ -1,8 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowUpRight, FileText, Film, GitBranch, Globe, LayoutGrid,
-  ListChecks, Plus, Terminal, Unplug,
+  ListChecks, Plus, Sparkles, Terminal, Unplug,
 } from 'lucide-react';
+import TypewriterText from './TypewriterText';
+
+const CHAT_PROMPTS = [
+  'Summarize a 40-page PDF and highlight the action items',
+  'Search the web with verified sources on...',
+  'Create an executive slide deck with charts',
+  'Explain this concept in simple Hindi & English',
+];
+
+const CODE_PROMPTS = [
+  'Trace the request lifecycle across backend and frontend',
+  'Write unit tests covering edge cases and regressions',
+  'Refactor this module cleanly without breaking the API',
+  'Review my current diff and point out subtle bugs',
+];
 
 const CODE_ACTIONS = [
   { label: 'Explore the project', detail: 'Understand the files and how they fit together.', icon: GitBranch, prompt: 'Inspect this workspace and explain its structure, entry points, and how to run it.' },
@@ -12,6 +27,8 @@ const CODE_ACTIONS = [
 ];
 
 export default function ChatWelcome({ code, workspace, onPrompt, onResearch, onNavigate, onConnect }) {
+  const promptChoices = code ? CODE_PROMPTS : CHAT_PROMPTS;
+  const [activeTypePrompt, setActiveTypePrompt] = useState(promptChoices[0]);
   const actions = code ? CODE_ACTIONS.map(action => ({
     ...action, run: () => onPrompt(action.prompt),
   })) : [
@@ -36,6 +53,23 @@ export default function ChatWelcome({ code, workspace, onPrompt, onResearch, onN
         <p className="relative mt-2.5 max-w-lg break-words text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
           {code ? (workspace ? `Working in ${workspace}` : 'Choose a workspace folder to work with your project files.') : 'Ask a question below or open a workspace to get started.'}
         </p>
+        <div className="relative mt-4">
+          <button
+            type="button"
+            onClick={() => onPrompt?.(activeTypePrompt)}
+            className="lg-typewriter-pill lg-highlight-pill inline-flex max-w-full items-center gap-2 rounded-full px-3.5 py-1.5 text-left text-xs font-semibold text-indigo-900 dark:text-indigo-100 cursor-pointer"
+          >
+            <Sparkles size={13} className="shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+            <span className="truncate">
+              <TypewriterText
+                key={code ? 'code' : 'chat'}
+                phrases={promptChoices}
+                onPhraseChange={setActiveTypePrompt}
+              />
+            </span>
+            <ArrowUpRight size={13} className="shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">

@@ -7,7 +7,14 @@ import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 import { isNativeApp, loadLink } from '../utils/hostLink';
 import { emitPetState } from '../utils/petEvents';
 import LearnedSkills from './LearnedSkills';
+import TypewriterText from './TypewriterText';
 import './extensionsWorkspace.css';
+
+const EXTENSION_TAGLINES = [
+  'Connect MCP servers, coding agents & custom skills',
+  'Power SMARAN Code with live workspace plugins',
+  'Run isolated sandbox tools & scheduled automations',
+];
 
 /** No computer behind the phone, so nothing on this screen can run. */
 const noBackend = () => isNativeApp() && !loadLink()?.url;
@@ -523,6 +530,12 @@ const ExtensionsHub = ({ isOpen = true, onClose, embedded = false }) => {
                   <p className="extensions-kicker"><Blocks size={13}/> CONNECT YOUR WORKSPACE</p>
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">{title}</h2>
                   <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{subtitle}</p>
+                  <div className="mt-3">
+                    <span className="lg-typewriter-pill lg-highlight-pill inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold text-indigo-900 dark:text-indigo-100">
+                      <Sparkles size={13} className="shrink-0 text-indigo-600 dark:text-indigo-300" aria-hidden="true" />
+                      <span className="truncate"><TypewriterText phrases={EXTENSION_TAGLINES} /></span>
+                    </span>
+                  </div>
                   {section !== 'skill' && (
                     <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400 max-w-2xl">
                       Where these work: <b>SMARAN Code</b>, scheduled jobs and Telegram <code>/task</code> can use what is

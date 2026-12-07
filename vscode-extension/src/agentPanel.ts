@@ -1422,6 +1422,11 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         </div>
         <h2 class="welcome-title">Autonomous Coding Agent</h2>
         <p class="welcome-lead">Reads your workspace, edits files, runs commands, and verifies results in real time.</p>
+        <button id="welcomeTyper" class="welcome-typer-pill" type="button" title="Click to load this task into the composer">
+          <span class="welcome-typer-ico" aria-hidden="true">&#10024;</span>
+          <span id="welcomeTyperText">Map codebase symbols &amp; explain architecture</span>
+          <span class="lg-caret" aria-hidden="true"></span>
+        </button>
       </div>
       <div class="welcome-caps">
         <div class="cap-card">

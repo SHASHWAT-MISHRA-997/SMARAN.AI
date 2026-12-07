@@ -48,7 +48,7 @@ const Tip = ({ label, children }) => {
             zIndex: 99999,
             pointerEvents: 'none',
           }}
-          className="whitespace-nowrap px-3 py-1.5 rounded-lg
+          className="lg-tooltip whitespace-nowrap px-3 py-1.5 rounded-lg
             bg-zinc-900 text-white text-[11px] font-bold shadow-2xl
             border border-zinc-700/80
             animate-in fade-in zoom-in-95 duration-100"

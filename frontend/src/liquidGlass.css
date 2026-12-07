@@ -1,0 +1,843 @@
+/* ============================================================================
+   SMARAN.AI — Apple Liquid Glass Design System
+   Inspired by iOS 26 / macOS Tahoe / visionOS optical glass:
+   - Translucent multi-layer crystal gradients with high-saturation backdrop blur
+   - Specular top & bottom edge bevels (inset rim lighting)
+   - Curved Fresnel diagonal sheen & pointer-reactive caustic glint
+   - Springy tactile press physics & ambient refractive mesh backdrop
+   ============================================================================ */
+
+:root,
+html.light {
+  --lg-surface: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(246, 248, 255, 0.56) 52%,
+    rgba(238, 242, 255, 0.68) 100%
+  );
+  --lg-surface-strong: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(247, 249, 255, 0.74) 55%,
+    rgba(240, 244, 255, 0.82) 100%
+  );
+  --lg-surface-subtle: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.66) 0%,
+    rgba(245, 247, 255, 0.44) 100%
+  );
+  --lg-surface-pill: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(239, 242, 252, 0.54) 100%
+  );
+  --lg-surface-input: rgba(255, 255, 255, 0.58);
+
+  --lg-border: rgba(255, 255, 255, 0.72);
+  --lg-border-outer: rgba(15, 23, 42, 0.10);
+  --lg-border-strong: rgba(99, 102, 241, 0.34);
+  --lg-rim-top: rgba(255, 255, 255, 0.94);
+  --lg-rim-bottom: rgba(148, 163, 184, 0.22);
+  --lg-sheen: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.52) 0%,
+    rgba(255, 255, 255, 0.14) 24%,
+    transparent 52%
+  );
+  --lg-caustic: rgba(255, 255, 255, 0.55);
+  --lg-caustic-accent: rgba(99, 102, 241, 0.12);
+
+  --lg-shadow:
+    0 12px 34px -12px rgba(15, 23, 42, 0.14),
+    0 2px 8px -2px rgba(15, 23, 42, 0.06);
+  --lg-shadow-float:
+    0 22px 54px -16px rgba(15, 23, 42, 0.22),
+    0 4px 16px -4px rgba(79, 70, 229, 0.08);
+  --lg-shadow-hover:
+    0 20px 48px -12px rgba(79, 70, 229, 0.20),
+    0 4px 14px -2px rgba(15, 23, 42, 0.08);
+
+  --lg-blur: 24px;
+  --lg-blur-heavy: 34px;
+  --lg-sat: 190%;
+  --lg-spring: cubic-bezier(0.22, 1.36, 0.36, 1);
+  --lg-ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html.dark {
+  --lg-surface: linear-gradient(
+    148deg,
+    rgba(28, 30, 44, 0.64) 0%,
+    rgba(16, 17, 27, 0.52) 52%,
+    rgba(12, 13, 21, 0.68) 100%
+  );
+  --lg-surface-strong: linear-gradient(
+    152deg,
+    rgba(26, 28, 42, 0.78) 0%,
+    rgba(14, 15, 24, 0.74) 55%,
+    rgba(10, 11, 18, 0.84) 100%
+  );
+  --lg-surface-subtle: linear-gradient(
+    145deg,
+    rgba(32, 34, 48, 0.52) 0%,
+    rgba(16, 17, 25, 0.42) 100%
+  );
+  --lg-surface-pill: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  --lg-surface-input: rgba(12, 13, 20, 0.56);
+
+  --lg-border: rgba(255, 255, 255, 0.16);
+  --lg-border-outer: rgba(255, 255, 255, 0.13);
+  --lg-border-strong: rgba(129, 140, 248, 0.44);
+  --lg-rim-top: rgba(255, 255, 255, 0.24);
+  --lg-rim-bottom: rgba(255, 255, 255, 0.05);
+  --lg-sheen: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.03) 26%,
+    transparent 52%
+  );
+  --lg-caustic: rgba(255, 255, 255, 0.14);
+  --lg-caustic-accent: rgba(129, 140, 248, 0.16);
+
+  --lg-shadow:
+    0 16px 40px -14px rgba(0, 0, 0, 0.62),
+    0 2px 10px -2px rgba(0, 0, 0, 0.35);
+  --lg-shadow-float:
+    0 28px 68px -16px rgba(0, 0, 0, 0.80),
+    0 0 36px -12px rgba(99, 102, 241, 0.22);
+  --lg-shadow-hover:
+    0 22px 52px -14px rgba(0, 0, 0, 0.72),
+    0 0 28px -8px rgba(129, 140, 248, 0.26);
+}
+
+html.dark.theme-system {
+  --lg-surface: linear-gradient(
+    148deg,
+    rgba(20, 21, 30, 0.72) 0%,
+    rgba(10, 10, 15, 0.64) 55%,
+    rgba(6, 6, 10, 0.78) 100%
+  );
+  --lg-surface-strong: linear-gradient(
+    152deg,
+    rgba(18, 19, 28, 0.84) 0%,
+    rgba(9, 9, 14, 0.80) 55%,
+    rgba(5, 5, 8, 0.88) 100%
+  );
+  --lg-rim-top: rgba(255, 255, 255, 0.20);
+  --lg-border-outer: rgba(129, 140, 248, 0.22);
+}
+
+html.light.theme-system {
+  --lg-surface: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(248, 250, 255, 0.64) 55%,
+    rgba(241, 245, 255, 0.74) 100%
+  );
+  --lg-rim-top: rgba(255, 255, 255, 0.96);
+  --lg-border-outer: rgba(15, 23, 42, 0.12);
+}
+
+/* ── 1. Ambient Refractive Backdrop (gives frosted glass true depth) ──────── */
+
+html:not(.sm-pip) .lg-app-shell {
+  background-color: #f3f5fc;
+  background-image:
+    radial-gradient(62% 52% at 14% 8%, rgba(125, 211, 252, 0.28), transparent 68%),
+    radial-gradient(54% 48% at 88% 14%, rgba(167, 139, 250, 0.22), transparent 68%),
+    radial-gradient(58% 50% at 72% 92%, rgba(99, 102, 241, 0.16), transparent 70%),
+    radial-gradient(46% 42% at 12% 86%, rgba(45, 212, 191, 0.15), transparent 66%);
+}
+
+html.dark:not(.sm-pip) .lg-app-shell {
+  background-color: #07080d;
+  background-image:
+    radial-gradient(62% 52% at 14% 8%, rgba(56, 189, 248, 0.14), transparent 68%),
+    radial-gradient(54% 48% at 88% 14%, rgba(139, 92, 246, 0.18), transparent 68%),
+    radial-gradient(58% 50% at 72% 92%, rgba(99, 102, 241, 0.14), transparent 70%),
+    radial-gradient(46% 42% at 12% 86%, rgba(20, 184, 166, 0.11), transparent 66%);
+}
+
+html.dark.theme-system:not(.sm-pip) .lg-app-shell {
+  background-color: #030408;
+}
+
+/* ── 2. Core Glass Surfaces & Studio Cards ───────────────────────────────── */
+
+.glass-panel {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.52), rgba(244, 247, 255, 0.36)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+  box-shadow: inset 0 1px 0 var(--lg-rim-top);
+}
+
+.dark .glass-panel {
+  background: linear-gradient(160deg, rgba(16, 18, 28, 0.56), rgba(9, 10, 16, 0.44)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.glass-deep,
+.performance-glass-card,
+.performance-metric-card,
+.runtime-count-card,
+.runtime-extension-card,
+.sm-glass-card,
+.sm-portal-card,
+.sm-key-portal {
+  background-image: var(--lg-sheen), var(--lg-surface);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  border-color: var(--lg-border-outer);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow);
+  transition:
+    transform 0.34s var(--lg-spring),
+    box-shadow 0.32s var(--lg-ease),
+    border-color 0.28s ease;
+}
+
+:root:not(.dark) .glass-deep {
+  background-image: var(--lg-sheen), var(--lg-surface);
+  border-color: var(--lg-border-outer);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow);
+}
+
+.sm-portal-card:hover,
+.sm-key-portal:hover,
+.runtime-count-card:hover,
+.runtime-extension-card:hover,
+.performance-glass-card:hover {
+  border-color: var(--lg-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow-hover);
+}
+
+.sm-hud-header {
+  background-image: var(--lg-sheen), var(--lg-surface-strong);
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat));
+  border-bottom: 1px solid var(--lg-border-outer);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    0 10px 28px -14px rgba(15, 23, 42, 0.14);
+}
+
+.sm-neon-badge {
+  background: var(--lg-surface-pill);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--lg-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    0 4px 16px rgba(99, 102, 241, 0.16);
+}
+
+.glass-input,
+.sm-key-well {
+  background: var(--lg-surface-input);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border-color: var(--lg-border-outer);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.08),
+    inset 0 -1px 0 var(--lg-rim-bottom);
+}
+
+html.dark .glass-input,
+html.dark .sm-key-well {
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.glass-input:focus,
+.sm-key-well:focus-within {
+  border-color: var(--lg-border-strong);
+  box-shadow:
+    0 0 0 3px rgba(99, 102, 241, 0.18),
+    inset 0 1px 0 var(--lg-rim-top);
+}
+
+/* ── 3. Pointer-Reactive Specular Caustic Highlight ──────────────────────── */
+/* Scoped to standard glass cards so bespoke hero gradients remain intact. */
+
+.sm-glass-card[data-lg-hover="1"],
+.sm-portal-card[data-lg-hover="1"],
+.sm-key-portal[data-lg-hover="1"],
+.smaran-welcome-action[data-lg-hover="1"],
+.extension-card[data-lg-hover="1"],
+.media-creation-card[data-lg-hover="1"],
+.design-project[data-lg-hover="1"],
+.agent-directory-card[data-lg-hover="1"],
+.composer-shell[data-lg-hover="1"] {
+  background-image:
+    radial-gradient(
+      260px circle at var(--lg-x, 50%) var(--lg-y, 50%),
+      var(--lg-caustic),
+      var(--lg-caustic-accent) 36%,
+      transparent 72%
+    ),
+    var(--lg-sheen),
+    var(--lg-surface) !important;
+}
+
+.smaran-welcome-header[data-lg-hover="1"],
+.extensions-hero[data-lg-hover="1"],
+.developer-modal-card[data-lg-hover="1"] {
+  border-color: var(--lg-border-strong) !important;
+  box-shadow:
+    inset 0 1.5px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow-hover) !important;
+}
+
+/* ── 4. Sidebar: Frosted Apple Crystal Rail ──────────────────────────────── */
+
+html:not(.theme-system) aside.sidebar-desktop,
+html:not(.theme-system) .sidebar-desktop {
+  background-image: var(--lg-sheen), var(--lg-surface-strong) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat)) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat)) !important;
+  border-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset -1px 0 0 var(--lg-rim-bottom),
+    var(--lg-shadow) !important;
+}
+
+html.theme-system aside.sidebar-desktop,
+html.theme-system .sidebar-desktop {
+  background-image:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.08) 0%, transparent 45%),
+    linear-gradient(180deg, rgba(16, 17, 24, 0.78) 0%, rgba(7, 8, 12, 0.86) 100%) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat)) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset -1px 0 0 rgba(129, 140, 248, 0.14),
+    0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Sidebar glass pills, search input, profile card & segmented Chat/Code bar */
+aside.sidebar-desktop .bg-zinc-100.dark\:bg-zinc-900\/90,
+aside.sidebar-desktop .bg-zinc-100.dark\:bg-zinc-900 {
+  background: var(--lg-surface-pill) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  border-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom);
+}
+
+aside.sidebar-desktop button.rounded-xl,
+aside.sidebar-desktop button.rounded-lg {
+  transition:
+    transform 0.24s var(--lg-spring),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.24s ease;
+}
+
+aside.sidebar-desktop button.rounded-xl:active,
+aside.sidebar-desktop button.rounded-lg:active {
+  transform: scale(0.96);
+}
+
+aside.sidebar-desktop button.bg-indigo-600,
+aside.sidebar-desktop button.from-indigo-600 {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.18),
+    0 6px 20px -4px rgba(79, 70, 229, 0.46) !important;
+}
+
+/* ── 5. Chat Top Header, Mobile Back Bar & Automation Tabs ───────────────── */
+
+.engine-banner,
+header.glass-header {
+  background-image: var(--lg-sheen), var(--lg-surface) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat)) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat)) !important;
+  border-bottom-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    0 8px 26px -14px rgba(15, 23, 42, 0.18) !important;
+}
+
+.engine-banner button {
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    0 2px 10px -4px rgba(15, 23, 42, 0.14);
+  transition: transform 0.24s var(--lg-spring), box-shadow 0.24s ease, border-color 0.24s ease;
+}
+
+.engine-banner button:active {
+  transform: scale(0.96);
+}
+
+/* ── 6. Signature Floating Chat Composer Capsule ─────────────────────────── */
+
+form.composer-shell,
+[data-testid="chat-composer"] {
+  background-image: var(--lg-sheen), var(--lg-surface-strong) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(200%) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(200%) !important;
+  border-radius: 26px !important;
+  border-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1.5px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow-float) !important;
+  transition:
+    transform 0.3s var(--lg-spring),
+    border-color 0.28s ease,
+    box-shadow 0.32s var(--lg-ease) !important;
+}
+
+form.composer-shell:focus-within,
+[data-testid="chat-composer"]:focus-within {
+  border-color: var(--lg-border-strong) !important;
+  box-shadow:
+    inset 0 1.5px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    0 0 0 3px rgba(99, 102, 241, 0.16),
+    var(--lg-shadow-float) !important;
+}
+
+/* Composer inner pill buttons */
+[data-testid="chat-composer"] .sm-circle-btn,
+[data-testid="composer-model-pill"],
+[data-testid="composer-plus-btn"] {
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  box-shadow: inset 0 1px 0 var(--lg-rim-top);
+  transition: transform 0.24s var(--lg-spring), background-color 0.2s ease, box-shadow 0.24s ease;
+}
+
+[data-testid="chat-composer"] .sm-circle-btn:active,
+[data-testid="composer-model-pill"]:active,
+[data-testid="composer-plus-btn"]:active {
+  transform: scale(0.93);
+}
+
+/* ── 7. Welcome Hero & Action Cards ──────────────────────────────────────── */
+
+.smaran-welcome-header {
+  background-image:
+    var(--lg-sheen),
+    radial-gradient(ellipse at 102% -16%, rgba(125, 211, 252, 0.42) 0%, transparent 62%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.78) 12%, rgba(232, 238, 255, 0.58) 100%) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat));
+  border-color: var(--lg-border) !important;
+  box-shadow:
+    inset 0 1.5px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow-float) !important;
+}
+
+.dark .smaran-welcome-header {
+  background-image:
+    var(--lg-sheen),
+    radial-gradient(ellipse at 102% -16%, rgba(34, 211, 238, 0.22) 0%, transparent 62%),
+    linear-gradient(135deg, rgba(22, 26, 42, 0.74) 16%, rgba(16, 20, 36, 0.62) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.20),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    var(--lg-shadow-float) !important;
+}
+
+.smaran-welcome-action {
+  background-image: var(--lg-sheen), var(--lg-surface) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  border-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow);
+  transition:
+    transform 0.3s var(--lg-spring),
+    border-color 0.25s ease,
+    box-shadow 0.28s var(--lg-ease) !important;
+}
+
+.smaran-welcome-action:hover {
+  transform: translateY(-2px);
+  border-color: var(--lg-border-strong) !important;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow-hover) !important;
+}
+
+.smaran-welcome-action:active {
+  transform: scale(0.98) !important;
+}
+
+/* ── 8. Floating Popovers, Tooltips & Dynamic Island Toasts ──────────────── */
+
+.lg-popover {
+  background-image: var(--lg-sheen), var(--lg-surface-strong) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(200%) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(200%) !important;
+  border-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow-float) !important;
+  animation: lg-pop-in 0.24s var(--lg-spring) both;
+}
+
+.lg-tooltip {
+  background-image: linear-gradient(155deg, rgba(28, 30, 42, 0.88), rgba(14, 15, 22, 0.92)) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  backdrop-filter: blur(20px) saturate(180%) !important;
+  border-color: rgba(255, 255, 255, 0.20) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 14px 34px rgba(0, 0, 0, 0.50) !important;
+}
+
+.lg-toast {
+  background-image:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0%, transparent 48%),
+    linear-gradient(150deg, rgba(22, 24, 38, 0.84), rgba(12, 13, 22, 0.90)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(200%) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(200%) !important;
+  border-color: rgba(129, 140, 248, 0.42) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 22px 54px -12px rgba(0, 0, 0, 0.72) !important;
+  animation: lg-pop-in 0.3s var(--lg-spring) both;
+}
+
+@keyframes lg-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── 9. Modals, Settings Sheet & Dialogs ─────────────────────────────────── */
+
+[data-settings-modal] {
+  -webkit-backdrop-filter: blur(18px) saturate(150%) !important;
+  backdrop-filter: blur(18px) saturate(150%) !important;
+}
+
+.settings-modal-panel {
+  background-image: var(--lg-sheen), var(--lg-surface-strong) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat)) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat)) !important;
+  border-color: var(--lg-border-outer) !important;
+  box-shadow:
+    inset 0 1.5px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow-float) !important;
+  animation: lg-pop-in 0.28s var(--lg-spring) both;
+}
+
+.settings-modal-panel > div:first-child {
+  background: var(--lg-surface-subtle) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  border-bottom-color: var(--lg-border-outer) !important;
+}
+
+.settings-modal-panel nav {
+  background: var(--lg-surface-subtle) !important;
+  border-right-color: var(--lg-border-outer) !important;
+}
+
+.settings-modal-panel nav button.bg-indigo-600,
+.settings-modal-panel button.bg-indigo-600 {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 18px -4px rgba(79, 70, 229, 0.45);
+}
+
+.settings-modal-panel .rounded-2xl[class*="border"] {
+  background-image: var(--lg-sheen), var(--lg-surface-subtle);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  backdrop-filter: blur(18px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    0 8px 24px -12px rgba(15, 23, 42, 0.14);
+}
+
+.settings-modal-panel input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.settings-modal-panel select,
+.settings-modal-panel textarea {
+  background-color: var(--lg-surface-input);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-color: var(--lg-border-outer);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Unified Liquid Glass treatment for every modal dialog sheet */
+.developer-modal-card,
+.workspace-dialog,
+.media-lightbox-dialog,
+[role="dialog"]:not([aria-label="Presentation"]):not(.lg-popover):not([data-settings-modal]) {
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(var(--lg-sat));
+  box-shadow:
+    inset 0 1.5px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    var(--lg-shadow-float);
+}
+
+/* Voice HUD Glass upgrade */
+.voice-glass {
+  background-image: var(--lg-sheen), linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(190%) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(190%) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 46px rgba(0, 0, 0, 0.42) !important;
+}
+
+.voice-glass-deep {
+  background-image: var(--lg-sheen), linear-gradient(180deg, rgba(14, 17, 36, 0.48), rgba(7, 9, 20, 0.68)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-blur-heavy)) saturate(185%) !important;
+  backdrop-filter: blur(var(--lg-blur-heavy)) saturate(185%) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+.voice-glass-button {
+  transition: transform 0.28s var(--lg-spring), box-shadow 0.28s ease, background 0.25s ease !important;
+}
+
+/* ── 10. Global Tactile Buttons & Glass Scrollbars ───────────────────────── */
+
+button.bg-indigo-600,
+button.from-indigo-600,
+a.bg-indigo-600 {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.20),
+    0 6px 20px -6px rgba(79, 70, 229, 0.50);
+}
+
+button:not(:disabled):active {
+  transition-duration: 0.1s;
+}
+
+/* Keep hidden elements hidden */
+[hidden] {
+  display: none !important;
+}
+
+/* ── 11. Typewriter Caret, Staggered Entrance, Highlights & Mobile Polish ── */
+
+@keyframes lg-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lg-caret-blink {
+  0%, 48% { opacity: 1; }
+  52%, 100% { opacity: 0.18; }
+}
+
+@keyframes lg-highlight-pulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 1px 0 var(--lg-rim-top),
+      0 0 0 1px rgba(99, 102, 241, 0.22),
+      0 8px 22px -8px rgba(99, 102, 241, 0.24);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 var(--lg-rim-top),
+      0 0 0 1px rgba(139, 92, 246, 0.45),
+      0 10px 28px -6px rgba(99, 102, 241, 0.36);
+  }
+}
+
+.lg-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 3px;
+  border-radius: 9999px;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  animation: lg-caret-blink 1s step-end infinite;
+}
+
+.lg-typewriter-pill {
+  background-image: var(--lg-sheen), var(--lg-surface-pill);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid var(--lg-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    0 8px 22px -8px rgba(79, 70, 229, 0.24);
+  transition:
+    transform 0.28s var(--lg-spring),
+    border-color 0.24s ease,
+    box-shadow 0.28s ease;
+}
+
+.lg-typewriter-pill:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    0 12px 28px -6px rgba(79, 70, 229, 0.34);
+}
+
+.lg-typewriter-pill:active {
+  transform: scale(0.97);
+}
+
+.lg-highlight-pill {
+  background-image: var(--lg-sheen), var(--lg-surface-pill);
+  -webkit-backdrop-filter: blur(16px) saturate(185%);
+  backdrop-filter: blur(16px) saturate(185%);
+  border-color: var(--lg-border-strong);
+  animation: lg-highlight-pulse 3.6s ease-in-out infinite;
+}
+
+.lg-highlight-text {
+  background: linear-gradient(120deg, #4f46e5, #7c3aed 55%, #0284c7);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .lg-highlight-text {
+  background: linear-gradient(120deg, #a5b4fc, #c4b5fd 55%, #67e8f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Fuse Auth Gate crimson glow + corner brackets with Apple Liquid Glass */
+.lg-auth-card {
+  background-image:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 28%, transparent 52%),
+    linear-gradient(155deg, rgba(20, 14, 22, 0.78), rgba(8, 8, 12, 0.86)) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(195%) !important;
+  backdrop-filter: blur(32px) saturate(195%) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(239, 68, 68, 0.16),
+    0 0 60px rgba(239, 68, 68, 0.22),
+    0 28px 70px rgba(0, 0, 0, 0.78) !important;
+  animation: lg-rise-in 0.42s var(--lg-spring) both;
+}
+
+/* Staggered card & workspace entrances (PC & Mobile) */
+.smaran-welcome-header {
+  animation: lg-rise-in 0.4s var(--lg-spring) both;
+}
+
+.smaran-welcome-action {
+  animation: lg-rise-in 0.38s var(--lg-spring) both;
+}
+.smaran-welcome-action:nth-child(1) { animation-delay: 60ms; }
+.smaran-welcome-action:nth-child(2) { animation-delay: 120ms; }
+.smaran-welcome-action:nth-child(3) { animation-delay: 180ms; }
+.smaran-welcome-action:nth-child(4) { animation-delay: 240ms; }
+
+.extension-card,
+.media-creation-card,
+.design-project,
+.agent-directory-card {
+  animation: lg-rise-in 0.36s var(--lg-spring) both;
+}
+
+/* Mobile Back Bar, Drawer & Touch Press Feedback */
+main > div.md\:hidden {
+  background-image: var(--lg-sheen), var(--lg-surface-strong) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(190%) !important;
+  backdrop-filter: blur(22px) saturate(190%) !important;
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bottom),
+    0 8px 24px -10px rgba(15, 23, 42, 0.16);
+}
+
+/* ── 12. Handheld & Reduced Motion Safeguards ────────────────────────────── */
+
+/* Phones & tablets keep Liquid Glass translucency, typewriter & highlights smoothly. */
+html.is-handheld {
+  --lg-blur: 18px;
+  --lg-blur-heavy: 22px;
+}
+
+html[data-reduce-motion="on"] .lg-popover,
+html[data-reduce-motion="on"] .lg-toast,
+html[data-reduce-motion="on"] .settings-modal-panel,
+html[data-reduce-motion="on"] .lg-auth-card,
+html[data-reduce-motion="on"] .smaran-welcome-header,
+html[data-reduce-motion="on"] .smaran-welcome-action,
+html[data-reduce-motion="on"] .extension-card,
+html[data-reduce-motion="on"] .media-creation-card,
+html[data-reduce-motion="on"] .design-project,
+html[data-reduce-motion="on"] .agent-directory-card,
+html[data-reduce-motion="on"] .lg-highlight-pill,
+html[data-reduce-motion="on"] .lg-caret {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-popover,
+  .lg-toast,
+  .settings-modal-panel,
+  .lg-auth-card,
+  .smaran-welcome-header,
+  .smaran-welcome-action,
+  .extension-card,
+  .media-creation-card,
+  .design-project,
+  .agent-directory-card,
+  .lg-highlight-pill,
+  .lg-caret {
+    animation: none !important;
+  }
+
+  .smaran-welcome-action:hover,
+  .sm-portal-card:hover,
+  .voice-glass-button:hover,
+  .lg-typewriter-pill:hover {
+    transform: none !important;
+  }
+}

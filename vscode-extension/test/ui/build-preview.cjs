@@ -48,7 +48,7 @@ window.replay = async (live) => {
   }
   post({ type: 'finished' });
 };
-replay(new URLSearchParams(location.search).has('live'));
+if (entries.length > 0) replay(new URLSearchParams(location.search).has('live'));
 </script></body></html>`;
 fs.writeFileSync(path.join(__dirname, 'preview.html'), html);
 console.log(`preview.html: ${entries.length} entries`);

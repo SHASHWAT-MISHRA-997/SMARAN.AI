@@ -797,7 +797,7 @@ const App = () => {
           </button>
         </div>
       )}
-    <div className="sm-app-frame flex-1 min-h-0 w-full flex flex-col md:flex-row bg-[#ffffff] dark:bg-[#0c0c0e] text-[#1f1f1f] dark:text-[#e3e3e3] overflow-hidden font-sans relative transition-colors duration-300">
+    <div className="sm-app-frame lg-app-shell flex-1 min-h-0 w-full flex flex-col md:flex-row bg-[#ffffff] dark:bg-[#0c0c0e] text-[#1f1f1f] dark:text-[#e3e3e3] overflow-hidden font-sans relative transition-colors duration-300">
       <StarfieldCanvas />
 
       {/* Sidebar Panel */}

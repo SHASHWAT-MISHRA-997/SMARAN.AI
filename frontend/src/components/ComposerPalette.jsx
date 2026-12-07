@@ -145,7 +145,7 @@ export function PlusMenuPortal({
       <div
         data-testid="composer-plus-menu"
         role="menu"
-        className="fixed z-[71] w-[296px] max-h-[75vh] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-white/98 dark:bg-[#18191c]/98 backdrop-blur-xl p-1.5 shadow-2xl"
+        className="lg-popover fixed z-[71] w-[296px] max-h-[75vh] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-white/98 dark:bg-[#18191c]/98 backdrop-blur-xl p-1.5 shadow-2xl"
         style={{ left, bottom }}
       >
         <button
@@ -476,7 +476,7 @@ export function ModelSelectorPortal({
         data-testid="composer-model-menu"
         role="listbox"
         aria-label="Select AI Model"
-        className="fixed z-[71] rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-white/98 dark:bg-[#18191c]/98 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col max-h-[420px]"
+        className="lg-popover fixed z-[71] rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-white/98 dark:bg-[#18191c]/98 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col max-h-[420px]"
         style={{ left, bottom, width }}
       >
         <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between shrink-0">
@@ -724,7 +724,7 @@ export function ShieldPolicyPortal({
       <div
         data-testid="composer-shield-menu"
         role="menu"
-        className="fixed z-[71] rounded-2xl border border-zinc-200 dark:border-white/10 bg-white/98 dark:bg-[#1b1c20]/98 backdrop-blur-xl p-1.5 shadow-2xl"
+        className="lg-popover fixed z-[71] rounded-2xl border border-zinc-200 dark:border-white/10 bg-white/98 dark:bg-[#1b1c20]/98 backdrop-blur-xl p-1.5 shadow-2xl"
         style={{ left, bottom, width }}
       >
         <p className="px-3 pt-1.5 pb-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
@@ -850,7 +850,7 @@ export function ComposerAutocompletePortal({
         data-mode={mode}
         role="listbox"
         aria-label={isMention ? 'Mentions' : 'Actions'}
-        className="fixed z-[73] rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-white/98 dark:bg-[#18191c]/98 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col max-h-[360px]"
+        className="lg-popover fixed z-[73] rounded-2xl border border-zinc-200 dark:border-zinc-700/80 bg-white/98 dark:bg-[#18191c]/98 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col max-h-[360px]"
         style={{ left, bottom, width }}
       >
         <div className="px-3.5 py-2 border-b border-zinc-200/80 dark:border-white/[0.07] flex items-center justify-between gap-2 bg-zinc-50/90 dark:bg-black/20 shrink-0">

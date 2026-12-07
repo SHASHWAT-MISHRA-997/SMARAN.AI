@@ -5,9 +5,11 @@ import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import { ensureDeviceUser, getCurrentUser } from './context/AuthContext.jsx';
 import './index.css';
+import './liquidGlass.css';
 import { isHandheld } from './utils/device';
 import { installCompanionFetch } from './utils/companionAuth';
 import { installHaptics } from './utils/haptics';
+import { installLiquidGlass } from './utils/liquidGlass';
 import { installSessionWatch } from './utils/sessionExpired';
 import { removeRetiredProviderSettings } from './utils/providerMigration.js';
 import { installDownloadInterceptor } from './utils/saveFile';
@@ -25,6 +27,9 @@ installSessionWatch(() => import('./components/GoogleAuthGate.jsx').then((m) => 
 // Every control answers a press with a small sound and, on a phone, a tick
 // (utils/haptics; Settings -> Appearance turns it off).
 installHaptics();
+
+// Pointer-tracked specular caustic highlights on Apple Liquid Glass surfaces.
+installLiquidGlass();
 
 // Every download button: a Save dialog in the desktop window, and a notice
 // everywhere saying it happened (utils/saveFile).
