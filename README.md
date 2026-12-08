@@ -6,7 +6,7 @@
 
 **Your Free, Local-First Autonomous AI Workspace — Windows, Android, Linux & VS Code**
 
-[![Latest Release](https://img.shields.io/badge/version-1.1.90-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
+[![Latest Release](https://img.shields.io/badge/version-1.1.95-7c3aed?style=for-the-badge)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest)
 [![Models Catalog](https://img.shields.io/badge/catalog-63_models-10b981?style=for-the-badge)](#why-smaranai)
 [![Platforms](https://img.shields.io/badge/platforms-Windows_%7C_Android_%7C_Linux_%7C_VS_Code-0ea5e9?style=for-the-badge)](#install--download)
 [![Privacy](https://img.shields.io/badge/telemetry-zero_tracking-f59e0b?style=for-the-badge)](#data-and-privacy)
@@ -18,10 +18,10 @@
 
 ---
 
-## Interface & Highlights (`v1.1.90`)
+## Interface & Highlights (`v1.1.95`)
 
 <p align="center">
-  <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.90 Desktop Workspace" width="960" />
+  <img src="docs/images/workspace.jpg" alt="SMARAN.AI v1.1.95 Desktop Workspace" width="960" />
 </p>
 
 | Workspace Modules & Sidebar | Settings & Preferences |
@@ -63,6 +63,14 @@ SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobi
 
 ---
 
+## What's New in `v1.1.95`
+
+- **Vision in voice calls**: the call's Vision button opens the back or front camera; ask about what it sees and get an answer spoken back. Questions like price or maker are checked on the web first.
+- **Answers from facts, not guesses**: spoken questions that need facts (weather, prices, scores, news) are looked up quietly before answering; if nothing is found, SMARAN says it could not confirm.
+- **Self-hosted search**: the server tries your own SearXNG first (`SMARAN_SEARXNG_URL`).
+- **Gemma 4 E2B** on Android, and a soft always-on call ambience.
+- **Docker**: `shashwatmishra062/smaran-ai:1.1.95` / `:latest` rebuilt from this release.
+
 ## What's New in `v1.1.58` – `v1.1.90` & Extension `v2.31.0`
 
 - **Code's Live Browser & VS Code Extension `v2.31.0` Browser Tab**:
@@ -84,11 +92,11 @@ SMARAN.AI brings **100% free**, local-first AI capabilities across desktop, mobi
 
 | Platform | Package / Channel | Notes |
 | --- | --- | --- |
-| **Windows 10/11 (64-bit)** | [Microsoft Store (`v1.1.90`)](https://apps.microsoft.com/detail/9P5GW587VP6G) · [GitHub Releases (`SMARAN.AI-Setup.exe`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) | Store copy is signed by Microsoft (passes SmartScreen & Smart App Control) and updates automatically |
-| **Android 7.0+** | [GitHub Releases (`SMARAN-AI.apk`, `v1.1.90`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Google Play Closed Testing (`v1.1.90`) | Works standalone (even without an account or API key) or paired with your PC over Wi-Fi |
-| **Linux (x86-64)** | [**Ubuntu Snap Store (`sudo snap install smaran-ai`)**](https://snapcraft.io/smaran-ai) · [`.deb`, `.rpm`, `.tar.gz`, `.snap` (`v1.1.90`, glibc 2.28+)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) | Works on Ubuntu 20.04+, Debian 10+, Fedora, Mint, RHEL |
+| **Windows 10/11 (64-bit)** | [Microsoft Store (`v1.1.95`)](https://apps.microsoft.com/detail/9P5GW587VP6G) · [GitHub Releases (`SMARAN.AI-Setup.exe`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) | Store copy is signed by Microsoft (passes SmartScreen & Smart App Control) and updates automatically |
+| **Android 7.0+** | [GitHub Releases (`SMARAN-AI.apk`, `v1.1.95`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) · Google Play Closed Testing (`v1.1.95`) | Works standalone (even without an account or API key) or paired with your PC over Wi-Fi |
+| **Linux (x86-64)** | [**Ubuntu Snap Store (`sudo snap install smaran-ai`)**](https://snapcraft.io/smaran-ai) · [`.deb`, `.rpm`, `.tar.gz`, `.snap` (`v1.1.95`, glibc 2.28+)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest) | Works on Ubuntu 20.04+, Debian 10+, Fedora, Mint, RHEL |
 | **VS Code** | [SMARAN.AI Codex Extension (`v2.31.0`)](https://marketplace.visualstudio.com/items?itemName=ShashwatMishra.smaran-ai-codex) | Autonomous sidebar coding agent + live Browser tab sharing local keys & history |
-| **Command Line (`smaran`)** | [`smaran.exe` (Windows `v1.1.90`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe) · [`smaran-linux-x86_64` (`v1.1.90`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-linux-x86_64) | Single-binary terminal client talking to the running desktop app |
+| **Command Line (`smaran`)** | [`smaran.exe` (Windows `v1.1.95`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran.exe) · [`smaran-linux-x86_64` (`v1.1.95`)](https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/latest/download/smaran-linux-x86_64) | Single-binary terminal client talking to the running desktop app |
 
 ---
 
