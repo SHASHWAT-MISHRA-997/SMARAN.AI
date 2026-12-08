@@ -44,6 +44,8 @@ final class LocalModels {
     static final Model[] CATALOG = {
         new Model("gemma-4-e4b", "Gemma 4 E4B", "Google", "All-rounder: text, images and audio; 32k context",
             "gemma-4-E4B-it-litert-lm", "gemma-4-E4B-it.litertlm", 3_660_000_000L, true),
+        new Model("gemma-4-e2b", "Gemma 4 E2B", "Google", "Lighter and faster: text, images and audio; for phones with less memory",
+            "gemma-4-E2B-it-litert-lm", "gemma-4-E2B-it.litertlm", 2_588_147_712L, true),
         new Model("qwen-3.5-4b", "Qwen 3.5 4B", "Alibaba", "Reasoning, code, Hindi and many languages",
             "Qwen3.5-4B", "Qwen3.5-4B_mixed_int4.litertlm", 2_760_000_000L, false),
         new Model("ministral-3-3b", "Ministral 3 3B", "Mistral AI", "Fast, sharp writing and answers",
