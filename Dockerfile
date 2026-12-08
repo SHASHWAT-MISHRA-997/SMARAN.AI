@@ -9,7 +9,7 @@ FROM python:3.11-slim AS production
 
 LABEL org.opencontainers.image.title="SMARAN.AI"
 LABEL org.opencontainers.image.description="Local AI workspace with responsive chat, source-labelled telemetry, uploaded-file RAG, web search, local voice, and user-configured model routing."
-LABEL org.opencontainers.image.version="2.8.5"
+LABEL org.opencontainers.image.version="1.1.95"
 LABEL org.opencontainers.image.vendor="SMARAN AI"
 LABEL maintainer="shashwatmishra062"
 LABEL org.opencontainers.image.docker.cmd="docker run -p 3003:3003 shashwatmishra062/smaran-ai:latest"
@@ -35,18 +35,19 @@ ENV DATA_DIR=/app/data \
     HUGGINGFACE_HUB_CACHE=/app/data/models/hub
 
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# pywebview is the desktop window; a server image has no screen and it will not build here.
+RUN grep -vi '^pywebview' requirements.txt > requirements-headless.txt \
+    && pip install --no-cache-dir -r requirements-headless.txt
 
 COPY backend/app/ ./app/
 COPY backend/bootstrapper.py ./bootstrapper.py
 COPY host_telemetry_bridge.py /opt/smaran/host_telemetry_bridge.py
 COPY backend/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 COPY backend/frontend_dist/ ./frontend_dist/
 
-# SMARAN.AI Coding Agent Extension for VS Code & Google Antigravity IDE
-COPY vscode-smaran-coding-agent/ ./vscode-smaran-coding-agent/
 
 RUN mkdir -p ./data/uploads ./data/chroma ./data/models/hub
 
