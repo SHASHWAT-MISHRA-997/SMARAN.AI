@@ -1025,10 +1025,10 @@ const Sidebar = ({
       </div>
 
       {/* Floating Chat History Popover when sidebar is collapsed */}
-      {!expanded && showRailHistory && (
+      {!expanded && showRailHistory && typeof document !== 'undefined' && createPortal(
         <div
           ref={railHistoryRef}
-          className={`fixed top-16 z-50 w-72 max-h-[72vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-[#11131c]/95 backdrop-blur-2xl shadow-2xl overflow-hidden animate-in fade-in duration-150 ${
+          className={`lg-popover fixed top-16 z-50 w-72 max-h-[72vh] flex flex-col rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-[#11131c]/95 backdrop-blur-2xl shadow-2xl overflow-hidden animate-in fade-in duration-150 ${
             position === 'right' ? 'right-[72px]' : 'left-[72px]'
           }`}
           role="dialog"
@@ -1104,7 +1104,8 @@ const Sidebar = ({
               Expand full sidebar →
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </aside>
   );

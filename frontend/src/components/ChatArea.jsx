@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { isChatProvider, parseCloudModel } from '../utils/providerKinds';
@@ -7322,7 +7323,14 @@ const ChatArea = ({
                   <div className="flex items-center gap-1 min-w-0 flex-1">
                     <button
                       type="button"
-                      onClick={() => setMobileToolsOpen((open) => !open)}
+                      data-testid="composer-mobile-plus-btn"
+                      onClick={() => {
+                        setPaletteState(null);
+                        setPlusMenuOpen(false);
+                        setModelMenuOpen(false);
+                        setShieldMenuOpen(false);
+                        setMobileToolsOpen((open) => !open);
+                      }}
                       className={`composer-compact-more sm:hidden sm-circle-btn h-8 w-8 rounded-full shrink-0 flex items-center justify-center transition-all cursor-pointer ${
                         mobileToolsOpen
                           ? 'bg-zinc-200 dark:bg-white/[0.14] text-zinc-900 dark:text-white rotate-45'
@@ -7439,17 +7447,19 @@ const ChatArea = ({
                     )}
                   </div>
 
-                  {mobileToolsOpen && (
+                  {mobileToolsOpen && typeof document !== 'undefined' && createPortal(
                     <>
                       <button
                         type="button"
                         aria-label="Close menu"
                         onClick={() => setMobileToolsOpen(false)}
-                        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]"
+                        className="fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px]"
                       />
                       <div
-                        className="fixed left-2 right-2 z-[60] max-h-[70dvh] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#18191c] shadow-2xl"
-                        style={{ bottom: 'calc(var(--sm-composer-h, 84px) + 14px)' }}
+                        data-testid="mobile-plus-menu"
+                        role="menu"
+                        className="lg-popover fixed left-2 right-2 z-[71] max-h-[70dvh] overflow-y-auto rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#18191c] shadow-2xl"
+                        style={{ bottom: 'calc(var(--sm-composer-h, 84px) + 14px + env(safe-area-inset-bottom, 0px))' }}
                       >
                         <button
                           type="button"
@@ -7590,7 +7600,8 @@ const ChatArea = ({
                           </select>
                         </div>
                       </div>
-                    </>
+                    </>,
+                    document.body,
                   )}
                 </div>
               </>
