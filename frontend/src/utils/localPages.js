@@ -158,12 +158,12 @@ const PAPER = /\b(research paper|review paper|review article|survey paper|journa
 const RESUME_STYLE = { font: 'Calibri', font_size: 11, line_spacing: 1.15, para_spacing: 4, margins: 'normal', columns: 1, heading_numbers: false, page_numbers: 'none', orientation: 'portrait' };
 
 /** Web research from the phone: Gemini with Google Search, when a Gemini key is saved. */
-async function webResearch(question) {
+export async function webResearch(question, { signal } = {}) {
   const { loadKeys } = await import('./standalone.js');
   const key = loadKeys().gemini;
   if (!key) return null;
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(key)}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(120000),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: signal || AbortSignal.timeout(120000),
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: question }] }], tools: [{ google_search: {} }] }),
   });
   if (!res.ok) return null;

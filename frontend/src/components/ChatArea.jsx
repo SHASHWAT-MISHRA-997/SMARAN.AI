@@ -108,6 +108,7 @@ import { haptic } from '../utils/haptics';
 import { applyResearchEvent, isResearchEvent } from '../utils/researchEvents';
 import { SELF_FACTS, asksAboutMaker, makerAnswer } from '../utils/selfFacts.js';
 import { correctNames, vocabulary } from '../utils/voiceVocab.js';
+import { needsWeb, phoneWebFacts, voiceFactsRule } from '../utils/voiceGrounding.js';
 
 /** Names to spell right in dictation: SMARAN's and the person's saved ones. */
 const dictationWords = () => { try { return vocabulary(JSON.parse(localStorage.getItem('sm_local_facts') || '[]')); } catch { return vocabulary(); } };
@@ -4997,12 +4998,21 @@ const ChatArea = ({
     let petMood = 'idle';
     window.dispatchEvent(new CustomEvent('smaran:pet-state', { detail: { state: 'running', message: 'Thinking…' } }));
 
+    // A spoken question about the world is looked up first, quietly
+    // (utils/voiceGrounding.js), so the call answers from facts, not memory.
+    // Offline there is nothing to look up.
+    let groundedInstructions = customInstructions;
+    if (spoken && needsWeb(prompt) && navigator.onLine !== false) {
+      const facts = await phoneWebFacts(prompt, { signal: controller.signal });
+      groundedInstructions = [customInstructions, voiceFactsRule(facts)].filter(Boolean).join('\n\n');
+    }
+
     try {
       await standalone.streamReply({
         provider,
         model,
         key,
-        messages: conversationFor(prompt, prior, sessionId, deviceRagDocs, customInstructions),
+        messages: conversationFor(prompt, prior, sessionId, deviceRagDocs, groundedInstructions),
         signal: controller.signal,
         onStats: (stats) => { phoneStats = stats; },
         ...(voiceClip ? { audioBase64: voiceClip } : {}),
@@ -5841,11 +5851,13 @@ const ChatArea = ({
           // A spoken turn is a conversation, not a research request. Forcing web
           // or document grounding onto it makes the assistant read out search
           // results ("Based on retrieved context: ...") instead of answering,
-          // so grounding is left off unless the user is typing.
+          // so visible research stays off. A factual question is still looked
+          // up, quietly, with voice_web (utils/voiceGrounding.js).
           collections: isVoiceTurn || !isRagEnabled ? [] : activeCollections,
           model: selectedModel,
           turbo: turboMode,
           web_search: isVoiceTurn ? false : isWebSearchEnabled,
+          voice_web: isVoiceTurn && needsWeb(executionPrompt),
           // Whether RAG is on is what the toggle says, and nothing else.
           //
           // This used to also require `activeCollections.length > 0`, so with
@@ -6465,6 +6477,61 @@ const ChatArea = ({
     window.addEventListener('smaran:live-control', onLive);
     return () => window.removeEventListener('smaran:live-control', onLive);
   }, []);
+
+  /* A question about what the camera sees, asked aloud in the call (the
+     Vision button). Answered from the frame; a question that needs facts the
+     picture cannot hold ("ye kitne ka hai", "kisne banaya") is looked up
+     first without saying so. Spoken back, like the rest of the call. */
+  const handleSendVisionPrompt = async (queryText, imageBase64) => {
+    const voiceSession = voiceSessionRef.current;
+    const question = String(queryText || '').trim();
+    if (!question || !imageBase64) return;
+    setVoiceAiResponse('');
+    const stillHere = () => isVoiceModeOpenRef.current && voiceSession === voiceSessionRef.current;
+    const lookUp = needsWeb(question) && navigator.onLine !== false;
+    const spokenRule = 'The answer will be spoken aloud: two or three short sentences, no lists or markdown, in the '
+      + 'same language and script as the question. Answer only from what is visible and the facts given; if you '
+      + 'cannot tell what something is, say so plainly instead of guessing.';
+    let answer = '';
+    try {
+      if (noBackend()) {
+        const system = 'You are SMARAN Vision, looking through the user\'s phone camera right now. ' + spokenRule;
+        let facts = '';
+        if (lookUp) {
+          const named = await standalone.streamVisionReply({
+            imageBase64,
+            prompt: 'Name the main thing in this picture as a web search query: brand, model, title or readable text if visible. At most 12 words. Reply with the query only, or NONE.',
+          }).catch(() => null);
+          const subject = String(named?.text || '').split('\n')[0].replace(/^none\b.*/i, '').trim();
+          facts = await phoneWebFacts(`${subject} ${question}`.trim());
+        }
+        const res = await standalone.streamVisionReply({
+          imageBase64,
+          prompt: question,
+          systemPrompt: facts ? `${system}\n\n${voiceFactsRule(facts)}` : system,
+          onToken: () => {},
+        });
+        answer = String(res?.text || '').trim();
+      } else {
+        const res = await fetchWithAuth(`${API_BASE}/api/studio/live-vision/ask`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image_base64: imageBase64, prompt: question, voice: true, web: lookUp }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Vision failed (${res.status}).`);
+        answer = String(data.answer || '').trim();
+      }
+    } catch (err) {
+      answer = selectedLanguage === 'hi'
+        ? 'माफ़ कीजिए, कैमरे की तस्वीर अभी देख नहीं पाई।'
+        : `Sorry, I could not look at the camera just now. ${err?.message || ''}`.trim();
+    }
+    if (!stillHere()) return;
+    if (!answer) answer = selectedLanguage === 'hi' ? 'मुझे साफ़ दिखाई नहीं दिया, कैमरा थोड़ा पास लाइए।' : 'I could not see that clearly. Try holding the camera a little closer.';
+    setVoiceAiResponse(answer);
+    speakText(answer, selectedLanguage);
+  };
 
   const handleSendVoicePrompt = async (queryText) => {
     const voiceSession = voiceSessionRef.current;
@@ -7864,6 +7931,7 @@ const ChatArea = ({
         isOpen={isVoiceModeOpen}
         onClose={closeVoiceMode}
         onSendQuery={(queryText) => handleSendVoicePrompt(queryText)}
+        onSendVisionQuery={(queryText, imageBase64) => handleSendVisionPrompt(queryText, imageBase64)}
         isSpeakingAudio={isSpeakingAudio}
         speechProgress={speechProgress}
         stopSpeaking={stopSpeaking}

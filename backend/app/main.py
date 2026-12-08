@@ -5038,6 +5038,20 @@ async def _chat_turn(chat_req: ChatRequest, db: Session, current_user: User):
     # pricing was given as ours (app/self_facts.py).
     from app import self_facts as _self_facts
     about_self = _self_facts.asks_about_self(chat_req.prompt or "") and not chat_req.rag_enabled
+    # A spoken question about the world is looked up quietly first: voice
+    # turns keep visible research off (it was read out as a list of
+    # sources), and without this every call answered from memory - old
+    # prices, last year's winners, confident guesses.
+    if (getattr(chat_req, "voice_mode", False) and getattr(chat_req, "voice_web", False)
+            and not getattr(chat_req, "web_search", False)
+            and not resuming and not has_url_in_prompt and not about_self):
+        from app import answer_engine
+        try:
+            facts = await asyncio.to_thread(answer_engine.voice_facts, processing_prompt)
+        except Exception as exc:  # noqa: BLE001 - a failed look-up must not lose the answer
+            logger.info("voice look-up failed: %s", exc)
+            facts = ""
+        user_content += answer_engine.voice_rule(_guardian.shield_untrusted(facts, "web") if facts else "")
     if getattr(chat_req, "web_search", False) and not resuming and not has_url_in_prompt and not about_self:
         # app.answer_engine: search, read the pages, cite by number, check the
         # citations, suggest follow-ups. Done at the start of the stream so

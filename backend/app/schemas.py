@@ -46,6 +46,9 @@ class ChatRequest(BaseModel):
     #: A temporary chat (app.temporary_chats): not listed, not remembered, deleted on leaving.
     temporary: bool = False
     voice_mode: bool = False  # Spoken conversation: short, proactive replies
+    #: With voice_mode: look the question up first and answer from what was
+    #: found, without showing or reading out any search (answer_engine.voice_facts).
+    voice_web: bool = False
     #: The gender of the character answering. Hindi, Gujarati, Marathi,
     #: Punjabi and Bengali conjugate verbs by the speaker's own gender, so
     #: without this the model guesses - and it guessed male, which put a

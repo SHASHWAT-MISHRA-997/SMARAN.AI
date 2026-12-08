@@ -11,7 +11,8 @@ import {
   Monitor,
   Camera,
   Phone as PhoneIcon,
-  Music2,
+  Eye,
+  SwitchCamera,
 } from 'lucide-react';
 import { LiveVoiceSession } from '../utils/liveVoice';
 import { liveVoiceForPersona } from '../utils/liveVoicePersona';
@@ -130,7 +131,7 @@ const isMobileVoiceDevice = () => typeof window !== 'undefined' && window.matchM
 // The Store edition does not use the Jarvis name (a Marvel trademark).
 const STORE_BUILD = import.meta.env.VITE_STORE_BUILD === '1';
 
-export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSendQuery, isSpeakingAudio, speechProgress, stopSpeaking, speakText, selectedLanguage = 'hi', voiceAiResponse = '', activeModelDisplay = 'Auto Model', API_BASE, token, audioEnabled, autoSpeakEnabled }) => {
+export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSendQuery, onSendVisionQuery, isSpeakingAudio, speechProgress, stopSpeaking, speakText, selectedLanguage = 'hi', voiceAiResponse = '', activeModelDisplay = 'Auto Model', API_BASE, token, audioEnabled, autoSpeakEnabled }) => {
   const [voiceState, setVoiceState] = useState('idle');
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
@@ -343,15 +344,67 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
   const [speechBus, setSpeechBus] = useState(null);
   const [visionMode, setVisionMode] = useState('off');
   const visionPreviewRef = useRef(null);
+  /* Vision outside a live session: the call's own camera, back or front.
+     Each question asked while it is on is answered about what it shows
+     (onSendVisionQuery). null = off, else the facingMode in use. */
+  const [camFacing, setCamFacing] = useState(null);
+  const camFacingRef = useRef(null);
+  const [camStream, setCamStream] = useState(null);
+  const camStreamRef = useRef(null);
+  useEffect(() => { camFacingRef.current = camFacing; }, [camFacing]);
+  useEffect(() => {
+    if (!isOpen || !camFacing) {
+      camStreamRef.current?.getTracks().forEach((t) => t.stop());
+      camStreamRef.current = null;
+      setCamStream(null);
+      if (!isOpen) setCamFacing(null);
+      return undefined;
+    }
+    let cancelled = false;
+    navigator.mediaDevices?.getUserMedia?.({
+      video: { facingMode: { ideal: camFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    }).then((stream) => {
+      if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+      camStreamRef.current?.getTracks().forEach((t) => t.stop());
+      camStreamRef.current = stream;
+      setCamStream(stream);
+    }).catch((err) => {
+      if (cancelled) return;
+      setCamFacing(null);
+      setVoiceIssue(err?.name === 'NotAllowedError'
+        ? 'Camera permission is off. Allow the camera for SMARAN.AI to use Vision.'
+        : `The camera could not start: ${err?.message || 'unavailable'}`);
+    });
+    return () => { cancelled = true; };
+  }, [isOpen, camFacing]);
+  useEffect(() => () => { camStreamRef.current?.getTracks().forEach((t) => t.stop()); }, []);
+  // One frame from the preview, as base64 JPEG, for a question about it.
+  const captureCameraFrame = useCallback(() => {
+    const video = visionPreviewRef.current;
+    if (!camStreamRef.current || !video || !video.videoWidth) return '';
+    const scale = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82).split(',')[1] || '';
+  }, []);
+  // A question goes with a frame when the call's camera is on.
+  const sendQuestion = useCallback(async (query) => {
+    const frame = camFacingRef.current && onSendVisionQuery ? captureCameraFrame() : '';
+    if (frame) return onSendVisionQuery(query, frame);
+    return onSendQuery?.(query);
+  }, [captureCameraFrame, onSendQuery, onSendVisionQuery]);
   useEffect(() => {
     const el = visionPreviewRef.current;
     if (!el) return;
-    const stream = visionMode !== 'off' ? liveSessionRef.current?.getVisionStream?.() : null;
+    const stream = camStream || (visionMode !== 'off' ? liveSessionRef.current?.getVisionStream?.() : null);
     if (el.srcObject !== (stream || null)) {
       el.srcObject = stream || null;
       if (stream) el.play?.().catch(() => {});
     }
-  }, [visionMode, liveActive]);
+  }, [visionMode, liveActive, camStream]);
 
   // Character choice is remembered. Gemini Live's reference voice is derived
   // from that character, so a stale device preference cannot change timbre.
@@ -365,11 +418,9 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
       || AVATAR_CHARACTERS.some((c) => c.id === saved);
     return known ? saved : 'anime-girl';
   });
-  // Background ambience. Each character has its own synthesised room tone,
-  // and it ducks while the assistant speaks so it never sits over words.
-  const [ambienceOn, setAmbienceOn] = useState(
-    () => localStorage.getItem('sm_ambience') !== 'off',
-  );
+  // Background ambience: always on while the call is open, soft, and ducked
+  // while the assistant speaks so it never sits over words. There is no
+  // switch for it any more (owner, 2026-12-09): the Vision button took its place.
   const ambienceRef = useRef(null);
 
 
@@ -381,8 +432,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
 
   // Start and switch the bed with the workspace and the chosen character.
   useEffect(() => {
-    localStorage.setItem('sm_ambience', ambienceOn ? 'on' : 'off');
-    if (!isOpen || !ambienceOn) {
+    if (!isOpen) {
       ambienceRef.current?.stop();
       ambienceRef.current = null;
       return undefined;
@@ -393,7 +443,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     ambienceRef.current = ambience;
     ambience.start(profile);
     return undefined;
-  }, [isOpen, ambienceOn, showAvatar, avatarId]);
+  }, [isOpen, showAvatar, avatarId]);
 
   // Tear the bed down when the workspace closes for good.
   useEffect(() => () => {
@@ -1293,9 +1343,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
       finalTranscriptRef.current = '';
       stopRecognition();
 
-      if (onSendQuery) {
-        await onSendQuery(finalQuery);
-      }
+      await sendQuestion(finalQuery);
     } catch (error) {
       console.warn('Voice query failed:', error);
       setVoiceIssue(`Voice query failed: ${error?.message || 'model request unavailable'}`);
@@ -1306,7 +1354,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     } finally {
       autoSendInFlightRef.current = false;
     }
-  }, [audioEnabled, autoSpeakEnabled, finalizeRecordedAudio, onSendQuery, selectedLanguage,
+  }, [audioEnabled, autoSpeakEnabled, finalizeRecordedAudio, sendQuestion, selectedLanguage,
       speakText, startFreshRecorder, startRecognition, stopRecognition, transcribeBackendAudio,
       waitForFinalTranscript]);
 
@@ -1548,9 +1596,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     stopRecognition();
 
     try {
-      if (onSendQuery) {
-        await onSendQuery(query);
-      }
+      await sendQuestion(query);
     } catch (error) {
       setVoiceIssue(`Typed voice-session request failed: ${error?.message || 'model request unavailable'}`);
       setVoiceState('error');
@@ -2285,17 +2331,28 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
 
         {/* The character */}
         <div key={showAvatar ? avatarId : 'core'} className="voice-figure character-enter relative flex-1 min-h-[180px] w-full h-full">
-          {visionMode !== 'off' && (
+          {(visionMode !== 'off' || camFacing) && (
             <div className="absolute right-4 top-3 z-20 w-36 sm:w-48 overflow-hidden rounded-2xl border border-cyan-400/40 bg-black/80 shadow-[0_8px_32px_rgba(0,0,0,0.65)] backdrop-blur-md">
-              <video ref={visionPreviewRef} autoPlay playsInline muted className="aspect-video w-full object-cover" />
+              <video ref={visionPreviewRef} autoPlay playsInline muted className="aspect-video w-full object-cover" style={camFacing === 'user' ? { transform: 'scaleX(-1)' } : undefined} />
               <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-mono text-cyan-300 bg-black/70">
                 <span className="flex items-center gap-1.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                  {visionMode === 'camera' ? 'CAMERA LIVE' : 'SCREEN SHARED'}
+                  {camFacing ? 'VISION' : visionMode === 'camera' ? 'CAMERA LIVE' : 'SCREEN SHARED'}
                 </span>
+                {camFacing && (
+                  <button
+                    type="button"
+                    onClick={() => setCamFacing((f) => (f === 'user' ? 'environment' : 'user'))}
+                    className="text-zinc-300 hover:text-white cursor-pointer"
+                    title={camFacing === 'user' ? 'Use the back camera' : 'Use the front camera'}
+                    aria-label="Switch camera"
+                  >
+                    <SwitchCamera className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => liveSessionRef.current?.stopVision()}
+                  onClick={() => { if (camFacing) setCamFacing(null); else liveSessionRef.current?.stopVision(); }}
                   className="text-zinc-400 hover:text-white cursor-pointer"
                   title="Stop sharing"
                 >
@@ -2482,55 +2539,6 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
             danger={isMuted}
             onClick={toggleMute}
           />
-          {/* Both sources, one control. Two buttons implied they could run
-              together; visionMode holds a single value, so they never could.
-              This is one button that opens the pair, and shows which is live. */}
-          {/* Vision needs the live session, which needs a computer. On a
-              phone with none it was a permanently grey button with nothing
-              saying why. */}
-          {!noBackend() && (navigator.mediaDevices?.getUserMedia || navigator.mediaDevices?.getDisplayMedia) && (
-          <div className="relative">
-            <CallToggle
-              icon={visionMode === 'camera' ? Camera : Monitor}
-              label={cameraCall || visionMode === 'camera' ? 'Camera' : visionMode === 'screen' ? 'Screen' : 'Vision'}
-              active={visionMode === 'screen' || visionMode === 'camera'}
-              disabled={!liveActive}
-              onClick={() => {
-                if (!cameraCall) { setVisionMenuOpen((v) => !v); return; }
-                if (visionMode === 'camera') liveSessionRef.current?.stopVision();
-                else if (navigator.mediaDevices?.getUserMedia) liveSessionRef.current?.startVision('camera');
-              }}
-            />
-            {visionMenuOpen && liveActive && (
-              <div className="voice-glass voice-glass-deep absolute bottom-full left-1/2 z-20 mb-3 -translate-x-1/2 rounded-2xl p-1">
-                {[['screen', 'Screen', Monitor], ['camera', 'Camera', Camera]].filter(([mode]) => mode === 'camera' ? navigator.mediaDevices?.getUserMedia : navigator.mediaDevices?.getDisplayMedia).map(([mode, text, Icon]) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      const session = liveSessionRef.current;
-                      setVisionMenuOpen(false);
-                      if (!session) return;
-                      // Picking the source already running turns it off, so the
-                      // same control both starts and stops it.
-                      if (visionMode === mode) session.stopVision();
-                      else session.startVision(mode);
-                    }}
-                    className={`flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-bold transition-colors cursor-pointer ${
-                      visionMode === mode
-                        ? 'bg-cyan-500/15 text-cyan-200'
-                        : 'text-zinc-300 hover:bg-white/5 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {text}
-                    {visionMode === mode && <span className="ml-auto pl-2 text-[10px] font-mono">ON</span>}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          )}
 
           {/* The one control that is not a toggle: answer or hang up. */}
           <button
@@ -2582,8 +2590,55 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
                 : 'Start'}
           </span>
 
-          {Ambience.isSupported() && (
-            <span className="contents"><CallToggle icon={Music2} label="Ambience" active={ambienceOn} onClick={() => setAmbienceOn((v) => !v)} /></span>
+          {/* Vision: show the phone's back or front camera and ask about it.
+              In a live session it shares the camera (or screen) with the
+              session; otherwise the call opens its own camera and every
+              question is answered about what it shows. One button, where
+              Ambience used to be (owner, 2026-12-09). */}
+          {(navigator.mediaDevices?.getUserMedia || navigator.mediaDevices?.getDisplayMedia) && (
+          <div className="relative">
+            <CallToggle
+              icon={camFacing || visionMode === 'camera' ? Camera : visionMode === 'screen' ? Monitor : Eye}
+              label="Vision"
+              active={Boolean(camFacing) || visionMode !== 'off'}
+              onClick={() => {
+                if (liveActive && liveSessionRef.current) {
+                  if (!cameraCall && navigator.mediaDevices?.getDisplayMedia && !isMobileVoiceDevice()) { setVisionMenuOpen((v) => !v); return; }
+                  if (visionMode === 'camera') liveSessionRef.current.stopVision();
+                  else if (navigator.mediaDevices?.getUserMedia) liveSessionRef.current.startVision('camera');
+                  return;
+                }
+                if (!navigator.mediaDevices?.getUserMedia) return;
+                setCamFacing((f) => (f ? null : 'environment'));
+              }}
+            />
+            {visionMenuOpen && liveActive && (
+              <div className="voice-glass voice-glass-deep absolute bottom-full left-1/2 z-20 mb-3 -translate-x-1/2 rounded-2xl p-1">
+                {[['screen', 'Screen', Monitor], ['camera', 'Camera', Camera]].filter(([mode]) => mode === 'camera' ? navigator.mediaDevices?.getUserMedia : navigator.mediaDevices?.getDisplayMedia).map(([mode, text, Icon]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      const session = liveSessionRef.current;
+                      setVisionMenuOpen(false);
+                      if (!session) return;
+                      if (visionMode === mode) session.stopVision();
+                      else session.startVision(mode);
+                    }}
+                    className={`flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-bold transition-colors cursor-pointer ${
+                      visionMode === mode
+                        ? 'bg-cyan-500/15 text-cyan-200'
+                        : 'text-zinc-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {text}
+                    {visionMode === mode && <span className="ml-auto pl-2 text-[10px] font-mono">ON</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           )}
         </div>
       </div>

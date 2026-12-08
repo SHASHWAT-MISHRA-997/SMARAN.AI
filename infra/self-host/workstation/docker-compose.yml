@@ -32,6 +32,7 @@ services:
       INFERENCE_ENGINE: ollama
       SMARAN_AUTO_PULL_MODEL: "0"
       SMARAN_ALLOW_REMOTE_OWNER_SETUP: "1"
+      SMARAN_SEARXNG_URL: http://smaran-searxng:8080
     volumes:
       - workstation_data:/app/data
       - ./workspace:/workspace
@@ -40,6 +41,7 @@ services:
         condition: service_healthy
     networks:
       - workstation_net
+      - edge_net
 
 volumes:
   workstation_data:
@@ -48,3 +50,6 @@ volumes:
 networks:
   workstation_net:
     driver: bridge
+  edge_net:
+    external: true
+    name: smaran-edge_smaran_net

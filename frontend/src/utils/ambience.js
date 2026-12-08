@@ -143,7 +143,8 @@ export const ambienceLabel = (name) => (PROFILES[name] || PROFILES.myra).label;
  * 0.5 is half the amplitude, which is about six decibels down: clearly
  * quieter, still present. Ambience that cannot be heard at all is a
  * setting nobody would turn on. */
-const LEVEL = 0.5;
+// Always on now (no switch), so it sits further back: 0.3, down from 0.5 (owner, 2026-12-09).
+const LEVEL = 0.3;
 
 export class Ambience {
   constructor() {
