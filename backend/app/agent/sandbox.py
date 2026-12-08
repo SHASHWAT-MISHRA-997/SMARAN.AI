@@ -31,7 +31,7 @@ class SandboxMode(str, Enum):
     OFF = "off"              # No sandboxing — commands run directly
     PERMISSIVE = "permissive"  # Timeout + output capture, no filesystem isolation
     STRICT = "strict"        # Restricted environment and PATH, not OS isolation
-    DOCKER = "docker"        # Isolated Docker container (Hostinger KVM 4 / Docker hosts)
+    DOCKER = "docker"        # Isolated Docker container (Docker / self-hosted Linux hosts)
 
 
 @dataclass
@@ -316,7 +316,7 @@ class Sandbox:
 
         if self.config.mode in (SandboxMode.STRICT, SandboxMode.DOCKER):
             secret_rx = re.compile(
-                r"(?:\.ssh[/\\]|\bid_rsa\b|\bid_ed25519\b|\bsqlite\.db\b|\bgateway_saved\.json\b|\.keystore\b|\.jks\b|\bsmaran_kvm4_ed25519\b)",
+                r"(?:\.ssh[/\\]|\bid_rsa\b|\bid_ed25519\b|\bsqlite\.db\b|\bgateway_saved\.json\b|\.keystore\b|\.jks\b)",
                 re.I,
             )
             sec_m = secret_rx.search(command or "")

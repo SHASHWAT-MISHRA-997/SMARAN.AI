@@ -1,4 +1,4 @@
-"""Containerized command execution for Hostinger KVM 4 & Docker hosts.
+"""Containerized command execution for Docker & self-hosted Linux hosts.
 
 When ``SandboxMode.DOCKER`` is enabled, workspace commands run inside an
 ephemeral Docker container with CPU, memory, PID, and privilege limits while

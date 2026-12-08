@@ -1,4 +1,4 @@
-# SMARAN.AI — Private 24/7 Hostinger KVM 4 Workstation
+# SMARAN.AI — Private 24/7 Self-Hosted VPS Workstation
 
 Isolated personal SMARAN instance (Chat, Coding Agent, Terminal, Gateway `/v1`, and Ollama) running alongside the public edge stack without exposing port `3003` to the internet.
 
@@ -10,7 +10,7 @@ Isolated personal SMARAN instance (Chat, Coding Agent, Terminal, Gateway `/v1`, 
 ## Quick Connect with Tailscale
 1. Authenticate the VPS once:
    ```bash
-   sudo tailscale up --hostname=smaran-kvm4
+   sudo tailscale up --hostname=smaran-vps
    ```
    Open the printed `https://login.tailscale.com/a/...` link and sign in with your Google or GitHub account.
 

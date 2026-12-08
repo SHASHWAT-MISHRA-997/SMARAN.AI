@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SMARAN.AI — Hostinger KVM 4 (Ubuntu 22.04/24.04/26.04) Hardening & Bootstrap Script
+# SMARAN.AI — Linux VPS (Ubuntu 22.04/24.04/26.04) Hardening & Bootstrap Script
 set -euo pipefail
 
 if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then

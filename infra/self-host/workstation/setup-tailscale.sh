@@ -16,4 +16,4 @@ if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
   fi
 fi
 
-echo "[tailscale] Ready. Authenticate with: tailscale up --hostname=smaran-kvm4"
+echo "[tailscale] Ready. Authenticate with: tailscale up --hostname=smaran-vps"

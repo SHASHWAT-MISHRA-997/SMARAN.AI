@@ -1,6 +1,6 @@
-# SMARAN.AI — Hostinger KVM 4 Self-Hosted Stack
+# SMARAN.AI — Self-Hosted Linux VPS Stack
 
-Hardened, privacy-first **5-in-1 Docker stack** designed for **Hostinger KVM 4** (4 vCPU, 16 GB RAM, Ubuntu 22.04/24.04).
+Hardened, privacy-first **5-in-1 Docker stack** designed for **Linux VPS / Ubuntu** (4 vCPU, 16 GB RAM, Ubuntu 22.04/24.04).
 
 ## Included Services
 1. **`smaran-edge`** (`edge.<SMARAN_DOMAIN>`):
@@ -16,16 +16,16 @@ Hardened, privacy-first **5-in-1 Docker stack** designed for **Hostinger KVM 4**
 
 ---
 
-## Quick Deploy on Hostinger KVM 4
+## Quick Deploy on Any Linux VPS
 
 1. **DNS Setup (Domain Registrar / Cloudflare):**
-   Add two `A` records pointing to your KVM 4 IPv4 address:
+   Add two `A` records pointing to your VPS IPv4 address:
    - `edge.<your-domain>`
    - `search.<your-domain>`
 
-2. **Copy `infra/hostinger-kvm4` to the VPS & Run Hardening:**
+2. **Copy `infra/self-host` to the VPS & Run Hardening:**
    ```bash
-   scp -r infra/hostinger-kvm4 root@<YOUR_VPS_IP>:/opt/smaran-edge
+   scp -r infra/self-host root@<YOUR_VPS_IP>:/opt/smaran-edge
    ssh root@<YOUR_VPS_IP> "cd /opt/smaran-edge && bash setup-vps.sh"
    ```
 

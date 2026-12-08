@@ -1,9 +1,9 @@
-# SMARAN.AI — 1-Click Hostinger VPS Self-Host Kit
+# SMARAN.AI — 1-Click Self-Hosted VPS Kit
 
-Run your own private, 24/7 **SMARAN.AI** workstation (Chat, Coding Agent, Terminal, Live Browser, Gateway `/v1`, WhatsApp/Telegram/Slack/Discord bots, and local Ollama) on any Hostinger KVM VPS (4 GB+ RAM recommended).
+Run your own private, 24/7 **SMARAN.AI** workstation (Chat, Coding Agent, Terminal, Live Browser, Gateway `/v1`, WhatsApp/Telegram/Slack/Discord bots, and local Ollama) on any Linux VPS (4 GB+ RAM recommended).
 
-## Option A — Hostinger hPanel Docker Manager (Tailscale / Private Mesh, Recommended)
-1. In Hostinger hPanel → **VPS → Docker Manager → Compose**, paste [`docker-compose.yml`](./docker-compose.yml).
+## Option A — Docker Compose + Tailscale (Private Mesh, Recommended)
+1. Deploy [`docker-compose.yml`](./docker-compose.yml) on your Linux VPS (`docker compose up -d`).
 2. Set `SMARAN_PORT=127.0.0.1:3003` so port `3003` never touches the public internet.
 3. Deploy the stack, install Tailscale on the VPS, and run:
    ```bash

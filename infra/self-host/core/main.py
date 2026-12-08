@@ -1,5 +1,5 @@
 """
-SMARAN.AI — Privacy-First Self-Hosted Edge Service (Hostinger KVM 4)
+SMARAN.AI — Privacy-First Self-Hosted Edge Service
 ====================================================================
 
 Provides 5 privacy-preserving services for SMARAN.AI desktop, mobile, and website:

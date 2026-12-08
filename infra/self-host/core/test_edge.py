@@ -1,4 +1,4 @@
-"""Unit & security tests for SMARAN.AI Hostinger KVM 4 Edge Service."""
+"""Unit & security tests for SMARAN.AI Self-Hosted Edge Service."""
 
 from __future__ import annotations
 
