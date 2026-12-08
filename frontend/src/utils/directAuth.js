@@ -35,13 +35,75 @@ async function api(path, body, signal) {
   return data;
 }
 
+/**
+ * A page opened by its web address (a self-hosted VPS over Tailscale or a
+ * domain), not at localhost and not inside the desktop window. The desktop
+ * flow cannot finish there: its Google client only returns to localhost, so
+ * these pages sign in with Google's own popup and the web client instead.
+ */
+const LOOPBACK_PAGES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+export const isHostedPage = () => !isNative() && !window.pywebview
+  && Boolean(window.location?.hostname) && !LOOPBACK_PAGES.has(window.location.hostname);
+
+let gisScript = null;
+let webClientId = '';
+function loadGoogleScript() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  gisScript ||= new Promise((resolve, reject) => {
+    const tag = document.createElement('script');
+    tag.src = 'https://accounts.google.com/gsi/client';
+    tag.async = true;
+    tag.onload = () => resolve();
+    tag.onerror = () => { gisScript = null; reject(new Error('Google sign-in could not load. Check the connection and retry.')); };
+    document.head.appendChild(tag);
+  });
+  return gisScript;
+}
+
 export async function enabledProviders() {
   if (isNative() && !API_BASE) return ['google'];
   try {
     const config = await api('direct/config');
+    if (isHostedPage()) {
+      webClientId = config.google_client_id || '';
+      // Loaded now, so the popup can open straight from the click later.
+      if (webClientId) loadGoogleScript().catch(() => {});
+      return webClientId ? ['google'] : [];
+    }
     return PROVIDERS.filter(() => (isNative() ? config.google_client_id : config.google_desktop_client_id))
       .map(({ id }) => id);
   } catch { return null; }
+}
+
+/** Google's popup on a hosted page; the server checks the token against its web client. */
+function hostedGoogle(signal) {
+  const oauth2 = window.google?.accounts?.oauth2;
+  if (!oauth2 || !webClientId) {
+    // Screens that never asked enabledProviders() (the PIN lock) fetch the client id now.
+    if (webClientId) loadGoogleScript().catch(() => {}); else enabledProviders();
+    return Promise.reject(new Error('Google sign-in is still loading. Tap the button again in a moment.'));
+  }
+  return new Promise((resolve, reject) => {
+    const client = oauth2.initTokenClient({
+      client_id: webClientId,
+      scope: 'openid email profile',
+      prompt: 'select_account',
+      callback: (reply) => {
+        if (reply?.error || !reply?.access_token) {
+          reject(new Error('Google sign-in was cancelled. Please try again.'));
+          return;
+        }
+        api('google', { access_token: reply.access_token }, signal)
+          .then((data) => resolve({ ...data, provider: 'google' }), reject);
+      },
+      error_callback: (problem) => reject(new Error(problem?.type === 'popup_closed'
+        ? 'Google sign-in was cancelled. Please try again.'
+        : 'Google sign-in window was blocked. Allow popups for SMARAN.AI and try again.')),
+    });
+    signal?.addEventListener('abort', () => reject(new DOMException('Sign-in cancelled.', 'AbortError')), { once: true });
+    // Called in the same tick as the click, so the browser lets the popup open.
+    client.requestAccessToken();
+  });
 }
 
 export function waitForPoll(ms, signal) {
@@ -80,6 +142,7 @@ async function nativeGoogle(signal) {
 export async function startOAuth(provider, { signal = new AbortController().signal, onProgress = () => {} } = {}) {
   if (!PROVIDERS.some(({ id }) => id === provider)) throw new Error('Unknown sign-in provider.');
   if (isNative()) return nativeGoogle(signal);
+  if (isHostedPage()) return hostedGoogle(signal);
   // Open synchronously on the click so popup blockers do not eat an async window.open.
   const desktopBrowser = window.pywebview?.api?.open_sign_in;
   const popup = desktopBrowser ? null : window.open('about:blank', 'smaran-sign-in', 'width=560,height=720');

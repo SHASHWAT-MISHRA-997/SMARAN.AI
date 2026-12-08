@@ -7,7 +7,7 @@ import test from 'node:test';
 const here = dirname(fileURLToPath(import.meta.url));
 const directAuthPath = join(here, '..', 'src', 'utils', 'directAuth.js');
 
-function loadStartOAuth(mockFetch, mockOpen) {
+function loadDirectAuth(mockFetch, win) {
   const source = readFileSync(directAuthPath, 'utf8')
     .replace(/^import .*?;\s*/gm, '')
     .replace(/\bexport\s+(?=(?:const|async|function))/g, '');
@@ -17,10 +17,45 @@ function loadStartOAuth(mockFetch, mockOpen) {
     'device',
     'window',
     'fetch',
-    `${source}\nreturn { startOAuth };`,
+    `${source}\nreturn { startOAuth, enabledProviders };`,
   );
-  return fn('', {}, {}, { open: mockOpen }, mockFetch).startOAuth;
+  return fn('', {}, {}, win, mockFetch);
 }
+
+function loadStartOAuth(mockFetch, mockOpen) {
+  return loadDirectAuth(mockFetch, { open: mockOpen }).startOAuth;
+}
+
+test('a hosted page (VPS address) signs in with Google popup and the web client, not the localhost flow', async () => {
+  const calls = [];
+  let requested;
+  const win = {
+    location: { hostname: 'smaran-kvm4.example.ts.net' },
+    open: () => { throw new Error('the localhost popup flow must not run on a hosted page'); },
+    google: { accounts: { oauth2: { initTokenClient(options) {
+      requested = options;
+      return { requestAccessToken: () => options.callback({ access_token: 'ya29.token' }) };
+    } } } },
+  };
+  const { startOAuth, enabledProviders } = loadDirectAuth(async (url, init) => {
+    calls.push([url, init?.body]);
+    if (url.endsWith('/api/auth/direct/config')) {
+      return new Response(JSON.stringify({ google_client_id: 'web.apps.googleusercontent.com', google_desktop_client_id: 'desk' }), { status: 200 });
+    }
+    if (url.endsWith('/api/auth/google')) {
+      return new Response(JSON.stringify({ access_token: 'session', user: { id: 1, email: 'a@b.com' } }), { status: 200 });
+    }
+    throw new Error(`unexpected ${url}`);
+  }, win);
+
+  assert.deepEqual(await enabledProviders(), ['google']);
+  const result = await startOAuth('google');
+  assert.equal(requested.client_id, 'web.apps.googleusercontent.com');
+  assert.equal(result.provider, 'google');
+  assert.equal(result.access_token, 'session');
+  assert.deepEqual(JSON.parse(calls.at(-1)[1]), { access_token: 'ya29.token' });
+  assert.ok(!calls.some(([u]) => u.includes('/direct/google/start')));
+});
 
 test('startOAuth survives Google COOP popup.closed === true without cancelling the sign-in ticket', async () => {
   const calls = [];
