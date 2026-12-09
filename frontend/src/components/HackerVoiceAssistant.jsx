@@ -12,7 +12,6 @@ import {
   Camera,
   Phone as PhoneIcon,
   Eye,
-  SwitchCamera,
 } from 'lucide-react';
 import { LiveVoiceSession } from '../utils/liveVoice';
 import { liveVoiceForPersona } from '../utils/liveVoicePersona';
@@ -30,6 +29,7 @@ import CyberFX from './CyberFX';
 import { isDesktopApp } from './RightPanel';
 import AvatarVideo, { AVATAR_CHARACTERS } from './AvatarVideo';
 import AvatarMMD, { MMD_CHARACTERS } from './AvatarMMD';
+import VisionViewport from './VisionViewport';
 
 /* Speak has three characters, the owner's choice (2026-11-09): Amarya, Myra
    and the Energy Core. The app's companions (Smaru and friends) were offered
@@ -404,7 +404,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
       el.srcObject = stream || null;
       if (stream) el.play?.().catch(() => {});
     }
-  }, [visionMode, liveActive, camStream]);
+  }, [visionMode, liveActive, camStream, camFacing]);
 
   // Character choice is remembered. Gemini Live's reference voice is derived
   // from that character, so a stale device preference cannot change timbre.
@@ -2332,34 +2332,22 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
         {/* The character */}
         <div key={showAvatar ? avatarId : 'core'} className="voice-figure character-enter relative flex-1 min-h-[180px] w-full h-full">
           {(visionMode !== 'off' || camFacing) && (
-            <div className="absolute right-4 top-3 z-20 w-36 sm:w-48 overflow-hidden rounded-2xl border border-cyan-400/40 bg-black/80 shadow-[0_8px_32px_rgba(0,0,0,0.65)] backdrop-blur-md">
-              <video ref={visionPreviewRef} autoPlay playsInline muted className="aspect-video w-full object-cover" style={camFacing === 'user' ? { transform: 'scaleX(-1)' } : undefined} />
-              <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-mono text-cyan-300 bg-black/70">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                  {camFacing ? 'VISION' : visionMode === 'camera' ? 'CAMERA LIVE' : 'SCREEN SHARED'}
-                </span>
-                {camFacing && (
-                  <button
-                    type="button"
-                    onClick={() => setCamFacing((f) => (f === 'user' ? 'environment' : 'user'))}
-                    className="text-zinc-300 hover:text-white cursor-pointer"
-                    title={camFacing === 'user' ? 'Use the back camera' : 'Use the front camera'}
-                    aria-label="Switch camera"
-                  >
-                    <SwitchCamera className="h-3.5 w-3.5" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => { if (camFacing) setCamFacing(null); else liveSessionRef.current?.stopVision(); }}
-                  className="text-zinc-400 hover:text-white cursor-pointer"
-                  title="Stop sharing"
-                >
-                  Stop
-                </button>
-              </div>
-            </div>
+            <VisionViewport
+              videoRef={visionPreviewRef}
+              source={camFacing ? 'camera' : visionMode === 'camera' ? 'live-camera' : 'screen'}
+              facing={camFacing || 'environment'}
+              ready={camFacing ? Boolean(camStream) : true}
+              state={
+                voiceState === 'thinking' || liveState === 'thinking' || liveState === 'connecting' ? 'thinking'
+                  : isSpeakingAudio || voiceState === 'speaking' || liveState === 'speaking' ? 'speaking'
+                    : 'listening'
+              }
+              speakerName={showAvatar
+                ? ([...MMD_CHARACTERS, ...AVATAR_CHARACTERS].find((c) => c.id === avatarId)?.name || '')
+                : ''}
+              onFlip={camFacing ? () => setCamFacing((f) => (f === 'user' ? 'environment' : 'user')) : undefined}
+              onClose={() => { if (camFacing) setCamFacing(null); else liveSessionRef.current?.stopVision(); }}
+            />
           )}
           {!showAvatar ? (
             <div className="w-full h-full flex items-center justify-center">

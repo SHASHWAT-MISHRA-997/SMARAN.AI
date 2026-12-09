@@ -18,7 +18,7 @@ android {
             ? "SMARAN.AI Demo" : "@string/app_name"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21258
+        versionCode 21259
         versionName "1.1.95"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Vosk (the offline "Hey SMARAN" listener) is the only native code in
