@@ -11,7 +11,7 @@ Creator: Shashwat Mishra (India) — https://www.linkedin.com/in/sm980/
 | Platform | Distribution Channel | Install Command / Package | Notes |
 | --- | --- | --- | --- |
 | Windows 10 / 11 | Microsoft Store (`9P5GW587VP6G`) | https://apps.microsoft.com/detail/9P5GW587VP6G | Signed & auto-updated by Microsoft Store |
-| Linux (Ubuntu, Debian, Fedora, Arch, Kali, Mint, openSUSE, RHEL) | Snapcraft + GitHub Releases | `sudo snap install smaran-ai` (or `.deb`, `.rpm`, `.tar.gz`) | x86-64, glibc 2.28+, includes CLI `smaran` |
+| Linux (Ubuntu, Debian, Fedora, Arch, Kali, Mint, openSUSE, RHEL) | Snapcraft + GitHub Releases | `sudo snap install smaran-ai` (or `.deb`, `.rpm`, `.tar.gz`) | x86-64; Snap on any distro, packages need glibc 2.38+; includes CLI `smaran` |
 | Android 7.0+ | Google Play / GitHub Releases | `SMARAN-AI.apk` | Works standalone OR paired with PC/VPS |
 | VS Code Extension | Visual Studio Marketplace | `ShashwatMishra.smaran-ai-codex` | Shares history & keys with desktop SMARAN.AI |
 | 24/7 Server / VPS | Docker + Tailscale HTTPS | Self-hosted container | Always-on access from PC & phone |

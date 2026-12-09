@@ -334,6 +334,10 @@ const TRANSLATIONS = {
   },
 };
 
+export function langCode(language) {
+  return LANG_CODES[language] || 'en';
+}
+
 export function getDisplayLanguage() {
   try {
     const saved = localStorage.getItem('sm_display_language');

@@ -383,12 +383,14 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
   const captureCameraFrame = useCallback(() => {
     const video = visionPreviewRef.current;
     if (!camStreamRef.current || !video || !video.videoWidth) return '';
-    const scale = Math.min(1, 1024 / Math.max(video.videoWidth, video.videoHeight));
+    // 768px is plenty to read a label or a screen and is about half the
+    // upload of 1024px, which on a phone's mobile data was seconds per question.
+    const scale = Math.min(1, 768 / Math.max(video.videoWidth, video.videoHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
     canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.82).split(',')[1] || '';
+    return canvas.toDataURL('image/jpeg', 0.75).split(',')[1] || '';
   }, []);
   // A question goes with a frame when the call's camera is on.
   const sendQuestion = useCallback(async (query) => {

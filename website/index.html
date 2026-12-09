@@ -158,7 +158,7 @@
           "name": "How do I install SMARAN.AI on Ubuntu and Linux?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "On Ubuntu, Kali, Debian, Fedora, Arch, RHEL, openSUSE, or Linux Mint (x86-64 glibc 2.28+), install directly with sudo snap install smaran-ai or download the .deb, .rpm, or .tar.gz package from the SMARAN.AI GitHub releases page."
+            "text": "On any 64-bit Linux with snapd (Ubuntu, Kali, Debian, Fedora, Arch, RHEL, openSUSE, Linux Mint), install with sudo snap install smaran-ai. The .deb, .rpm, .AppImage and .tar.gz packages on the GitHub releases page need glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39, Linux Mint 22, Kali, Arch and newer); on older systems use the Snap."
           }
         },
         {
@@ -421,7 +421,7 @@
       <h4>BOOT SEQUENCE</h4>
       <p>core &middot; loopback only <b>OK</b></p>
       <p>models &middot; ollama bridge <b>OK</b></p>
-      <p>voice &middot; wake word armed <b>OK</b></p>
+      <p>voice &middot; speak button ready <b>OK</b></p>
       <p>memory &middot; this device <b>OK</b></p>
       <p>cloud &middot; your keys, optional <b>OK</b></p>
       <p class="caret">ready</p>
@@ -503,7 +503,7 @@
         <div class="card-glow"></div>
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg></div>
         <h3>"Hey SMARAN" - from any app</h3>
-        <p>Say "Hey SMARAN", "Hey Amarya", "Hey Myra" or "Hey Jarvis" and it answers "How may I help you?" - play, pause, skip an ad, open an app, look at your screen, draw in Paint. On the phone all four names are heard offline; on the PC "Hey SMARAN" and "Hey Jarvis" are. Your music keeps playing. It never pays, buys or restarts anything without asking you.</p>
+        <p>Say "Hey SMARAN", "Hey Amarya", "Hey Myra" or "Hey Jarvis" and it answers "How may I help you?" - play, pause, skip an ad, open an app, look at your screen, draw in Paint. On the phone all four names are heard offline; on Linux "Hey SMARAN" and "Hey Jarvis" are. The Windows (Microsoft Store) version has no wake word - press Speak or its shortcut. Your music keeps playing. It never pays, buys or restarts anything without asking you.</p>
       </article>
 
       <article class="card tilt span2 reveal" data-delay="1">
@@ -851,15 +851,16 @@
           </div>
         </div>
         <!-- The Store copy includes Energy Core, Myra and Amarya companions and
-             supports built-in Run on startup; only non-commercial wake-word models
-             are excluded by their licences. -->
+             supports built-in Run on startup. The "Hey SMARAN" / "Hey Jarvis"
+             wake-word models are left out of it (packaging/store/build_store.py)
+             because their licences do not allow commercial distribution. -->
         <a class="btn btn-primary block no-lift" id="dlStore"
            href="https://apps.microsoft.com/detail/9P5GW587VP6G"
            target="_blank" rel="noopener"
            style="display: flex; align-items: center; justify-content: center; gap: 8px;">
           <span>Get it from Microsoft Store</span>
         </a>
-        <p class="dl-hint">Signed by Microsoft (passes SmartScreen &amp; Smart App Control), includes Energy Core, Myra &amp; Amarya companions, supports built-in &ldquo;Run on startup&rdquo;, and auto-updates via the Store. (Press Speak or shortcut to talk; standalone installer includes offline wake words.)</p>
+        <p class="dl-hint">Signed by Microsoft (passes SmartScreen &amp; Smart App Control), includes Energy Core, Myra &amp; Amarya companions, supports built-in &ldquo;Run on startup&rdquo;, and auto-updates via the Store. On Windows you start a voice call with the Speak button or its shortcut: the Store version does not include the offline wake words.</p>
         <ul class="dl-list">
           <li>The smallest models in the hub ask for 4 GB of memory</li>
           <li>Built-in 2-way WhatsApp QR, Deep Analytics &amp; Sandbox controls</li>
@@ -909,7 +910,7 @@
              and now it can. -->
         <ul class="dl-list">
           <li>Answers on the phone itself — no computer or account needed</li>
-          <li>Works right away, or bring a free Gemini, Groq or OpenRouter key</li>
+          <li>Download a model to run on the phone itself (works offline), or add a free Gemini, Groq or OpenRouter key</li>
           <li>Chats stay on the device, and read aloud</li>
           <li>Pair a PC for documents, local models and control</li>
         </ul>
@@ -934,14 +935,14 @@
         </a>
         <p class="dl-hint">Install from the official Ubuntu Snap Store with <code>sudo snap install smaran-ai</code> &mdash; auto-updates via Snap Store and includes the built-in <code>smaran</code> CLI.</p>
         <ul class="dl-list">
-          <li>Works natively on Ubuntu, Kali Linux, Debian, Fedora, Arch, Manjaro, RHEL, Rocky, Alma, openSUSE, Linux Mint &amp; Pop!_OS (glibc 2.28+)</li>
+          <li>The Snap runs on any 64-bit distribution with snapd: Ubuntu, Kali Linux, Debian, Fedora, Arch, Manjaro, RHEL, Rocky, Alma, openSUSE, Linux Mint &amp; Pop!_OS</li>
           <li>Includes All Agents, Office Exporter (.pptx/.xlsx/.docx), Kanban CRM, SMARAN Code &amp; 2-Way WhatsApp/Telegram/Slack</li>
           <li>Runs local Ollama / HuggingFace GGUF models offline or connects your own cloud API keys</li>
           <li>Chats, memory, documents and keys stay strictly on your machine &mdash; zero telemetry, zero ads</li>
           <li>Opens in a clean Chrome, Chromium, Brave or Edge window; or your default browser</li>
         </ul>
-        <p class="dl-hint"><a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/smaran-ai-linux-glibc239-x86_64.tar.gz">Portable Linux v1.1.95</a> &middot; x86-64, glibc 2.39 or newer</p>
-        <p class="dl-hint">Direct Linux packages (v1.1.95) <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/smaran-ai_1.1.95_amd64.deb">.deb</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/smaran-ai-1.1.95-1.x86_64.rpm">.rpm</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/SMARAN.AI-1.1.95-x86_64.AppImage">.AppImage</a></p>
+        <p class="dl-hint"><a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/smaran-ai-linux-glibc239-x86_64.tar.gz">Portable Linux v1.1.95</a> &middot; x86-64, glibc 2.38 or newer</p>
+        <p class="dl-hint">Direct Linux packages (v1.1.95) <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/smaran-ai_1.1.95_amd64.deb">.deb</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/smaran-ai-1.1.95-1.x86_64.rpm">.rpm</a> &middot; <a href="https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/SMARAN.AI-1.1.95-x86_64.AppImage">.AppImage</a> &middot; glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39, Mint 22 and newer)</p>
       </article>
 
       <article class="dl-card reveal" data-delay="2">
@@ -968,7 +969,7 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c-2 0-3.2 1.6-3.2 3.6 0 1.3.2 2 .2 2.8 0 .9-.8 1.7-1.6 3-.8 1.2-1.7 2.6-2.2 4-.3.9-.3 1.8.1 2.4.4.6 1.1.9 1.9.9.5 0 .8.3 1.2.7.5.5 1.2 1 2.6 1h2c1.4 0 2.1-.5 2.6-1 .4-.4.7-.7 1.2-.7.8 0 1.5-.3 1.9-.9.4-.6.4-1.5.1-2.4-.5-1.4-1.4-2.8-2.2-4-.8-1.3-1.6-2.1-1.6-3 0-.8.2-1.5.2-2.8C15.2 3.6 14 2 12 2Zm-1.6 3.1c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9Zm3.2 0c.4 0 .7.4.7 1 0 .5-.3.9-.7.9-.4 0-.7-.4-.7-1 0-.5.3-.9.7-.9ZM12 8.2c.8 0 1.7.4 2.2.9.3.3.2.6-.2.8l-1.7.8c-.2.1-.4.1-.6 0l-1.7-.8c-.4-.2-.5-.5-.2-.8.5-.5 1.4-.9 2.2-.9Z"/></svg>
           <span>Download Linux CLI v1.1.95</span>
         </a>
-        <p class="dl-hint">Linux x86-64, glibc 2.28+</p>
+        <p class="dl-hint">Linux x86-64, glibc 2.38 or newer</p>
         <ul class="dl-list">
           <li><code>smaran ask</code>, <code>chat</code>, <code>models</code>, <code>status</code></li>
           <li>Talks to the desktop app, so the app must be running</li>
@@ -1099,8 +1100,10 @@ sudo dnf install ./smaran-ai.x86_64.rpm    <span class="c"># Fedora, RHEL, Rocky
         </li>
         <li>
           <h3>How old a distribution can be</h3>
-          <p>This release needs glibc 2.28 or newer &mdash; Ubuntu 20.04, Kali Linux, Debian 10, RHEL, Rocky and
-             Alma 8, Fedora 29, openSUSE 15.1 and everything released since. Run <code>ldd --version</code> to see yours.</p>
+          <p>The Snap runs on any 64-bit distribution with snapd, old or new. The .deb, .rpm, .AppImage and .tar.gz
+             packages and the standalone CLI need glibc 2.38 or newer &mdash; Ubuntu 24.04, Debian 13, Fedora 39,
+             Linux Mint 22, Kali, Arch, openSUSE Tumbleweed and everything released since. On RHEL, Rocky or Alma 8/9,
+             Ubuntu 22.04 or Debian 12, use the Snap. Run <code>ldd --version</code> to see yours.</p>
         </li>
       </ol>
     </div>
@@ -1122,7 +1125,7 @@ sudo dnf install ./smaran-ai.x86_64.rpm    <span class="c"># Fedora, RHEL, Rocky
         </li>
         <li>
           <h3>Linux CLI (Ubuntu, Kali, Debian, Fedora, Arch, RHEL)</h3>
-          <p>Standalone binary (<code>glibc 2.28+</code>) or alias the bundled Snap CLI (<code>sudo snap alias smaran-ai.smaran smaran</code>):</p>
+          <p>Standalone binary (<code>glibc 2.38+</code>) or alias the bundled Snap CLI (<code>sudo snap alias smaran-ai.smaran smaran</code>):</p>
           <pre class="code"><code>curl -fL -o smaran https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/smaran-linux-x86_64 &amp;&amp; chmod +x smaran &amp;&amp; sudo mv smaran /usr/local/bin/</code></pre>
         </li>
         <li>
@@ -1388,7 +1391,7 @@ smaran chat              <span class="c"># start an interactive terminal session
       </details>
       <details class="reveal">
         <summary>How do I install SMARAN.AI on Ubuntu and Linux?</summary>
-        <p>On x86-64 Linux (Ubuntu, Kali, Debian, Fedora, Arch, RHEL, openSUSE, or Mint with glibc 2.28+), run <code>sudo snap install smaran-ai</code> or download the <code>.deb</code>, <code>.rpm</code>, or <code>.tar.gz</code> archive from the official GitHub releases page.</p>
+        <p>On any 64-bit Linux with snapd (Ubuntu, Kali, Debian, Fedora, Arch, RHEL, openSUSE, Mint), run <code>sudo snap install smaran-ai</code>. The <code>.deb</code>, <code>.rpm</code>, <code>.AppImage</code> and <code>.tar.gz</code> packages on the GitHub releases page need glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39 and newer); on older systems use the Snap.</p>
       </details>
       <details class="reveal">
         <summary>Can SMARAN.AI connect to WhatsApp, Telegram, Slack, and Discord?</summary>

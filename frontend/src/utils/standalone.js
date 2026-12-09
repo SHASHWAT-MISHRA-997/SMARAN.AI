@@ -897,13 +897,19 @@ export async function streamVisionReply({
                   { text: prompt },
                 ],
               }],
-              generationConfig: { temperature: 0.4 },
+              // Gemini 2.5 Flash "thinks" before answering unless told not to,
+              // which added several seconds to every question about the
+              // camera. Describing a picture needs no hidden reasoning.
+              generationConfig: {
+                temperature: 0.4,
+                ...(/^gemini-2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+              },
             }),
           },
         );
         if (!res.ok) throw new Error(await readError(res, 'Google', 'gemini'));
         const text = await readSse(res, signal, (json) => {
-          const chunk = (json?.candidates?.[0]?.content?.parts || []).map((part) => part.text || '').join('');
+          const chunk = (json?.candidates?.[0]?.content?.parts || []).filter((part) => !part.thought).map((part) => part.text || '').join('');
           if (chunk) onToken?.(chunk);
           return chunk;
         });

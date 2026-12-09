@@ -434,11 +434,11 @@
           </div>
           <div class="doc-card">
             <h3>📱 Android app</h3>
-            <p>Works on its own — even without an account or API key, or with a free Gemini, Groq or OpenRouter key — and links to your PC for local models, your documents and PC control.</p>
+            <p>Works on its own — without an account: download a model that runs on the phone itself (offline), or add a free Gemini, Groq or OpenRouter key — and links to your PC for local models, your documents and PC control.</p>
           </div>
           <div class="doc-card">
             <h3>⚡ VS Code extension</h3>
-            <p>SMARAN.AI Codex (<code>v2.31.0</code>): ask about the open file, propose edits, run commands, and test local web apps in its built-in Browser tab, with a local model or your own cloud key.</p>
+            <p>SMARAN.AI Codex (<code>v2.33.2</code>): ask about the open file, propose edits, run commands, and test local web apps in its built-in Browser tab, with a local model or your own cloud key.</p>
           </div>
         </div>
       </section>
@@ -447,7 +447,7 @@
       <section class="doc-section" id="hardware">
         <h2><span class="sec-num">02</span> Hardware Requirements</h2>
         <p>
-          The app itself runs on any 64-bit Windows 10/11 PC, or Linux x86-64 with glibc 2.28 or newer. What you need
+          The app itself runs on any 64-bit Windows 10/11 PC, or Linux x86-64: the Snap on any distribution with snapd, the .deb, .rpm, .AppImage and .tar.gz packages with glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39 and newer). What you need
           beyond that depends on which model you run. Every model in the Model Hub shows its memory requirement before
           you download it: across the 63 models in the catalogue it runs from 4 GB to 512 GB, and 18 of them need
           8 GB or less.
@@ -484,7 +484,7 @@
         </div>
         <div class="code-box">
           <div class="code-header">
-            <span>Command-line client (Linux x86-64, glibc 2.28+)</span>
+            <span>Command-line client (Linux x86-64, glibc 2.38+)</span>
             <span>bash</span>
           </div>
           <pre><code>curl -L -o smaran https://github.com/SHASHWAT-MISHRA-997/SMARAN.AI-downloads/releases/download/v1.1.95/smaran-linux-x86_64
@@ -545,7 +545,7 @@ chmod +x smaran &amp;&amp; sudo mv smaran /usr/local/bin/</code></pre>
           <li><strong>Gemini:</strong> Google&#39;s live voice, which can also see your screen or camera. It needs a Gemini key, and your audio goes to Google while the call is open.</li>
         </ul>
         <p>
-          The wake word: on the phone "Hey SMARAN", "Hey Jarvis", "Hey Amarya" and "Hey Myra" are all heard offline; on the PC "Hey SMARAN" and "Hey Jarvis" are heard offline.
+          The wake word: on the phone "Hey SMARAN", "Hey Jarvis", "Hey Amarya" and "Hey Myra" are all heard offline; on Linux "Hey SMARAN" and "Hey Jarvis" are heard offline. The Windows (Microsoft Store) version has no wake word: press Speak or its shortcut.
         </p>
       </section>
 
@@ -590,7 +590,7 @@ chmod +x smaran &amp;&amp; sudo mv smaran /usr/local/bin/</code></pre>
       <section class="doc-section" id="vscode-ext">
         <h2><span class="sec-num">08</span> VS Code Extension</h2>
         <p>
-          SMARAN.AI Codex (<code>v2.31.0</code>) works beside your code in VS Code. It talks to the SMARAN.AI desktop app, a local model server
+          SMARAN.AI Codex (<code>v2.33.2</code>) works beside your code in VS Code. It talks to the SMARAN.AI desktop app, a local model server
           (Ollama or LM Studio), or a cloud provider with your own key. Files it reads are sent to the model you chose.
         </p>
         <div class="doc-grid">

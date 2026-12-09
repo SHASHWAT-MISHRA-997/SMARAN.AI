@@ -1130,7 +1130,9 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
         msg.role === 'user' ? 'items-end max-w-[90%] sm:max-w-[620px]' : 'items-start w-full'
       }`}>
         {/* Bubble */}
-        <div ref={bodyRef} className={`p-4 ${
+        {/* translate="no": a message is the person's or the model's own
+            words, never swapped by Display Language (utils/domTranslate). */}
+        <div ref={bodyRef} translate="no" className={`p-4 ${
           msg.role === 'user'
             ? 'bg-[#f0f4f9] dark:bg-[#2f2f30] text-[#1f1f1f] dark:text-[#e3e3e3] rounded-[24px] font-semibold text-left shadow-xs border border-zinc-200/40 dark:border-zinc-800/60 hover:shadow-[0_0_14px_rgba(99,102,241,0.06)] dark:hover:shadow-[0_0_16px_rgba(99,102,241,0.09)] transition-shadow duration-300'
             : `bg-transparent text-[#1f1f1f] dark:text-[#e3e3e3] text-left w-full ${msg.isLoading ? 'border-l-2 border-indigo-400/40 dark:border-indigo-500/40 pl-3' : ''}`
@@ -6586,9 +6588,27 @@ const ChatArea = ({
       + 'same language and script as the question. Answer only from what is visible and the facts given; if you '
       + 'cannot tell what something is, say so plainly instead of guessing.';
     let answer = '';
+    // Spoken a sentence at a time as it is written, the way a voice answer is
+    // (answerOnDevice): before, nothing was said until the whole reply had
+    // arrived, so every question about the camera ended in a long silence.
+    let visionVoice = null;
+    let spokenUpto = 0;
+    let sofar = '';
+    const speakAsWritten = () => {
+      if (!autoSpeakEnabled || !stillHere()) return;
+      const finished = /^[\s\S]*[.!?।](?=\s)/.exec(sofar.slice(spokenUpto));
+      if (!finished || finished[0].trim().length < (spokenUpto ? 40 : 12)) return;
+      visionVoice = visionVoice || createSpeechStream(selectedLanguage);
+      if (!visionVoice) return;
+      visionVoice.push(finished[0]);
+      spokenUpto += finished[0].length;
+    };
     try {
       if (noBackend()) {
-        const system = 'You are SMARAN Vision, looking through the user\'s phone camera right now. ' + spokenRule;
+        // Who is answering: without it the model introduced itself as "a large
+        // language model" in the middle of a call with Myra.
+        const system = voicePersonaRule(localStorage.getItem('sm_voice_persona'))
+          + '\nYou are looking through the user\'s phone camera right now. ' + spokenRule;
         let facts = '';
         if (lookUp) {
           const named = await standalone.streamVisionReply({
@@ -6602,7 +6622,12 @@ const ChatArea = ({
           imageBase64,
           prompt: question,
           systemPrompt: facts ? `${system}\n\n${voiceFactsRule(facts)}` : system,
-          onToken: () => {},
+          onToken: (chunk) => {
+            if (!stillHere()) return;
+            sofar += chunk;
+            setVoiceAiResponse(sofar);
+            speakAsWritten();
+          },
         });
         answer = String(res?.text || '').trim();
       } else {
@@ -6620,10 +6645,20 @@ const ChatArea = ({
         ? 'माफ़ कीजिए, कैमरे की तस्वीर अभी देख नहीं पाई।'
         : `Sorry, I could not look at the camera just now. ${err?.message || ''}`.trim();
     }
-    if (!stillHere()) return;
+    if (!stillHere()) {
+      visionVoice?.end?.();
+      return;
+    }
     if (!answer) answer = selectedLanguage === 'hi' ? 'मुझे साफ़ दिखाई नहीं दिया, कैमरा थोड़ा पास लाइए।' : 'I could not see that clearly. Try holding the camera a little closer.';
     setVoiceAiResponse(answer);
-    speakText(answer, selectedLanguage);
+    if (visionVoice) {
+      // The rest of what was written, after the last sentence already spoken.
+      const rest = sofar.slice(spokenUpto);
+      if (rest.trim()) visionVoice.push(rest);
+      visionVoice.end();
+    } else {
+      speakText(answer, selectedLanguage);
+    }
   };
 
   const handleSendVoicePrompt = async (queryText) => {

@@ -101,7 +101,11 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
       localStorage.setItem(libraryKey, JSON.stringify(items));
       setLibrary(items);
       setLibraryStatus(message);
-    } catch { setLibraryStatus('Could not save the library on this device.'); }
+      return true;
+    } catch {
+      setLibraryStatus('Could not save the library on this device.');
+      return false;
+    }
   }
 
   const nativePhone = isNativeApp();
@@ -572,13 +576,22 @@ export default function LiveBrowser({ owner, onOpenPairing }) {
               {answer.question ? <><HelpCircle className="h-3.5 w-3.5" /> SMARAN needs you</> : 'Answer'}
             </p>
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-900 dark:text-white">{answer.answer}</p>
-            {!running && !computer && !answer.question && answer.answer && <button type="button" className="mt-2 mr-3 rounded-lg border px-3 py-2 text-xs font-semibold"
-              onClick={() => {
-                const result = { task: answer.task || 'Browser result', answer: String(answer.answer), url: answer.url || '' };
-                if (library.some(item => item.task === result.task && item.answer === result.answer)) { setLibraryStatus('Already saved.'); return; }
-                const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), number => number.toString(16).padStart(8, '0')).join('');
-                saveLibrary([{ ...result, id }, ...library], 'Saved to browser library.');
-              }}>Save result</button>}
+            {/* It saved, and said so at the top of the page in the Library
+                box, out of sight of this button - so pressing it looked like
+                nothing happened. It now says so here, and the Library opens. */}
+            {!running && !computer && !answer.question && answer.answer && (() => {
+              const saved = library.some(item => item.answer === String(answer.answer) && (item.url || '') === (answer.url || ''));
+              return (
+                <button type="button" disabled={saved}
+                  className={`mt-2 mr-3 inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold ${saved ? 'border-emerald-500/50 text-emerald-600 dark:text-emerald-300' : 'cursor-pointer hover:border-indigo-400'}`}
+                  onClick={() => {
+                    const result = { task: answer.task || 'Browser result', answer: String(answer.answer), url: answer.url || '', savedAt: new Date().toISOString() };
+                    const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), number => number.toString(16).padStart(8, '0')).join('');
+                    if (saveLibrary([{ ...result, id }, ...library], 'Saved to Library.')) setLibraryOpen(true);
+                  }}>{saved ? '✓ Saved to Library' : 'Save result'}</button>
+              );
+            })()}
+            {libraryStatus && libraryStatus.startsWith('Could not') && <p role="alert" className="mt-2 text-xs text-rose-600 dark:text-rose-300">{libraryStatus}</p>}
             {answer.url && (
               <button type="button" onClick={() => actDirect({ action: 'open', url: answer.url })}
                  className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer">

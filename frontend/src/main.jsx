@@ -13,9 +13,13 @@ import { installLiquidGlass } from './utils/liquidGlass';
 import { installSessionWatch } from './utils/sessionExpired';
 import { removeRetiredProviderSettings } from './utils/providerMigration.js';
 import { installDownloadInterceptor } from './utils/saveFile';
+import { installDomTranslate } from './utils/domTranslate';
 import { fetchWithAuth } from './context/AuthContext.jsx';
 
 removeRetiredProviderSettings();
+
+// Settings -> Display Language, on every screen (utils/domTranslate).
+installDomTranslate();
 
 // The paired phone proves itself on every request to its desktop, chat included.
 installCompanionFetch();
