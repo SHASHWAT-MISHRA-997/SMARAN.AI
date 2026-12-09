@@ -2646,6 +2646,76 @@ const ChatArea = ({
   });
 
 
+  /* The phone's own voice, sentence by sentence while the reply is written.
+   *
+   * With no computer behind it the phone waited for the whole answer from the
+   * on-phone or cloud model and only then started to speak: on a long reply,
+   * many silent seconds (owner, 2026-12-09: "kafi late response deta hai").
+   * Each finished sentence now goes to Android's voice as soon as it exists
+   * and the next one is queued behind it. isSpeakingAudio stays true from
+   * the first sentence to the last, so the call does not start listening in
+   * a gap between two sentences of the same answer. */
+  const createNativeSpeechStream = (langCode = selectedLanguage) => {
+    if (!isNativeApp()) return null;
+    stopSpeaking();
+    const epoch = speechEpochRef.current;
+    const fallback = langCode === 'en' ? 'en-IN' : (getRecognitionLang(langCode) || 'en-IN');
+    const queue = [];
+    let ended = false;
+    let busy = false;
+    let started = false;
+    const done = () => {
+      if (epoch !== speechEpochRef.current) return;
+      setIsSpeakingAudio(false);
+      setSpeechProgress({ charIndex: -1, spokenText: '' });
+      if (isVoiceModeOpenRef.current) setVoiceState('idle');
+    };
+    const next = () => {
+      if (epoch !== speechEpochRef.current) return;
+      const segment = queue.shift();
+      if (!segment) {
+        busy = false;
+        if (ended) done();
+        return;
+      }
+      busy = true;
+      nativeSpeech.speak({
+        text: segment.text,
+        language: segment.lang,
+        gender: assistantGender(),
+        rate: 0.95,
+        pitch: 1.0,
+        onStart: () => {
+          if (epoch !== speechEpochRef.current) return;
+          setIsSpeakingAudio(true);
+          if (isVoiceModeOpenRef.current) setVoiceState('speaking');
+        },
+        onEnd: next,
+        onError: next,
+      }).catch(next);
+    };
+    return {
+      push(raw) {
+        if (epoch !== speechEpochRef.current) return;
+        const clean = speakableText(raw);
+        if (!clean) return;
+        for (const segment of speechSegments(clean, fallback)) queue.push(segment);
+        if (!started) {
+          started = true;
+          setIsSpeakingAudio(true);
+          if (isVoiceModeOpenRef.current) setVoiceState('speaking');
+        }
+        if (!busy) next();
+      },
+      end() {
+        ended = true;
+        if (!busy && !queue.length) {
+          if (started) done();
+        }
+      },
+    };
+  };
+
   /* Speaking while the reply is still being written (voice turns).
    *
    * The voice used to wait for the whole answer: every token streamed, then
@@ -2654,7 +2724,8 @@ const ChatArea = ({
    * finished sentence is handed over as it arrives and plays while the next
    * is written. push() takes raw reply text; end() says nothing more comes. */
   const createSpeechStream = (langCode = selectedLanguage) => {
-    if (!audioEnabled || noBackend()) return null;
+    if (!audioEnabled) return null;
+    if (noBackend()) return createNativeSpeechStream(langCode);
     stopSpeaking();
     const epoch = speechEpochRef.current;
     const pieces = [];
@@ -5001,6 +5072,21 @@ const ChatArea = ({
     // A spoken question about the world is looked up first, quietly
     // (utils/voiceGrounding.js), so the call answers from facts, not memory.
     // Offline there is nothing to look up.
+    /* A spoken answer is read out a sentence at a time as it is written
+       (createSpeechStream), the first one as soon as it is finished. */
+    let phoneVoice = null;
+    let phoneSpokenUpto = 0;
+    const speakAsWritten = () => {
+      if (!spoken || !autoSpeakEnabled || !isVoiceModeOpenRef.current || voiceSession !== voiceSessionRef.current) return;
+      const rest = sofar.slice(phoneSpokenUpto);
+      const finished = /^[\s\S]*[.!?।](?=\s)/.exec(rest);
+      if (!finished || finished[0].trim().length < (phoneSpokenUpto ? 40 : 12)) return;
+      phoneVoice = phoneVoice || createSpeechStream(selectedLanguage);
+      if (!phoneVoice) return;
+      phoneVoice.push(finished[0]);
+      phoneSpokenUpto += finished[0].length;
+    };
+
     let groundedInstructions = customInstructions;
     if (spoken && needsWeb(prompt) && navigator.onLine !== false) {
       const facts = await phoneWebFacts(prompt, { signal: controller.signal });
@@ -5024,6 +5110,7 @@ const ChatArea = ({
           window.dispatchEvent(new CustomEvent('smaran:pet-talk', { detail: { text: chunk } }));
           setMessages((prev) => prev.map((m) =>
             m.id === assistantId ? { ...m, content: sofar, isLoading: false } : m));
+          speakAsWritten();
         },
       });
       petMood = moodFromReply(sofar);
@@ -5065,7 +5152,13 @@ const ChatArea = ({
 
       if (spoken && isVoiceModeOpenRef.current && voiceSession === voiceSessionRef.current) {
         setVoiceAiResponse(sofar);
-        speakText(sofar, selectedLanguage);
+        if (phoneVoice) {
+          // Most of it is already being said; hand over the rest.
+          phoneVoice.push(sofar.slice(phoneSpokenUpto));
+          phoneVoice.end();
+        } else {
+          speakText(sofar, selectedLanguage);
+        }
       }
     } catch (error) {
       if (error?.name !== 'AbortError') {

@@ -17,65 +17,70 @@
 // nothing on the web would make the answer better.
 const SMALL_TALK = /^(hi|hii+|hello|hey|hlo|namaste|namaskar|salaam|good (morning|afternoon|evening|night)|thanks?( you)?|thank u|shukriya|dhanyavaa?d|ok(ay)?|theek hai|thik hai|accha|achha|haan|ha|nahi|no|yes|bye|alvida|kaise ho|kaisi ho|how are you|kya haal( hai)?|sab badhiya|tum kaun ho|who are you|aap kaun ho|tumhara naam( kya hai)?|what is your name)\b[\s!.?,]*$/i;
 const MAKING = /\b(poem|kavita|story|kahani|joke|chutkula|shayari|song|gaana|gana|lyrics|write|likho|likh do|compose|draft|rewrite|translate|anuvad|summari[sz]e|saransh|remind|yaad dilana|mera naam|my name is|i am called|calculate|hisab)\b/i;
-// Asking for something that is true or false out in the world.
-const ASKING = /\?|\b(what|who|whom|whose|when|where|which|why|how|is|are|was|were|does|do|did|can|will|kya|kaun|kaunsa|kaunsi|kab|kahan|kahaan|kidhar|kitna|kitne|kitni|kaise|kaisa|kyun|kyon|kyu|batao|bataiye|bata do|bata|samjhao|explain|tell me|latest|news|khabar|price|rate|daam|kimat|keemat|weather|mausam|score|today|aaj|kal|current|abhi|best|top|compare|vs|difference)\b/i;
+/* Asking for something that changes, or that a model is likely to have
+   wrong: news, prices, weather, scores, who holds a post now, what came out
+   this year.
+
+   This used to fire on any question word - "what", "how", "is", "kya",
+   "kaise" - so nearly every spoken turn waited for a web search before a
+   word was said, up to 18 s on a phone (owner, 2026-12-09: "kafi late
+   response deta hai"). "Photosynthesis kya hai" or "how do I boil an egg"
+   are answered as well from the model, and at once. */
+const CHANGING = /\b(latest|newest|recent|news|khabar|samachar|headlines?|price|prices|rate|rates|daam|dam|kimat|keemat|kitne ka|kitne ki|kitne mein|cost|weather|mausam|temperature|tapman|barish hogi|forecast|score|match|result|results|winner|won|jeeta|jeeti|haara|election|chunav|vote|stock|share price|sensex|nifty|bitcoin|crypto|dollar|rupee|exchange rate|today|aaj|tonight|tomorrow|kal ka|yesterday|this (week|month|year)|is (saal|mahine|hafte)|current|currently|right now|abhi ka|abhi kaun|release date|launch(ed)?|kab aayega|kab aaega|kab release|ceo|prime minister|president|pradhan mantri|mukhya mantri|chief minister|minister|captain|population|traffic|flight|train status|pnr|open now|near me|nearby|paas mein)\b|\b(19|20)\d\d\b/i;
 
 /** Would looking this up make the spoken answer more correct? */
 export function needsWeb(text) {
   const said = String(text || '').trim();
-  if (said.split(/\s+/).length < 2 && !said.includes('?')) return false;
+  if (said.split(/\s+/).length < 2) return false;
   if (SMALL_TALK.test(said) || MAKING.test(said)) return false;
-  return ASKING.test(said);
+  return CHANGING.test(said);
 }
 
-// The reader on the self-hosted edge server (infra/self-host), the same one
-// the Live Browser uses: SSRF-checked, keeps no logs.
-const EDGE_READER = 'https://srv2186499.hstgr.cloud/api/reader';
+/* The look-up may hold the answer back this long, no more. A spoken turn
+   that is silent for longer than a few seconds feels broken; without facts
+   the model is told to say it is unsure rather than guess. */
+const LOOKUP_BUDGET_MS = 3500;
+
 const FACTS_CHARS = 3000;
 
 const withTimeout = (signal, ms) => (signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms));
 
-async function readPage(url, signal) {
-  try {
-    const res = await fetch(EDGE_READER, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, max_chars: 4000 }),
-      signal: withTimeout(signal, 6000),
-    });
-    const data = res.ok ? await res.json().catch(() => null) : null;
-    return data?.ok && data?.content ? String(data.content) : '';
-  } catch {
-    return '';
-  }
-}
-
 /**
  * Facts for the question, found from the phone: Gemini with Google Search
- * when a Gemini key is saved, otherwise public sources and the top page.
+ * when a Gemini key is saved, and public sources, whichever answers first.
  * Returns '' when nothing was found - the caller then says it is not sure.
  */
-export async function phoneWebFacts(question, { signal } = {}) {
-  const { webResearch } = await import('./localPages.js');
-  try {
+export async function phoneWebFacts(question, { signal, budgetMs = LOOKUP_BUDGET_MS } = {}) {
+  /* Both sources at once, the first with facts wins, and the whole look-up
+     is bounded. They ran one after the other with 12 s and then 6 s
+     allowances, so a slow or missing Gemini key cost the full 12 s before
+     the public sources were even asked. */
+  const limit = withTimeout(signal, budgetMs);
+  const gemini = (async () => {
+    const { webResearch } = await import('./localPages.js');
     const found = await webResearch(
       `Find accurate, current facts that answer this question: "${question}". `
-      + `Today is ${new Date().toDateString()}. Reply with the key facts only, in under 150 words, no links.`,
-      { signal: withTimeout(signal, 12000) },
+      + `Today is ${new Date().toDateString()}. Reply with the key facts only, in under 120 words, no links.`,
+      { signal: limit },
     );
-    if (found?.text?.trim()) return found.text.trim().slice(0, FACTS_CHARS);
-  } catch { /* no Gemini key, or it failed: public sources below */ }
-
-  try {
+    const text = found?.text?.trim();
+    if (!text) throw new Error('no facts');
+    return text.slice(0, FACTS_CHARS);
+  })();
+  const publicSources = (async () => {
     const { searchPublicSources } = await import('./phoneStudios.js');
     const rows = await searchPublicSources(question, 4);
-    if (!rows.length) return '';
-    const page = await readPage(rows[0].url, signal);
-    const snippets = rows.map((r) => `${r.title}: ${r.snippet}`).join('\n');
-    return `${page ? `${page.slice(0, 2000)}\n\n` : ''}${snippets}`.slice(0, FACTS_CHARS);
-  } catch {
-    return '';
-  }
+    if (!rows?.length) throw new Error('no facts');
+    // Snippets only: reading the top page as well cost up to another 6 s.
+    return rows.map((r) => `${r.title}: ${r.snippet}`).join('\n').slice(0, FACTS_CHARS);
+  })();
+  const outOfTime = new Promise((resolve) => {
+    if (limit.aborted) { resolve(''); return; }
+    limit.addEventListener('abort', () => resolve(''), { once: true });
+  });
+  gemini.catch(() => {});
+  publicSources.catch(() => {});
+  return Promise.race([Promise.any([gemini, publicSources]).catch(() => ''), outOfTime]);
 }
 
 /** The facts, as the model is given them for a spoken reply. */
