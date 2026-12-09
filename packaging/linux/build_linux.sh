@@ -163,7 +163,7 @@ Priority: optional
 Architecture: amd64
 Maintainer: Shashwat Mishra <shashwatmba209@gmail.com>
 Installed-Size: $INSTALLED_KB
-Depends: libc6 (>= 2.28)
+Depends: libc6 (>= 2.38)
 Recommends: chromium | chromium-browser | google-chrome-stable | brave-browser
 Description: SMARAN.AI - a local-first AI assistant
  Runs on your own machine. Bring an API key or a model in Ollama; nothing
