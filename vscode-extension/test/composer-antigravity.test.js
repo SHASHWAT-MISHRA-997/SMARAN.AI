@@ -64,7 +64,7 @@ test('VS Code composer has Antigravity UI markup and strict CSP without innerHTM
     const panelCss = fs.readFileSync(path.join(EXT_ROOT, 'media', 'panel.css'), 'utf8');
     const pkg = JSON.parse(fs.readFileSync(path.join(EXT_ROOT, 'package.json'), 'utf8'));
 
-    assert.equal(pkg.version, '2.33.2');
+    assert.equal(pkg.version, '2.34.0');
     // Always findable: a status bar item and a one-time reveal per version.
     const extSrc = fs.readFileSync(path.join(EXT_ROOT, 'src', 'extension.ts'), 'utf8');
     assert.match(extSrc, /createStatusBarItem\(/);

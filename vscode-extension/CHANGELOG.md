@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.34.0
+
+- **/swarm runs real parallel agents in the panel.** The request is split into
+  parts that touch separate files, one agent works on each part at the same
+  time, the panel shows a live row per agent, and when they finish the whole
+  result is checked and the seams fixed. Uses the model chosen in the panel; the
+  SMARAN.AI app no longer has to be open.
+- **Enhance is honest.** With the SMARAN.AI app closed it falls back to the
+  chosen model, then to a model in Ollama. When nothing can answer it says why,
+  instead of showing "Prompt enhanced" over an unchanged draft.
+- The welcome pill shows whole phrases instead of half-typed text.
+
 ## 2.33.2
 
 - **Apple Liquid Glass UI & interactive highlights.** Added translucent optical
