@@ -850,6 +850,8 @@ You are operating in Software Factory mode (extended budget) for end-to-end engi
 
 export interface RunOptions {
     autonomy?: 'standard' | 'factory';
+    /** Steps for this run, when not the default for its kind (a /swarm agent). */
+    maxSteps?: number;
     takeSteering?: () => string[];
     dualModel?: boolean;
     plannerModel?: Choice;
@@ -996,7 +998,7 @@ ${DELEGATE_SYSTEM}` : '')
 
     try {
 
-    const limit = asDelegate ? DELEGATE_STEPS : (autonomy === 'factory' ? 120 : MAX_STEPS);
+    const limit = options?.maxSteps || (asDelegate ? DELEGATE_STEPS : (autonomy === 'factory' ? 120 : MAX_STEPS));
     const useDual = Boolean(options?.dualModel) && !asDelegate && policy.reach !== 'read';
     let malformedReplies = 0;
     let nudges = 0;   // "act, do not describe" reminders used

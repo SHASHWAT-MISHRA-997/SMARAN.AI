@@ -27,7 +27,7 @@ import { AgentEvent, run, ToolCall } from './agent/loop';
 import {
     APPROVALS, ApprovalId, describePolicy, FROM_MODE, ModeId, Policy, REACHES, ReachId, PRESETS } from './agent/modes';
 import * as agentModels from './agent/models';
-import { Message } from './agent/models';
+import { Choice, Message } from './agent/models';
 import {
     deleteOllamaModel, firstVisionModel, listModels, ModelOption, PROVIDERS,
     pullOllamaModel,
@@ -38,6 +38,8 @@ import { McpRegistry } from './agent/mcpRegistry';
 import * as browser from './agent/browser';
 import * as tools from './agent/tools';
 import * as team from './team';
+import * as swarm from './agent/swarm';
+import { summarise } from './agent/delegate';
 import { Keys, lmStudioUrl, mcpServers, ollamaUrl, resolveChoice } from './settings';
 
 /** Enough of a file to be useful, short enough not to crowd out the task. */
@@ -263,6 +265,14 @@ export class AgentPanel implements vscode.WebviewViewProvider {
                 }
                 const result = tools.undoLast(folder);
                 this.record({ kind: 'note', title: result });
+                break;
+            }
+
+            case 'swarm': {
+                const text = String(message.text || '').trim();
+                if (!text) break;
+                this.record({ kind: 'you', title: 'You', body: `/swarm ${text}` });
+                await this.start(text, true);
                 break;
             }
 
@@ -895,7 +905,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         void this.sessions.save(this.session, this.syncConfig());
     }
 
-    private async start(task: string): Promise<void> {
+    private async start(task: string, swarm = false): Promise<void> {
         if (!task.trim()) {
             return;
         }
@@ -931,10 +941,10 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         // straight to work and differ in what they do without asking. A
         // separate "write a plan first" step on top of that would be a second
         // thing called planning, which is one too many.
-        await this.execute(task);
+        await this.execute(task, swarm);
     }
 
-    private async execute(task: string): Promise<void> {
+    private async execute(task: string, swarm = false): Promise<void> {
         const folder = this.folder();
         if (!folder || this.busy) {
             return;
@@ -955,7 +965,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         const did: string[] = [];
         let stoppedBecause = '';
         let remembered = false;
-        const composed = this.compose(task);
+        let composed = this.compose(task);
         try {
             /* Connect before the first step, so the tools are in the prompt
                rather than discovered halfway through. A server that will not
@@ -1022,6 +1032,11 @@ ${words.slice(0, ATTACH_LIMIT)}`,
                 });
             }
 
+            if (swarm) {
+                composed = await this.runSwarm(task, folder, choice, policy);
+                if (this.stopRequested) throw new Error('the person pressed Stop');
+            }
+
             for await (const event of run(
                 composed, folder, history, choice, () => this.stopRequested,
                 policy, (call, because) => this.ask(call, because), this.mcp,
@@ -1085,6 +1100,57 @@ ${words.slice(0, ATTACH_LIMIT)}`,
             this.post({ type: 'attachments', files: [] });
             this.post({ type: 'finished' });
         }
+    }
+
+    /** /swarm: plan, run the parts side by side, and return the checking task. */
+    private async runSwarm(task: string, folder: string, choice: Choice, policy: Policy): Promise<string> {
+        this.record({ kind: 'note', title: 'Swarm: splitting the request into parts for parallel agents…' });
+        const parts = await swarm.plan(task, (m, c) => agentModels.complete(m, c), choice, listProject(folder));
+        const agents: swarm.SwarmAgent[] = parts.map((p, i) => ({ ...p, id: i + 1, state: 'todo', now: '' }));
+        const show = () => this.record({ kind: 'steps', steps: swarm.rows(agents) });
+        this.record({
+            kind: 'note',
+            title: agents.length > 1 ? `Swarm: ${agents.length} agents working at the same time` : 'Swarm: this request does not split into separate files, so one agent works on it',
+            body: agents.map((a) => `Agent ${a.id} · ${a.title}${a.files.length ? ` (${a.files.join(', ')})` : ''}`).join('\n'),
+        });
+        show();
+        const approve = swarm.oneAtATime((call: ToolCall, because?: string) => this.ask(call, because));
+        let shown = 0;
+        const refresh = () => {
+            // At most a few redraws a second: four agents each reporting every
+            // step would otherwise flood the panel.
+            const now = Date.now();
+            if (now - shown > 400) { shown = now; show(); }
+        };
+        await Promise.all(agents.map(async (agent) => {
+            agent.state = 'doing';
+            const events: AgentEvent[] = [];
+            try {
+                for await (const event of run(
+                    swarm.agentTask(agent, task, agents.filter((o) => o !== agent)),
+                    folder, [], choice, () => this.stopRequested, { ...policy }, approve, this.mcp,
+                    undefined, true, { maxSteps: swarm.AGENT_STEPS },
+                )) {
+                    events.push(event);
+                    if (event.type === 'error') agent.failed = event.message;
+                    const line = swarm.describe(event);
+                    if (line) { agent.now = line; refresh(); }
+                }
+            } catch (error) {
+                agent.failed = (error as Error).message;
+            }
+            agent.summary = summarise(events, agent.task);
+            agent.state = 'done';
+            show();
+            this.record({
+                kind: agent.failed ? 'error' : 'note',
+                title: `Agent ${agent.id} · ${agent.title} ${agent.failed ? 'stopped' : 'finished'}`,
+                body: agent.summary.slice(0, 1500),
+            });
+        }));
+        show();
+        this.record({ kind: 'note', title: 'Swarm: all agents finished. Checking the whole result now.' });
+        return swarm.verifyTask(task, agents);
     }
 
     /** One event, in the words the panel shows and the history keeps. */
@@ -1328,26 +1394,52 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     private async handleEnhanceText(raw: string): Promise<void> {
         const text = raw.trim();
         if (!text) return;
+        const rewrite: Message[] = [
+            { role: 'system', content: 'Rewrite the coding request to be clear, concrete, and actionable. Return ONLY the rewritten prompt with no commentary.' },
+            { role: 'user', content: text },
+        ];
+        const problems: string[] = [];
         let improved = '';
+        /* The app's Enhance first, then the model chosen here, then a model in
+           Ollama. Every failure used to be swallowed and the draft put back
+           unchanged under "Prompt enhanced" - with the SMARAN.AI app closed,
+           Enhance did nothing and said it had worked (2026-12-11). */
         try {
             improved = (await team.enhance(text)) || '';
-        } catch {
-            improved = '';
+        } catch (error) {
+            problems.push(/fetch failed|ECONNREFUSED|abort/i.test(String((error as Error)?.message))
+                ? 'the SMARAN.AI app is not running' : String((error as Error)?.message || error));
         }
-        if (!improved.trim()) {
+        let choice: Awaited<ReturnType<typeof resolveChoice>> | undefined;
+        if (!improved.trim() || improved.trim() === text) {
             try {
-                const choice = await resolveChoice(this.keys);
-                if (!choice.problem) {
-                    improved = (await agentModels.complete([
-                        { role: 'system', content: 'Rewrite the coding request to be clear, concrete, and actionable. Return ONLY the rewritten prompt with no commentary.' },
-                        { role: 'user', content: text },
-                    ], choice)).trim();
+                choice = await resolveChoice(this.keys);
+                if (!choice.problem && choice.provider !== 'smaran') {
+                    improved = (await agentModels.complete(rewrite, choice)).trim();
                 }
-            } catch {
-                improved = '';
+            } catch (error) {
+                problems.push(String((error as Error)?.message || error).slice(0, 160));
             }
         }
-        this.post({ type: 'enhancedText', text: improved.trim() || text });
+        if (!improved.trim() || improved.trim() === text) {
+            try {
+                const url = ollamaUrl();
+                const local = await agentModels.firstInstalledOllamaModel(url);
+                if (local) {
+                    improved = (await agentModels.complete(rewrite, {
+                        provider: '', model: local, apiKey: '', ollamaUrl: url, lmStudioUrl: lmStudioUrl(),
+                    })).trim();
+                }
+            } catch (error) {
+                problems.push(String((error as Error)?.message || error).slice(0, 160));
+            }
+        }
+        if (improved.trim() && improved.trim() !== text) {
+            this.post({ type: 'enhancedText', text: improved.trim() });
+            return;
+        }
+        const why = problems.length ? problems.join('; ') : 'no model answered';
+        this.post({ type: 'errorNotice', message: `Enhance could not run: ${why}. Open the SMARAN.AI app, or pick a model in Setup.` });
     }
 
     // ── the page ──────────────────────────────────────────────────────────
@@ -1503,4 +1595,28 @@ ${words.slice(0, ATTACH_LIMIT)}`,
 </body>
 </html>`;
     }
+}
+
+
+/** Up to 200 project paths for the swarm planner, skipping what is never source. */
+function listProject(root: string): string[] {
+    const skip = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', '__pycache__', '.venv', 'venv']);
+    const found: string[] = [];
+    const walk = (dir: string, depth: number) => {
+        if (found.length >= 200 || depth > 4) return;
+        let names: fs.Dirent[] = [];
+        try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+        for (const entry of names) {
+            if (found.length >= 200) return;
+            if (entry.name.startsWith('.') && entry.name !== '.env.example') continue;
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                if (!skip.has(entry.name)) walk(full, depth + 1);
+            } else {
+                found.push(path.relative(root, full).replace(/\\/g, '/'));
+            }
+        }
+    };
+    walk(root, 0);
+    return found;
 }

@@ -30,6 +30,22 @@ SYSTEM = (
 )
 
 
+def _system() -> str:
+    """SYSTEM, plus what a small local model cannot know and must not invent.
+
+    Asked "who is the developer of SMARAN.AI?" the local call answered "a
+    group of developers and enthusiasts" (qwen2.5vl:3b, 2026-12-11) - made up,
+    while the Gemini call, which is given these facts, named Shashwat Mishra.
+    """
+    from app import maker
+    return (
+        SYSTEM
+        + " Reply in the language the person speaks, including mixed speech such as Hinglish."
+        + " If asked about SMARAN.AI's creator, use these facts: " + maker.reply()
+        + " Be truthful: if you do not know something, say so plainly instead of guessing."
+    )
+
+
 def _pick_model() -> str:
     """Whichever model Ollama has, preferring a small one for latency."""
     import urllib.error
@@ -81,7 +97,11 @@ async def _answer_in_cloud(prompt: str, history: list, chosen: str) -> str:
     from app.agent import models as backends
     from app.agent.loop import _ask_best_cloud
 
-    messages = [{"role": "system", "content": SYSTEM}]
+    known = _known_answer(prompt)
+    if known:
+        return known
+
+    messages = [{"role": "system", "content": _system()}]
     messages.extend(history[-6:])
     messages.append({"role": "user", "content": prompt})
 
@@ -108,15 +128,32 @@ def _cloud_key_saved() -> bool:
     return any(os.getenv(env, "").strip() for env in KEY_ENV.values())
 
 
+def _known_answer(prompt: str) -> str:
+    """A question the app knows the answer to, answered without a model.
+
+    "SMARAN.AI kisne banaya?" got "Smaran AI banaya hai, aapke liye bata raha
+    hoon" from the 3B local model even with the facts in its prompt. Who made
+    SMARAN.AI is not a question to leave to a small model. Spoken: the first
+    sentence only, not the links."""
+    from app import maker
+    if maker.asks_about_maker(prompt):
+        return maker.reply(prompt).split(chr(10), 1)[0].strip()
+    return ""
+
+
 async def _answer_locally(prompt: str, history: list) -> str:
     """Ask the local model. No key, no network beyond this machine."""
     import asyncio
     import urllib.error
     import urllib.request
 
+    known = _known_answer(prompt)
+    if known:
+        return known
+
     def call() -> str:
         model = _pick_model()
-        messages = [{"role": "system", "content": SYSTEM}]
+        messages = [{"role": "system", "content": _system()}]
         # Only the last few turns: a voice call does not need the whole
         # history, and a shorter prompt is a faster first token.
         messages.extend(history[-6:])

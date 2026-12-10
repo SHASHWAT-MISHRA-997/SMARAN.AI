@@ -573,7 +573,7 @@ async function streamReplyRaw({ provider, model, key, messages, signal, onToken,
       // still lists the model, so it can be chosen (phone, 2026-11-22).
       if (res.status === 404) {
         err.gone = true;
-        err.suggested = (err.message.match(/use models\/([\w.-]+)/) || [])[1] || '';
+        err.suggested = (err.message.match(/use models\/([\w.-]*\w)/) || [])[1] || '';
       }
       throw err;
     }
@@ -815,8 +815,16 @@ export async function canTranscribe() {
   try { return Boolean(await pickDefaultModel('phone')); } catch { return false; }
 }
 
+/* Gemini models tried in turn for a picture. gemini-2.5-flash, the old
+   default, answers 404 "no longer available to new users" on keys made since
+   late 2026 - Vision then failed outright on a phone with only a Gemini key.
+   The "-latest" names are aliases Google keeps pointed at a current model;
+   gemini-3.5-flash-lite is the one the desktop app's vision answered with
+   in 2 s (2026-12-11). A 404 that names a replacement adds it next. */
+const GEMINI_VISION_MODELS = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
+
 const VISION_DEFAULT_MODELS = {
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-flash-lite-latest',
   openrouter: 'google/gemma-4-26b-a4b-it:free',
   groq: 'meta-llama/llama-4-scout-17b-16e-instruct',
   openai: 'gpt-4o-mini',
@@ -882,8 +890,13 @@ export async function streamVisionReply({
       : VISION_DEFAULT_MODELS[p];
     try {
       if (p === 'gemini') {
+        const candidates = [...new Set([model, ...GEMINI_VISION_MODELS])];
+        let lastError = null;
+        for (let i = 0; i < candidates.length; i += 1) {
+          const gm = candidates[i];
+          if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/${gm}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -902,18 +915,30 @@ export async function streamVisionReply({
               // camera. Describing a picture needs no hidden reasoning.
               generationConfig: {
                 temperature: 0.4,
-                ...(/^gemini-2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+                ...(/^gemini-2\.5-flash/.test(gm) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
               },
             }),
           },
         );
-        if (!res.ok) throw new Error(await readError(res, 'Google', 'gemini'));
+        if (!res.ok) {
+          lastError = new Error(await readError(res, 'Google', 'gemini'));
+          // Gone (404) or busy (429/500/503): the next Gemini model, not
+          // the next provider. A bad key (400/401/403) fails them all alike.
+          if ([404, 429, 500, 503].includes(res.status)) {
+            const suggested = (lastError.message.match(/use models\/([\w.-]*\w)/) || [])[1];
+            if (suggested && !candidates.includes(suggested)) candidates.splice(i + 1, 0, suggested);
+            continue;
+          }
+          throw lastError;
+        }
         const text = await readSse(res, signal, (json) => {
           const chunk = (json?.candidates?.[0]?.content?.parts || []).filter((part) => !part.thought).map((part) => part.text || '').join('');
           if (chunk) onToken?.(chunk);
           return chunk;
         });
-        if (text.trim()) return { text: text.trim(), model, provider: p };
+        if (text.trim()) return { text: text.trim(), model: gm, provider: p };
+        }
+        if (lastError) throw lastError;
       } else if (p === 'anthropic') {
         const res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
@@ -985,7 +1010,8 @@ export async function streamVisionReply({
   }
 
   if (provider !== 'phone') {
-    const localFallback = await tryPhoneModel();
+    // Only a last resort: the cloud failure above is the one worth showing.
+    const localFallback = await tryPhoneModel().catch(() => null);
     if (localFallback) return localFallback;
   }
 

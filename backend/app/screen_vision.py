@@ -135,20 +135,70 @@ def _local_model() -> Optional[str]:
     return next((n for n in names if any(h in n.lower() for h in LOCAL_VISION_HINTS)), None)
 
 
-def _ask_local(model: str, question: str, png_b64: str) -> tuple[str, str]:
+#: How long a local model stays loaded after a look. Ollama's own default is
+#: five minutes, and loading qwen2.5vl:3b again took 21 s on the owner's
+#: RTX 2060 - every camera question after a short pause paid that again.
+_KEEP_LOADED = "30m"
+
+#: The wait for a local answer when a cloud model could answer instead. The
+#: owner's local model answered in 1.5 s loaded, 21 s cold, and 223 s with
+#: LM Studio holding the same 6 GB card (2026-12-11) - the camera question
+#: died waiting while a working Gemini key was never asked.
+_LOCAL_WAIT_WITH_FALLBACK = 30.0
+#: Nothing else to ask: wait as long as it takes.
+_LOCAL_WAIT_ALONE = 300.0
+#: After a local look runs out of time, how long to go straight to the cloud.
+_SLOW_LOCAL_PAUSE = 600.0
+_local_slow_until = 0.0
+
+
+def _ask_local(model: str, question: str, png_b64: str, wait: float = _LOCAL_WAIT_ALONE) -> tuple[str, str]:
     try:
-        with httpx.Client(timeout=httpx.Timeout(300.0, connect=5.0)) as client:
+        with httpx.Client(timeout=httpx.Timeout(wait, connect=5.0)) as client:
             response = client.post(f"{settings.OLLAMA_URL.rstrip('/')}/api/chat", json={
                 "model": model,
                 "messages": [{"role": "system", "content": SYSTEM},
                              {"role": "user", "content": question, "images": [png_b64]}],
                 "stream": False,
+                "keep_alive": _KEEP_LOADED,
             })
         if response.status_code != 200:
             return "", f"{model} answered HTTP {response.status_code}"
         return ((response.json().get("message") or {}).get("content") or "").strip(), ""
+    except httpx.TimeoutException:
+        return "", f"{model} gave no answer within {int(wait)} s"
     except Exception as exc:
         return "", f"{model} could not be reached ({str(exc)[:60]})"
+
+
+def warm() -> dict:
+    """Load the local vision model now, before the first picture.
+
+    Called when a camera opens: the model loads while the person points the
+    camera, instead of after they ask. Cheap when it is already loaded."""
+    model = _local_model()
+    if not model:
+        return {"model": "", "loaded": False}
+    try:
+        with httpx.Client(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
+            response = client.post(f"{settings.OLLAMA_URL.rstrip('/')}/api/generate",
+                                   json={"model": model, "keep_alive": _KEEP_LOADED})
+        return {"model": model, "loaded": response.status_code == 200}
+    except Exception as exc:  # noqa: BLE001 - only a head start; ask() still works
+        log.info("vision warm-up failed: %s", exc)
+        return {"model": model, "loaded": False}
+
+
+def _cloud_options() -> list[tuple[str, str]]:
+    """(provider, key) for every provider with a key that has vision models."""
+    found = []
+    for provider, env_name in site_builder.PROVIDER_ORDER:
+        if provider not in CLOUD_VISION:
+            continue
+        key = site_builder._key_for(env_name)
+        if key:
+            found.append((provider, key))
+    return found
 
 
 def _ask_cloud(provider: str, model: str, key: str, question: str,
@@ -239,21 +289,26 @@ def ask(question: str, png_b64: str) -> dict:
     Returns {"answer", "model", "where"} on success - `where` is "local" or the
     provider - or {"error"} saying what to set up.
     """
+    import time
+    global _local_slow_until
+    cloud = _cloud_options()
     local = _local_model()
-    if local:
-        answer, problem = _ask_local(local, question, png_b64)
+    tried: list[str] = []
+    # A local model that just ran out of time is skipped for a while when a
+    # cloud model can answer: asking it again would only repeat the wait.
+    if local and not (cloud and time.monotonic() < _local_slow_until):
+        wait = _LOCAL_WAIT_WITH_FALLBACK if cloud else _LOCAL_WAIT_ALONE
+        answer, problem = _ask_local(local, question, png_b64, wait)
         if answer:
+            _local_slow_until = 0.0
             return {"answer": answer, "model": local, "where": "local"}
         log.info("local vision failed: %s", problem)
+        tried.append(f"local/{local}: {problem}")
+        if "no answer within" in problem:
+            _local_slow_until = time.monotonic() + _SLOW_LOCAL_PAUSE
 
     image_b64, mime = shrink(png_b64)
-    tried: list[str] = []
-    for provider, env_name in site_builder.PROVIDER_ORDER:
-        if provider not in CLOUD_VISION:
-            continue
-        key = site_builder._key_for(env_name)
-        if not key:
-            continue
+    for provider, key in cloud:
         model_ids, problem = _models_of(provider, key)
         for model in pick_cloud_models(provider, model_ids):
             answer, problem = _ask_cloud(provider, model, key, question, image_b64, mime)

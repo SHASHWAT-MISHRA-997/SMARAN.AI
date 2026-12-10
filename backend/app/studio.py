@@ -595,6 +595,17 @@ VISION_SUBJECT_PROMPT = (
 )
 
 
+@router.post("/live-vision/warm")
+async def live_vision_warm(_u=Depends(_user)):
+    """Load the local vision model while the camera is opening.
+
+    The first question to a model that is not loaded waited for the load as
+    well (21 s on the owner's RTX 2060); asked when the camera opens, the load
+    happens while the person is still pointing it."""
+    from app import screen_vision
+    return await asyncio.to_thread(screen_vision.warm)
+
+
 @router.post("/live-vision/ask")
 async def live_vision_ask(body: LiveVisionBody, _u=Depends(_user)):
     """Analyze a live camera or screen frame on behalf of Live Vision Studio."""

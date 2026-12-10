@@ -51,6 +51,7 @@ import {
 import { captionScrollTop, captionSplit } from '../utils/spokenProgress';
 import { openMicrophone } from '../utils/voiceSettings.js';
 import { getProvider } from '../utils/standalone';
+import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 
 /* Prebuilt Gemini Live voices, grouped so a user can simply pick male or
    female. The service decides the exact timbre; these are its own voices. */
@@ -369,6 +370,12 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
       camStreamRef.current?.getTracks().forEach((t) => t.stop());
       camStreamRef.current = stream;
       setCamStream(stream);
+      // The computer's local vision model loads now, while the camera is
+      // being pointed, not after the first question (21 s cold, on the
+      // owner's PC). Nothing to load on a phone without the computer.
+      if (!(isNativeApp() && !loadLink()?.url)) {
+        fetchWithAuth(`${API_BASE}/api/studio/live-vision/warm`, { method: 'POST' }).catch(() => {});
+      }
     }).catch((err) => {
       if (cancelled) return;
       setCamFacing(null);

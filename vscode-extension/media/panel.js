@@ -876,8 +876,9 @@
             }
             task.value = '';
             show('chat');
-            vscode.postMessage({ type: 'runTeamPrompt', text: rest });
-            flashStatus('Running request via SMARAN Orchestrator…');
+            // Parallel agents in this panel, with the model chosen here - not
+            // a hand-off to the app that did nothing when the app was closed.
+            vscode.postMessage({ type: 'swarm', text: rest });
             return true;
         }
         if (cmd === 'goal') {
@@ -2201,8 +2202,6 @@
         const textEl = $('welcomeTyperText');
         const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         let idx = 0;
-        let chars = reduced ? phrases[0].length : 0;
-        let erasing = false;
         let timer = 0;
 
         if (btn && textEl) {
@@ -2214,32 +2213,23 @@
                 box.setSelectionRange(box.value.length, box.value.length);
             });
 
+            /* Whole phrases, faded in turn. Typed letter by letter, the pill
+               spent most of its time half-written - "Orchestrate parallel /sw" -
+               which read as broken text (2026-12-11). */
             if (!reduced) {
-                const tick = () => {
+                textEl.style.transition = 'opacity 260ms ease';
+                const next = () => {
                     if (!$('welcome')) return;
-                    const phrase = phrases[idx];
-                    if (!erasing) {
-                        chars += 1;
-                        textEl.textContent = phrase.slice(0, chars);
-                        if (chars >= phrase.length) {
-                            erasing = true;
-                            timer = window.setTimeout(tick, 2200);
-                            return;
-                        }
-                        timer = window.setTimeout(tick, 38);
-                    } else {
-                        chars -= 1;
-                        textEl.textContent = phrase.slice(0, Math.max(0, chars));
-                        if (chars <= 0) {
-                            erasing = false;
-                            idx = (idx + 1) % phrases.length;
-                            timer = window.setTimeout(tick, 280);
-                            return;
-                        }
-                        timer = window.setTimeout(tick, 22);
-                    }
+                    textEl.style.opacity = '0';
+                    timer = window.setTimeout(() => {
+                        idx = (idx + 1) % phrases.length;
+                        textEl.textContent = phrases[idx];
+                        textEl.style.opacity = '1';
+                        timer = window.setTimeout(next, 3600);
+                    }, 280);
                 };
-                timer = window.setTimeout(tick, 500);
+                textEl.textContent = phrases[0];
+                timer = window.setTimeout(next, 3600);
             }
         }
 
