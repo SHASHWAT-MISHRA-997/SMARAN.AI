@@ -835,6 +835,20 @@ const VISION_DEFAULT_MODELS = {
 const LOOKS_MULTIMODAL = /vl|vision|gemma-?4|gemini|llama-4|gpt-4o|gpt-4\.1|gpt-5|claude-3|claude-4|claude-sonnet|claude-opus|claude-haiku|omni|minicpm/i;
 
 /**
+ * Which downloaded phone model Vision should use: the one already chosen for
+ * chat and voice when it can see. Taking the first vision model in the list
+ * instead picked Gemma 4 E4B while chat ran E2B, so opening Vision threw the
+ * loaded model away and loaded a 3.7 GB one - over two minutes of "Looking
+ * closely..." on a OnePlus (2026-12-12), and the same again back in Voice.
+ */
+export function pickPhoneVisionModel(downloaded, selected) {
+  const seeing = (downloaded || []).filter((m) => m && m.vision);
+  if (!seeing.length) return '';
+  const wanted = String(selected || '').toLowerCase();
+  return (seeing.find((m) => String(m.id).toLowerCase() === wanted) || seeing[0]).id;
+}
+
+/**
  * Analyze an image frame directly on the device using either an offline phone
  * vision model (e.g. LFM2.5-VL) or a configured cloud vision key.
  */
@@ -855,9 +869,8 @@ export async function streamVisionReply({
 
   const tryPhoneModel = async () => {
     const { downloadedPhoneModels, streamPhoneReply } = await import('./phoneModels.js');
-    const localVision = (await downloadedPhoneModels()).filter((m) => m.vision);
-    if (!localVision.length) return null;
-    const chosen = localVision[0].id;
+    const chosen = pickPhoneVisionModel(await downloadedPhoneModels(), selectedModel);
+    if (!chosen) return null;
     const text = await streamPhoneReply({
       model: chosen,
       imageBase64: cleanB64,

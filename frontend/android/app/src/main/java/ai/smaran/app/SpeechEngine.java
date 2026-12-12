@@ -58,7 +58,11 @@ final class SpeechEngine {
     }
 
     static Choice open(Context context,String language) {
-        String effective = chooseInstalledLanguage(language);
+        // Another country's pack of the same language is a last resort for
+        // when there is no internet: asked for en-IN, the on-device en-GB pack
+        // was taken and Hinglish came back as nonsense (OnePlus, 2026-12-12).
+        // Online, the system service listens in the language asked for.
+        String effective = chooseInstalledLanguage(language, !online(context));
         if(effective != null && Build.VERSION.SDK_INT>=31 && !systemLocales.contains(effective)) {
             try {
                 if(SpeechRecognizer.isOnDeviceRecognitionAvailable(context))
@@ -68,10 +72,11 @@ final class SpeechEngine {
         return new Choice(SpeechRecognizer.createSpeechRecognizer(context),false,language);
     }
 
-    private static String chooseInstalledLanguage(String requested) {
+    static String chooseInstalledLanguage(String requested, boolean anyCountry) {
         for (String installed : installedOnDeviceLocales) {
             if (installed.equalsIgnoreCase(requested)) return installed;
         }
+        if (!anyCountry) return null;
         String wantedBase = Locale.forLanguageTag(requested).getLanguage();
         for (String installed : installedOnDeviceLocales) {
             if (!wantedBase.isEmpty() && wantedBase.equalsIgnoreCase(Locale.forLanguageTag(installed).getLanguage())) {
