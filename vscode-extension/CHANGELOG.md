@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.34.1
+
+- **Security:** `ws` updated past a known high-severity issue.
+
 ## 2.34.0
 
 - **/swarm runs real parallel agents in the panel.** The request is split into
