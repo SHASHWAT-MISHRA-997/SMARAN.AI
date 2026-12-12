@@ -115,6 +115,7 @@ const dictationWords = () => { try { return vocabulary(JSON.parse(localStorage.g
 import { useTheme } from '../context/ThemeContext';
 import { computerTaskMessage, computerTaskSpoken, readComputerRun } from '../utils/computerTask.js';
 import { setVisionStage } from '../utils/visionProgress.js';
+import { pickRunStats } from '../utils/runStats.js';
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
@@ -1337,7 +1338,7 @@ const MessageRowImpl = ({ msg, onEdit, onDelete, onTryAnotherModel, isSpeakingAu
                                   ['Speed', tokensPerSecond === null ? '—' : `${safeToFixed(tokensPerSecond, 1) || "0"} tok/s`],
                                   ['First token', firstTokenMs === null ? '—' : firstTokenMs >= 1000 ? `${safeToFixed(firstTokenMs / 1000, 2)} s` : `${Math.round(firstTokenMs)} ms`],
                                   ['Response time', responseTime],
-                                  ['Total tokens', tokenCount === null ? '—' : `${tokenCount}`],
+                                  ['Total tokens', tokenCount === null ? '—' : msg.tokens_estimated ? `~${tokenCount} (estimate)` : `${tokenCount}`],
                                 ];
 
                 /* These readings come from the backend. On a phone answering
@@ -5212,6 +5213,8 @@ const ChatArea = ({
     let runId = null;
     let checkpointId = null;
     let answeredBy = '';
+    // Speed, first token and tokens for the run, as the backend measured them.
+    let runStats = null;
     let rafId = 0;
 
     const flushUI = () => {
@@ -5299,8 +5302,9 @@ const ChatArea = ({
             failure = event.message;
             emitPetState('failed', 'Something went wrong');
             urgent = true;
-          } else if (event.type === 'done' && event.model) {
-            answeredBy = event.model;
+          } else if (event.type === 'done') {
+            if (event.model) answeredBy = event.model;
+            runStats = pickRunStats(event);
           } else if (['tool_call', 'approval_needed', 'approval', 'tool_result', 'plan', 'replan', 'security_review'].includes(event.type)) {
             if (event.type === 'approval_needed') {
               haptic('attention');
@@ -5339,6 +5343,7 @@ const ChatArea = ({
     if (changed.length) content += `\n\n**Files changed:** ${[...new Set(changed)].map((p) => `\`${p}\``).join(', ')}`;
     const elapsed = Math.round(performance.now() - started);
     update((m) => ({ ...m, content, agentSteps: steps, agentTodos: todos, isLoading: false, response_time_ms: elapsed,
+      ...runStats,
       ...(answeredBy ? { backendModel: answeredBy, modelUsed: answeredBy, measurementSource: 'reported by the agent run' } : {}) }));
     releaseSend(sendId);
     haptic(failure ? 'error' : 'success');

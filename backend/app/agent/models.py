@@ -21,9 +21,11 @@ loop does the thinking about what to do with it.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
 import threading
+import time
 import urllib.error
 import urllib.request
 from typing import Dict, List, Optional
@@ -31,6 +33,34 @@ from typing import Dict, List, Optional
 logger = logging.getLogger("agent.models")
 
 TIMEOUT = 300
+
+#: Where a run collects what each model call cost, for the reply's stats.
+#: Code mode showed "—" for speed and tokens: nothing here ever read the
+#: counts the providers send back. The run puts a dict here; asyncio.to_thread
+#: copies the context, so the worker thread sees the same dict and fills it.
+USAGE = contextvars.ContextVar("agent_usage", default=None)
+
+
+def new_usage() -> dict:
+    return {"prompt_tokens": 0, "completion_tokens": 0, "writing_sec": 0.0,
+            "first_token_at": None, "calls": 0, "estimated": False}
+
+
+def _record(prompt: Optional[int], completion: Optional[int], writing_sec: float,
+            first_token_at: Optional[float] = None, text: str = "") -> None:
+    sink = USAGE.get()
+    if sink is None:
+        return
+    if completion is None:
+        # The provider sent no count: estimate from the text, and say so.
+        completion = max(1, len(text) // 4) if text else 0
+        sink["estimated"] = True
+    sink["prompt_tokens"] += int(prompt or 0)
+    sink["completion_tokens"] += int(completion)
+    sink["writing_sec"] += max(0.0, float(writing_sec))
+    sink["calls"] += 1
+    if first_token_at is not None and sink["first_token_at"] is None:
+        sink["first_token_at"] = first_token_at
 
 
 class ProviderError(RuntimeError):
@@ -98,13 +128,18 @@ def _openai_style(base: str, model: str, key: str, messages: List[Dict], quick: 
     body: Dict = {"model": model, "messages": messages, "temperature": 0.2}
     if quick and "gpt-oss" in model.lower():
         body["reasoning_effort"] = "low"
+    started = time.monotonic()
     data = _post(
         base.rstrip("/") + "/chat/completions",
         body,
         {"Authorization": "Bearer %s" % key} if key else {},
     )
     choices = data.get("choices") or []
-    return (choices[0].get("message", {}).get("content", "") if choices else "").strip()
+    text = (choices[0].get("message", {}).get("content", "") if choices else "").strip()
+    usage = data.get("usage") or {}
+    _record(usage.get("prompt_tokens"), usage.get("completion_tokens"),
+            time.monotonic() - started, text=text)
+    return text
 
 
 def _gemini(model: str, key: str, messages: List[Dict], quick: bool = False) -> str:
@@ -126,14 +161,17 @@ def _gemini(model: str, key: str, messages: List[Dict], quick: bool = False) -> 
     if system:
         payload["systemInstruction"] = {"parts": [{"text": system}]}
 
+    started = time.monotonic()
     data = _post(
         "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s"
         % (model, key), payload, {})
     candidates = data.get("candidates") or []
-    if not candidates:
-        return ""
-    parts = candidates[0].get("content", {}).get("parts") or []
-    return "".join(p.get("text", "") for p in parts).strip()
+    parts = (candidates[0].get("content", {}).get("parts") or []) if candidates else []
+    text = "".join(p.get("text", "") for p in parts).strip()
+    meta = data.get("usageMetadata") or {}
+    _record(meta.get("promptTokenCount"), meta.get("candidatesTokenCount"),
+            time.monotonic() - started, text=text)
+    return text
 
 
 def _anthropic(model: str, key: str, messages: List[Dict]) -> str:
@@ -145,10 +183,15 @@ def _anthropic(model: str, key: str, messages: List[Dict]) -> str:
     if system:
         payload["system"] = system
 
+    started = time.monotonic()
     data = _post("https://api.anthropic.com/v1/messages", payload,
                  {"x-api-key": key, "anthropic-version": "2023-06-01"})
     blocks = data.get("content") or []
-    return "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
+    text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
+    usage = data.get("usage") or {}
+    _record(usage.get("input_tokens"), usage.get("output_tokens"),
+            time.monotonic() - started, text=text)
+    return text
 
 
 # Ollama runs a model with a 4096-token window unless told otherwise, and cuts
@@ -179,6 +222,9 @@ def _ollama(model: str, messages: List[Dict], stop: Optional[threading.Event] = 
         headers={"Content-Type": "application/json"},
     )
     parts: List[str] = []
+    started = time.monotonic()
+    first_at: Optional[float] = None
+    final: Dict = {}
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         for line in response:
             if stop is not None and stop.is_set():
@@ -188,10 +234,20 @@ def _ollama(model: str, messages: List[Dict], stop: Optional[threading.Event] = 
             chunk = json.loads(line.decode("utf-8"))
             if chunk.get("error"):
                 raise ProviderError("The local model stopped: %s" % str(chunk["error"])[:300])
-            parts.append((chunk.get("message") or {}).get("content", ""))
+            piece = (chunk.get("message") or {}).get("content", "")
+            if piece and first_at is None:
+                first_at = time.monotonic()
+            parts.append(piece)
             if chunk.get("done"):
+                final = chunk
                 break
     text = "".join(parts).strip()
+    # Ollama's own counts: eval_duration is the writing time alone, in ns.
+    writing = (final.get("eval_duration") or 0) / 1e9
+    if not writing:
+        writing = time.monotonic() - (first_at or started)
+    _record(final.get("prompt_eval_count"), final.get("eval_count"), writing,
+            first_token_at=first_at, text=text)
     # Ollama leaves the stop text out; put the closing tag back.
     if "<tool_call" in text and "</tool_call>" not in text:
         text += "\n</tool_call>"

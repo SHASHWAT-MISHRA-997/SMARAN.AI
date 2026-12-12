@@ -41,6 +41,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 import contextvars
 from typing import Any, AsyncIterator, Dict, List, Optional
 
@@ -131,6 +132,33 @@ _WORKSPACE_WORDS = re.compile(
     r"delete|rename|add|remove|debug|lint|package|dependency|readme|\.\w{1,5})\b",
     re.IGNORECASE,
 )
+
+
+def run_stats(usage: Dict[str, Any], started: float, now: Optional[float] = None) -> Dict[str, Any]:
+    """The numbers chat shows under a reply, for a Code mode run.
+
+    Speed is tokens written per second of writing (not of the whole run, which
+    includes reading files and running commands). First token is from the
+    start of the run to the first word streamed back; a cloud reply is not
+    streamed here, so it has none and shows as missing rather than guessed."""
+    now = time.monotonic() if now is None else now
+    out: Dict[str, Any] = {"execution_time_sec": round(now - started, 2),
+                           "response_time_ms": round((now - started) * 1000, 1)}
+    completion = int(usage.get("completion_tokens") or 0)
+    prompt = int(usage.get("prompt_tokens") or 0)
+    if completion:
+        out["token_count"] = completion
+        out["prompt_tokens"] = prompt
+        out["total_tokens"] = prompt + completion
+        writing = float(usage.get("writing_sec") or 0)
+        if writing > 0:
+            out["tokens_per_sec"] = round(completion / writing, 1)
+        out["tokens_estimated"] = bool(usage.get("estimated"))
+    first = usage.get("first_token_at")
+    if first is not None:
+        out["first_token_ms"] = round((first - started) * 1000, 1)
+    out["model_calls"] = int(usage.get("calls") or 0)
+    return out
 
 
 def _asks_for_workspace_work(task: str) -> bool:
@@ -606,6 +634,12 @@ async def run(task: str, model: str = "",
     'tool_result', 'todo', 'steered', 'compacted', 'security_review', 'done', or 'error'.
     """
     from app import agent_steer
+    from app.agent import models as agent_models
+
+    # What the run's model calls cost, for the reply's stats (speed, tokens).
+    usage = agent_models.new_usage()
+    agent_models.USAGE.set(usage)
+    run_started = time.monotonic()
 
     allowed = frozenset(tools) if tools is not None else None
     try:
@@ -833,7 +867,8 @@ async def run(task: str, model: str = "",
                     yield {"type": "message", "text": (
                         "Note: SMARAN Code did not read, change or run anything - the model answered "
                         "without using its tools. Try again, or choose a stronger model.")}
-                yield {"type": "done", "steps": turn, "tools_used": performed, "model": _ANSWERED_BY.get()}
+                yield {"type": "done", "steps": turn, "tools_used": performed, "model": _ANSWERED_BY.get(),
+                       **run_stats(usage, run_started)}
                 return
 
             first_raw = calls[0]["raw"]
