@@ -63,6 +63,11 @@ echo "[linux] packaging $APP_NAME $VERSION"
 # release it came from and can be asked directly.
 frozen_is_current() {
     [ -x "$FROZEN_DIR/$APP_NAME" ] || return 1
+    # An interrupted copy once left a frozen app with its binary and web
+    # bundle but no Python runtime, and it was packaged as current. The
+    # marker is written only after the whole tree is in place.
+    [ -f "$FROZEN_DIR/.build-complete" ] || return 1
+    [ -f "$FROZEN_DIR/_internal/libpython3.12.so.1.0" ] || ls "$FROZEN_DIR"/_internal/libpython3*.so* >/dev/null 2>&1 || return 1
     # A version-only check is insufficient: Vite can emit several different
     # bundles for the same release. Requiring the exact entrypoint named by
     # the source index prevents a stale build from being packaged silently.

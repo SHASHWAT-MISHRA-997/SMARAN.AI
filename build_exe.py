@@ -28,6 +28,8 @@ ENTRY = os.path.join(ROOT, "desktop_app.py")
 ICON = os.path.join(ROOT, "smaran.ico")
 PNG_ICON = os.path.join(ROOT, "website", "assets", "logo.png")
 FRONTEND_DIST = os.path.join(ROOT, "backend", "frontend_dist")
+# Written last into a finished app folder; a tree without it is incomplete.
+BUILD_COMPLETE_MARKER = ".build-complete"
 
 # Packages PyInstaller cannot discover through dynamic imports.
 HIDDEN_IMPORTS = [
@@ -419,9 +421,23 @@ def build(onefile: bool = False, output_root: str = ROOT, incremental: bool = Fa
                         "SMARAN.AI is most likely still running - close it and "
                         "build again. Nothing has been changed." % (final, exc)
                     ) from exc
+            # Copied beside the target, then renamed into place.
+            #
+            # copytree straight into `final` left a half-copied app there when
+            # the build was interrupted: 23 of 183 entries, binary and web
+            # bundle included. The Linux packager saw both, took the app as
+            # current, and built a .deb with no Python runtime in it. A copy
+            # that stops now leaves only `.partial`, which nothing reads, and
+            # the marker inside says the tree is whole.
+            partial = final + ".partial"
+            shutil.rmtree(partial, ignore_errors=True)
             try:
-                shutil.copytree(produced, final)
+                shutil.copytree(produced, partial)
+                with open(os.path.join(partial, BUILD_COMPLETE_MARKER), "w", encoding="utf-8") as mark:
+                    mark.write("complete\n")
+                os.rename(partial, final)
             except Exception:
+                shutil.rmtree(partial, ignore_errors=True)
                 # Put back what was there rather than leaving nothing.
                 if os.path.isdir(previous) and not os.path.isdir(final):
                     os.rename(previous, final)
