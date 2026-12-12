@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.35.1
+
+- **The agent works in the folder you opened.** The folder picked for the
+  agent was remembered for every window, so a folder chosen once elsewhere
+  followed each project: VS Code open on a git repository, and Changes said it
+  was not one. It is now remembered per workspace.
+- **Restricted Mode says why.** VS Code now explains that the extension needs
+  a trusted folder, because it reads, edits and runs code there.
+
 ## 2.35.0
 
 - **Context meter.** A ring in the header shows how full the model's context
