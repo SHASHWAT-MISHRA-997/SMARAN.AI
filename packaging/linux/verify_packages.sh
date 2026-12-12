@@ -27,7 +27,9 @@ echo "=== rpm identity ==="
 echo "=== rpm permissions ==="
 "$RPM" -qlvp "$RPM_FILE" 2>/dev/null > /tmp/rpmlist.txt
 total=$(wc -l < /tmp/rpmlist.txt)
-ww=$(awk '{ if (substr($1,9,1) == "w") c++ } END { print c+0 }' /tmp/rpmlist.txt)
+# Symlinks are skipped: they always list as lrwxrwxrwx and Linux ignores
+# their mode, so counting them flagged a sound package as unsafe.
+ww=$(awk '{ if (substr($1,1,1) != "l" && substr($1,9,1) == "w") c++ } END { print c+0 }' /tmp/rpmlist.txt)
 echo "entries: $total, world-writable: $ww"
 echo "app binary:"
 grep -E '/opt/smaran-ai/SMARAN\.AI$' /tmp/rpmlist.txt | head -1
@@ -38,7 +40,7 @@ dpkg-deb -f "$DEB_FILE" Package Version Architecture 2>/dev/null
 echo "=== deb permissions (world-writable count) ==="
 dpkg-deb -c "$DEB_FILE" 2>/dev/null > /tmp/deblist.txt
 dtotal=$(wc -l < /tmp/deblist.txt)
-dww=$(awk '{ if (substr($1,9,1) == "w") c++ } END { print c+0 }' /tmp/deblist.txt)
+dww=$(awk '{ if (substr($1,1,1) != "l" && substr($1,9,1) == "w") c++ } END { print c+0 }' /tmp/deblist.txt)
 echo "entries: $dtotal, world-writable: $dww"
 
 echo "=== frontend bundle shipped inside the deb ==="
