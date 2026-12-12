@@ -30,6 +30,7 @@ import { isDesktopApp } from './RightPanel';
 import AvatarVideo, { AVATAR_CHARACTERS } from './AvatarVideo';
 import AvatarMMD, { MMD_CHARACTERS } from './AvatarMMD';
 import VisionViewport from './VisionViewport';
+import { useVisionStageLabel } from '../utils/visionProgress';
 
 /* Speak has three characters, the owner's choice (2026-11-09): Amarya, Myra
    and the Energy Core. The app's companions (Smaru and friends) were offered
@@ -134,6 +135,9 @@ const STORE_BUILD = import.meta.env.VITE_STORE_BUILD === '1';
 
 export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSendQuery, onSendVisionQuery, isSpeakingAudio, speechProgress, stopSpeaking, speakText, selectedLanguage = 'hi', voiceAiResponse = '', activeModelDisplay = 'Auto Model', API_BASE, token, audioEnabled, autoSpeakEnabled }) => {
   const [voiceState, setVoiceState] = useState('idle');
+  // What a camera question is waiting on, with a running clock ("Looking at
+  // the picture · 12s"), in place of a bare "Thinking…".
+  const visionStageText = useVisionStageLabel(selectedLanguage);
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
   const [isMuted, setIsMuted] = useState(false);
@@ -2354,6 +2358,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
               speakerName={showAvatar
                 ? ([...MMD_CHARACTERS, ...AVATAR_CHARACTERS].find((c) => c.id === avatarId)?.name || '')
                 : ''}
+              progressLabel={visionStageText}
               onFlip={camFacing ? () => setCamFacing((f) => (f === 'user' ? 'environment' : 'user')) : undefined}
               onClose={() => { if (camFacing) setCamFacing(null); else liveSessionRef.current?.stopVision(); }}
             />
@@ -2454,7 +2459,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
                 </span>
               ) : isThinkingNow ? (
                 <span className="flex items-center gap-1.5 text-[11px] font-mono text-sky-300">
-                  <RefreshCw className="w-3 h-3 animate-spin" /> Thinking…
+                  <RefreshCw className="w-3 h-3 animate-spin" /> {visionStageText || 'Thinking…'}
                 </span>
               ) : isSpeakingNow ? (
                 <span className="text-[11px] font-mono text-amber-300">Speaking…</span>

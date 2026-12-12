@@ -80,7 +80,7 @@ export function phoneTurnsFrom(messages) {
 
 /** Stream one answer from a downloaded phone model. Resolves to the full text.
  *  onStats gets the engine's measurements: speed, first-token time, tokens, memory. */
-export async function streamPhoneReply({ model, messages, signal, onToken, onStats, image, imageBase64, audioBase64 }) {
+export async function streamPhoneReply({ model, messages, signal, onToken, onStats, onStage, image, imageBase64, audioBase64 }) {
   const turn = `t${Date.now()}-${(turnCounter += 1)}`;
   const { system, history, prompt } = phoneTurnsFrom(messages);
   let text = '';
@@ -88,6 +88,7 @@ export async function streamPhoneReply({ model, messages, signal, onToken, onSta
   const finished = new Promise((done, fail) => { resolve = done; reject = fail; });
   const handle = await device.addListener('localToken', event => {
     if (event.turn !== turn) return;
+    if (event.stage) { onStage?.(event.stage); return; }
     if (event.error) { reject(new Error(`The on-phone model stopped: ${event.error}`)); return; }
     if (event.done) {
       try { onStats?.(JSON.parse(event.info || '{}')); } catch { /* older app build: info was plain text */ }

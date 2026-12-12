@@ -832,6 +832,10 @@ const VISION_DEFAULT_MODELS = {
   siliconflow: 'Qwen/Qwen2.5-VL-7B-Instruct',
 };
 
+/** How long a phone model gets to start answering about a picture before a
+ *  configured cloud vision model is asked instead. */
+export const PHONE_VISION_WAIT_MS = 20000;
+
 const LOOKS_MULTIMODAL = /vl|vision|gemma-?4|gemini|llama-4|gpt-4o|gpt-4\.1|gpt-5|claude-3|claude-4|claude-sonnet|claude-opus|claude-haiku|omni|minicpm/i;
 
 /**
@@ -859,6 +863,8 @@ export async function streamVisionReply({
   systemPrompt = 'You are SMARAN Live Vision looking through a live camera or screen feed. Answer concisely and accurately based only on what is visible.',
   signal,
   onToken,
+  onStage,
+  phoneWaitMs = PHONE_VISION_WAIT_MS,
 } = {}) {
   const cleanB64 = String(imageBase64 || '').replace(/^data:image\/[^;]+;base64,/, '').trim();
   if (!cleanB64) throw new Error('No camera or screen frame was captured.');
@@ -867,32 +873,55 @@ export async function streamVisionReply({
   const keys = loadKeys();
   const selectedModel = getModel();
 
+  const cloudOrder = [
+    ...(provider && provider !== 'phone' && keys[provider] && VISION_DEFAULT_MODELS[provider] ? [provider] : []),
+    ...['gemini', 'openrouter', 'groq', 'openai', 'anthropic', 'siliconflow'].filter((p) => p !== provider && keys[p]),
+  ];
+
   const tryPhoneModel = async () => {
     const { downloadedPhoneModels, streamPhoneReply } = await import('./phoneModels.js');
     const chosen = pickPhoneVisionModel(await downloadedPhoneModels(), selectedModel);
     if (!chosen) return null;
-    const text = await streamPhoneReply({
-      model: chosen,
-      imageBase64: cleanB64,
-      signal,
-      onToken,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: prompt },
-      ],
-    });
-    return { text: String(text || '').trim(), model: chosen, provider: 'phone' };
+    // With a cloud key to fall back on, the phone gets phoneWaitMs to start
+    // writing. Loading a model into memory took over two minutes on a OnePlus,
+    // all of it a silent "Looking closely..." (2026-12-12); a cloud model
+    // answers the same picture in seconds.
+    const local = new AbortController();
+    const quit = () => local.abort(signal.reason);
+    signal?.addEventListener?.('abort', quit, { once: true });
+    let wrote = false;
+    let gaveUp = false;
+    const timer = cloudOrder.length && phoneWaitMs > 0
+      ? setTimeout(() => { if (!wrote) { gaveUp = true; local.abort(new Error('slow')); } }, phoneWaitMs)
+      : null;
+    try {
+      const text = await streamPhoneReply({
+        model: chosen,
+        imageBase64: cleanB64,
+        signal: local.signal,
+        onStage,
+        onToken: (chunk) => { if (chunk) wrote = true; onToken?.(chunk); },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: prompt },
+        ],
+      });
+      return { text: String(text || '').trim(), model: chosen, provider: 'phone' };
+    } catch (err) {
+      if (gaveUp && !signal?.aborted) return null;
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', quit);
+    }
   };
-
   if (provider === 'phone') {
     const localRes = await tryPhoneModel();
     if (localRes) return localRes;
   }
 
-  const order = [
-    ...(provider && provider !== 'phone' && keys[provider] && VISION_DEFAULT_MODELS[provider] ? [provider] : []),
-    ...['gemini', 'openrouter', 'groq', 'openai', 'anthropic', 'siliconflow'].filter((p) => p !== provider && keys[p]),
-  ];
+  const order = cloudOrder;
+  if (order.length) onStage?.('sending');
 
   const failures = [];
   for (const p of order) {

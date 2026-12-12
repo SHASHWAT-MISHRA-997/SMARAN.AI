@@ -114,6 +114,7 @@ import { needsWeb, phoneWebFacts, voiceFactsRule } from '../utils/voiceGrounding
 const dictationWords = () => { try { return vocabulary(JSON.parse(localStorage.getItem('sm_local_facts') || '[]')); } catch { return vocabulary(); } };
 import { useTheme } from '../context/ThemeContext';
 import { computerTaskMessage, computerTaskSpoken, readComputerRun } from '../utils/computerTask.js';
+import { setVisionStage } from '../utils/visionProgress.js';
 
 const finite = (value) => typeof value === "number" && Number.isFinite(value);
 
@@ -6588,6 +6589,22 @@ const ChatArea = ({
       + 'same language and script as the question. Answer only from what is visible and the facts given; if you '
       + 'cannot tell what something is, say so plainly instead of guessing.';
     let answer = '';
+    // Say what is being waited on, with a clock, from the first moment: the
+    // call sat on "Looking closely..." for minutes with no sign of progress.
+    setVisionStage('reading');
+    let toldLoading = false;
+    const onStage = (stage) => {
+      if (!stillHere()) return;
+      setVisionStage(stage);
+      // Loading a phone model takes tens of seconds the first time: say so
+      // aloud once, so a silent wait is not taken for a dead call.
+      if (stage === 'loading' && !toldLoading && autoSpeakEnabled) {
+        toldLoading = true;
+        speakText(selectedLanguage === 'hi'
+          ? 'एक मिनट, फ़ोन का मॉडल लोड हो रहा है।'
+          : 'One moment, the phone model is loading.', selectedLanguage);
+      }
+    };
     // Spoken a sentence at a time as it is written, the way a voice answer is
     // (answerOnDevice): before, nothing was said until the whole reply had
     // arrived, so every question about the camera ended in a long silence.
@@ -6610,7 +6627,14 @@ const ChatArea = ({
         const system = voicePersonaRule(localStorage.getItem('sm_voice_persona'))
           + '\nYou are looking through the user\'s phone camera right now. ' + spokenRule;
         let facts = '';
-        if (lookUp) {
+        // On a phone model, naming the subject first is a whole second pass
+        // over the picture (tens of seconds); the question alone is searched.
+        const onPhoneModel = standalone.getProvider() === 'phone';
+        if (lookUp && onPhoneModel) {
+          setVisionStage('searching');
+          facts = await phoneWebFacts(question);
+        } else if (lookUp) {
+          setVisionStage('searching');
           const named = await standalone.streamVisionReply({
             imageBase64,
             prompt: 'Name the main thing in this picture as a web search query: brand, model, title or readable text if visible. At most 12 words. Reply with the query only, or NONE.',
@@ -6618,12 +6642,15 @@ const ChatArea = ({
           const subject = String(named?.text || '').split('\n')[0].replace(/^none\b.*/i, '').trim();
           facts = await phoneWebFacts(`${subject} ${question}`.trim());
         }
+        setVisionStage('reading');
         const res = await standalone.streamVisionReply({
           imageBase64,
           prompt: question,
           systemPrompt: facts ? `${system}\n\n${voiceFactsRule(facts)}` : system,
+          onStage,
           onToken: (chunk) => {
             if (!stillHere()) return;
+            if (chunk) setVisionStage('writing');
             sofar += chunk;
             setVoiceAiResponse(sofar);
             speakAsWritten();
@@ -6631,6 +6658,7 @@ const ChatArea = ({
         });
         answer = String(res?.text || '').trim();
       } else {
+        setVisionStage(lookUp ? 'searching' : 'sending');
         const res = await fetchWithAuth(`${API_BASE}/api/studio/live-vision/ask`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -6644,6 +6672,8 @@ const ChatArea = ({
       answer = selectedLanguage === 'hi'
         ? 'माफ़ कीजिए, कैमरे की तस्वीर अभी देख नहीं पाई।'
         : `Sorry, I could not look at the camera just now. ${err?.message || ''}`.trim();
+    } finally {
+      setVisionStage('');
     }
     if (!stillHere()) {
       visionVoice?.end?.();

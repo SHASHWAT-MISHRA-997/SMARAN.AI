@@ -23,6 +23,7 @@ export default function VisionViewport({
   ready = true,
   state = 'listening',
   speakerName = '',
+  progressLabel = '',
   onFlip,
   onClose,
 }) {
@@ -104,7 +105,7 @@ export default function VisionViewport({
             {state === 'thinking' ? (
               <>
                 <ScanEye className="vv-status-icon vv-status-icon-look" aria-hidden="true" />
-                <span className="vv-shimmer">Looking closely…</span>
+                <span className="vv-shimmer">{progressLabel || 'Looking closely…'}</span>
               </>
             ) : state === 'speaking' ? (
               <>

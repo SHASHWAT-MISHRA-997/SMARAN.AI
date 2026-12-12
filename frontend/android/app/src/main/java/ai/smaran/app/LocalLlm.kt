@@ -56,6 +56,10 @@ object LocalLlm {
         fun onToken(text: String)
         fun onDone(info: String)
         fun onError(message: String)
+        /** "loading" while the model is put into memory (tens of seconds the
+         *  first time), then "reading" while it takes in the prompt and picture,
+         *  so the screen can say which - not one unchanging "Thinking...". */
+        fun onStage(stage: String)
     }
 
     /** "gpu" / "cpu" of what is loaded now, or "" when nothing is. */
@@ -171,7 +175,11 @@ object LocalLlm {
         worker.execute {
             val started = System.currentTimeMillis()
             try {
-                load(context, path, vision || audioPath != null)
+                val want = vision || audioPath != null
+                val ready = loadedPath == path && engine != null && multimodal == want
+                if (!ready) listener.onStage("loading")
+                load(context, path, want)
+                listener.onStage("reading")
                 val current = engine ?: throw IllegalStateException("The model is not loaded.")
                 try { conversation?.close() } catch (_: Throwable) {}
                 val config = ConversationConfig(

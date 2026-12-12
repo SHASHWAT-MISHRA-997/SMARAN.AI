@@ -1205,6 +1205,9 @@ public class SmaranDevice extends Plugin {
                 @Override public void onToken(String text) {
                     notifyListeners("localToken", new JSObject().put("turn", turn).put("text", text));
                 }
+                @Override public void onStage(String stage) {
+                    notifyListeners("localToken", new JSObject().put("turn", turn).put("stage", stage));
+                }
                 @Override public void onDone(String info) {
                     cleanUp();
                     notifyListeners("localToken", new JSObject().put("turn", turn).put("done", true).put("info", info));
