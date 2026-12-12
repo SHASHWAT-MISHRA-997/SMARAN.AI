@@ -16,6 +16,7 @@ import { delegate } from './delegate';
 import { unified } from './diff';
 import * as browser from './browser';
 import { showPreview } from './preview';
+import * as jobs from './jobs';
 import { ChildProcess, exec, execFileSync, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
@@ -1017,11 +1018,21 @@ function search(root: string, args: Record<string, string>): string {
 
 function runCommand(root: string, args: Record<string, string>): Promise<string> {
     return new Promise((resolve) => {
-        exec(
+        /* Registered, so the Background tasks pane shows it while it runs,
+           with its output as it arrives, and can stop this one command
+           without stopping the whole run. */
+        let job = 0;
+        let stoppedByPerson = false;
+        const proc = exec(
             args.command ?? '',
             { cwd: root, timeout: 300_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
             (error, stdout, stderr) => {
                 const output = `${stdout || ''}${stderr || ''}`.trim();
+                jobs.endJob(job, error ? 'failed' : 'done');
+                if (stoppedByPerson) {
+                    resolve(clip(`The person stopped this command from the Background tasks pane.\n${output || '(no output)'}`));
+                    return;
+                }
                 if (error && (error as NodeJS.ErrnoException & { killed?: boolean }).killed) {
                     resolve('The command was still running after five minutes and was stopped.');
                     return;
@@ -1034,6 +1045,12 @@ function runCommand(root: string, args: Record<string, string>): Promise<string>
                   resolve(clip(`exit code ${code}${failure}\n${output || '(no output)'}`));
             },
         );
+        job = jobs.startJob('command', String(args.command ?? ''), () => {
+            stoppedByPerson = true;
+            killProcessTree(proc);
+        });
+        proc.stdout?.on('data', (chunk) => jobs.appendOutput(job, String(chunk)));
+        proc.stderr?.on('data', (chunk) => jobs.appendOutput(job, String(chunk)));
     });
 }
 

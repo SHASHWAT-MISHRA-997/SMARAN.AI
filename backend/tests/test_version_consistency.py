@@ -79,7 +79,7 @@ def test_the_running_app_reports_that_same_version():
 
 #: The last versionCode uploaded to Google Play. Raise it after each upload:
 #: the next build must use a higher code (Play keeps every code ever used).
-HIGHEST_SHIPPED_ANDROID_CODE = 21261
+HIGHEST_SHIPPED_ANDROID_CODE = 21262
 
 
 def test_android_version_code_tracks_the_version_name():

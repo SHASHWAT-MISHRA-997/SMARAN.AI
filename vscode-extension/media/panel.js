@@ -802,6 +802,13 @@
         setup.hidden = which !== 'setup';
         browserView.hidden = which !== 'browser';
         composer.hidden = which !== 'chat';
+        // The side panes (panes.js) are screens too: one shows at a time.
+        if (typeof document.querySelectorAll === 'function') {
+            document.querySelectorAll('.pane-screen').forEach((pane) => {
+                pane.hidden = pane.id !== which;
+            });
+        }
+        if (window.__smaran && typeof window.__smaran.onShow === 'function') window.__smaran.onShow(which);
         if (which === 'history') vscode.postMessage({ type: 'listSessions' });
         if (which === 'setup') vscode.postMessage({ type: 'setup' });
         if (which === 'browser') {
@@ -809,6 +816,10 @@
             vscode.postMessage({ type: 'browserStatus' });
         }
     }
+
+    /* Handed to panes.js: a webview may acquire the VS Code API only once,
+       and the panes switch screens the same way the header tabs do. */
+    window.__smaran = { vscode, show };
 
     $('tabBrowser').addEventListener('click', () =>
         show(browserView.hidden ? 'browser' : 'chat'));

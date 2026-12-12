@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.35.0
+
+- **Context meter.** A ring in the header shows how full the model's context
+  is. Click it for the breakdown: messages, system prompt, built-in tools, MCP
+  tools, project instructions, attached files, and free space. Choose when
+  auto-compact runs (70, 80 or 90%, or off), or compact now. Token counts are
+  estimates; local models use the window their host reports.
+- **Panes menu.** The grid button opens six panes, each one live:
+  - **Changes:** uncommitted files with line counts; click one to open its diff.
+  - **Files:** search the project, open a file, or @-mention it.
+  - **Terminal:** opens VS Code's own terminal in the project folder.
+  - **Side chat:** ask about the work without adding to the agent's history.
+  - **Background tasks:** agent runs and their commands, with live output and
+    a Stop button for each.
+  - **Environment:** folder, branch, instructions, learned memory, model and
+    MCP servers, with Add, Edit and Open buttons.
+- **History search.** Past conversations can be searched by anything said in
+  them, not only by their title.
+- **Liquid glass and spring motion.** Popovers and panes are frosted glass with
+  a highlight that follows the pointer. They open with a spring, lists arrive
+  in a short stagger, and buttons answer a press with a ripple. All of this
+  turns off when the system asks for reduced motion or reduced transparency.
+
 ## 2.34.1
 
 - **Security:** `ws` updated past a known high-severity issue.

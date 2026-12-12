@@ -695,6 +695,12 @@ export function parseToolCall(text: string): ToolCall | undefined {
     return { name: invoked[1].toLowerCase(), args, raw };
 }
 
+/** The fixed part of the system prompt, without the tool list, for the
+ *  context meter to count. The same text run() sends. */
+export function systemPromptText(choice: Choice, autonomy: 'standard' | 'factory' = 'standard'): string {
+    return SYSTEM.replace('%TOOLS%', '') + identify(choice) + (autonomy === 'factory' ? FACTORY_DIRECTIVE : '');
+}
+
 export type AgentEvent =
     | { type: 'workspace'; root: string }
     | { type: 'message'; text: string }

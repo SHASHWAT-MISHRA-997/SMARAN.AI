@@ -41,6 +41,11 @@ import * as team from './team';
 import * as swarm from './agent/swarm';
 import { summarise } from './agent/delegate';
 import { Keys, lmStudioUrl, mcpServers, ollamaUrl, resolveChoice } from './settings';
+import * as jobs from './agent/jobs';
+import * as contextMeter from './agent/context';
+import { systemPromptText } from './agent/loop';
+import { readInstructions } from './instructions';
+import * as panes from './panes';
 
 /** Enough of a file to be useful, short enough not to crowd out the task. */
 const ATTACH_LIMIT = 60_000;
@@ -82,6 +87,12 @@ export class AgentPanel implements vscode.WebviewViewProvider {
     private attachments: Attachment[] = [];
     /** Resolves when the person answers the approval showing in the panel. */
     private pendingApproval?: (allowed: boolean) => void;
+    /** The side chat's own turns. Never added to the main conversation. */
+    private sideHistory: Message[] = [];
+    private sideBusy = false;
+    /** The window of the model in use, once a local host has said it. */
+    private knownWindow?: number;
+    private unsubscribeJobs?: () => void;
 
     constructor(
         private readonly extensionUri: vscode.Uri,
@@ -99,6 +110,10 @@ export class AgentPanel implements vscode.WebviewViewProvider {
         };
         view.webview.html = this.html(view.webview);
         view.webview.onDidReceiveMessage((message) => void this.handle(message));
+        // The Background tasks pane is kept current while it is open.
+        this.unsubscribeJobs?.();
+        this.unsubscribeJobs = jobs.onJobsChanged(() => this.post({ type: 'jobs', jobs: jobs.listJobs() }));
+        view.onDidDispose(() => { this.unsubscribeJobs?.(); this.unsubscribeJobs = undefined; });
     }
 
     // ── incoming ──────────────────────────────────────────────────────────
@@ -483,6 +498,220 @@ export class AgentPanel implements vscode.WebviewViewProvider {
                 }
                 break;
             }
+
+            // ── side panes ────────────────────────────────────────────────
+            case 'context': await this.sendContext(); break;
+
+            case 'setCompact': {
+                if (typeof message.auto === 'boolean') await this.state?.update('smaran.autoCompact', message.auto);
+                const at = Number(message.at);
+                if (Number.isFinite(at) && at > 0) await this.state?.update('smaran.compactAt', Math.round(at));
+                await this.sendContext();
+                break;
+            }
+
+            case 'changes': {
+                const folder = this.folder();
+                this.post(folder
+                    ? { type: 'changes', ...(await panes.readChanges(folder)) }
+                    : { type: 'changes', isRepo: false, branch: '', files: [], added: 0, removed: 0, problem: 'Choose a project folder first.' });
+                break;
+            }
+
+            case 'openChange': await this.openChange(String(message.path || ''), String(message.status || '')); break;
+
+            case 'files': {
+                const folder = this.folder();
+                this.post({ type: 'files', query: String(message.query || ''), files: folder ? panes.findFiles(folder, String(message.query || '')) : [] });
+                break;
+            }
+
+            case 'openTerminal': {
+                const folder = this.folder();
+                const name = 'SMARAN.AI';
+                const existing = vscode.window.terminals.find((t) => t.name === name && (t.exitStatus === undefined));
+                const terminal = existing || vscode.window.createTerminal({ name, cwd: folder });
+                terminal.show(false);
+                const command = String(message.command || '').trim();
+                if (command) terminal.sendText(command, false);
+                break;
+            }
+
+            case 'jobs': this.post({ type: 'jobs', jobs: jobs.listJobs() }); break;
+
+            case 'stopJob': {
+                const id = Number(message.id);
+                if (jobs.stopJob(id)) this.record({ kind: 'note', title: 'Stopped a background task from the Background tasks pane.' });
+                this.post({ type: 'jobs', jobs: jobs.listJobs() });
+                break;
+            }
+
+            case 'sideChat': await this.sideChat(String(message.text || '')); break;
+
+            case 'sideClear':
+                this.sideHistory = [];
+                this.post({ type: 'sideCleared' });
+                break;
+
+            case 'environment': await this.sendEnvironment(); break;
+
+            case 'editInstructions': await this.openProjectFile(message.which === 'memory'
+                ? path.join('.smaran', 'instructions.md') : 'AGENTS.md'); break;
+
+            case 'searchSessions':
+                this.post({ type: 'sessionHits', query: String(message.query || ''), hits: panes.searchSessions(this.sessions.all(), String(message.query || '')) });
+                break;
+        }
+    }
+
+    // ── side pane helpers ─────────────────────────────────────────────────
+
+    private autoCompact(): boolean {
+        return this.state?.get<boolean>('smaran.autoCompact') ?? true;
+    }
+
+    private compactAt(): number {
+        return this.state?.get<number>('smaran.compactAt') ?? contextMeter.DEFAULT_COMPACT_AT;
+    }
+
+    /** What the next request would carry, measured against the model's window. */
+    private async contextReport(): Promise<contextMeter.ContextReport & { model: string; provider: string; estimated: boolean; auto: boolean }> {
+        const choice = await resolveChoice(this.keys);
+        if (choice.provider === '' || choice.provider === 'ollama' || choice.provider === 'lmstudio') {
+            this.knownWindow = (await agentModels.contextWindow(choice).catch(() => undefined)) || this.knownWindow;
+        } else {
+            this.knownWindow = undefined;
+        }
+        const folder = this.folder();
+        const house = folder ? readInstructions(folder).text : '';
+        const report = contextMeter.measure({
+            system: systemPromptText(choice, this.autonomy),
+            tools: tools.describeTools(),
+            mcp: this.mcp.describe(),
+            instructions: house,
+            messages: [
+                ...(this.session?.history || []),
+            ],
+            attachments: this.attachments.map((a) => a.text),
+        }, contextMeter.windowFor(choice, this.knownWindow), this.compactAt());
+        return { ...report, model: choice.model, provider: choice.provider, estimated: !this.knownWindow, auto: this.autoCompact() };
+    }
+
+    private async sendContext(): Promise<void> {
+        this.post({ type: 'context', ...(await this.contextReport()) });
+    }
+
+    /** A changed file, as a diff against HEAD where git can show one. */
+    private async openChange(rel: string, status: string): Promise<void> {
+        const folder = this.folder();
+        if (!folder || !rel) return;
+        const uri = vscode.Uri.file(path.resolve(folder, rel));
+        if (status !== '??' && status !== 'D') {
+            try {
+                await vscode.commands.executeCommand('git.openChange', uri);
+                return;
+            } catch { /* the git extension is off: open the file instead */ }
+        }
+        if (status === 'D') {
+            void vscode.window.showInformationMessage(`${rel} was deleted. Its last committed version is in git.`);
+            return;
+        }
+        await vscode.window.showTextDocument(uri, { preview: true }).then(undefined, () => {
+            void vscode.window.showWarningMessage(`Could not open ${rel}.`);
+        });
+    }
+
+    /** A file the agent reads as standing instructions, created if missing. */
+    private async openProjectFile(rel: string): Promise<void> {
+        const folder = this.folder();
+        if (!folder) {
+            void vscode.window.showWarningMessage('Choose a project folder first.');
+            return;
+        }
+        const file = path.join(folder, rel);
+        if (!fs.existsSync(file)) {
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, rel === 'AGENTS.md'
+                ? '# Project instructions\n\nThe SMARAN.AI agent reads this file before every task.\n\n- \n'
+                : '# SMARAN Instructions\n', 'utf8');
+        }
+        await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+        await this.sendEnvironment();
+    }
+
+    private async sendEnvironment(): Promise<void> {
+        const folder = this.folder();
+        const choice = await resolveChoice(this.keys);
+        const provider = PROVIDERS.find((p) => p.id === choice.provider);
+        let branch = '';
+        if (folder) branch = (await panes.readChanges(folder, 0).catch(() => undefined))?.branch || '';
+        const house = folder ? readInstructions(folder) : { text: '', from: [] as string[] };
+        const memoryFile = folder ? path.join(folder, '.smaran', 'instructions.md') : '';
+        let memoryRules = 0;
+        try {
+            memoryRules = memoryFile ? fs.readFileSync(memoryFile, 'utf8').split('\n').filter((l) => /^\s*-\s+\S/.test(l)).length : 0;
+        } catch { /* none yet */ }
+        try { await this.mcp.use(mcpServers()); } catch { /* reported per server below */ }
+        this.post({
+            type: 'environment',
+            folder: folder || '',
+            folderName: folder ? path.basename(folder) : '',
+            branch,
+            provider: provider?.label || choice.provider,
+            model: choice.model,
+            problem: choice.problem,
+            instructions: house.from,
+            memoryRules,
+            mcp: this.mcp.report(),
+            autonomy: this.autonomy,
+            policyLabel: describePolicy(this.policy()),
+        });
+    }
+
+    /**
+     * A question on the side.
+     *
+     * Asked about the work without becoming part of it: the main conversation
+     * is given to the model as background, the answer comes back here, and
+     * neither the question nor the answer is added to the history the agent
+     * carries forward. No tools - it can read what was said, not the disk.
+     */
+    private async sideChat(raw: string): Promise<void> {
+        const text = raw.trim();
+        if (!text || this.sideBusy) return;
+        const choice = await resolveChoice(this.keys);
+        if (choice.problem) {
+            this.post({ type: 'sideReply', error: choice.problem });
+            return;
+        }
+        this.sideBusy = true;
+        this.post({ type: 'sideThinking' });
+        const background = (this.session?.entries || [])
+            .filter((e) => e.kind !== 'thinking' && e.kind !== 'skip')
+            .slice(-40)
+            .map((e) => `${e.title || e.kind}${e.body ? `: ${String(e.body).slice(0, 600)}` : ''}`)
+            .join('\n')
+            .slice(-12000);
+        this.sideHistory.push({ role: 'user', content: text });
+        const messages: Message[] = [
+            {
+                role: 'system',
+                content: 'You are a side chat next to a coding agent. Answer the person\'s question briefly and directly. '
+                    + 'You cannot run tools or change files. Here is what has happened in the main conversation so far, '
+                    + 'for reference only:\n\n' + (background || '(nothing yet)'),
+            },
+            ...this.sideHistory.slice(-12),
+        ];
+        try {
+            const reply = await agentModels.complete(messages, { ...choice, maxTokens: 1500 });
+            const clean = String(reply || '').trim() || '(no answer)';
+            this.sideHistory.push({ role: 'assistant', content: clean });
+            this.post({ type: 'sideReply', text: clean, model: choice.model });
+        } catch (error) {
+            this.sideHistory.pop();
+            this.post({ type: 'sideReply', error: (error as Error).message.slice(0, 400) });
+        } finally {
+            this.sideBusy = false;
         }
     }
 
@@ -960,6 +1189,11 @@ ${words.slice(0, ATTACH_LIMIT)}`,
         this.stopRequested = false;
         const policy = this.policy();
         this.post({ type: 'started' });
+        const runJob = jobs.startJob(swarm ? 'agent' : 'run', `${swarm ? 'Swarm: ' : 'Agent: '}${task.replace(/\s+/g, ' ').slice(0, 140)}`, () => {
+            this.stopRequested = true;
+            this.pendingApproval?.(false);
+            this.pendingApproval = undefined;
+        });
 
         const history: Message[] = this.session?.history || [];
         const did: string[] = [];
@@ -1097,9 +1331,25 @@ ${words.slice(0, ATTACH_LIMIT)}`,
             this.steeringQueue = [];
             this.pendingApproval = undefined;
             this.attachments = [];
+            jobs.endJob(runJob, this.stopRequested ? 'stopped' : stoppedBecause ? 'failed' : 'done');
             this.post({ type: 'attachments', files: [] });
             this.post({ type: 'finished' });
+            void this.afterRun();
         }
+    }
+
+    /** The meter after a run, and Compact by itself when the window is tight. */
+    private async afterRun(): Promise<void> {
+        try {
+            const report = await this.contextReport();
+            if (report.shouldCompact && report.auto && this.session && this.session.history.length > 4) {
+                this.record({ kind: 'note', title: `Context was ${report.percent}% full, so older turns were summarised (auto-compact at ${report.compactAt}%).` });
+                await this.handleCompactSession();
+                await this.sendContext();
+                return;
+            }
+            this.post({ type: 'context', ...report });
+        } catch { /* the meter is a nicety; a failure to measure must not surface as an error */ }
     }
 
     /** /swarm: plan, run the parts side by side, and return the checking task. */
@@ -1459,6 +1709,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
 <link href="${asset('panel.css')}" rel="stylesheet">
+<link href="${asset('glass.css')}" rel="stylesheet">
 </head>
 <body>
   <!-- Three fixed layers behind everything: a slow colour wash, a perspective
@@ -1474,6 +1725,13 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     <img class="brand" src="${asset('smaran-logo.png')}" alt="SMARAN.AI">
     <button id="folder" type="button" class="folder-pick" title="Click to choose the folder the agent works in">—</button>
     <span class="spacer"></span>
+    <button id="ctxMeter" class="icon ctx-meter" type="button" data-pop-trigger title="Context used">
+      <svg class="ctx-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="ctx-track" cx="18" cy="18" r="15.5"/><circle class="ctx-fill" cx="18" cy="18" r="15.5" pathLength="100"/></svg>
+      <span id="ctxPct" class="ctx-pct">0%</span>
+    </button>
+    <button id="panesBtn" class="icon panes-btn" type="button" data-pop-trigger title="Changes, files, terminal, side chat, background tasks, environment">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+    </button>
     <button id="tabBrowser" class="icon" title="In-Built Browser & Live Preview">Browser</button>
     <button id="tabHistory" class="icon" title="Past conversations">History</button>
     <button id="tabSetup" class="icon" title="Model and keys">Setup</button>
@@ -1550,6 +1808,14 @@ ${words.slice(0, ATTACH_LIMIT)}`,
   <section id="history" class="screen" hidden></section>
   <section id="setup" class="screen" hidden></section>
   <section id="browserView" class="screen" hidden></section>
+  <section id="pane-changes" class="screen pane-screen" hidden></section>
+  <section id="pane-files" class="screen pane-screen" hidden></section>
+  <section id="pane-terminal" class="screen pane-screen" hidden></section>
+  <section id="pane-side" class="screen pane-screen" hidden></section>
+  <section id="pane-tasks" class="screen pane-screen" hidden></section>
+  <section id="pane-environment" class="screen pane-screen" hidden></section>
+  <div id="ctxPop" class="glass-pop ctx-pop" role="dialog" aria-label="Context used" hidden></div>
+  <div id="panesMenu" class="glass-pop panes-menu" role="menu" aria-label="Panes" hidden></div>
 
   <footer id="composer">
     <div id="composerCapsule" class="composer-capsule">
@@ -1592,6 +1858,7 @@ ${words.slice(0, ATTACH_LIMIT)}`,
     <div id="modeMenu" class="menu agy-popover" hidden></div>
   </footer>
 <script nonce="${nonce}" src="${asset('panel.js')}"></script>
+<script nonce="${nonce}" src="${asset('panes.js')}"></script>
 </body>
 </html>`;
     }
