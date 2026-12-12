@@ -26,6 +26,7 @@ import {
   loadMentionCandidates,
   parseSlashCommand,
   resolveMentionsForSend,
+  workflowRunOptions,
 } from '../utils/composerMentionsActions';
 import { asList, parseJsonResponse } from '../utils/api';
 import { isNativeApp, loadLink, probeHost, queueForSync, rediscoverHost, syncWithHost } from '../utils/hostLink';
@@ -5195,7 +5196,7 @@ const ChatArea = ({
    * The model is whatever is selected - a local Ollama model, or a cloud one
    * (the backend uses the key saved on this machine; one kept only in this
    * browser is passed along). */
-  const runCodeAgent = async ({ userPrompt, assistantId, sessionId, sendId }) => {
+  const runCodeAgent = async ({ userPrompt, assistantId, sessionId, sendId, instructions = '', readOnly = false, autonomy = '' }) => {
     const started = performance.now();
     const cloud = getCloudRoutingPayload();
     const local = selectedModel && !selectedModel.startsWith('cloud:') && selectedModel !== 'auto' ? selectedModel : '';
@@ -5261,7 +5262,12 @@ const ChatArea = ({
           root: workspaceStatus?.root || '',
           history,
           session_id: sessionId || undefined,
-          autonomy_level: codeAutonomy,
+          autonomy_level: autonomy || codeAutonomy,
+          // The picked agent's instructions (@agent or the chosen custom
+          // agent) and /plan's look-only run: both were dropped here, so in
+          // Code mode an @agent was only a name.
+          instructions: instructions || undefined,
+          read_only: readOnly || undefined,
           // No mode sent: the backend follows the Approval button as it is at
           // each step, so switching it during a run takes effect.
         }),
@@ -5895,14 +5901,24 @@ const ChatArea = ({
      * folder here sent every such task to chat, which answered "save this
      * code to fizz.py and run it yourself". */
     // Team: the orchestrator plans, the best models build, it reviews.
-    if (activeSection === 'code' && (codeTeam || resolvedMentions.useTeamDirector || workflowOutcome?.forceTeam) && !isVoiceTurn && !noBackend()) {
+    // What the picked action or mention changes about the run itself - in
+    // any section, not only Code: @Team Director, /teamwork and /swarm run
+    // the Team; /plan, /goal and an @plugin or @MCP server need the agent,
+    // which has the tools to do them (chat only had their names).
+    const runOpts = workflowOutcome ? workflowRunOptions(workflowOutcome.workflowAction) : {};
+    const wantsTeam = (activeSection === 'code' && codeTeam) || resolvedMentions.useTeamDirector || runOpts.team;
+    if (wantsTeam && !isVoiceTurn && !noBackend()) {
       window.dispatchEvent(new CustomEvent('smaran:director-run', { detail: { request: executionPrompt } }));
       setInput('');
       releaseSend(mySend);
       return;
     }
-    if (activeSection === 'code' && !isVoiceTurn && !noBackend()) {
-      await runCodeAgent({ userPrompt: executionPrompt, assistantId: assistantMessage.id, sessionId: targetSessionId, sendId: mySend });
+    const wantsAgent = activeSection === 'code' || runOpts.agent || (resolvedMentions.toolSources || []).length > 0;
+    if (wantsAgent && !isVoiceTurn && !noBackend()) {
+      await runCodeAgent({
+        userPrompt: executionPrompt, assistantId: assistantMessage.id, sessionId: targetSessionId, sendId: mySend,
+        instructions: effectiveCustomInstructions || '', readOnly: Boolean(runOpts.readOnly), autonomy: runOpts.autonomy || '',
+      });
       return;
     }
 
@@ -5957,7 +5973,10 @@ const ChatArea = ({
           collections: isVoiceTurn || !isRagEnabled ? [] : activeCollections,
           model: selectedModel,
           turbo: turboMode,
-          web_search: isVoiceTurn ? false : isWebSearchEnabled,
+          // /research turns web search on for this very message: the state
+          // it sets is not seen until the next render, so the first research
+          // question used to go out without it.
+          web_search: isVoiceTurn ? false : (isWebSearchEnabled || Boolean(workflowOutcome && workflowRunOptions(workflowOutcome.workflowAction).webSearch)),
           voice_web: isVoiceTurn && needsWeb(executionPrompt),
           // Whether RAG is on is what the toggle says, and nothing else.
           //

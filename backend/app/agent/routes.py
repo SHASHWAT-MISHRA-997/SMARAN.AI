@@ -50,6 +50,11 @@ class AgentRequest(BaseModel):
     dual_model: Optional[bool] = None
     planner_model: str = ""
     planner_provider: str = ""
+    # What the person picked for this run, so it changes what the agent does
+    # and is not only a name in the message: an @agent's or the chosen custom
+    # agent's instructions, and /plan (look and plan; nothing can be changed).
+    instructions: str = Field("", max_length=12000)
+    read_only: bool = False
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -302,7 +307,9 @@ def _start_agent_stream(request: AgentRequest, run_id_override: str = "") -> Str
                                         dual_model=use_dual,
                                         planner_model=request.planner_model,
                                         planner_provider=request.planner_provider,
-                                        tools=list(toolbox.TOOLS.keys())):
+                                        tools=(sorted(toolbox.READ_ONLY_TOOLS) if request.read_only
+                                               else list(toolbox.TOOLS.keys())),
+                                        instructions=request.instructions):
                 kind = event.get("type")
                 if kind == "message":
                     said.append(event.get("text", ""))

@@ -134,6 +134,17 @@ _WORKSPACE_WORDS = re.compile(
 )
 
 
+def _specialist_note(instructions: str) -> str:
+    """The instructions of the agent the person picked (@agent or the chosen
+    custom agent). Code mode used to drop them: the agent was only a name."""
+    text = str(instructions or "").strip()
+    if not text:
+        return ""
+    return ("\n\nThe person chose a specialist for this task. Work as it says, "
+            "within every rule above:\n<specialist_instructions>\n%s\n</specialist_instructions>"
+            % text[:12000])
+
+
 def run_stats(usage: Dict[str, Any], started: float, now: Optional[float] = None) -> Dict[str, Any]:
     """The numbers chat shows under a reply, for a Code mode run.
 
@@ -626,7 +637,8 @@ async def run(task: str, model: str = "",
               autonomy_level: str = "standard",
               dual_model: Optional[bool] = None,
               planner_model: str = "",
-              planner_provider: str = "") -> AsyncIterator[Dict]:
+              planner_provider: str = "",
+              instructions: str = "") -> AsyncIterator[Dict]:
     """Carry out a task, reporting each step as it happens.
 
     Yields dicts the caller can show: 'message' when the agent says something,
@@ -685,7 +697,8 @@ async def run(task: str, model: str = "",
     factory_note = FACTORY_DIRECTIVE if autonomy == "factory" else ""
     use_dual = bool(dual_model)
     messages: List[Dict] = [
-        {"role": "system", "content": (SYSTEM % toolbox.describe_tools(allowed)) + factory_note + "\n\n" + _git_rules() + learning_context},
+        {"role": "system", "content": (SYSTEM % toolbox.describe_tools(allowed)) + factory_note + "\n\n" + _git_rules() + learning_context
+         + _specialist_note(instructions)},
     ]
     messages.extend(history or [])
     messages.append({"role": "user", "content": task + _project_view(workspace)})

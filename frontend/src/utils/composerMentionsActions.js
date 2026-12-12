@@ -321,6 +321,24 @@ export function buildWorkflowPrompt(actionId, args = '') {
   return cleanArgs;
 }
 
+/**
+ * How a workflow action changes the run, beyond the words sent.
+ *  /plan      the agent may only look and plan: it is given read-only tools.
+ *  /goal      the long run: 120 steps, planner and QA gate (factory).
+ *  /teamwork, /swarm  the Team Director (planner, specialists, reviewer).
+ *  /research  live web search on.
+ */
+export function workflowRunOptions(actionId = '') {
+  switch (actionId) {
+    case 'plan': return { agent: true, readOnly: true };
+    case 'goal': return { agent: true, autonomy: 'factory' };
+    case 'teamwork':
+    case 'swarm': return { team: true };
+    case 'research': return { webSearch: true };
+    default: return {};
+  }
+}
+
 export function buildCompactSummary(messages = []) {
   const completed = (Array.isArray(messages) ? messages : [])
     .filter((m) => m && !m.isLoading && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim());
@@ -342,6 +360,8 @@ export function buildCompactSummary(messages = []) {
     ...bullets,
   ].join('\n');
 }
+
+export const MENTION_SOURCE_TIMEOUT_MS = 3500;
 
 const cacheState = {
   at: 0,
@@ -375,13 +395,20 @@ export async function loadMentionCandidates({
   }
 
   const items = [];
+  // Each source gets a few seconds. The list waited for all of them: the
+  // plugin list took 7 s once after the server started, and the whole @ menu
+  // said "Loading" until it came back.
   const jsonFetch = async (url) => {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), MENTION_SOURCE_TIMEOUT_MS) : null;
     try {
-      const res = await fetchWithAuth(url, { credentials: 'include' });
+      const res = await fetchWithAuth(url, { credentials: 'include', ...(controller ? { signal: controller.signal } : {}) });
       if (!res?.ok) return null;
       return await res.json();
     } catch {
       return null;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   };
 
@@ -493,12 +520,15 @@ export async function loadMentionCandidates({
       ? Object.entries(pluginsData.plugins).map(([k, v]) => ({ key: k, ...v }))
       : [];
     for (const p of rawPlugins) {
-      const slug = p.name || p.key;
+      // The id is the registry key: the agent reaches a plugin as
+      // "plugin:<key>", and the display name can differ from it.
+      const slug = p.key || p.name;
       if (!slug || slug === 'web-page-reader') continue;
+      const shown = p.name || slug;
       items.push({
         kind: 'plugin',
         id: String(slug),
-        label: String(slug).replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        label: String(shown).replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
         subtitle: p.description || 'SMARAN Extension',
         status: p.runtime_status || (p.enabled ? 'active' : 'disabled'),
         description: p.description || '',
@@ -608,11 +638,13 @@ export async function resolveMentionsForSend({
       displayPrompt: prompt,
       agentSystemPrompt: '',
       useTeamDirector: false,
+      toolSources: [],
       resolvedCount: 0,
     };
   }
 
   const contextBlocks = [];
+  const toolSources = [];
   let agentSystemPrompt = '';
   let useTeamDirector = false;
 
@@ -681,11 +713,16 @@ export async function resolveMentionsForSend({
         contextBlocks.push(`<mentioned_conversation title="${m.label}" />`);
       }
     } else if (m.kind === 'plugin' || m.kind === 'mcp') {
-      const caps = Array.isArray(m.capabilities) && m.capabilities.length
-        ? ` Capabilities: ${m.capabilities.join(', ')}.`
-        : '';
+      // Used, not described: the request goes to the agent, which calls this
+      // source's tools (integrations, then use_integration). Telling a chat
+      // model that a plugin exists did nothing with it.
+      const source = `${m.kind}:${m.id}`;
+      toolSources.push(source);
       contextBlocks.push(
-        `<mentioned_extension kind="${m.kind}" name="${m.id}" status="${m.status || 'registered'}">${m.description || m.subtitle || ''}${caps}</mentioned_extension>`,
+        `<mentioned_extension source="${source}" status="${m.status || 'registered'}">`
+        + `The person wants this done with ${source}. Call integrations() to see its tools, then `
+        + `use_integration(source="${source}", ...) to do it. If it is off or not set up, say so plainly `
+        + `instead of answering without it.</mentioned_extension>`,
       );
     } else if (m.kind === 'memory') {
       contextBlocks.push(`<mentioned_memory>${m.fact || m.label}</mentioned_memory>`);
@@ -711,6 +748,7 @@ export async function resolveMentionsForSend({
     displayPrompt: cleanUserRequest,
     agentSystemPrompt,
     useTeamDirector,
+    toolSources,
     resolvedCount: mentions.length,
   };
 }

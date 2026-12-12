@@ -1529,6 +1529,15 @@ TOOLS: Dict[str, tuple] = {
 #: Tools that only a dot (or SMARAN Code's explicit tool allowlist) receives.
 DOT_ONLY = {"browser_open", "browser_read", "browser_click", "browser_type", "browser_scroll", "browser_back"}
 
+#: What /plan may use: look, search and plan - nothing that writes a file,
+#: runs a command, sends anything or starts another agent. Given as the run's
+#: whole tool list, so the agent cannot change anything even if it tries.
+READ_ONLY_TOOLS = {
+    "obsidian_search", "obsidian_read", "list_files", "glob_files", "repo_map",
+    "read_file", "diagnostics", "update_todo", "search", "grep_regex",
+    "web_search", "search_memory", "integrations",
+}
+
 #: Tools that change something. Listed so the caller can decide which of them
 #: need a person to agree first - writing a file and reading one are not the
 #: same kind of act.

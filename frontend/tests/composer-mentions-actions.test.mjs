@@ -99,7 +99,8 @@ test('resolveMentionsForSend fetches real workspace file, doc, plugin, and agent
   assert.match(out.augmentedPrompt, /<mentioned_file path="src\/App\.jsx">/);
   assert.match(out.augmentedPrompt, /export default function App/);
   assert.match(out.augmentedPrompt, /<mentioned_document title="Release Checklist">/);
-  assert.match(out.augmentedPrompt, /<mentioned_extension kind="plugin" name="google-agents-cli"/);
+  assert.match(out.augmentedPrompt, /<mentioned_extension source="plugin:google-agents-cli"/);
+  assert.deepEqual(out.toolSources, ["plugin:google-agents-cli"]);
   assert.equal(out.agentSystemPrompt, 'Act as SmartSpend advisor.');
   assert.ok(!out.displayPrompt.includes('@[file:'));
   assert.ok(out.displayPrompt.includes('@App.jsx'));

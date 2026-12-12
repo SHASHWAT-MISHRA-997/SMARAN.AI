@@ -888,7 +888,7 @@ export function ComposerAutocompletePortal({
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onMentionCategoryChange?.(cat.id)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`shrink-0 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-white/[0.06]'
