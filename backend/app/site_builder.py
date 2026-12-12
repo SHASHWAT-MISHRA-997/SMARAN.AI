@@ -74,8 +74,6 @@ PROVIDER_ORDER: tuple[tuple[str, str], ...] = (
     ("deepseek", "DEEPSEEK_API_KEY"),
 
     ("groq", "GROQ_API_KEY"),
-    ("cerebras", "CEREBRAS_API_KEY"),
-    ("mistral", "MISTRAL_API_KEY"),
     ("cohere", "COHERE_API_KEY"),
 
     ("sambanova", "SAMBANOVA_API_KEY"),
@@ -85,8 +83,6 @@ PROVIDER_ORDER: tuple[tuple[str, str], ...] = (
 _ENDPOINTS = {
     "cohere": "https://api.cohere.ai/compatibility/v1",
     "groq": "https://api.groq.com/openai/v1",
-    "cerebras": "https://api.cerebras.ai/v1",
-    "mistral": "https://api.mistral.ai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "deepseek": "https://api.deepseek.com/v1",
     "sambanova": "https://api.sambanova.ai/v1",
@@ -112,8 +108,6 @@ _PREFERENCES: dict[str, tuple[str, ...]] = {
     "deepseek": ("chat", "coder"),
 
     "groq": ("70b", "maverick", "versatile", "8b"),
-    "cerebras": ("qwen", "llama-3.3", "70b", "8b"),
-    "mistral": ("large", "medium", "small", "codestral"),
 
     "sambanova": ("405b", "70b", "coder"),
     # Named families rather than "coder", which on this provider matched

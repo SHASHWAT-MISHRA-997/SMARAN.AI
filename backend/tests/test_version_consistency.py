@@ -77,6 +77,11 @@ def test_the_running_app_reports_that_same_version():
     )
 
 
+#: The last versionCode uploaded to Google Play. Raise it after each upload:
+#: the next build must use a higher code (Play keeps every code ever used).
+HIGHEST_SHIPPED_ANDROID_CODE = 21261
+
+
 def test_android_version_code_tracks_the_version_name():
     """`versionCode` is what Android uses to decide an upgrade is an upgrade."""
     gradle = (ROOT / "frontend/android/app/build.gradle").read_text(encoding="utf-8")
@@ -90,8 +95,15 @@ def test_android_version_code_tracks_the_version_name():
         expected = 21060 + patch
     else:
         expected = 21160 + (major - 1) * 10000 + (minor - 1) * 100 + patch
-    assert code == expected, (
-        f"versionName {name} implies versionCode {expected}, found {code}. "
+    # Equality was too strict: Play wants a new code for every upload, so one
+    # versionName can ship several builds (1.1.95 shipped 21255 to 21261). And
+    # the formula alone can fall behind what is already on Play - 1.1.96 would
+    # give 21256, below the shipped 21261, and Play rejects a lower code. So:
+    # at least the formula, and above every code already shipped.
+    floor = max(expected, HIGHEST_SHIPPED_ANDROID_CODE)
+    assert code >= floor, (
+        f"versionName {name} needs versionCode >= {floor} (formula {expected}, "
+        f"highest shipped {HIGHEST_SHIPPED_ANDROID_CODE}), found {code}. "
         "Shipping a build whose code did not increase means the phone refuses "
         "the update without saying why."
     )
