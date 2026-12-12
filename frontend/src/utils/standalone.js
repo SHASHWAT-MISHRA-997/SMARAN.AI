@@ -957,7 +957,7 @@ export async function streamVisionReply({
               // camera. Describing a picture needs no hidden reasoning.
               generationConfig: {
                 temperature: 0.4,
-                ...(/^gemini-2\.5-flash/.test(gm) ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+                ...(String(gm || '').startsWith('gemini-2.5-flash') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
               },
             }),
           },

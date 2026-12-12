@@ -53,7 +53,7 @@ import { captionScrollTop, captionSplit } from '../utils/spokenProgress';
 import { openMicrophone } from '../utils/voiceSettings.js';
 import { nativeSilenceStep, heardSpeech } from '../utils/nativeSilence.js';
 import { getProvider } from '../utils/standalone';
-import { API_BASE, fetchWithAuth } from '../context/AuthContext';
+import { fetchWithAuth } from '../context/AuthContext';
 
 /* Prebuilt Gemini Live voices, grouped so a user can simply pick male or
    female. The service decides the exact timbre; these are its own voices. */

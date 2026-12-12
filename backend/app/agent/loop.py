@@ -124,6 +124,23 @@ _OUTSIDE_CONTENT = {"web_search", "use_integration", "browser_open", "browser_re
                     "browser_type", "browser_scroll", "browser_back"}
 
 
+_WORKSPACE_WORDS = re.compile(
+    r"\b(file|files|folder|directory|repo|repository|project|workspace|code|codebase|"
+    r"function|class|module|script|bug|error|fix|refactor|implement|build|compile|"
+    r"run|test|tests|install|deploy|commit|branch|edit|change|update|create|write|"
+    r"delete|rename|add|remove|debug|lint|package|dependency|readme|\.\w{1,5})\b",
+    re.IGNORECASE,
+)
+
+
+def _asks_for_workspace_work(task: str) -> bool:
+    """Whether the request is about the project, so answering without
+    touching it is worth pointing out. A plain question ("what is 2+2",
+    "reply PONG") answered directly is the right result, and the note that
+    SMARAN Code "did not read, change or run anything" read as a failure."""
+    return bool(_WORKSPACE_WORDS.search(task or ""))
+
+
 def _integration_reads_only(call: Dict[str, Any]) -> bool:
     from app.agent import integrations
     args = call.get("arguments") or {}
@@ -812,7 +829,7 @@ async def run(task: str, model: str = "",
                 except Exception as exc:
                     logger.debug("Post-task learning loop skipped: %s", exc)
 
-                if not performed:
+                if not performed and _asks_for_workspace_work(task):
                     yield {"type": "message", "text": (
                         "Note: SMARAN Code did not read, change or run anything - the model answered "
                         "without using its tools. Try again, or choose a stronger model.")}
