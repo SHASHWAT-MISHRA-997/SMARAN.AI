@@ -135,3 +135,18 @@ test('panel html loads the panes script and glass styles under the nonce', () =>
     const panesJs = fs.readFileSync(path.join(__dirname, '..', 'media', 'panes.js'), 'utf8');
     assert.ok(!/\.innerHTML\s*=/.test(panesJs), 'panes.js never assigns innerHTML');
 });
+
+test('the folder picked for the agent is remembered per workspace, not globally', () => {
+    // QA: VS Code open on a git repository, and Changes said "not a git
+    // repository" - a folder picked once in another window had followed it.
+    const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'agentPanel.ts'), 'utf8');
+    assert.match(source, /smaran\.agentFolder:\$\{open\.toLowerCase\(\)\}/);
+    assert.match(source, /this\.state\?\.get<string>\(this\.folderKey\(\)\)/);
+    assert.match(source, /update\(this\.folderKey\(\), picked\[0\]\.fsPath\)/);
+});
+
+test('restricted mode explains why the extension needs a trusted folder', () => {
+    const pkg = require('../package.json');
+    assert.equal(pkg.capabilities.untrustedWorkspaces.supported, false);
+    assert.match(pkg.capabilities.untrustedWorkspaces.description, /trust/i);
+});

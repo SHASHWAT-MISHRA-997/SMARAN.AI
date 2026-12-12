@@ -44,6 +44,12 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "SMARAN.AI Codex reads, edits and runs code in this folder, so it works only once you trust the folder (Manage Workspace Trust)."
+    }
+  },
   "main": "./out/extension.js",
   "contributes": {
     "viewsContainers": {

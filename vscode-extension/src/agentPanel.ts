@@ -729,12 +729,26 @@ export class AgentPanel implements vscode.WebviewViewProvider {
      * Picking one is the only way to point the agent at a project without
      * reopening the window, and a window with nothing open still works.
      */
+    /* The folder picked for the agent is remembered per opened workspace.
+       It used to be one global value, so a folder chosen once in some other
+       window followed every project: VS Code open on a git repository, and
+       the panel worked in "New folder" and said it was not a repository. */
+    private folderKey(): string {
+        const open = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        return open ? `smaran.agentFolder:${open.toLowerCase()}` : 'smaran.agentFolder';
+    }
+
     private folder(): string | undefined {
-        const picked = this.state?.get<string>('smaran.agentFolder');
+        const picked = this.state?.get<string>(this.folderKey());
         if (picked && fs.existsSync(picked)) {
             return picked;
         }
-        return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
+            // With no folder open, the last one picked still serves.
+            ?? (() => {
+                const last = this.state?.get<string>('smaran.agentFolder');
+                return last && fs.existsSync(last) ? last : undefined;
+            })();
     }
 
     /** Ask which folder the agent should work in. True when one was chosen. */
@@ -751,6 +765,7 @@ export class AgentPanel implements vscode.WebviewViewProvider {
         if (!picked?.length) {
             return false;
         }
+        await this.state?.update(this.folderKey(), picked[0].fsPath);
         await this.state?.update('smaran.agentFolder', picked[0].fsPath);
         // A new project is a new conversation: the old one's files are elsewhere.
         this.session = undefined;
