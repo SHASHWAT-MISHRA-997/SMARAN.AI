@@ -51,6 +51,7 @@ import {
 } from '../utils/voiceStatus';
 import { captionScrollTop, captionSplit } from '../utils/spokenProgress';
 import { openMicrophone } from '../utils/voiceSettings.js';
+import { nativeSilenceStep, heardSpeech } from '../utils/nativeSilence.js';
 import { getProvider } from '../utils/standalone';
 import { API_BASE, fetchWithAuth } from '../context/AuthContext';
 
@@ -281,6 +282,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
     setVoiceIssue('');
     setHeardNothing(false);
     nativeEndRunRef.current = 0;
+    nativeSilenceRef.current = heardSpeech();
     if (voiceStateRef.current === 'error') {
       setVoiceState('listening');
       voiceStateRef.current = 'listening';
@@ -609,6 +611,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
   // How many native sessions in a row ended instantly having heard
   // nothing. Reset by the first word heard.
   const nativeEndRunRef = useRef(0);
+  const nativeSilenceRef = useRef(heardSpeech());
 
   const stopRecognition = useCallback(() => {
     if (nativeRestartTimeoutRef.current) {
@@ -777,6 +780,7 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
               if (sessionId !== nativeSessionCountRef.current) return;
               heardAnything = true;
               nativeEndRunRef.current = 0;
+              nativeSilenceRef.current = heardSpeech();
               setTranscript(heard);
               transcriptRef.current = heard;
               hasSpokenRef.current = true;
@@ -809,21 +813,35 @@ export const HackerVoiceAssistant = ({ isOpen, cameraCall = false, onClose, onSe
               // diagnosis honest and let the status card say that this turn
               // was not transcribed instead of "Voice input unavailable".
               if (reason === 'no-speech') {
-                nativeEndRunRef.current += 1;
-                if (nativeEndRunRef.current < 4 && isOpen && !isMutedRef.current && voiceStateRef.current !== 'thinking' && voiceStateRef.current !== 'speaking') {
+                const step = nativeSilenceStep(nativeSilenceRef.current, Date.now(), {
+                  visible: document.visibilityState === 'visible',
+                  canListen: isOpen && !isMutedRef.current
+                    && voiceStateRef.current !== 'thinking'
+                    && voiceStateRef.current !== 'speaking',
+                });
+                nativeSilenceRef.current = step.state;
+                if (step.action === 'restart') {
                   setHeardNothing(false);
                   setRecognizerStatus('active');
                   setRecognizerIssue('');
-                  setTimeout(() => {
+                  if (nativeRestartTimeoutRef.current) clearTimeout(nativeRestartTimeoutRef.current);
+                  nativeRestartTimeoutRef.current = setTimeout(() => {
+                    nativeRestartTimeoutRef.current = null;
                     if (isOpen && !isMutedRef.current && voiceStateRef.current !== 'thinking' && voiceStateRef.current !== 'speaking') {
                       startRecognition();
                     }
-                  }, 600);
+                  }, step.delay);
+                  return;
+                }
+                if (step.action === 'idle') {
+                  // Hidden, muted or mid-answer: the visibility handler and
+                  // the end of the answer start listening again.
+                  setRecognizerStatus('idle');
                   return;
                 }
                 setHeardNothing(true);
                 setRecognizerStatus('no-speech');
-                setRecognizerIssue('Paused during silence — tap Try again to resume listening.');
+                setRecognizerIssue('Paused after a long silence to save battery — tap Try again to resume listening.');
                 return;
               }
               if (message) {
